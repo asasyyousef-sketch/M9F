@@ -18,6 +18,9 @@ import {
   AlignCenterHorizontal,
   LayoutTemplate,
   ChevronDown,
+  Undo2,
+  BookmarkPlus,
+  Layers,
 } from "lucide-react";
 import { Flashcard } from "../types";
 import { useAuth } from "../context/AuthContext";
@@ -27,7 +30,7 @@ type ReelThemeId = "modern_blue" | "dark_neon" | "cartoon_warm";
 type ReelTemplateId = "quiz_de_to_ar" | "quiz_ar_to_de";
 type ReelFontId = "alexandria" | "cairo" | "tajawal" | "ibm_plex" | "readex";
 type ReelVoiceTiming = "question" | "answer" | "both";
-type ReelPartKey = "header" | "wordCard" | "timer" | "options" | "handle";
+type ReelPartKey = "header" | "wordImage" | "wordCard" | "timer" | "options" | "handle";
 
 const REEL_FONTS: Record<ReelFontId, { label: string; family: string; stack: string }> = {
   alexandria: {
@@ -103,32 +106,103 @@ interface ReelsVideoModalProps {
 }
 
 const DEFAULT_LAYOUT: ReelsLayoutConfig = {
-  header: { x: 0, y: 120, scale: 1, heightScale: 1 },
-  wordCard: { x: 0, y: 290, scale: 1, heightScale: 1 },
-  timer: { x: 0, y: 785, scale: 1, heightScale: 1 },
-  options: { x: 0, y: 950, scale: 1, heightScale: 1 },
+  header: { x: 0, y: 100, scale: 1, heightScale: 1 },
+  wordImage: { x: 0, y: 265, scale: 1, heightScale: 1 },
+  wordCard: { x: 0, y: 725, scale: 1, heightScale: 1 },
+  timer: { x: 0, y: 892, scale: 1, heightScale: 0.88 },
+  options: { x: 0, y: 1022, scale: 1, heightScale: 0.96 },
   handle: { x: 0, y: 1835, scale: 1, heightScale: 1 },
 };
 
 const DEFAULT_LAYOUT_AR_TO_DE: ReelsLayoutConfig = {
-  header: { x: 0, y: 105, scale: 1, heightScale: 1 },
-  wordCard: { x: 0, y: 265, scale: 1, heightScale: 1 },
-  timer: { x: 0, y: 880, scale: 1, heightScale: 0.9 },
-  options: { x: 0, y: 1025, scale: 1, heightScale: 0.92 },
-  handle: { x: 0, y: 1845, scale: 1, heightScale: 1 },
+  header: { x: 0, y: 95, scale: 1, heightScale: 1 },
+  wordImage: { x: 0, y: 255, scale: 1, heightScale: 1 },
+  wordCard: { x: 0, y: 775, scale: 1, heightScale: 1 },
+  timer: { x: 0, y: 935, scale: 1, heightScale: 0.88 },
+  options: { x: 0, y: 1068, scale: 1, heightScale: 0.92 },
+  handle: { x: 0, y: 1840, scale: 1, heightScale: 1 },
 };
 
 const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
   { key: "header", label: "العنوان" },
-  { key: "wordCard", label: "الكلمة والصورة" },
+  { key: "wordImage", label: "الصورة" },
+  { key: "wordCard", label: "النص" },
   { key: "timer", label: "العداد" },
   { key: "options", label: "الخيارات" },
   { key: "handle", label: "الصفحة" },
 ];
 
-const LAYOUT_STORAGE_KEY = "reels_custom_layout_v1";
-const LAYOUT_STORAGE_KEY_AR_TO_DE = "reels_custom_layout_ar_de_v1";
+const LAYOUT_STORAGE_KEY = "reels_custom_layout_v2";
+const LAYOUT_STORAGE_KEY_AR_TO_DE = "reels_custom_layout_ar_de_v2";
+const PRESETS_STORAGE_KEY = "reels_layout_presets_v1";
 const REELS_AUDIO_CACHE_NAME = "tts-audio-cache-v1";
+
+function getCardImageCandidates(card: Flashcard): string[] {
+  const list = [
+    card.frontImage,
+    card.backImage,
+    ...(Array.isArray(card.autoImageCandidates) ? card.autoImageCandidates : []),
+  ]
+    .map((u) => (typeof u === "string" ? u.trim() : ""))
+    .filter(Boolean);
+  return Array.from(new Set(list));
+}
+
+function getCardImageMapKey(card: Flashcard): string {
+  return card.id || `${card.frontText || ""}::${card.backText || ""}`;
+}
+
+interface ReelLayoutPreset {
+  id: string;
+  name: string;
+  layout: ReelsLayoutConfig;
+  templateId: ReelTemplateId;
+  createdAt: number;
+}
+
+function sanitizeLayoutConfig(rawLayout: unknown, tpl: ReelTemplateId = "quiz_de_to_ar"): ReelsLayoutConfig {
+  const base = getDefaultLayoutForTemplate(tpl);
+  const parsed = rawLayout && typeof rawLayout === "object" ? (rawLayout as Record<string, any>) : {};
+  const merged: ReelsLayoutConfig = base;
+  (Object.keys(DEFAULT_LAYOUT) as ReelPartKey[]).forEach((k) => {
+    const item = parsed?.[k];
+    if (item && typeof item === "object") {
+      merged[k] = {
+        x: typeof item.x === "number" && Number.isFinite(item.x) ? item.x : base[k].x,
+        y: typeof item.y === "number" && Number.isFinite(item.y) ? item.y : base[k].y,
+        scale:
+          typeof item.scale === "number" && Number.isFinite(item.scale)
+            ? Math.min(1.5, Math.max(0.55, item.scale))
+            : base[k].scale,
+        heightScale:
+          typeof item.heightScale === "number" && Number.isFinite(item.heightScale)
+            ? Math.min(1.65, Math.max(0.6, item.heightScale))
+            : base[k].heightScale,
+      };
+    }
+  });
+  return merged;
+}
+
+function loadLayoutPresets(): ReelLayoutPreset[] {
+  try {
+    const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && p.layout)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        templateId: p.templateId === "quiz_ar_to_de" ? "quiz_ar_to_de" : "quiz_de_to_ar",
+        layout: sanitizeLayoutConfig(p.layout, p.templateId === "quiz_ar_to_de" ? "quiz_ar_to_de" : "quiz_de_to_ar"),
+        createdAt: typeof p.createdAt === "number" ? p.createdAt : Date.now(),
+      }));
+  } catch {
+    return [];
+  }
+}
 
 function getDefaultLayoutForTemplate(tpl: ReelTemplateId): ReelsLayoutConfig {
   return tpl === "quiz_ar_to_de"
@@ -448,7 +522,7 @@ function drawReelFrame(
     pageHandle: string;
     loadedImage: HTMLImageElement | null;
     layout: ReelsLayoutConfig;
-    selectedPart?: ReelPartKey | null;
+    selectedParts?: ReelPartKey[];
     showCenterGuide?: boolean;
   }
 ): PartBoundingBox[] {
@@ -465,7 +539,7 @@ function drawReelFrame(
     pageHandle,
     loadedImage,
     layout,
-    selectedPart = null,
+    selectedParts = [],
     showCenterGuide = false,
   } = params;
 
@@ -565,16 +639,17 @@ function drawReelFrame(
     });
   }
 
-  // 4. PART: WORD CARD
-  {
-    const t = layout.wordCard;
+  const isArToDe = templateId === "quiz_ar_to_de";
+  const hasImg = Boolean(loadedImage && loadedImage.complete && loadedImage.naturalWidth > 0);
+
+  // 4a. PART: WORD IMAGE (ALWAYS 1:1 SQUARE & LARGE)
+  if (hasImg && loadedImage) {
+    const t = layout.wordImage;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const cardW = W - 136;
-    const hasImg = Boolean(loadedImage && loadedImage.complete && loadedImage.naturalWidth > 0);
-    const isArToDe = templateId === "quiz_ar_to_de";
-    const cardH = Math.round((hasImg ? (isArToDe ? 580 : 450) : 320) * hScale);
+    const baseSquare = isArToDe ? 500 : 440;
+    const squareSize = Math.max(180, Math.min(760, Math.round(baseSquare * hScale)));
 
     ctx.save();
     ctx.translate(cx, ty);
@@ -582,90 +657,101 @@ function drawReelFrame(
 
     if (themeId === "cartoon_warm") {
       ctx.fillStyle = "#0F172A";
-      drawRoundedRect(ctx, -cardW / 2, 12, cardW, cardH, 38);
+      drawRoundedRect(ctx, -squareSize / 2, 10, squareSize, squareSize, 36);
       ctx.fill();
     } else {
-      ctx.shadowColor = "rgba(0,0,0,0.32)";
-      ctx.shadowBlur = 32;
-      ctx.shadowOffsetY = 16;
+      ctx.shadowColor = "rgba(0,0,0,0.3)";
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 14;
     }
 
     ctx.fillStyle = theme.cardBg;
-    drawRoundedRect(ctx, -cardW / 2, 0, cardW, cardH, 38);
+    drawRoundedRect(ctx, -squareSize / 2, 0, squareSize, squareSize, 36);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+
+    const pad = 12;
+    const innerSize = squareSize - pad * 2;
+    const imgX = -innerSize / 2;
+    const imgY = pad;
+    ctx.save();
+    drawRoundedRect(ctx, imgX, imgY, innerSize, innerSize, 26);
+    ctx.clip();
+    const coverScale = Math.max(innerSize / loadedImage.naturalWidth, innerSize / loadedImage.naturalHeight);
+    const dw = loadedImage.naturalWidth * coverScale;
+    const dh = loadedImage.naturalHeight * coverScale;
+    ctx.drawImage(loadedImage, imgX + (innerSize - dw) / 2, imgY + (innerSize - dh) / 2, dw, dh);
+    ctx.restore();
+
+    ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
+    ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
+    drawRoundedRect(ctx, -squareSize / 2, 0, squareSize, squareSize, 36);
+    ctx.stroke();
+
+    ctx.restore();
+
+    boxes.push({
+      key: "wordImage",
+      x: cx - (squareSize * t.scale) / 2,
+      y: ty,
+      w: squareSize * t.scale,
+      h: squareSize * t.scale,
+    });
+  }
+
+  // 4b. PART: WORD TEXT CARD (SEPARATE ELEMENT UNDERNEATH IMAGE)
+  {
+    const t = layout.wordCard;
+    const hScale = t.heightScale ?? 1;
+    const cx = W / 2 + t.x;
+    const ty = t.y;
+    const cardW = W - 136;
+    const cardH = Math.round((isArToDe ? 142 : 154) * hScale);
+
+    ctx.save();
+    ctx.translate(cx, ty);
+    ctx.scale(t.scale, t.scale);
+
+    if (themeId === "cartoon_warm") {
+      ctx.fillStyle = "#0F172A";
+      drawRoundedRect(ctx, -cardW / 2, 10, cardW, cardH, 34);
+      ctx.fill();
+    } else {
+      ctx.shadowColor = "rgba(0,0,0,0.28)";
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 14;
+    }
+
+    ctx.fillStyle = theme.cardBg;
+    drawRoundedRect(ctx, -cardW / 2, 0, cardW, cardH, 34);
     ctx.fill();
     ctx.shadowColor = "transparent";
     ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
     ctx.strokeStyle = theme.cardBorder;
     ctx.stroke();
 
-    let wordCenterY = cardH / 2;
-    if (hasImg && loadedImage) {
-      if (isArToDe) {
-        // Large showcase photo filling most of the card cleanly
-        const imgW = cardW - 44;
-        const imgH = Math.max(180, Math.round(cardH * 0.67));
-        const imgX = -imgW / 2;
-        const imgY = 22;
-        ctx.save();
-        drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 28);
-        ctx.clip();
-        const imgScale = Math.max(imgW / loadedImage.naturalWidth, imgH / loadedImage.naturalHeight);
-        const dw = loadedImage.naturalWidth * imgScale;
-        const dh = loadedImage.naturalHeight * imgScale;
-        ctx.drawImage(loadedImage, imgX + (imgW - dw) / 2, imgY + (imgH - dh) / 2, dw, dh);
-        ctx.restore();
-
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
-        drawRoundedRect(ctx, imgX, imgY, imgW, imgH, 28);
-        ctx.stroke();
-
-        wordCenterY = imgY + imgH + (cardH - (imgY + imgH)) / 2;
-      } else {
-        const imgSize = Math.min(260, Math.max(115, Math.round(cardH * 0.47)));
-        const imgX = -imgSize / 2;
-        const imgY = Math.max(18, Math.round(cardH * 0.065));
-        ctx.save();
-        drawRoundedRect(ctx, imgX, imgY, imgSize, imgSize, 28);
-        ctx.clip();
-        const scale = Math.max(imgSize / loadedImage.naturalWidth, imgSize / loadedImage.naturalHeight);
-        const dw = loadedImage.naturalWidth * scale;
-        const dh = loadedImage.naturalHeight * scale;
-        ctx.drawImage(loadedImage, imgX + (imgSize - dw) / 2, imgY + (imgSize - dh) / 2, dw, dh);
-        ctx.restore();
-
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
-        drawRoundedRect(ctx, imgX, imgY, imgSize, imgSize, 28);
-        ctx.stroke();
-
-        wordCenterY = imgY + imgSize + (cardH - (imgY + imgSize)) / 2;
-      }
-    }
-
+    const wordCenterY = cardH / 2;
     const promptWord = isArToDe
       ? (item.card.backText || "").trim()
       : (item.card.frontText || "").trim();
     let fontSize = isArToDe
-      ? hasImg
-        ? promptWord.length > 22
-          ? 44
-          : promptWord.length > 14
-            ? 52
-            : 60
-        : 76
+      ? promptWord.length > 22
+        ? 46
+        : promptWord.length > 14
+          ? 56
+          : 64
       : promptWord.length > 20
-        ? 54
+        ? 50
         : promptWord.length > 13
-          ? 68
-          : 86;
-    if (cardH < 250) fontSize = Math.min(fontSize, 58);
+          ? 62
+          : 74;
+    if (cardH < 130) fontSize = Math.min(fontSize, 52);
     ctx.fillStyle = theme.textPrimary;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.direction = isArToDe ? "rtl" : "ltr";
 
-    while (fontSize > 32) {
+    while (fontSize > 30) {
       ctx.font = `800 ${fontSize}px ${fontStack}`;
       if (ctx.measureText(promptWord).width <= cardW - 90) break;
       fontSize -= 4;
@@ -865,7 +951,7 @@ function drawReelFrame(
     const boxH = Math.round(54 * hScale);
     const displayHandle = pageHandle.trim();
 
-    if (displayHandle || selectedPart === "handle") {
+    if (displayHandle || selectedParts.includes("handle")) {
       ctx.save();
       ctx.translate(cx, ty + boxH / 2);
       ctx.scale(t.scale, t.scale);
@@ -887,7 +973,7 @@ function drawReelFrame(
     }
   }
 
-  // Editor guides (Preview ONLY — selectedPart is null during Export!)
+  // Editor guides (Preview ONLY — selectedParts is empty during Export!)
   if (showCenterGuide) {
     ctx.save();
     ctx.setLineDash([14, 10]);
@@ -900,30 +986,35 @@ function drawReelFrame(
     ctx.restore();
   }
 
-  if (selectedPart) {
-    const activeBox = boxes.find((b) => b.key === selectedPart);
-    if (activeBox) {
+  if (selectedParts.length > 0) {
+    const primaryKey = selectedParts[selectedParts.length - 1];
+    selectedParts.forEach((partKey) => {
+      const activeBox = boxes.find((b) => b.key === partKey);
+      if (!activeBox) return;
+      const isPrimary = partKey === primaryKey;
       ctx.save();
       ctx.setLineDash([14, 10]);
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "#38BDF8";
+      ctx.lineWidth = isPrimary ? 4 : 3;
+      ctx.strokeStyle = isPrimary ? "#38BDF8" : "rgba(56, 189, 248, 0.78)";
       drawRoundedRect(ctx, activeBox.x - 10, activeBox.y - 10, activeBox.w + 20, activeBox.h + 20, 22);
       ctx.stroke();
 
-      // Bottom height resize grip pill
-      ctx.setLineDash([]);
-      const gripW = 110;
-      const gripH = 18;
-      const gripX = activeBox.x + activeBox.w / 2 - gripW / 2;
-      const gripY = activeBox.y + activeBox.h + 10 - gripH / 2;
-      ctx.fillStyle = "#0EA5E9";
-      drawRoundedRect(ctx, gripX, gripY, gripW, gripH, 9);
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "#FFFFFF";
-      ctx.stroke();
+      // Bottom height resize grip pill on primary selected part
+      if (isPrimary) {
+        ctx.setLineDash([]);
+        const gripW = 110;
+        const gripH = 18;
+        const gripX = activeBox.x + activeBox.w / 2 - gripW / 2;
+        const gripY = activeBox.y + activeBox.h + 10 - gripH / 2;
+        ctx.fillStyle = "#0EA5E9";
+        drawRoundedRect(ctx, gripX, gripY, gripW, gripH, 9);
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.stroke();
+      }
       ctx.restore();
-    }
+    });
   }
 
   return boxes;
@@ -939,6 +1030,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const { authFetch } = useAuth();
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const cardImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const inFlightImagesRef = useRef<Map<string, Promise<HTMLImageElement | null>>>(new Map());
   const audioBytesRef = useRef<Map<string, ArrayBuffer>>(new Map());
   const inFlightVoiceRef = useRef<Map<string, Promise<ArrayBuffer | null>>>(new Map());
   const decodedVoiceCacheRef = useRef<WeakMap<AudioContext, Map<string, AudioBuffer>>>(new WeakMap());
@@ -947,14 +1040,16 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const previewTimeRef = useRef<number>(0);
   const partBoxesRef = useRef<PartBoundingBox[]>([]);
   const dragStateRef = useRef<{
-    part: ReelPartKey;
+    primaryPart: ReelPartKey;
+    parts: ReelPartKey[];
     mode: "move" | "resizeHeight";
     startCanvasX: number;
     startCanvasY: number;
-    origX: number;
-    origY: number;
-    origHeightScale: number;
+    origTransforms: Partial<Record<ReelPartKey, ReelPartTransform>>;
     origBoxH: number;
+    initialLayoutSnapshot: ReelsLayoutConfig;
+    moved: boolean;
+    toggleOffOnClick?: ReelPartKey | null;
   } | null>(null);
 
   const [questions, setQuestions] = useState<ReelQuestionItem[]>([]);
@@ -975,6 +1070,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     return "alexandria";
   });
   const [fontRevision, setFontRevision] = useState<number>(0);
+  const [imageRevision, setImageRevision] = useState<number>(0);
   const [countdownSec, setCountdownSec] = useState<number>(3);
   const [revealSec] = useState<number>(2.0);
   const [enableVoice, setEnableVoice] = useState<boolean>(true);
@@ -1004,9 +1100,33 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   });
 
   const [layout, setLayout] = useState<ReelsLayoutConfig>(() => loadSavedLayout(templateId));
-  const [selectedPart, setSelectedPart] = useState<ReelPartKey | null>("wordCard");
+  const [layoutUndoStack, setLayoutUndoStack] = useState<ReelsLayoutConfig[]>([]);
+  const [layoutPresets, setLayoutPresets] = useState<ReelLayoutPreset[]>(() => loadLayoutPresets());
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [isAddingPreset, setIsAddingPreset] = useState<boolean>(false);
+  const [newPresetName, setNewPresetName] = useState<string>("");
+  const [selectedParts, setSelectedParts] = useState<ReelPartKey[]>(["wordCard"]);
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [showCenterGuide, setShowCenterGuide] = useState<boolean>(false);
+
+  const primarySelectedPart: ReelPartKey | null =
+    selectedParts.length > 0 ? selectedParts[selectedParts.length - 1] : null;
+
+  const pushLayoutUndo = useCallback((snapshot: ReelsLayoutConfig) => {
+    setLayoutUndoStack((prev) => [...prev.slice(-24), structuredClone(snapshot)]);
+    setActivePresetId(null);
+  }, []);
+
+  const handleUndoLayout = useCallback(() => {
+    setLayoutUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setLayout(structuredClone(last));
+      setActivePresetId(null);
+      return prev.slice(0, -1);
+    });
+  }, []);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [previewTime, setPreviewTimeState] = useState<number>(0);
@@ -1094,10 +1214,47 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     } catch {}
   }, [layout, templateId]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(layoutPresets));
+    } catch {}
+  }, [layoutPresets]);
+
+  const handleSavePreset = useCallback(() => {
+    const trimmed = newPresetName.trim() || `ترتيب ${layoutPresets.length + 1}`;
+    const preset: ReelLayoutPreset = {
+      id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
+      layout: structuredClone(layout),
+      templateId,
+      createdAt: Date.now(),
+    };
+    setLayoutPresets((prev) => [preset, ...prev]);
+    setActivePresetId(preset.id);
+    setNewPresetName("");
+    setIsAddingPreset(false);
+  }, [newPresetName, layoutPresets.length, layout, templateId]);
+
+  const handleApplyPreset = useCallback(
+    (preset: ReelLayoutPreset) => {
+      pushLayoutUndo(layout);
+      setLayout(sanitizeLayoutConfig(preset.layout, templateId));
+      setActivePresetId(preset.id);
+    },
+    [layout, pushLayoutUndo, templateId]
+  );
+
+  const handleDeletePreset = useCallback((id: string) => {
+    setLayoutPresets((prev) => prev.filter((p) => p.id !== id));
+    setActivePresetId((curr) => (curr === id ? null : curr));
+  }, []);
+
   const handleSelectTemplate = useCallback(
     (nextTpl: ReelTemplateId) => {
       setTemplateId(nextTpl);
       setLayout(loadSavedLayout(nextTpl));
+      setLayoutUndoStack([]);
+      setActivePresetId(null);
       setVoiceTiming(nextTpl === "quiz_ar_to_de" ? "answer" : "question");
       setPreviewTime(0);
       setIsPlaying(false);
@@ -1133,54 +1290,169 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const slideDuration = countdownSec + revealSec;
   const totalDuration = activeItems.length * slideDuration;
 
+  const decodeImageFromSrc = (src: string, crossOrigin?: string): Promise<HTMLImageElement | null> =>
+    new Promise((resolve) => {
+      const el = new Image();
+      if (crossOrigin) el.crossOrigin = crossOrigin;
+      el.onload = () => {
+        if (el.naturalWidth > 0) resolve(el);
+        else resolve(null);
+      };
+      el.onerror = () => resolve(null);
+      el.src = src;
+    });
+
   const loadSafeImage = useCallback(
     async (url: string): Promise<HTMLImageElement | null> => {
-      if (!url) return null;
-      if (loadedImagesRef.current.has(url)) {
-        return loadedImagesRef.current.get(url) || null;
+      const cleanUrl = (url || "").trim();
+      if (!cleanUrl) return null;
+      const existing = loadedImagesRef.current.get(cleanUrl);
+      if (existing && existing.complete && existing.naturalWidth > 0) {
+        return existing;
       }
-      try {
-        let fetchUrl = url;
-        if (url.startsWith("http://") || url.startsWith("https://")) {
-          fetchUrl = `/api/reels/image-proxy?url=${encodeURIComponent(url)}`;
+      const pending = inFlightImagesRef.current.get(cleanUrl);
+      if (pending) return pending;
+
+      const job = (async (): Promise<HTMLImageElement | null> => {
+        // 1. Data URL or Blob URL -> decode directly
+        if (cleanUrl.startsWith("data:") || cleanUrl.startsWith("blob:")) {
+          const direct = await decodeImageFromSrc(cleanUrl);
+          if (direct) {
+            loadedImagesRef.current.set(cleanUrl, direct);
+            return direct;
+          }
+          return null;
         }
-        const res = await authFetch(fetchUrl);
-        if (!res.ok) return null;
-        const blob = await res.blob();
-        const objUrl = URL.createObjectURL(blob);
-        const img = await new Promise<HTMLImageElement | null>((resolve) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => resolve(null);
-          el.src = objUrl;
-        });
-        if (img) {
-          loadedImagesRef.current.set(url, img);
+
+        // 2. Same-origin / relative path -> fetch via authFetch
+        if (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
+          try {
+            const res = await authFetch(cleanUrl);
+            if (res.ok) {
+              const blob = await res.blob();
+              if (blob.size > 0) {
+                const objUrl = URL.createObjectURL(blob);
+                const img = await decodeImageFromSrc(objUrl);
+                if (img) {
+                  loadedImagesRef.current.set(cleanUrl, img);
+                  return img;
+                }
+              }
+            }
+          } catch {}
+        } else {
+          // 3. External URL -> try authenticated Reels proxy, then public proxy, then direct CORS image
+          const proxyCandidates = [
+            { url: `/api/reels/image-proxy?url=${encodeURIComponent(cleanUrl)}`, auth: true },
+            { url: `/api/proxy-image?url=${encodeURIComponent(cleanUrl)}`, auth: false },
+          ];
+          for (const candidate of proxyCandidates) {
+            try {
+              const res = candidate.auth ? await authFetch(candidate.url) : await fetch(candidate.url);
+              if (!res.ok) continue;
+              const blob = await res.blob();
+              if (blob.size === 0) continue;
+              const objUrl = URL.createObjectURL(blob);
+              const img = await decodeImageFromSrc(objUrl);
+              if (img) {
+                loadedImagesRef.current.set(cleanUrl, img);
+                return img;
+              }
+            } catch {}
+          }
+
+          // Final fallback: direct CORS load if host allows Access-Control-Allow-Origin: *
+          const corsDirect = await decodeImageFromSrc(cleanUrl, "anonymous");
+          if (corsDirect) {
+            loadedImagesRef.current.set(cleanUrl, corsDirect);
+            return corsDirect;
+          }
         }
-        return img;
-      } catch {
         return null;
-      }
+      })().finally(() => {
+        inFlightImagesRef.current.delete(cleanUrl);
+      });
+
+      inFlightImagesRef.current.set(cleanUrl, job);
+      return job;
     },
     [authFetch]
   );
 
-  useEffect(() => {
-    if (!isOpen || !showImages) return;
-    let cancelled = false;
-    (async () => {
-      for (const item of activeItems) {
-        if (cancelled) return;
-        const imgUrl = item.card.frontImage;
-        if (imgUrl) {
-          await loadSafeImage(imgUrl);
-        }
+  const loadCardImage = useCallback(
+    async (card: Flashcard): Promise<HTMLImageElement | null> => {
+      const cardKey = getCardImageMapKey(card);
+      const cached = cardImagesRef.current.get(cardKey);
+      if (cached && cached.complete && cached.naturalWidth > 0) {
+        return cached;
       }
-    })();
+      const inFlightKey = `card::${cardKey}`;
+      const pending = inFlightImagesRef.current.get(inFlightKey);
+      if (pending) return pending;
+
+      const job = (async (): Promise<HTMLImageElement | null> => {
+        const candidates = getCardImageCandidates(card);
+        for (const candidateUrl of candidates) {
+          const img = await loadSafeImage(candidateUrl);
+          if (img) {
+            cardImagesRef.current.set(cardKey, img);
+            return img;
+          }
+        }
+
+        // If card had no working saved image, search cleanly for a fallback photo
+        const searchTerm =
+          getCardSpokenText(card, false) ||
+          stripWordEmojis(card.frontText || "") ||
+          stripWordEmojis(card.backText || "");
+        if (searchTerm) {
+          try {
+            const searchRes = await fetch(
+              `/api/images?q=${encodeURIComponent(searchTerm)}&provider=duckduckgo`
+            );
+            if (searchRes.ok) {
+              const data = await searchRes.json();
+              const hits: Array<{ webformatURL?: string; largeImageURL?: string }> = Array.isArray(data?.hits)
+                ? data.hits
+                : [];
+              for (const hit of hits.slice(0, 4)) {
+                const hitUrl = hit.webformatURL || hit.largeImageURL;
+                if (!hitUrl) continue;
+                const img = await loadSafeImage(hitUrl);
+                if (img) {
+                  cardImagesRef.current.set(cardKey, img);
+                  return img;
+                }
+              }
+            }
+          } catch {}
+        }
+        return null;
+      })().finally(() => {
+        inFlightImagesRef.current.delete(inFlightKey);
+      });
+
+      inFlightImagesRef.current.set(inFlightKey, job);
+      return job;
+    },
+    [loadSafeImage]
+  );
+
+  useEffect(() => {
+    if (!isOpen || !showImages || activeItems.length === 0) return;
+    let cancelled = false;
+    Promise.all(
+      activeItems.map(async (item) => {
+        const img = await loadCardImage(item.card);
+        if (img && !cancelled) {
+          setImageRevision((r) => r + 1);
+        }
+      })
+    ).catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [isOpen, showImages, activeItems, loadSafeImage]);
+  }, [isOpen, showImages, activeItems, loadCardImage]);
 
   const ensureVoiceArrayBuffer = useCallback(
     async (text: string, lang: string): Promise<ArrayBuffer | null> => {
@@ -1413,10 +1685,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
     const slideElapsed = clamped - slideIndex * slideDuration;
     const item = activeItems[slideIndex];
-    const img =
-      showImages && item.card.frontImage
-        ? loadedImagesRef.current.get(item.card.frontImage) || null
-        : null;
+    const img = showImages
+      ? cardImagesRef.current.get(getCardImageMapKey(item.card)) ||
+        (item.card.frontImage ? loadedImagesRef.current.get(item.card.frontImage) || null : null)
+      : null;
 
     partBoxesRef.current = drawReelFrame(ctx, 1080, 1920, {
       item,
@@ -1431,7 +1703,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       pageHandle,
       loadedImage: img,
       layout,
-      selectedPart: !isPlaying && !isExporting ? selectedPart : null,
+      selectedParts: !isPlaying && !isExporting ? selectedParts : [],
       showCenterGuide: isDragging && showCenterGuide,
     });
   }, [
@@ -1445,10 +1717,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     templateId,
     fontId,
     fontRevision,
+    imageRevision,
     pageHandle,
     showImages,
     layout,
-    selectedPart,
+    selectedParts,
     isPlaying,
     isExporting,
     isDragging,
@@ -1470,23 +1743,28 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     if (isPlaying || isExporting || activeItems.length === 0) return;
     const pt = getCanvasPoint(e);
 
-    // Check bottom height-resize grip of currently selected part first
-    if (selectedPart) {
-      const activeBox = partBoxesRef.current.find((b) => b.key === selectedPart);
+    // Check bottom height-resize grip of primary selected part first
+    if (primarySelectedPart) {
+      const activeBox = partBoxesRef.current.find((b) => b.key === primarySelectedPart);
       if (activeBox) {
         const gripCenterX = activeBox.x + activeBox.w / 2;
         const gripCenterY = activeBox.y + activeBox.h + 10;
         if (Math.abs(pt.x - gripCenterX) <= 85 && Math.abs(pt.y - gripCenterY) <= 28) {
+          const origTransforms: Partial<Record<ReelPartKey, ReelPartTransform>> = {};
+          selectedParts.forEach((k) => {
+            origTransforms[k] = { ...layout[k] };
+          });
           setIsDragging(true);
           dragStateRef.current = {
-            part: selectedPart,
+            primaryPart: primarySelectedPart,
+            parts: [...selectedParts],
             mode: "resizeHeight",
             startCanvasX: pt.x,
             startCanvasY: pt.y,
-            origX: layout[selectedPart].x,
-            origY: layout[selectedPart].y,
-            origHeightScale: layout[selectedPart].heightScale ?? 1,
+            origTransforms,
             origBoxH: Math.max(40, activeBox.h),
+            initialLayoutSnapshot: structuredClone(layout),
+            moved: false,
           };
           e.currentTarget.setPointerCapture(e.pointerId);
           return;
@@ -1500,20 +1778,48 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       (b) => pt.x >= b.x - 16 && pt.x <= b.x + b.w + 16 && pt.y >= b.y - 16 && pt.y <= b.y + b.h + 16
     );
     if (!hit) {
-      setSelectedPart(null);
+      setSelectedParts([]);
       return;
     }
-    setSelectedPart(hit.key);
+
+    const additive = isMultiSelectMode || e.shiftKey || e.ctrlKey || e.metaKey;
+    let nextSelected: ReelPartKey[];
+    let toggleOffOnClick: ReelPartKey | null = null;
+
+    if (additive) {
+      if (selectedParts.includes(hit.key)) {
+        nextSelected = selectedParts;
+        if (selectedParts.length > 1) {
+          toggleOffOnClick = hit.key;
+        }
+      } else {
+        nextSelected = [...selectedParts, hit.key];
+      }
+    } else if (selectedParts.includes(hit.key) && selectedParts.length > 1) {
+      // Keep multi-selection intact so user can drag the selected group directly
+      nextSelected = selectedParts;
+    } else {
+      nextSelected = [hit.key];
+    }
+
+    setSelectedParts(nextSelected);
+    const origTransforms: Partial<Record<ReelPartKey, ReelPartTransform>> = {};
+    nextSelected.forEach((k) => {
+      origTransforms[k] = { ...layout[k] };
+    });
+
     setIsDragging(true);
     dragStateRef.current = {
-      part: hit.key,
+      primaryPart: hit.key,
+      parts: nextSelected,
       mode: "move",
       startCanvasX: pt.x,
       startCanvasY: pt.y,
-      origX: layout[hit.key].x,
-      origY: layout[hit.key].y,
-      origHeightScale: layout[hit.key].heightScale ?? 1,
+      origTransforms,
       origBoxH: Math.max(40, hit.h),
+      initialLayoutSnapshot: structuredClone(layout),
+      moved: false,
+      toggleOffOnClick,
     };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -1524,42 +1830,70 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     const pt = getCanvasPoint(e);
     const dx = pt.x - drag.startCanvasX;
     const dy = pt.y - drag.startCanvasY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      drag.moved = true;
+    }
 
     if (drag.mode === "resizeHeight") {
-      const baseH = drag.origBoxH / Math.max(0.6, drag.origHeightScale);
-      const nextHeightScale = Math.min(
+      const primaryOrig = drag.origTransforms[drag.primaryPart];
+      if (!primaryOrig) return;
+      const origHS = primaryOrig.heightScale ?? 1;
+      const baseH = drag.origBoxH / Math.max(0.6, origHS);
+      const nextPrimaryHS = Math.min(
         1.65,
         Math.max(0.6, Number(((drag.origBoxH + dy) / baseH).toFixed(2)))
       );
-      setLayout((prev) => ({
-        ...prev,
-        [drag.part]: {
-          ...prev[drag.part],
-          heightScale: nextHeightScale,
-        },
-      }));
+      const deltaHS = nextPrimaryHS - origHS;
+
+      setLayout((prev) => {
+        const next = { ...prev };
+        drag.parts.forEach((k) => {
+          const orig = drag.origTransforms[k];
+          if (!orig) return;
+          const base = orig.heightScale ?? 1;
+          next[k] = {
+            ...prev[k],
+            heightScale: Math.min(1.65, Math.max(0.6, Number((base + deltaHS).toFixed(2)))),
+          };
+        });
+        return next;
+      });
       return;
     }
 
-    let nextX = Math.max(-420, Math.min(420, Math.round(drag.origX + dx)));
-    const nextY = Math.max(40, Math.min(1860, Math.round(drag.origY + dy)));
+    const primaryOrig = drag.origTransforms[drag.primaryPart];
+    if (!primaryOrig) return;
 
-    const nearCenter = Math.abs(nextX) < 24;
-    if (nearCenter) nextX = 0;
+    const rawPrimaryNextX = Math.max(-420, Math.min(420, Math.round(primaryOrig.x + dx)));
+    const nearCenter = Math.abs(rawPrimaryNextX) < 24;
+    const effectiveDx = nearCenter ? -primaryOrig.x : dx;
     setShowCenterGuide(nearCenter);
 
-    setLayout((prev) => ({
-      ...prev,
-      [drag.part]: {
-        ...prev[drag.part],
-        x: nextX,
-        y: nextY,
-      },
-    }));
+    setLayout((prev) => {
+      const next = { ...prev };
+      drag.parts.forEach((k) => {
+        const orig = drag.origTransforms[k];
+        if (!orig) return;
+        const nextX = Math.max(-420, Math.min(420, Math.round(orig.x + effectiveDx)));
+        const nextY = Math.max(40, Math.min(1860, Math.round(orig.y + dy)));
+        next[k] = {
+          ...prev[k],
+          x: nextX,
+          y: nextY,
+        };
+      });
+      return next;
+    });
   };
 
   const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (dragStateRef.current) {
+    const drag = dragStateRef.current;
+    if (drag) {
+      if (drag.moved) {
+        pushLayoutUndo(drag.initialLayoutSnapshot);
+      } else if (drag.toggleOffOnClick) {
+        setSelectedParts((prev) => prev.filter((k) => k !== drag.toggleOffOnClick));
+      }
       dragStateRef.current = null;
       setIsDragging(false);
       setShowCenterGuide(false);
@@ -1772,10 +2106,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       await ensureCanvasFontLoaded(fontId);
       const slideAssets = await Promise.all(
         activeItems.map(async (item) => {
-          const img =
-            showImages && item.card.frontImage
-              ? await loadSafeImage(item.card.frontImage)
-              : null;
+          const img = showImages ? await loadCardImage(item.card) : null;
           const spoken = getCardSpokenText(item.card, voiceWithArticle);
           const voiceBuf = enableVoice
             ? await decodeVoiceBuffer(exportCtx, spoken, item.card.frontLang || "de")
@@ -1881,7 +2212,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             pageHandle,
             loadedImage: slideAssets[slideIndex]?.img || null,
             layout,
-            selectedPart: null,
+            selectedParts: [],
             showCenterGuide: false,
           });
 
@@ -2027,41 +2358,98 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
         {/* RIGHT SIDE IN RTL: Interactive 9:16 Video Preview & Layout Editor */}
         <div className="lg:col-span-5 h-auto lg:h-full min-h-0 bg-slate-100/95 p-3 sm:p-4 flex flex-col items-center justify-between gap-2.5 border-b lg:border-b-0 lg:border-l border-slate-200 lg:overflow-hidden shrink-0">
-          {/* Part Selector & Size + Height Bar */}
+          {/* Part Selector, Group Move, Presets & Size + Height Bar */}
           <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-2.5 space-y-2 shrink-0 shadow-2xs">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center justify-between gap-1.5 flex-wrap">
               <div className="flex items-center gap-1 text-[11px] font-black text-slate-700">
                 <Move className="w-3.5 h-3.5 text-blue-600" />
-                <span>اسحب العنصر أو الحافة السفلية للتعديل:</span>
+                <span>
+                  {selectedParts.length > 1
+                    ? `تحريك ${selectedParts.length} عناصر سوياً:`
+                    : "اسحب العنصر أو الحافة السفلية:"}
+                </span>
               </div>
+              <div className="flex items-center gap-1 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleUndoLayout}
+                  disabled={layoutUndoStack.length === 0}
+                  title="تراجع عن آخر تعديل في الترتيب"
+                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Undo2 className="w-3 h-3" />
+                  <span>تراجع</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushLayoutUndo(layout);
+                    setLayout(getDefaultLayoutForTemplate(templateId));
+                  }}
+                  title="إرجاع الترتيب الافتراضي للقالب"
+                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>إعادة الترتيب</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {PART_LABELS.map((p) => {
+                const isSel = selectedParts.includes(p.key);
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    onClick={(e) => {
+                      const additive = isMultiSelectMode || e.shiftKey || e.ctrlKey || e.metaKey;
+                      if (additive) {
+                        setSelectedParts((prev) =>
+                          prev.includes(p.key) ? prev.filter((k) => k !== p.key) : [...prev, p.key]
+                        );
+                      } else {
+                        setSelectedParts([p.key]);
+                      }
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-black border transition-colors cursor-pointer ${
+                      isSel
+                        ? "bg-sky-500 border-sky-600 text-white"
+                        : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+
               <button
                 type="button"
-                onClick={() => setLayout(getDefaultLayoutForTemplate(templateId))}
-                className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                onClick={() => setIsMultiSelectMode((m) => !m)}
+                title="تحديد أكثر من عنصر لتحريكهم معاً"
+                className={`px-2 py-1 rounded-lg text-[10px] font-black border flex items-center gap-1 transition-colors cursor-pointer mr-auto ${
+                  isMultiSelectMode
+                    ? "bg-indigo-600 border-indigo-700 text-white"
+                    : "bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100"
+                }`}
               >
-                <RotateCcw className="w-3 h-3" />
-                <span>إعادة الترتيب</span>
+                <Layers className="w-3 h-3" />
+                <span>تحديد متعدد</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const allKeys = PART_LABELS.map((p) => p.key);
+                  setSelectedParts((prev) => (prev.length === allKeys.length ? [allKeys[1]] : allKeys));
+                }}
+                className="px-2 py-1 rounded-lg text-[10px] font-black border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 cursor-pointer"
+              >
+                {selectedParts.length === PART_LABELS.length ? "عنصر واحد" : "الكل"}
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1">
-              {PART_LABELS.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() => setSelectedPart(p.key)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-colors cursor-pointer ${
-                    selectedPart === p.key
-                      ? "bg-sky-500 border-sky-600 text-white"
-                      : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-
-            {selectedPart && (
+            {primarySelectedPart && (
               <div className="space-y-1.5 pt-0.5">
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-bold text-slate-600 w-12 shrink-0">الحجم:</span>
@@ -2070,27 +2458,35 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     min={0.6}
                     max={1.45}
                     step={0.05}
-                    value={layout[selectedPart].scale}
+                    value={layout[primarySelectedPart].scale}
+                    onPointerDown={() => pushLayoutUndo(layout)}
                     onChange={(e) => {
                       const val = parseFloat(e.target.value);
-                      setLayout((prev) => ({
-                        ...prev,
-                        [selectedPart]: { ...prev[selectedPart], scale: val },
-                      }));
+                      setLayout((prev) => {
+                        const next = { ...prev };
+                        selectedParts.forEach((k) => {
+                          next[k] = { ...prev[k], scale: val };
+                        });
+                        return next;
+                      });
                     }}
                     className="flex-1 accent-sky-600 cursor-pointer"
                   />
                   <span className="text-[11px] font-black text-slate-800 w-10 text-left tabular-nums">
-                    {Math.round(layout[selectedPart].scale * 100)}%
+                    {Math.round(layout[primarySelectedPart].scale * 100)}%
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      setLayout((prev) => ({
-                        ...prev,
-                        [selectedPart]: { ...prev[selectedPart], x: 0 },
-                      }))
-                    }
+                    onClick={() => {
+                      pushLayoutUndo(layout);
+                      setLayout((prev) => {
+                        const next = { ...prev };
+                        selectedParts.forEach((k) => {
+                          next[k] = { ...prev[k], x: 0 };
+                        });
+                        return next;
+                      });
+                    }}
                     title="توسيط أفقي"
                     className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-black flex items-center gap-1 cursor-pointer shrink-0"
                   >
@@ -2106,27 +2502,35 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     min={0.6}
                     max={1.65}
                     step={0.05}
-                    value={layout[selectedPart].heightScale ?? 1}
+                    value={layout[primarySelectedPart].heightScale ?? 1}
+                    onPointerDown={() => pushLayoutUndo(layout)}
                     onChange={(e) => {
                       const val = parseFloat(e.target.value);
-                      setLayout((prev) => ({
-                        ...prev,
-                        [selectedPart]: { ...prev[selectedPart], heightScale: val },
-                      }));
+                      setLayout((prev) => {
+                        const next = { ...prev };
+                        selectedParts.forEach((k) => {
+                          next[k] = { ...prev[k], heightScale: val };
+                        });
+                        return next;
+                      });
                     }}
                     className="flex-1 accent-indigo-600 cursor-pointer"
                   />
                   <span className="text-[11px] font-black text-slate-800 w-10 text-left tabular-nums">
-                    {Math.round((layout[selectedPart].heightScale ?? 1) * 100)}%
+                    {Math.round((layout[primarySelectedPart].heightScale ?? 1) * 100)}%
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      setLayout((prev) => ({
-                        ...prev,
-                        [selectedPart]: { ...prev[selectedPart], heightScale: 1, scale: 1 },
-                      }))
-                    }
+                    onClick={() => {
+                      pushLayoutUndo(layout);
+                      setLayout((prev) => {
+                        const next = { ...prev };
+                        selectedParts.forEach((k) => {
+                          next[k] = { ...prev[k], heightScale: 1, scale: 1 };
+                        });
+                        return next;
+                      });
+                    }}
                     title="إرجاع الحجم والارتفاع الافتراضي"
                     className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black cursor-pointer shrink-0"
                   >
@@ -2135,6 +2539,91 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Presets Bar: Save current layout & restore anytime */}
+            <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[10px] font-black text-slate-500">البريسيتات المحفوظة:</span>
+                {!isAddingPreset ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewPresetName(`ترتيب ${layoutPresets.length + 1}`);
+                      setIsAddingPreset(true);
+                    }}
+                    className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                  >
+                    <BookmarkPlus className="w-3 h-3" />
+                    <span>حفظ كـ بريسيت</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1 flex-1 justify-end">
+                    <input
+                      type="text"
+                      value={newPresetName}
+                      onChange={(e) => setNewPresetName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleSavePreset();
+                        if (e.key === "Escape") setIsAddingPreset(false);
+                      }}
+                      placeholder="اسم البريسيت..."
+                      autoFocus
+                      className="w-32 sm:w-40 px-2 py-1 rounded-lg border border-emerald-300 text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSavePreset}
+                      className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black cursor-pointer"
+                    >
+                      حفظ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingPreset(false)}
+                      className="px-1.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-black cursor-pointer"
+                    >
+                      إلغاء
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {layoutPresets.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap max-h-16 overflow-y-auto">
+                  {layoutPresets.map((preset) => (
+                    <div
+                      key={preset.id}
+                      className={`inline-flex items-center rounded-lg border text-[10px] font-black overflow-hidden transition-colors ${
+                        activePresetId === preset.id
+                          ? "bg-emerald-600 border-emerald-700 text-white"
+                          : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPreset(preset)}
+                        className="px-2 py-1 cursor-pointer"
+                        title="استرجاع هذا الترتيب"
+                      >
+                        {preset.name}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePreset(preset.id)}
+                        title="حذف البريسيت"
+                        className={`px-1.5 py-1 border-r cursor-pointer ${
+                          activePresetId === preset.id
+                            ? "border-emerald-500 hover:bg-emerald-700 text-emerald-100"
+                            : "border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-400"
+                        }`}
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Exact 1080x1920 Preview Canvas filling full available vertical height */}

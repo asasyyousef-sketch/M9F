@@ -73,28 +73,59 @@ export function registerReelsRoutes(app: express.Express) {
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
+    const timer = setTimeout(() => controller.abort(), 12000);
     try {
       const imgRes = await fetch(parsed.toString(), {
         signal: controller.signal,
+        redirect: "follow",
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; StudySmarterReels/1.0)",
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9,ar;q=0.8,de;q=0.7",
+          Referer: `${parsed.origin}/`,
         },
       });
       if (!imgRes.ok) {
         return res.status(502).json({ error: "Failed to fetch image" });
       }
-      const ctype = (imgRes.headers.get("content-type") || "").toLowerCase();
-      if (!ctype.startsWith("image/")) {
-        return res.status(415).json({ error: "Not an image" });
-      }
+      const rawCtype = (imgRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      const looksLikeImagePath = /\.(png|jpe?g|webp|gif|bmp|avif|svg)(\?|#|$)/i.test(parsed.pathname);
+      const isAllowedType =
+        rawCtype.startsWith("image/") ||
+        ((rawCtype === "" || rawCtype === "application/octet-stream" || rawCtype === "binary/octet-stream") &&
+          looksLikeImagePath);
+
       const arrayBuf = await imgRes.arrayBuffer();
-      if (arrayBuf.byteLength > 8 * 1024 * 1024) {
+      if (arrayBuf.byteLength === 0) {
+        return res.status(502).json({ error: "Empty image response" });
+      }
+      if (arrayBuf.byteLength > 10 * 1024 * 1024) {
         return res.status(413).json({ error: "Image too large" });
       }
-      res.setHeader("Content-Type", ctype);
+
+      const bytes = Buffer.from(arrayBuf);
+      // Detect image magic bytes if server returned octet-stream
+      let resolvedType = rawCtype;
+      if (!resolvedType.startsWith("image/")) {
+        const isPng = bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+        const isJpg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+        const isGif = bytes.length >= 3 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;
+        const isWebp =
+          bytes.length >= 12 &&
+          bytes.toString("ascii", 0, 4) === "RIFF" &&
+          bytes.toString("ascii", 8, 12) === "WEBP";
+        if (isPng) resolvedType = "image/png";
+        else if (isJpg) resolvedType = "image/jpeg";
+        else if (isGif) resolvedType = "image/gif";
+        else if (isWebp) resolvedType = "image/webp";
+        else if (isAllowedType) resolvedType = "image/jpeg";
+        else return res.status(415).json({ error: "Not an image" });
+      }
+
+      res.setHeader("Content-Type", resolvedType);
       res.setHeader("Cache-Control", "private, max-age=3600");
-      return res.send(Buffer.from(arrayBuf));
+      return res.send(bytes);
     } catch {
       return res.status(502).json({ error: "Image proxy timeout or error" });
     } finally {
