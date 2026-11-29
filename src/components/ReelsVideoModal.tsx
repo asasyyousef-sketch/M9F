@@ -1119,86 +1119,66 @@ function drawReelFrame(
     });
   }
 
-  // 5. PART: TIMER (Sleek clock icon + countdown HUD, switches to reveal badge)
+  // 5. PART: TIMER (Sleek clock icon + countdown HUD, stays clean without turning green on reveal)
   {
     const t = layout.timer;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const boxW = Math.max(150, Math.min(960, Math.round(230 * wScale)));
+    const boxW = Math.max(160, Math.min(960, Math.round(260 * wScale)));
     const boxH = Math.max(52, Math.min(240, Math.round(64 * hScale)));
 
     ctx.save();
     ctx.translate(cx, ty + boxH / 2);
     ctx.scale(t.scale, t.scale);
 
+    const sizeScale = Math.min(1.45, Math.max(0.7, hScale));
+    const iconR = Math.round(23 * sizeScale);
+    const strokeW = Math.max(3, 4.5 * sizeScale);
+    const timerFont = Math.round(38 * sizeScale);
+    ctx.font = `800 ${timerFont}px ${fontStack}`;
+    const labelTxt = `${countdownRemaining} ث`;
+    const txtW = ctx.measureText(labelTxt).width;
+    const gap = Math.round(30 * Math.min(1.6, Math.max(0.8, wScale)));
+    const totalContentW = iconR * 2 + strokeW + gap + txtW;
+    const iconCx = -totalContentW / 2 + iconR + strokeW / 2;
+
+    // Clean cyan clock ring + progress wipe hint
+    ctx.beginPath();
+    ctx.arc(iconCx, 0, iconR, 0, Math.PI * 2);
+    ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.22)" : "rgba(29, 200, 255, 0.32)";
+    ctx.lineWidth = strokeW;
+    ctx.stroke();
+
     if (!isReveal) {
-      const sizeScale = Math.min(1.45, Math.max(0.7, hScale));
-      const iconR = Math.round(23 * sizeScale);
-      const timerFont = Math.round(38 * sizeScale);
-      ctx.font = `800 ${timerFont}px ${fontStack}`;
-      const labelTxt = `${countdownRemaining} ث`;
-      const txtW = ctx.measureText(labelTxt).width;
-      const gap = Math.round(16 * Math.min(1.6, Math.max(0.75, wScale)));
-      const totalContentW = iconR * 2 + gap + txtW;
-      const iconCx = -totalContentW / 2 + iconR;
-
-      // Clean cyan clock ring + progress wipe hint
-      ctx.beginPath();
-      ctx.arc(iconCx, 0, iconR, 0, Math.PI * 2);
-      ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.22)" : "rgba(29, 200, 255, 0.28)";
-      ctx.lineWidth = Math.max(3, 4.5 * sizeScale);
-      ctx.stroke();
-
       const startAngle = -Math.PI / 2;
       const endAngle = startAngle + Math.PI * 2 * (1 - countdownProgress);
       ctx.beginPath();
       ctx.arc(iconCx, 0, iconR, startAngle, endAngle);
       ctx.strokeStyle = theme.accent;
-      ctx.lineWidth = Math.max(3, 4.5 * sizeScale);
+      ctx.lineWidth = strokeW;
       ctx.lineCap = "round";
       ctx.stroke();
-
-      // Clock hands
-      ctx.beginPath();
-      ctx.moveTo(iconCx, 0);
-      ctx.lineTo(iconCx, -iconR * 0.52);
-      ctx.moveTo(iconCx, 0);
-      ctx.lineTo(iconCx + iconR * 0.42, iconR * 0.24);
-      ctx.strokeStyle = theme.accent;
-      ctx.lineWidth = Math.max(2.5, 4 * sizeScale);
-      ctx.lineCap = "round";
-      ctx.stroke();
-
-      ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.direction = "rtl";
-      ctx.fillText(labelTxt, iconCx + iconR + gap, 2);
-    } else {
-      const revealElapsed = slideElapsed - countdownSec;
-      const popScale = revealElapsed < 0.2 ? 0.92 + (revealElapsed / 0.2) * 0.1 : 1;
-      ctx.scale(popScale, popScale);
-      const rw = Math.max(180, Math.min(920, Math.round(240 * wScale)));
-      const rh = Math.max(48, Math.min(180, Math.round(58 * hScale)));
-      // Keep pill inside left margin if anchored on top-left HUD
-      const offsetX = cx - rw / 2 < 40 ? 40 + rw / 2 - cx : 0;
-      ctx.fillStyle = theme.correctBg;
-      drawRoundedRect(ctx, -rw / 2 + offsetX, -rh / 2, rw, rh, rh / 2);
-      ctx.fill();
-      if (themeId === "cartoon_warm") {
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = "#0F172A";
-        ctx.stroke();
-      }
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = `800 ${Math.round(30 * Math.min(1.3, Math.max(0.75, hScale)))}px ${fontStack}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.direction = "rtl";
-      ctx.fillText("✓ الإجابة", offsetX, 1, rw - 24);
     }
+
+    // Clock hands
+    ctx.beginPath();
+    ctx.moveTo(iconCx, 0);
+    ctx.lineTo(iconCx, -iconR * 0.52);
+    ctx.moveTo(iconCx, 0);
+    ctx.lineTo(iconCx + iconR * 0.42, iconR * 0.24);
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = Math.max(2.5, 4 * sizeScale);
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    ctx.fillText(labelTxt, iconCx + iconR + strokeW / 2 + gap, 2);
+
     ctx.restore();
 
     boxes.push({
