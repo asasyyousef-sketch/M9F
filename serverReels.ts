@@ -167,8 +167,8 @@ export function registerReelsRoutes(app: express.Express) {
           "+genpts",
           "-i",
           inputPath,
-          "-r",
-          "30",
+          "-vf",
+          "fps=30,format=yuv420p",
           "-vsync",
           "cfr",
           "-map",
@@ -178,11 +178,13 @@ export function registerReelsRoutes(app: express.Express) {
           "-c:v",
           "libx264",
           "-preset",
-          "ultrafast",
-          "-tune",
-          "stillimage",
+          "veryfast",
           "-crf",
-          "23",
+          "18",
+          "-g",
+          "60",
+          "-bf",
+          "2",
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -195,7 +197,7 @@ export function registerReelsRoutes(app: express.Express) {
           "+faststart",
           outputPath,
         ],
-        { timeout: 120000 }
+        { timeout: 180000 }
       );
 
       res.setHeader("Content-Type", "video/mp4");

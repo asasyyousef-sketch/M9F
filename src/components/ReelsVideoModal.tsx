@@ -591,6 +591,42 @@ function wrapCanvasText(
   return lines.slice(0, maxLines);
 }
 
+const staticBgCanvasCache = new Map<string, HTMLCanvasElement>();
+
+function getStaticBackgroundCanvas(W: number, H: number, themeId: ReelThemeId): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const key = `${themeId}:${W}x${H}`;
+  const cached = staticBgCanvasCache.get(key);
+  if (cached) return cached;
+
+  const offscreen = document.createElement("canvas");
+  offscreen.width = W;
+  offscreen.height = H;
+  const bctx = offscreen.getContext("2d");
+  if (!bctx) return null;
+
+  const theme = REEL_THEMES[themeId];
+  const grad = bctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, theme.bgTop);
+  grad.addColorStop(1, theme.bgBottom);
+  bctx.fillStyle = grad;
+  bctx.fillRect(0, 0, W, H);
+
+  bctx.save();
+  bctx.globalAlpha = 0.09;
+  bctx.fillStyle = theme.accent;
+  bctx.beginPath();
+  bctx.arc(W * 0.88, H * 0.14, 240, 0, Math.PI * 2);
+  bctx.fill();
+  bctx.beginPath();
+  bctx.arc(W * 0.1, H * 0.84, 280, 0, Math.PI * 2);
+  bctx.fill();
+  bctx.restore();
+
+  staticBgCanvasCache.set(key, offscreen);
+  return offscreen;
+}
+
 function drawReelFrame(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -636,23 +672,28 @@ function drawReelFrame(
   const countdownProgress = Math.min(1, Math.max(0, slideElapsed / countdownSec));
   const boxes: PartBoundingBox[] = [];
 
-  // 1. Background gradient
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, theme.bgTop);
-  grad.addColorStop(1, theme.bgBottom);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
+  // 1. Static cached background gradient + accent circles (bit-identical every frame)
+  const bgCanvas = getStaticBackgroundCanvas(W, H, themeId);
+  if (bgCanvas) {
+    ctx.drawImage(bgCanvas, 0, 0);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, theme.bgTop);
+    grad.addColorStop(1, theme.bgBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
 
-  ctx.save();
-  ctx.globalAlpha = 0.09;
-  ctx.fillStyle = theme.accent;
-  ctx.beginPath();
-  ctx.arc(W * 0.88, H * 0.14, 240, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(W * 0.1, H * 0.84, 280, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = 0.09;
+    ctx.fillStyle = theme.accent;
+    ctx.beginPath();
+    ctx.arc(W * 0.88, H * 0.14, 240, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(W * 0.1, H * 0.84, 280, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // 2. Fixed Top Progress Segments
   const segMargin = 56;
@@ -2315,21 +2356,46 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       keepAliveGain.connect(audioDest);
       keepAliveOsc.start();
 
-      const canvasStream = exportCanvas.captureStream(30);
+      // Use explicit frame pushing when supported so MediaRecorder never captures partial/jittered frames
+      const testStream = exportCanvas.captureStream(0);
+      const testTrack = testStream.getVideoTracks()[0] as
+        | (MediaStreamTrack & { requestFrame?: () => void })
+        | undefined;
+      const supportsManualFrame = typeof testTrack?.requestFrame === "function";
+
+      let canvasStream: MediaStream;
+      let videoTrack: (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+      if (supportsManualFrame) {
+        canvasStream = testStream;
+        videoTrack = testTrack;
+      } else {
+        testStream.getTracks().forEach((tr) => tr.stop());
+        canvasStream = exportCanvas.captureStream(30);
+        videoTrack = canvasStream.getVideoTracks()[0] as
+          | (MediaStreamTrack & { requestFrame?: () => void })
+          | undefined;
+      }
+
       const combinedStream = new MediaStream([
         ...canvasStream.getVideoTracks(),
         ...audioDest.stream.getAudioTracks(),
       ]);
 
+      // Prefer H.264 / VP9 over VP8, and use high bitrate (8-10 Mbps) to prevent background block pumping
       const mimeCandidates = [
-        "video/webm;codecs=vp8,opus",
+        "video/webm;codecs=h264,opus",
         "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
         "video/webm",
       ];
       const supportedMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+      const targetBitrate = Math.min(
+        10_000_000,
+        Math.max(5_500_000, Math.floor((80 * 1024 * 1024 * 8) / Math.max(10, totalDuration)))
+      );
       const recorder = new MediaRecorder(combinedStream, {
         ...(supportedMime ? { mimeType: supportedMime } : {}),
-        videoBitsPerSecond: 2_800_000,
+        videoBitsPerSecond: targetBitrate,
       });
 
       const chunks: Blob[] = [];
@@ -2342,6 +2408,34 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           resolve(new Blob(chunks, { type: supportedMime || "video/webm" }));
         };
       });
+
+      const renderFrameAt = (timeSec: number) => {
+        const clamped = Math.min(Math.max(0, timeSec), Math.max(0.001, totalDuration - 0.001));
+        const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
+        const slideElapsed = clamped - slideIndex * slideDuration;
+        drawReelFrame(ctx, 1080, 1920, {
+          item: activeItems[slideIndex],
+          slideIndex,
+          totalSlides: activeItems.length,
+          slideElapsed,
+          countdownSec,
+          revealSec,
+          themeId,
+          templateId,
+          fontId,
+          pageHandle,
+          loadedImage: slideAssets[slideIndex]?.img || null,
+          layout,
+          selectedParts: [],
+          showCenterGuide: false,
+        });
+        if (supportsManualFrame) {
+          videoTrack?.requestFrame?.();
+        }
+      };
+
+      // Draw frame 0 cleanly before recording starts
+      renderFrameAt(0);
 
       const audioStart = exportCtx.currentTime + 0.08;
       activeItems.forEach((_, sIdx) => {
@@ -2378,37 +2472,51 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       recorder.start(250);
 
       const startPerf = performance.now();
+      const frameIntervalMs = 1000 / 30;
+      let nextFrameDue = startPerf + frameIntervalMs;
+      let lastUiProgress = 0;
+      let lastUiUpdatePerf = startPerf;
+
       await new Promise<void>((resolve) => {
-        const timer = window.setInterval(() => {
-          const elapsed = (performance.now() - startPerf) / 1000;
-          const clamped = Math.min(elapsed, totalDuration);
-          const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
-          const slideElapsed = clamped - slideIndex * slideDuration;
+        let finished = false;
+        let rafId = 0;
+        let fallbackTimer = 0;
 
-          drawReelFrame(ctx, 1080, 1920, {
-            item: activeItems[slideIndex],
-            slideIndex,
-            totalSlides: activeItems.length,
-            slideElapsed,
-            countdownSec,
-            revealSec,
-            themeId,
-            templateId,
-            fontId,
-            pageHandle,
-            loadedImage: slideAssets[slideIndex]?.img || null,
-            layout,
-            selectedParts: [],
-            showCenterGuide: false,
-          });
-
-          setExportProgress(Math.min(88, Math.round((clamped / totalDuration) * 88)));
+        const tick = () => {
+          if (finished) return;
+          const now = performance.now();
+          const elapsed = (now - startPerf) / 1000;
 
           if (elapsed >= totalDuration) {
-            window.clearInterval(timer);
-            resolve();
+            finished = true;
+            window.clearTimeout(fallbackTimer);
+            cancelAnimationFrame(rafId);
+            renderFrameAt(totalDuration);
+            setExportProgress(88);
+            window.setTimeout(resolve, 60);
+            return;
           }
-        }, 33);
+
+          if (now >= nextFrameDue - 2) {
+            renderFrameAt(elapsed);
+            while (nextFrameDue <= now) {
+              nextFrameDue += frameIntervalMs;
+            }
+            const pct = Math.min(88, Math.round((elapsed / totalDuration) * 88));
+            if (pct > lastUiProgress && now - lastUiUpdatePerf >= 220) {
+              lastUiProgress = pct;
+              lastUiUpdatePerf = now;
+              setExportProgress(pct);
+            }
+          }
+
+          rafId = requestAnimationFrame(tick);
+          window.clearTimeout(fallbackTimer);
+          fallbackTimer = window.setTimeout(tick, 40);
+        };
+
+        rafId = requestAnimationFrame(tick);
+        fallbackTimer = window.setTimeout(tick, 40);
       });
 
       try {
@@ -2417,7 +2525,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       recorder.stop();
       const webmBlob = await recordingDonePromise;
 
-      setExportStatus("جاري التحويل السريع إلى MP4...");
+      setExportStatus("جاري التحويل عالي الثبات إلى MP4...");
       setExportProgress(90);
       transcodeTicker = window.setInterval(() => {
         setExportProgress((p) => (p < 98 ? p + 1 : p));
@@ -2426,7 +2534,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       const form = new FormData();
       form.append("video", webmBlob, "reel.webm");
       const convertController = new AbortController();
-      const convertTimeout = window.setTimeout(() => convertController.abort(), 90000);
+      const convertTimeout = window.setTimeout(() => convertController.abort(), 150000);
       let convertRes: Response | null = null;
       try {
         convertRes = await authFetch("/api/reels/convert-mp4", {
