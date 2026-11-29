@@ -47,7 +47,8 @@ type ReelPartKey =
   | "options"
   | "handle"
   | "logo"
-  | "contact";
+  | "contact"
+  | "footer";
 type DistractorSourceMode = "folder_only" | "ai_bank";
 type StudioTabId = "layout" | "options" | "style" | "cards";
 
@@ -134,6 +135,7 @@ const DEFAULT_LAYOUT: ReelsLayoutConfig = {
   handle: { x: 0, y: 1852, scale: 1, widthScale: 1, heightScale: 1 },
   logo: { x: 400, y: 215, scale: 1, widthScale: 1, heightScale: 1 },
   contact: { x: 0, y: 1834, scale: 1, widthScale: 1, heightScale: 1 },
+  footer: { x: 0, y: 1844, scale: 1, widthScale: 1, heightScale: 1 },
 };
 
 const DEFAULT_LAYOUT_AR_TO_DE: ReelsLayoutConfig = {
@@ -145,6 +147,7 @@ const DEFAULT_LAYOUT_AR_TO_DE: ReelsLayoutConfig = {
   handle: { x: 0, y: 1852, scale: 1, widthScale: 1, heightScale: 1 },
   logo: { x: 400, y: 215, scale: 1, widthScale: 1, heightScale: 1 },
   contact: { x: 0, y: 1834, scale: 1, widthScale: 1, heightScale: 1 },
+  footer: { x: 0, y: 1844, scale: 1, widthScale: 1, heightScale: 1 },
 };
 
 const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
@@ -153,6 +156,7 @@ const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
   { key: "wordCard", label: "النص" },
   { key: "timer", label: "العداد" },
   { key: "options", label: "الخيارات" },
+  { key: "footer", label: "الفوتر" },
   { key: "handle", label: "الصفحة" },
   { key: "logo", label: "الشعار" },
   { key: "contact", label: "التواصل" },
@@ -166,6 +170,8 @@ const BRAND_LOGO_STORAGE_KEY = "reels_brand_logo_v1";
 const WHATSAPP_NUMBER_STORAGE_KEY = "reels_whatsapp_number_v1";
 const SHOW_LOGO_VIDEO_KEY = "reels_show_logo_video_v1";
 const SHOW_CONTACT_VIDEO_KEY = "reels_show_contact_video_v1";
+const SHOW_FOOTER_STORAGE_KEY = "reels_show_footer_v1";
+const TRANSPARENT_IMAGE_BG_KEY = "reels_transparent_image_bg_v1";
 const SHOW_OUTRO_STORAGE_KEY = "reels_show_outro_v1";
 const OUTRO_SEC_STORAGE_KEY = "reels_outro_sec_v1";
 const OUTRO_TITLE_STORAGE_KEY = "reels_outro_title_v1";
@@ -688,6 +694,7 @@ function drawOutroFrame(
     whatsappNumber: string;
     outroTitle: string;
     totalSlides: number;
+    transparentImageBg?: boolean;
   }
 ) {
   const {
@@ -699,6 +706,7 @@ function drawOutroFrame(
     whatsappNumber,
     outroTitle,
     totalSlides,
+    transparentImageBg = true,
   } = params;
   const fontStack = (REEL_FONTS[fontId] || REEL_FONTS.alexandria).stack;
   const theme = REEL_THEMES[themeId];
@@ -750,33 +758,45 @@ function drawOutroFrame(
     const by = cursorY;
 
     ctx.save();
-    if (themeId === "cartoon_warm") {
-      ctx.fillStyle = "#0F172A";
-      drawRoundedRect(ctx, bx, by + 12, boxSize, boxSize, 52);
-      ctx.fill();
+    if (transparentImageBg) {
+      const ratio = Math.min(boxSize / loadedLogo.naturalWidth, boxSize / loadedLogo.naturalHeight);
+      const dw = loadedLogo.naturalWidth * ratio;
+      const dh = loadedLogo.naturalHeight * ratio;
+      if (themeId !== "cartoon_warm") {
+        ctx.shadowColor = "rgba(0,0,0,0.38)";
+        ctx.shadowBlur = 28;
+        ctx.shadowOffsetY = 12;
+      }
+      ctx.drawImage(loadedLogo, W / 2 - dw / 2, by + (boxSize - dh) / 2, dw, dh);
     } else {
-      ctx.shadowColor = "rgba(0,0,0,0.34)";
-      ctx.shadowBlur = 32;
-      ctx.shadowOffsetY = 16;
-    }
-    ctx.fillStyle = theme.cardBg;
-    drawRoundedRect(ctx, bx, by, boxSize, boxSize, 52);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
-    ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
-    ctx.stroke();
+      if (themeId === "cartoon_warm") {
+        ctx.fillStyle = "#0F172A";
+        drawRoundedRect(ctx, bx, by + 12, boxSize, boxSize, 52);
+        ctx.fill();
+      } else {
+        ctx.shadowColor = "rgba(0,0,0,0.34)";
+        ctx.shadowBlur = 32;
+        ctx.shadowOffsetY = 16;
+      }
+      ctx.fillStyle = theme.cardBg;
+      drawRoundedRect(ctx, bx, by, boxSize, boxSize, 52);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
+      ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
+      ctx.stroke();
 
-    const pad = 26;
-    const inner = boxSize - pad * 2;
-    const ratio = Math.min(inner / loadedLogo.naturalWidth, inner / loadedLogo.naturalHeight);
-    const dw = loadedLogo.naturalWidth * ratio;
-    const dh = loadedLogo.naturalHeight * ratio;
-    ctx.save();
-    drawRoundedRect(ctx, bx + pad, by + pad, inner, inner, 34);
-    ctx.clip();
-    ctx.drawImage(loadedLogo, W / 2 - dw / 2, by + pad + (inner - dh) / 2, dw, dh);
-    ctx.restore();
+      const pad = 26;
+      const inner = boxSize - pad * 2;
+      const ratio = Math.min(inner / loadedLogo.naturalWidth, inner / loadedLogo.naturalHeight);
+      const dw = loadedLogo.naturalWidth * ratio;
+      const dh = loadedLogo.naturalHeight * ratio;
+      ctx.save();
+      drawRoundedRect(ctx, bx + pad, by + pad, inner, inner, 34);
+      ctx.clip();
+      ctx.drawImage(loadedLogo, W / 2 - dw / 2, by + pad + (inner - dh) / 2, dw, dh);
+      ctx.restore();
+    }
     ctx.restore();
 
     cursorY += boxSize + 90;
@@ -874,6 +894,8 @@ function drawReelFrame(
     loadedLogo?: HTMLImageElement | null;
     showLogoInVideo?: boolean;
     showContactInVideo?: boolean;
+    showFooter?: boolean;
+    transparentImageBg?: boolean;
     whatsappNumber?: string;
     layout: ReelsLayoutConfig;
     selectedParts?: ReelPartKey[];
@@ -895,6 +917,8 @@ function drawReelFrame(
     loadedLogo = null,
     showLogoInVideo = false,
     showContactInVideo = false,
+    showFooter = false,
+    transparentImageBg = true,
     whatsappNumber = "",
     layout,
     selectedParts = [],
@@ -1003,7 +1027,7 @@ function drawReelFrame(
   const isArToDe = templateId === "quiz_ar_to_de";
   const hasImg = Boolean(loadedImage && loadedImage.complete && loadedImage.naturalWidth > 0);
 
-  // 4a. PART: WORD IMAGE (Large 1:1 square rounded white card)
+  // 4a. PART: WORD IMAGE (Large 1:1 PNG transparent or white-framed square)
   if (hasImg && loadedImage) {
     const t = layout.wordImage;
     const wScale = t.widthScale ?? 1;
@@ -1018,40 +1042,54 @@ function drawReelFrame(
     ctx.translate(cx, ty);
     ctx.scale(t.scale, t.scale);
 
-    if (themeId === "cartoon_warm") {
-      ctx.fillStyle = "#0F172A";
-      drawRoundedRect(ctx, -imgBoxW / 2, 10, imgBoxW, imgBoxH, 48);
-      ctx.fill();
+    if (transparentImageBg) {
+      // Transparent PNG mode: no white background card, preserve alpha cleanly with soft drop shadow
+      const containScale = Math.min(imgBoxW / loadedImage.naturalWidth, imgBoxH / loadedImage.naturalHeight);
+      const dw = loadedImage.naturalWidth * containScale;
+      const dh = loadedImage.naturalHeight * containScale;
+      if (themeId !== "cartoon_warm") {
+        ctx.shadowColor = "rgba(0,0,0,0.4)";
+        ctx.shadowBlur = 28;
+        ctx.shadowOffsetY = 12;
+      }
+      ctx.drawImage(loadedImage, -dw / 2, (imgBoxH - dh) / 2, dw, dh);
+      ctx.shadowColor = "transparent";
     } else {
-      ctx.shadowColor = "rgba(0,0,0,0.34)";
-      ctx.shadowBlur = 32;
-      ctx.shadowOffsetY = 14;
-    }
+      if (themeId === "cartoon_warm") {
+        ctx.fillStyle = "#0F172A";
+        drawRoundedRect(ctx, -imgBoxW / 2, 10, imgBoxW, imgBoxH, 48);
+        ctx.fill();
+      } else {
+        ctx.shadowColor = "rgba(0,0,0,0.34)";
+        ctx.shadowBlur = 32;
+        ctx.shadowOffsetY = 14;
+      }
 
-    ctx.fillStyle = theme.cardBg;
-    drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 48);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-
-    const pad = 22;
-    const innerW = imgBoxW - pad * 2;
-    const innerH = imgBoxH - pad * 2;
-    const imgX = -innerW / 2;
-    const imgY = pad;
-    ctx.save();
-    drawRoundedRect(ctx, imgX, imgY, innerW, innerH, 34);
-    ctx.clip();
-    const coverScale = Math.max(innerW / loadedImage.naturalWidth, innerH / loadedImage.naturalHeight);
-    const dw = loadedImage.naturalWidth * coverScale;
-    const dh = loadedImage.naturalHeight * coverScale;
-    ctx.drawImage(loadedImage, imgX + (innerW - dw) / 2, imgY + (innerH - dh) / 2, dw, dh);
-    ctx.restore();
-
-    if (themeId === "cartoon_warm") {
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = "#0F172A";
+      ctx.fillStyle = theme.cardBg;
       drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 48);
-      ctx.stroke();
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+
+      const pad = 22;
+      const innerW = imgBoxW - pad * 2;
+      const innerH = imgBoxH - pad * 2;
+      const imgX = -innerW / 2;
+      const imgY = pad;
+      ctx.save();
+      drawRoundedRect(ctx, imgX, imgY, innerW, innerH, 34);
+      ctx.clip();
+      const coverScale = Math.max(innerW / loadedImage.naturalWidth, innerH / loadedImage.naturalHeight);
+      const dw = loadedImage.naturalWidth * coverScale;
+      const dh = loadedImage.naturalHeight * coverScale;
+      ctx.drawImage(loadedImage, imgX + (innerW - dw) / 2, imgY + (innerH - dh) / 2, dw, dh);
+      ctx.restore();
+
+      if (themeId === "cartoon_warm") {
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "#0F172A";
+        drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 48);
+        ctx.stroke();
+      }
     }
 
     ctx.restore();
@@ -1295,7 +1333,7 @@ function drawReelFrame(
     });
   }
 
-  // 7. PART: PAGE HANDLE / WATERMARK
+  // 7. PART: PAGE HANDLE / WATERMARK (hidden automatically if compact footer is active)
   {
     const t = layout.handle;
     const wScale = t.widthScale ?? 1;
@@ -1306,7 +1344,7 @@ function drawReelFrame(
     const boxH = Math.max(36, Math.min(160, Math.round(54 * hScale)));
     const displayHandle = pageHandle.trim();
 
-    if (displayHandle || selectedParts.includes("handle")) {
+    if ((!showFooter || selectedParts.includes("handle")) && (displayHandle || selectedParts.includes("handle"))) {
       ctx.save();
       ctx.translate(cx, ty + boxH / 2);
       ctx.scale(t.scale, t.scale);
@@ -1328,7 +1366,7 @@ function drawReelFrame(
     }
   }
 
-  // 8. PART: OPTIONAL BRAND LOGO ELEMENT IN VIDEO
+  // 8. PART: OPTIONAL BRAND LOGO ELEMENT IN VIDEO (Transparent PNG friendly — no forced white card!)
   {
     const t = layout.logo;
     const wScale = t.widthScale ?? 1;
@@ -1345,35 +1383,19 @@ function drawReelFrame(
       ctx.scale(t.scale, t.scale);
 
       if (hasLogo && loadedLogo) {
-        ctx.save();
-        if (themeId === "cartoon_warm") {
-          ctx.fillStyle = "#0F172A";
-          drawRoundedRect(ctx, -logoW / 2, 6, logoW, logoH, 26);
-          ctx.fill();
-        } else {
-          ctx.shadowColor = "rgba(0,0,0,0.28)";
-          ctx.shadowBlur = 18;
-          ctx.shadowOffsetY = 8;
-        }
-        ctx.fillStyle = "rgba(255,255,255,0.94)";
-        drawRoundedRect(ctx, -logoW / 2, 0, logoW, logoH, 26);
-        ctx.fill();
-        ctx.shadowColor = "transparent";
-
-        const pad = 10;
-        const innerW = logoW - pad * 2;
-        const innerH = logoH - pad * 2;
-        const ratio = Math.min(innerW / loadedLogo.naturalWidth, innerH / loadedLogo.naturalHeight);
+        const ratio = Math.min(logoW / loadedLogo.naturalWidth, logoH / loadedLogo.naturalHeight);
         const dw = loadedLogo.naturalWidth * ratio;
         const dh = loadedLogo.naturalHeight * ratio;
         ctx.save();
-        drawRoundedRect(ctx, -innerW / 2, pad, innerW, innerH, 18);
-        ctx.clip();
-        ctx.drawImage(loadedLogo, -dw / 2, pad + (innerH - dh) / 2, dw, dh);
-        ctx.restore();
+        if (themeId !== "cartoon_warm") {
+          ctx.shadowColor = "rgba(0,0,0,0.34)";
+          ctx.shadowBlur = 18;
+          ctx.shadowOffsetY = 6;
+        }
+        ctx.drawImage(loadedLogo, -dw / 2, (logoH - dh) / 2, dw, dh);
         ctx.restore();
       } else {
-        ctx.fillStyle = "rgba(255,255,255,0.16)";
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
         drawRoundedRect(ctx, -logoW / 2, 0, logoW, logoH, 24);
         ctx.fill();
         ctx.fillStyle = "#FFFFFF";
@@ -1453,6 +1475,110 @@ function drawReelFrame(
         y: ty,
         w: cW * t.scale,
         h: cH * t.scale,
+      });
+    }
+  }
+
+  // 10. PART: LIGHT & SUBTLE FOOTER (Phone on right margin, Logo + spacing + Username on left margin)
+  {
+    const t = layout.footer;
+    const wScale = t.widthScale ?? 1;
+    const hScale = t.heightScale ?? 1;
+    const cx = W / 2 + t.x;
+    const ty = t.y;
+    const fW = Math.max(360, Math.min(1040, Math.round((W - 96) * wScale)));
+    const fH = Math.max(38, Math.min(140, Math.round(52 * hScale)));
+    const hasLogo = Boolean(loadedLogo && loadedLogo.complete && loadedLogo.naturalWidth > 0);
+    const cleanHandle = pageHandle.trim();
+    const cleanPhone = whatsappNumber.trim();
+    const hasAnyContent = hasLogo || Boolean(cleanHandle) || Boolean(cleanPhone);
+
+    if (showFooter && (hasAnyContent || selectedParts.includes("footer"))) {
+      ctx.save();
+      ctx.translate(cx, ty + fH / 2);
+      ctx.scale(t.scale, t.scale);
+
+      const sizeScale = Math.min(1.45, Math.max(0.7, hScale));
+      let fontSize = Math.round(27 * sizeScale);
+      const textColor = themeId === "cartoon_warm" ? "rgba(15, 23, 42, 0.84)" : "rgba(255, 255, 255, 0.85)";
+      const mutedColor = themeId === "cartoon_warm" ? "rgba(15, 23, 42, 0.35)" : "rgba(255, 255, 255, 0.35)";
+
+      if (!hasAnyContent) {
+        ctx.fillStyle = mutedColor;
+        ctx.font = `600 ${fontSize}px ${fontStack}`;
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+        ctx.direction = "ltr";
+        ctx.fillText("@username", -fW / 2, 0, fW * 0.45);
+        ctx.textAlign = "right";
+        ctx.fillText("+49 170 0000000", fW / 2, 0, fW * 0.45);
+      } else {
+        const iconR = Math.round(14 * sizeScale);
+        const logoHandleGap = Math.round(20 * Math.min(1.5, Math.max(0.75, wScale)));
+        const phoneGap = Math.round(12 * sizeScale);
+
+        let lw = 0;
+        let lh = 0;
+        if (hasLogo && loadedLogo) {
+          lh = Math.min(fH - 2, Math.round(44 * sizeScale));
+          lw = Math.min(
+            Math.round(130 * wScale),
+            Math.round(lh * (loadedLogo.naturalWidth / loadedLogo.naturalHeight))
+          );
+        }
+
+        // Shrink font slightly only if left + right sides exceed total footer width
+        while (fontSize > 16) {
+          ctx.font = `600 ${fontSize}px ${fontStack}`;
+          const hw = cleanHandle ? ctx.measureText(cleanHandle).width : 0;
+          const pw = cleanPhone ? iconR * 2 + phoneGap + ctx.measureText(cleanPhone).width : 0;
+          const leftTotal = (hasLogo ? lw : 0) + (hasLogo && cleanHandle ? logoHandleGap : 0) + hw;
+          if (leftTotal + pw + (leftTotal > 0 && pw > 0 ? 28 : 0) <= fW) break;
+          fontSize -= 2;
+        }
+
+        // LEFT MARGIN: Logo + clean gap + Username
+        let leftX = -fW / 2;
+        if (hasLogo && loadedLogo) {
+          ctx.drawImage(loadedLogo, leftX, -lh / 2, lw, lh);
+          leftX += lw + logoHandleGap;
+        }
+        if (cleanHandle) {
+          ctx.fillStyle = textColor;
+          ctx.font = `600 ${fontSize}px ${fontStack}`;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.direction = "ltr";
+          const maxHandleW = cleanPhone ? Math.max(120, fW * 0.56 - (leftX + fW / 2)) : fW - (leftX + fW / 2);
+          ctx.fillText(cleanHandle, leftX, 1, maxHandleW);
+        }
+
+        // RIGHT MARGIN: WhatsApp icon + Phone number
+        if (cleanPhone) {
+          const rightEdge = fW / 2;
+          drawWhatsAppIcon(ctx, rightEdge - iconR, 0, iconR);
+          ctx.fillStyle = textColor;
+          ctx.font = `600 ${fontSize}px ${fontStack}`;
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.direction = "ltr";
+          ctx.fillText(
+            cleanPhone,
+            rightEdge - iconR * 2 - phoneGap,
+            1,
+            Math.max(120, fW * 0.48 - iconR * 2 - phoneGap)
+          );
+        }
+      }
+
+      ctx.restore();
+
+      boxes.push({
+        key: "footer",
+        x: cx - (fW * t.scale) / 2,
+        y: ty,
+        w: fW * t.scale,
+        h: fH * t.scale,
       });
     }
   }
@@ -1631,6 +1757,21 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       return localStorage.getItem(SHOW_CONTACT_VIDEO_KEY) === "true";
     } catch {
       return false;
+    }
+  });
+  const [showFooter, setShowFooter] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SHOW_FOOTER_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [transparentImageBg, setTransparentImageBg] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(TRANSPARENT_IMAGE_BG_KEY);
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
     }
   });
   const [showOutro, setShowOutro] = useState<boolean>(() => {
@@ -1824,6 +1965,18 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       localStorage.setItem(SHOW_CONTACT_VIDEO_KEY, String(showContactInVideo));
     } catch {}
   }, [showContactInVideo]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_FOOTER_STORAGE_KEY, String(showFooter));
+    } catch {}
+  }, [showFooter]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TRANSPARENT_IMAGE_BG_KEY, String(transparentImageBg));
+    } catch {}
+  }, [transparentImageBg]);
 
   useEffect(() => {
     try {
@@ -2448,6 +2601,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         whatsappNumber,
         outroTitle,
         totalSlides: activeItems.length,
+        transparentImageBg,
       });
       return;
     }
@@ -2475,6 +2629,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       loadedLogo: brandLogoImgRef.current,
       showLogoInVideo,
       showContactInVideo,
+      showFooter,
+      transparentImageBg,
       whatsappNumber,
       layout,
       selectedParts: !isPlaying && !isExporting ? selectedParts : [],
@@ -2497,6 +2653,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     showImages,
     showLogoInVideo,
     showContactInVideo,
+    showFooter,
+    transparentImageBg,
     whatsappNumber,
     showOutro,
     outroSec,
@@ -3050,6 +3208,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             whatsappNumber,
             outroTitle,
             totalSlides: activeItems.length,
+            transparentImageBg,
           });
         } else {
           const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
@@ -3069,6 +3228,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             loadedLogo: loadedLogoForExport,
             showLogoInVideo,
             showContactInVideo,
+            showFooter,
+            transparentImageBg,
             whatsappNumber,
             layout,
             selectedParts: [],
@@ -3404,7 +3565,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                       const isSel = selectedParts.includes(p.key);
                       const isHiddenBranding =
                         (p.key === "logo" && !showLogoInVideo) ||
-                        (p.key === "contact" && !showContactInVideo);
+                        (p.key === "contact" && !showContactInVideo) ||
+                        (p.key === "footer" && !showFooter);
                       return (
                         <button
                           key={p.key}
@@ -3412,6 +3574,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                           onClick={(e) => {
                             if (p.key === "logo" && !showLogoInVideo) setShowLogoInVideo(true);
                             if (p.key === "contact" && !showContactInVideo) setShowContactInVideo(true);
+                            if (p.key === "footer" && !showFooter) setShowFooter(true);
                             if (showOutro && previewTimeRef.current >= quizDuration) {
                               setIsPlaying(false);
                               setPreviewTime(0);
@@ -3457,7 +3620,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                         const visibleKeys = PART_LABELS.filter(
                           (p) =>
                             (p.key !== "logo" || showLogoInVideo) &&
-                            (p.key !== "contact" || showContactInVideo)
+                            (p.key !== "contact" || showContactInVideo) &&
+                            (p.key !== "footer" || showFooter)
                         ).map((p) => p.key);
                         setSelectedParts((prev) =>
                           prev.length === visibleKeys.length ? [visibleKeys[1]] : visibleKeys
@@ -4073,7 +4237,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                       />
                     </div>
 
-                    <div className="flex flex-col justify-end">
+                    <div className="flex flex-col justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => setShowImages((v) => !v)}
@@ -4086,14 +4250,27 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                         <ImageIcon className="w-4 h-4" />
                         <span>{showImages ? "صور البطاقات مفعّلة" : "صور البطاقات مخفية"}</span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setTransparentImageBg((v) => !v)}
+                        className={`w-full px-3 py-1.5 rounded-xl border text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                          transparentImageBg
+                            ? "bg-sky-500/20 border-sky-500 text-sky-300"
+                            : "bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        {transparentImageBg && <Check className="w-3.5 h-3.5" />}
+                        <span>{transparentImageBg ? "PNG شفاف (بدون خلفية بيضاء)" : "إطار أبيض خلف الصور"}</span>
+                      </button>
                     </div>
                   </div>
                 </div>
 
-                {/* Branding: Logo + WhatsApp Contact + Optional Outro Slide */}
+                {/* Branding: Light Footer + Logo + WhatsApp Contact + Optional Outro Slide */}
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-200">الشعار والتواصل ونهاية الفيديو</span>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-black text-slate-200">الفوتر والشعار والتواصل ونهاية الفيديو</span>
                     <input
                       ref={logoFileInputRef}
                       type="file"
@@ -4103,12 +4280,41 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     />
                   </div>
 
+                  {/* Light & Clean Footer Option */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !showFooter;
+                      setShowFooter(next);
+                      if (next) {
+                        setSelectedParts(["footer"]);
+                      }
+                    }}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-black flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      showFooter
+                        ? "bg-cyan-500/20 border-cyan-400 text-cyan-200"
+                        : "bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {showFooter ? (
+                        <Check className="w-4 h-4 text-cyan-400 shrink-0" />
+                      ) : (
+                        <LayoutTemplate className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                      <span>إضافة فوتر خفيف أسفل الفيديو (الشعار + اليوزر + واتساب)</span>
+                    </div>
+                    <span className="text-[10px] font-bold opacity-80">
+                      {showFooter ? "مفعّل" : "تفعيل"}
+                    </span>
+                  </button>
+
                   {/* Brand Logo & WhatsApp Row */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {/* Logo Upload + In-Video Toggle */}
                     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black text-slate-300">شعار الصفحة / الأكاديمية</span>
+                        <span className="text-xs font-black text-slate-300">شعار الصفحة / الأكاديمية (PNG)</span>
                         {logoDataUrl && (
                           <button
                             type="button"
@@ -4126,7 +4332,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                           <img
                             src={logoDataUrl}
                             alt="الشعار"
-                            className="w-11 h-11 rounded-lg object-contain bg-white p-1 border border-slate-700 shrink-0"
+                            className="w-11 h-11 rounded-lg object-contain bg-slate-950 p-1 border border-slate-700 shrink-0"
                           />
                         ) : (
                           <div className="w-11 h-11 rounded-lg border border-dashed border-slate-700 bg-slate-950 flex items-center justify-center text-slate-500 shrink-0">
