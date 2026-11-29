@@ -26,6 +26,10 @@ import {
   Palette,
   SlidersHorizontal,
   ListChecks,
+  Upload,
+  Trash2,
+  Phone,
+  Flag,
 } from "lucide-react";
 import { Flashcard } from "../types";
 import { useAuth } from "../context/AuthContext";
@@ -35,7 +39,15 @@ type ReelThemeId = "modern_blue" | "dark_neon" | "cartoon_warm";
 type ReelTemplateId = "quiz_de_to_ar" | "quiz_ar_to_de";
 type ReelFontId = "alexandria" | "cairo" | "tajawal" | "ibm_plex" | "readex";
 type ReelVoiceTiming = "question" | "answer" | "both";
-type ReelPartKey = "header" | "wordImage" | "wordCard" | "timer" | "options" | "handle";
+type ReelPartKey =
+  | "header"
+  | "wordImage"
+  | "wordCard"
+  | "timer"
+  | "options"
+  | "handle"
+  | "logo"
+  | "contact";
 type DistractorSourceMode = "folder_only" | "ai_bank";
 type StudioTabId = "layout" | "options" | "style" | "cards";
 
@@ -83,8 +95,9 @@ async function ensureCanvasFontLoaded(fontId: ReelFontId): Promise<void> {
 interface ReelPartTransform {
   x: number; // horizontal offset from canvas center (1080 / 2)
   y: number; // top Y coordinate on 1080x1920 canvas
-  scale: number; // 0.6..1.45 (overall scale / width)
-  heightScale: number; // 0.6..1.65 (vertical height adjustment)
+  scale: number; // 0.55..1.5 (uniform overall scale)
+  widthScale: number; // 0.55..1.65 (independent width multiplier)
+  heightScale: number; // 0.55..1.65 (independent height multiplier)
 }
 
 type ReelsLayoutConfig = Record<ReelPartKey, ReelPartTransform>;
@@ -113,21 +126,25 @@ interface ReelsVideoModalProps {
 }
 
 const DEFAULT_LAYOUT: ReelsLayoutConfig = {
-  header: { x: 0, y: 100, scale: 1, heightScale: 1 },
-  wordImage: { x: 0, y: 265, scale: 1, heightScale: 1 },
-  wordCard: { x: 0, y: 725, scale: 1, heightScale: 1 },
-  timer: { x: 0, y: 892, scale: 1, heightScale: 0.88 },
-  options: { x: 0, y: 1022, scale: 1, heightScale: 0.96 },
-  handle: { x: 0, y: 1835, scale: 1, heightScale: 1 },
+  header: { x: 0, y: 100, scale: 1, widthScale: 1, heightScale: 1 },
+  wordImage: { x: 0, y: 265, scale: 1, widthScale: 1, heightScale: 1 },
+  wordCard: { x: 0, y: 725, scale: 1, widthScale: 1, heightScale: 1 },
+  timer: { x: 0, y: 892, scale: 1, widthScale: 1, heightScale: 0.88 },
+  options: { x: 0, y: 1022, scale: 1, widthScale: 1, heightScale: 0.96 },
+  handle: { x: 0, y: 1835, scale: 1, widthScale: 1, heightScale: 1 },
+  logo: { x: 390, y: 105, scale: 1, widthScale: 1, heightScale: 1 },
+  contact: { x: 0, y: 1745, scale: 1, widthScale: 1, heightScale: 1 },
 };
 
 const DEFAULT_LAYOUT_AR_TO_DE: ReelsLayoutConfig = {
-  header: { x: 0, y: 95, scale: 1, heightScale: 1 },
-  wordImage: { x: 0, y: 255, scale: 1, heightScale: 1 },
-  wordCard: { x: 0, y: 775, scale: 1, heightScale: 1 },
-  timer: { x: 0, y: 935, scale: 1, heightScale: 0.88 },
-  options: { x: 0, y: 1068, scale: 1, heightScale: 0.92 },
-  handle: { x: 0, y: 1840, scale: 1, heightScale: 1 },
+  header: { x: 0, y: 95, scale: 1, widthScale: 1, heightScale: 1 },
+  wordImage: { x: 0, y: 255, scale: 1, widthScale: 1, heightScale: 1 },
+  wordCard: { x: 0, y: 775, scale: 1, widthScale: 1, heightScale: 1 },
+  timer: { x: 0, y: 935, scale: 1, widthScale: 1, heightScale: 0.88 },
+  options: { x: 0, y: 1068, scale: 1, widthScale: 1, heightScale: 0.92 },
+  handle: { x: 0, y: 1840, scale: 1, widthScale: 1, heightScale: 1 },
+  logo: { x: 390, y: 100, scale: 1, widthScale: 1, heightScale: 1 },
+  contact: { x: 0, y: 1748, scale: 1, widthScale: 1, heightScale: 1 },
 };
 
 const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
@@ -137,12 +154,21 @@ const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
   { key: "timer", label: "العداد" },
   { key: "options", label: "الخيارات" },
   { key: "handle", label: "الصفحة" },
+  { key: "logo", label: "الشعار" },
+  { key: "contact", label: "التواصل" },
 ];
 
 const LAYOUT_STORAGE_KEY = "reels_custom_layout_v2";
 const LAYOUT_STORAGE_KEY_AR_TO_DE = "reels_custom_layout_ar_de_v2";
 const PRESETS_STORAGE_KEY = "reels_layout_presets_v1";
 const REELS_AUDIO_CACHE_NAME = "tts-audio-cache-v1";
+const BRAND_LOGO_STORAGE_KEY = "reels_brand_logo_v1";
+const WHATSAPP_NUMBER_STORAGE_KEY = "reels_whatsapp_number_v1";
+const SHOW_LOGO_VIDEO_KEY = "reels_show_logo_video_v1";
+const SHOW_CONTACT_VIDEO_KEY = "reels_show_contact_video_v1";
+const SHOW_OUTRO_STORAGE_KEY = "reels_show_outro_v1";
+const OUTRO_SEC_STORAGE_KEY = "reels_outro_sec_v1";
+const OUTRO_TITLE_STORAGE_KEY = "reels_outro_title_v1";
 
 function getCardImageCandidates(card: Flashcard): string[] {
   const list = [
@@ -181,9 +207,13 @@ function sanitizeLayoutConfig(rawLayout: unknown, tpl: ReelTemplateId = "quiz_de
           typeof item.scale === "number" && Number.isFinite(item.scale)
             ? Math.min(1.5, Math.max(0.55, item.scale))
             : base[k].scale,
+        widthScale:
+          typeof item.widthScale === "number" && Number.isFinite(item.widthScale)
+            ? Math.min(1.65, Math.max(0.55, item.widthScale))
+            : base[k].widthScale,
         heightScale:
           typeof item.heightScale === "number" && Number.isFinite(item.heightScale)
-            ? Math.min(1.65, Math.max(0.6, item.heightScale))
+            ? Math.min(1.65, Math.max(0.55, item.heightScale))
             : base[k].heightScale,
       };
     }
@@ -255,32 +285,12 @@ function getCardSpokenText(card: Flashcard, includeArticle: boolean): string {
 }
 
 function loadSavedLayout(tpl: ReelTemplateId = "quiz_de_to_ar"): ReelsLayoutConfig {
-  const base = getDefaultLayoutForTemplate(tpl);
   try {
     const raw = localStorage.getItem(getLayoutStorageKey(tpl));
-    if (!raw) return base;
-    const parsed = JSON.parse(raw);
-    const merged: ReelsLayoutConfig = base;
-    (Object.keys(DEFAULT_LAYOUT) as ReelPartKey[]).forEach((k) => {
-      const item = parsed?.[k];
-      if (item && typeof item === "object") {
-        merged[k] = {
-          x: typeof item.x === "number" && Number.isFinite(item.x) ? item.x : base[k].x,
-          y: typeof item.y === "number" && Number.isFinite(item.y) ? item.y : base[k].y,
-          scale:
-            typeof item.scale === "number" && Number.isFinite(item.scale)
-              ? Math.min(1.5, Math.max(0.55, item.scale))
-              : base[k].scale,
-          heightScale:
-            typeof item.heightScale === "number" && Number.isFinite(item.heightScale)
-              ? Math.min(1.65, Math.max(0.6, item.heightScale))
-              : base[k].heightScale,
-        };
-      }
-    });
-    return merged;
+    if (!raw) return getDefaultLayoutForTemplate(tpl);
+    return sanitizeLayoutConfig(JSON.parse(raw), tpl);
   } catch {
-    return base;
+    return getDefaultLayoutForTemplate(tpl);
   }
 }
 
@@ -627,6 +637,224 @@ function getStaticBackgroundCanvas(W: number, H: number, themeId: ReelThemeId): 
   return offscreen;
 }
 
+function drawWhatsAppIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number
+) {
+  ctx.save();
+  // WhatsApp green circle
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = "#25D366";
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, radius * 0.11);
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.stroke();
+
+  // Outer bubble tail hint
+  ctx.beginPath();
+  ctx.moveTo(cx - radius * 0.42, cy + radius * 0.34);
+  ctx.lineTo(cx - radius * 0.56, cy + radius * 0.58);
+  ctx.lineTo(cx - radius * 0.2, cy + radius * 0.44);
+  ctx.closePath();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fill();
+
+  // Clean phone handset inside
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.35);
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineCap = "round";
+  ctx.lineWidth = Math.max(3, radius * 0.24);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 0.42, Math.PI * 0.18, Math.PI * 0.85);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawOutroFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  params: {
+    outroElapsed: number;
+    outroSec: number;
+    themeId: ReelThemeId;
+    fontId?: ReelFontId;
+    pageHandle: string;
+    loadedLogo: HTMLImageElement | null;
+    whatsappNumber: string;
+    outroTitle: string;
+    totalSlides: number;
+  }
+) {
+  const {
+    outroElapsed,
+    themeId,
+    fontId = "alexandria",
+    pageHandle,
+    loadedLogo,
+    whatsappNumber,
+    outroTitle,
+    totalSlides,
+  } = params;
+  const fontStack = (REEL_FONTS[fontId] || REEL_FONTS.alexandria).stack;
+  const theme = REEL_THEMES[themeId];
+
+  // Static cached background
+  const bgCanvas = getStaticBackgroundCanvas(W, H, themeId);
+  if (bgCanvas) {
+    ctx.drawImage(bgCanvas, 0, 0);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, theme.bgTop);
+    grad.addColorStop(1, theme.bgBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Completed top progress bar segments
+  const segMargin = 56;
+  const segGap = 12;
+  const segTotalW = W - segMargin * 2;
+  const segW = (segTotalW - segGap * Math.max(0, totalSlides - 1)) / Math.max(1, totalSlides);
+  for (let i = 0; i < totalSlides; i++) {
+    const sx = segMargin + i * (segW + segGap);
+    ctx.fillStyle = theme.accent;
+    drawRoundedRect(ctx, sx, 66, segW, 10, 5);
+    ctx.fill();
+  }
+
+  const enterRatio = Math.min(1, Math.max(0, outroElapsed / 0.28));
+  const enterScale = 0.94 + enterRatio * 0.06;
+
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, enterRatio * 1.15);
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(enterScale, enterScale);
+  ctx.translate(-W / 2, -H / 2);
+
+  const hasLogo = Boolean(loadedLogo && loadedLogo.complete && loadedLogo.naturalWidth > 0);
+  const cleanPhone = whatsappNumber.trim();
+  const cleanHandle = pageHandle.trim();
+  const cleanTitle = outroTitle.trim() || "تواصل معنا عبر واتساب";
+
+  let cursorY = hasLogo ? 360 : 540;
+
+  // Brand Logo Showcase
+  if (hasLogo && loadedLogo) {
+    const boxSize = 420;
+    const bx = W / 2 - boxSize / 2;
+    const by = cursorY;
+
+    ctx.save();
+    if (themeId === "cartoon_warm") {
+      ctx.fillStyle = "#0F172A";
+      drawRoundedRect(ctx, bx, by + 12, boxSize, boxSize, 52);
+      ctx.fill();
+    } else {
+      ctx.shadowColor = "rgba(0,0,0,0.34)";
+      ctx.shadowBlur = 32;
+      ctx.shadowOffsetY = 16;
+    }
+    ctx.fillStyle = theme.cardBg;
+    drawRoundedRect(ctx, bx, by, boxSize, boxSize, 52);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
+    ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
+    ctx.stroke();
+
+    const pad = 26;
+    const inner = boxSize - pad * 2;
+    const ratio = Math.min(inner / loadedLogo.naturalWidth, inner / loadedLogo.naturalHeight);
+    const dw = loadedLogo.naturalWidth * ratio;
+    const dh = loadedLogo.naturalHeight * ratio;
+    ctx.save();
+    drawRoundedRect(ctx, bx + pad, by + pad, inner, inner, 34);
+    ctx.clip();
+    ctx.drawImage(loadedLogo, W / 2 - dw / 2, by + pad + (inner - dh) / 2, dw, dh);
+    ctx.restore();
+    ctx.restore();
+
+    cursorY += boxSize + 90;
+  }
+
+  // Outro Headline
+  ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.direction = "rtl";
+  ctx.font = `800 54px ${fontStack}`;
+  const titleLines = wrapCanvasText(ctx, cleanTitle, W - 140, 2);
+  titleLines.forEach((line, idx) => {
+    ctx.fillText(line, W / 2, cursorY + idx * 68);
+  });
+  cursorY += titleLines.length * 68 + 60;
+
+  // WhatsApp Card
+  if (cleanPhone) {
+    const cardW = W - 160;
+    const cardH = 164;
+    const cx = W / 2 - cardW / 2;
+    const cy = cursorY;
+
+    ctx.save();
+    if (themeId === "cartoon_warm") {
+      ctx.fillStyle = "#0F172A";
+      drawRoundedRect(ctx, cx, cy + 10, cardW, cardH, 42);
+      ctx.fill();
+    } else {
+      ctx.shadowColor = "rgba(16, 185, 129, 0.35)";
+      ctx.shadowBlur = 32;
+      ctx.shadowOffsetY = 12;
+    }
+    ctx.fillStyle = "#FFFFFF";
+    drawRoundedRect(ctx, cx, cy, cardW, cardH, 42);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 4;
+    ctx.strokeStyle = "#25D366";
+    ctx.stroke();
+
+    drawWhatsAppIcon(ctx, cx + 92, cy + cardH / 2, 46);
+
+    ctx.fillStyle = "#065F46";
+    ctx.font = `700 28px ${fontStack}`;
+    ctx.textAlign = "right";
+    ctx.direction = "rtl";
+    ctx.fillText("واتساب للتواصل", cx + cardW - 44, cy + 48);
+
+    ctx.fillStyle = "#0F172A";
+    ctx.font = `800 52px ${fontStack}`;
+    ctx.textAlign = "left";
+    ctx.direction = "ltr";
+    ctx.fillText(cleanPhone, cx + 162, cy + cardH / 2 + 18, cardW - 210);
+    ctx.restore();
+
+    cursorY += cardH + 70;
+  }
+
+  // Page Handle CTA
+  if (cleanHandle) {
+    const pillW = 480;
+    const pillH = 74;
+    ctx.fillStyle = theme.badgeBg;
+    drawRoundedRect(ctx, W / 2 - pillW / 2, cursorY, pillW, pillH, pillH / 2);
+    ctx.fill();
+    ctx.fillStyle = theme.badgeText;
+    ctx.font = `700 34px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "ltr";
+    ctx.fillText(cleanHandle, W / 2, cursorY + pillH / 2);
+  }
+
+  ctx.restore();
+}
+
 function drawReelFrame(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -643,6 +871,10 @@ function drawReelFrame(
     fontId?: ReelFontId;
     pageHandle: string;
     loadedImage: HTMLImageElement | null;
+    loadedLogo?: HTMLImageElement | null;
+    showLogoInVideo?: boolean;
+    showContactInVideo?: boolean;
+    whatsappNumber?: string;
     layout: ReelsLayoutConfig;
     selectedParts?: ReelPartKey[];
     showCenterGuide?: boolean;
@@ -660,6 +892,10 @@ function drawReelFrame(
     fontId = "alexandria",
     pageHandle,
     loadedImage,
+    loadedLogo = null,
+    showLogoInVideo = false,
+    showContactInVideo = false,
+    whatsappNumber = "",
     layout,
     selectedParts = [],
     showCenterGuide = false,
@@ -721,17 +957,18 @@ function drawReelFrame(
   // 3. PART: HEADER
   {
     const t = layout.header;
+    const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const rawW = 680;
+    const rawW = Math.max(260, Math.min(1000, Math.round(680 * wScale)));
     const rawH = Math.round(148 * hScale);
     ctx.save();
     ctx.translate(cx, ty);
     ctx.scale(t.scale, t.scale);
 
-    const pillW = 280;
-    const pillH = Math.round(54 * Math.min(1.2, Math.max(0.82, hScale)));
+    const pillW = Math.min(rawW, Math.round(280 * wScale));
+    const pillH = Math.round(54 * Math.min(1.25, Math.max(0.75, hScale)));
     ctx.fillStyle = theme.badgeBg;
     drawRoundedRect(ctx, -pillW / 2, 0, pillW, pillH, pillH / 2);
     ctx.fill();
@@ -745,7 +982,7 @@ function drawReelFrame(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.direction = "rtl";
-    ctx.fillText(`السؤال ${slideIndex + 1} من ${totalSlides}`, 0, pillH / 2);
+    ctx.fillText(`السؤال ${slideIndex + 1} من ${totalSlides}`, 0, pillH / 2, pillW - 24);
 
     ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
     ctx.font = `800 46px ${fontStack}`;
@@ -753,7 +990,8 @@ function drawReelFrame(
     ctx.fillText(
       templateId === "quiz_ar_to_de" ? "ما اسم هذا بالألمانية؟ 🇩🇪" : "ما معنى هذه الكلمة؟ 🤔",
       0,
-      pillH + Math.round(58 * hScale)
+      pillH + Math.round(58 * hScale),
+      rawW - 24
     );
     ctx.restore();
 
@@ -769,14 +1007,16 @@ function drawReelFrame(
   const isArToDe = templateId === "quiz_ar_to_de";
   const hasImg = Boolean(loadedImage && loadedImage.complete && loadedImage.naturalWidth > 0);
 
-  // 4a. PART: WORD IMAGE (ALWAYS 1:1 SQUARE & LARGE)
+  // 4a. PART: WORD IMAGE (Default 1:1 SQUARE & LARGE, independently resizable in width & height)
   if (hasImg && loadedImage) {
     const t = layout.wordImage;
+    const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
     const baseSquare = isArToDe ? 500 : 440;
-    const squareSize = Math.max(180, Math.min(760, Math.round(baseSquare * hScale)));
+    const imgBoxW = Math.max(150, Math.min(960, Math.round(baseSquare * wScale)));
+    const imgBoxH = Math.max(150, Math.min(820, Math.round(baseSquare * hScale)));
 
     ctx.save();
     ctx.translate(cx, ty);
@@ -784,7 +1024,7 @@ function drawReelFrame(
 
     if (themeId === "cartoon_warm") {
       ctx.fillStyle = "#0F172A";
-      drawRoundedRect(ctx, -squareSize / 2, 10, squareSize, squareSize, 36);
+      drawRoundedRect(ctx, -imgBoxW / 2, 10, imgBoxW, imgBoxH, 36);
       ctx.fill();
     } else {
       ctx.shadowColor = "rgba(0,0,0,0.3)";
@@ -793,47 +1033,49 @@ function drawReelFrame(
     }
 
     ctx.fillStyle = theme.cardBg;
-    drawRoundedRect(ctx, -squareSize / 2, 0, squareSize, squareSize, 36);
+    drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 36);
     ctx.fill();
     ctx.shadowColor = "transparent";
 
     const pad = 12;
-    const innerSize = squareSize - pad * 2;
-    const imgX = -innerSize / 2;
+    const innerW = imgBoxW - pad * 2;
+    const innerH = imgBoxH - pad * 2;
+    const imgX = -innerW / 2;
     const imgY = pad;
     ctx.save();
-    drawRoundedRect(ctx, imgX, imgY, innerSize, innerSize, 26);
+    drawRoundedRect(ctx, imgX, imgY, innerW, innerH, 26);
     ctx.clip();
-    const coverScale = Math.max(innerSize / loadedImage.naturalWidth, innerSize / loadedImage.naturalHeight);
+    const coverScale = Math.max(innerW / loadedImage.naturalWidth, innerH / loadedImage.naturalHeight);
     const dw = loadedImage.naturalWidth * coverScale;
     const dh = loadedImage.naturalHeight * coverScale;
-    ctx.drawImage(loadedImage, imgX + (innerSize - dw) / 2, imgY + (innerSize - dh) / 2, dw, dh);
+    ctx.drawImage(loadedImage, imgX + (innerW - dw) / 2, imgY + (innerH - dh) / 2, dw, dh);
     ctx.restore();
 
     ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
     ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
-    drawRoundedRect(ctx, -squareSize / 2, 0, squareSize, squareSize, 36);
+    drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 36);
     ctx.stroke();
 
     ctx.restore();
 
     boxes.push({
       key: "wordImage",
-      x: cx - (squareSize * t.scale) / 2,
+      x: cx - (imgBoxW * t.scale) / 2,
       y: ty,
-      w: squareSize * t.scale,
-      h: squareSize * t.scale,
+      w: imgBoxW * t.scale,
+      h: imgBoxH * t.scale,
     });
   }
 
   // 4b. PART: WORD TEXT CARD (SEPARATE ELEMENT UNDERNEATH IMAGE)
   {
     const t = layout.wordCard;
+    const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const cardW = W - 136;
-    const cardH = Math.round((isArToDe ? 142 : 154) * hScale);
+    const cardW = Math.max(260, Math.min(1020, Math.round((W - 136) * wScale)));
+    const cardH = Math.max(84, Math.min(420, Math.round((isArToDe ? 142 : 154) * hScale)));
 
     ctx.save();
     ctx.translate(cx, ty);
@@ -878,16 +1120,16 @@ function drawReelFrame(
     ctx.textBaseline = "middle";
     ctx.direction = isArToDe ? "rtl" : "ltr";
 
-    while (fontSize > 30) {
+    while (fontSize > 28) {
       ctx.font = `800 ${fontSize}px ${fontStack}`;
-      if (ctx.measureText(promptWord).width <= cardW - 90) break;
+      if (ctx.measureText(promptWord).width <= cardW - 70) break;
       fontSize -= 4;
     }
-    const frontLines = wrapCanvasText(ctx, promptWord, cardW - 90, 2);
+    const frontLines = wrapCanvasText(ctx, promptWord, cardW - 70, 2);
     const lineH = fontSize * 1.15;
     const startY = wordCenterY - ((frontLines.length - 1) * lineH) / 2;
     frontLines.forEach((line, idx) => {
-      ctx.fillText(line, 0, startY + idx * lineH);
+      ctx.fillText(line, 0, startY + idx * lineH, cardW - 56);
     });
     ctx.restore();
 
@@ -903,46 +1145,74 @@ function drawReelFrame(
   // 5. PART: TIMER / ANSWER REVEAL BADGE
   {
     const t = layout.timer;
+    const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const boxW = 440;
-    const boxH = Math.round(128 * hScale);
+    const boxW = Math.max(160, Math.min(960, Math.round(440 * wScale)));
+    const boxH = Math.max(76, Math.min(260, Math.round(128 * hScale)));
 
     ctx.save();
     ctx.translate(cx, ty + boxH / 2);
     ctx.scale(t.scale, t.scale);
 
     if (!isReveal) {
-      const radius = Math.min(82, Math.max(38, Math.round(58 * hScale)));
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.fillStyle = themeId === "cartoon_warm" ? "#FFFFFF" : "rgba(15,23,42,0.55)";
-      ctx.fill();
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.22)";
-      ctx.stroke();
+      if (Math.abs(wScale - hScale) < 0.08) {
+        const radius = Math.min(90, Math.max(36, Math.round(58 * ((wScale + hScale) / 2))));
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fillStyle = themeId === "cartoon_warm" ? "#FFFFFF" : "rgba(15,23,42,0.55)";
+        ctx.fill();
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.22)";
+        ctx.stroke();
 
-      const startAngle = -Math.PI / 2;
-      const endAngle = startAngle + Math.PI * 2 * (1 - countdownProgress);
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, startAngle, endAngle);
-      ctx.strokeStyle = theme.accent;
-      ctx.lineWidth = 11;
-      ctx.lineCap = "round";
-      ctx.stroke();
+        const startAngle = -Math.PI / 2;
+        const endAngle = startAngle + Math.PI * 2 * (1 - countdownProgress);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, startAngle, endAngle);
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = 11;
+        ctx.lineCap = "round";
+        ctx.stroke();
 
-      ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
-      ctx.font = `800 ${Math.round(54 * Math.min(1.25, Math.max(0.75, hScale)))}px ${fontStack}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(countdownRemaining), 0, 2);
+        ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+        ctx.font = `800 ${Math.round(54 * Math.min(1.25, Math.max(0.72, (wScale + hScale) / 2)))}px ${fontStack}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(countdownRemaining), 0, 2);
+      } else {
+        // Horizontal / vertical pill bar when width and height are resized independently
+        const pw = Math.max(140, Math.min(920, Math.round(320 * wScale)));
+        const ph = Math.max(66, Math.min(220, Math.round(92 * hScale)));
+        ctx.fillStyle = themeId === "cartoon_warm" ? "#FFFFFF" : "rgba(15,23,42,0.6)";
+        drawRoundedRect(ctx, -pw / 2, -ph / 2, pw, ph, ph / 2);
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.2)" : "rgba(255,255,255,0.22)";
+        ctx.stroke();
+
+        const fillW = Math.max(ph, pw * (1 - countdownProgress));
+        ctx.save();
+        drawRoundedRect(ctx, -pw / 2, -ph / 2, pw, ph, ph / 2);
+        ctx.clip();
+        ctx.fillStyle = theme.accent;
+        ctx.globalAlpha = 0.32;
+        ctx.fillRect(-pw / 2, -ph / 2, fillW, ph);
+        ctx.restore();
+
+        ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+        ctx.font = `800 ${Math.round(48 * Math.min(1.25, Math.max(0.7, hScale)))}px ${fontStack}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(countdownRemaining), 0, 2);
+      }
     } else {
       const revealElapsed = slideElapsed - countdownSec;
       const popScale = revealElapsed < 0.2 ? 0.92 + (revealElapsed / 0.2) * 0.1 : 1;
       ctx.scale(popScale, popScale);
-      const rw = 440;
-      const rh = Math.round(78 * Math.min(1.45, Math.max(0.72, hScale)));
+      const rw = Math.max(220, Math.min(960, Math.round(440 * wScale)));
+      const rh = Math.max(54, Math.min(200, Math.round(78 * hScale)));
       ctx.fillStyle = theme.correctBg;
       drawRoundedRect(ctx, -rw / 2, -rh / 2, rw, rh, rh / 2);
       ctx.fill();
@@ -956,7 +1226,7 @@ function drawReelFrame(
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.direction = "rtl";
-      ctx.fillText("الإجابة الصحيحة ✅", 0, 2);
+      ctx.fillText("الإجابة الصحيحة ✅", 0, 2, rw - 32);
     }
     ctx.restore();
 
@@ -972,12 +1242,13 @@ function drawReelFrame(
   // 6. PART: 4 OPTIONS
   {
     const t = layout.options;
+    const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const optH = Math.round(126 * hScale);
-    const optGap = Math.round(22 * hScale);
-    const optW = W - 136;
+    const optH = Math.max(72, Math.min(260, Math.round(126 * hScale)));
+    const optGap = Math.max(12, Math.round(22 * hScale));
+    const optW = Math.max(360, Math.min(1020, Math.round((W - 136) * wScale)));
     const totalOptH = item.options.length * optH + Math.max(0, item.options.length - 1) * optGap;
 
     ctx.save();
@@ -1025,7 +1296,7 @@ function drawReelFrame(
       ctx.stroke();
 
       const isArToDeOptions = templateId === "quiz_ar_to_de";
-      const badgeSize = Math.min(72, Math.max(44, Math.round(optH * 0.56)));
+      const badgeSize = Math.min(72, Math.max(40, Math.round(optH * 0.56)));
       const badgeX = isArToDeOptions ? -optW / 2 + 26 : optW / 2 - badgeSize - 26;
       const badgeY = oy + (optH - badgeSize) / 2;
       ctx.fillStyle = badgeFill;
@@ -1046,14 +1317,19 @@ function drawReelFrame(
       ctx.fillStyle = txtColor;
       ctx.direction = isArToDeOptions ? "ltr" : "rtl";
       ctx.textAlign = isArToDeOptions ? "left" : "right";
-      let optFontSize = Math.min(39, Math.max(24, Math.round(optH * 0.31)));
-      const maxOptTextW = optW - 155;
-      while (optFontSize > 22) {
+      let optFontSize = Math.min(39, Math.max(22, Math.round(optH * 0.31)));
+      const maxOptTextW = Math.max(120, optW - badgeSize - 88);
+      while (optFontSize > 20) {
         ctx.font = `700 ${optFontSize}px ${fontStack}`;
         if (ctx.measureText(optText).width <= maxOptTextW) break;
         optFontSize -= 2;
       }
-      ctx.fillText(optText, isArToDeOptions ? badgeX + badgeSize + 24 : badgeX - 24, oy + optH / 2 + 2);
+      ctx.fillText(
+        optText,
+        isArToDeOptions ? badgeX + badgeSize + 24 : badgeX - 24,
+        oy + optH / 2 + 2,
+        maxOptTextW
+      );
       ctx.restore();
     });
 
@@ -1071,11 +1347,12 @@ function drawReelFrame(
   // 7. PART: PAGE HANDLE / WATERMARK
   {
     const t = layout.handle;
+    const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const boxW = 460;
-    const boxH = Math.round(54 * hScale);
+    const boxW = Math.max(180, Math.min(920, Math.round(460 * wScale)));
+    const boxH = Math.max(36, Math.min(160, Math.round(54 * hScale)));
     const displayHandle = pageHandle.trim();
 
     if (displayHandle || selectedParts.includes("handle")) {
@@ -1083,11 +1360,11 @@ function drawReelFrame(
       ctx.translate(cx, ty + boxH / 2);
       ctx.scale(t.scale, t.scale);
       ctx.fillStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.8)" : "rgba(255,255,255,0.82)";
-      ctx.font = `700 30px ${fontStack}`;
+      ctx.font = `700 ${Math.round(30 * Math.min(1.4, Math.max(0.75, hScale)))}px ${fontStack}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.direction = "ltr";
-      ctx.fillText(displayHandle || "@page_name", 0, 0);
+      ctx.fillText(displayHandle || "@page_name", 0, 0, boxW - 20);
       ctx.restore();
 
       boxes.push({
@@ -1096,6 +1373,135 @@ function drawReelFrame(
         y: ty,
         w: boxW * t.scale,
         h: boxH * t.scale,
+      });
+    }
+  }
+
+  // 8. PART: OPTIONAL BRAND LOGO ELEMENT IN VIDEO
+  {
+    const t = layout.logo;
+    const wScale = t.widthScale ?? 1;
+    const hScale = t.heightScale ?? 1;
+    const cx = W / 2 + t.x;
+    const ty = t.y;
+    const logoW = Math.max(70, Math.min(680, Math.round(148 * wScale)));
+    const logoH = Math.max(70, Math.min(680, Math.round(148 * hScale)));
+    const hasLogo = Boolean(loadedLogo && loadedLogo.complete && loadedLogo.naturalWidth > 0);
+
+    if (showLogoInVideo && (hasLogo || selectedParts.includes("logo"))) {
+      ctx.save();
+      ctx.translate(cx, ty);
+      ctx.scale(t.scale, t.scale);
+
+      if (hasLogo && loadedLogo) {
+        ctx.save();
+        if (themeId === "cartoon_warm") {
+          ctx.fillStyle = "#0F172A";
+          drawRoundedRect(ctx, -logoW / 2, 6, logoW, logoH, 26);
+          ctx.fill();
+        } else {
+          ctx.shadowColor = "rgba(0,0,0,0.28)";
+          ctx.shadowBlur = 18;
+          ctx.shadowOffsetY = 8;
+        }
+        ctx.fillStyle = "rgba(255,255,255,0.94)";
+        drawRoundedRect(ctx, -logoW / 2, 0, logoW, logoH, 26);
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+
+        const pad = 10;
+        const innerW = logoW - pad * 2;
+        const innerH = logoH - pad * 2;
+        const ratio = Math.min(innerW / loadedLogo.naturalWidth, innerH / loadedLogo.naturalHeight);
+        const dw = loadedLogo.naturalWidth * ratio;
+        const dh = loadedLogo.naturalHeight * ratio;
+        ctx.save();
+        drawRoundedRect(ctx, -innerW / 2, pad, innerW, innerH, 18);
+        ctx.clip();
+        ctx.drawImage(loadedLogo, -dw / 2, pad + (innerH - dh) / 2, dw, dh);
+        ctx.restore();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "rgba(255,255,255,0.16)";
+        drawRoundedRect(ctx, -logoW / 2, 0, logoW, logoH, 24);
+        ctx.fill();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = `700 24px ${fontStack}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("الشعار", 0, logoH / 2);
+      }
+
+      ctx.restore();
+
+      boxes.push({
+        key: "logo",
+        x: cx - (logoW * t.scale) / 2,
+        y: ty,
+        w: logoW * t.scale,
+        h: logoH * t.scale,
+      });
+    }
+  }
+
+  // 9. PART: OPTIONAL WHATSAPP CONTACT ELEMENT IN VIDEO
+  {
+    const t = layout.contact;
+    const wScale = t.widthScale ?? 1;
+    const hScale = t.heightScale ?? 1;
+    const cx = W / 2 + t.x;
+    const ty = t.y;
+    const cW = Math.max(220, Math.min(980, Math.round(520 * wScale)));
+    const cH = Math.max(48, Math.min(180, Math.round(74 * hScale)));
+    const cleanPhone = whatsappNumber.trim();
+
+    if (showContactInVideo && (cleanPhone || selectedParts.includes("contact"))) {
+      ctx.save();
+      ctx.translate(cx, ty);
+      ctx.scale(t.scale, t.scale);
+
+      if (themeId === "cartoon_warm") {
+        ctx.fillStyle = "#0F172A";
+        drawRoundedRect(ctx, -cW / 2, 6, cW, cH, cH / 2);
+        ctx.fill();
+      } else {
+        ctx.shadowColor = "rgba(0,0,0,0.28)";
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 8;
+      }
+
+      ctx.fillStyle = themeId === "dark_neon" ? "rgba(24,24,27,0.92)" : "rgba(255,255,255,0.95)";
+      drawRoundedRect(ctx, -cW / 2, 0, cW, cH, cH / 2);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#25D366";
+      ctx.stroke();
+
+      const iconR = Math.min(28, Math.max(16, Math.round(cH * 0.34)));
+      drawWhatsAppIcon(ctx, -cW / 2 + iconR + 18, cH / 2, iconR);
+
+      ctx.fillStyle = themeId === "dark_neon" ? "#FAFAFA" : "#0F172A";
+      const txtFontSize = Math.min(36, Math.max(20, Math.round(cH * 0.42)));
+      ctx.font = `800 ${txtFontSize}px ${fontStack}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.direction = "ltr";
+      ctx.fillText(
+        cleanPhone || "+49 170 0000000",
+        iconR * 0.7,
+        cH / 2 + 1,
+        Math.max(100, cW - iconR * 2 - 56)
+      );
+
+      ctx.restore();
+
+      boxes.push({
+        key: "contact",
+        x: cx - (cW * t.scale) / 2,
+        y: ty,
+        w: cW * t.scale,
+        h: cH * t.scale,
       });
     }
   }
@@ -1126,9 +1532,10 @@ function drawReelFrame(
       drawRoundedRect(ctx, activeBox.x - 10, activeBox.y - 10, activeBox.w + 20, activeBox.h + 20, 22);
       ctx.stroke();
 
-      // Bottom height resize grip pill on primary selected part
+      // Primary selection grips: Bottom (Height) + Left/Right Side (Width)
       if (isPrimary) {
         ctx.setLineDash([]);
+        // Bottom height resize grip pill (Sky Blue)
         const gripW = 110;
         const gripH = 18;
         const gripX = activeBox.x + activeBox.w / 2 - gripW / 2;
@@ -1139,6 +1546,22 @@ function drawReelFrame(
         ctx.lineWidth = 3;
         ctx.strokeStyle = "#FFFFFF";
         ctx.stroke();
+
+        // Side width resize grip pills (Emerald)
+        const wGripW = 18;
+        const wGripH = Math.min(96, Math.max(44, activeBox.h * 0.55));
+        const rightGripX = Math.min(W - 22, activeBox.x + activeBox.w + 10) - wGripW / 2;
+        const leftGripX = Math.max(22, activeBox.x - 10) - wGripW / 2;
+        const wGripY = activeBox.y + activeBox.h / 2 - wGripH / 2;
+
+        [rightGripX, leftGripX].forEach((gx) => {
+          ctx.fillStyle = "#10B981";
+          drawRoundedRect(ctx, gx, wGripY, wGripW, wGripH, 9);
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.stroke();
+        });
       }
       ctx.restore();
     });
@@ -1166,13 +1589,17 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const previewAudioCtxRef = useRef<AudioContext | null>(null);
   const previewTimeRef = useRef<number>(0);
   const partBoxesRef = useRef<PartBoundingBox[]>([]);
+  const brandLogoImgRef = useRef<HTMLImageElement | null>(null);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
   const dragStateRef = useRef<{
     primaryPart: ReelPartKey;
     parts: ReelPartKey[];
-    mode: "move" | "resizeHeight";
+    mode: "move" | "resizeHeight" | "resizeWidth";
+    resizeWidthSide?: "left" | "right";
     startCanvasX: number;
     startCanvasY: number;
     origTransforms: Partial<Record<ReelPartKey, ReelPartTransform>>;
+    origBoxW: number;
     origBoxH: number;
     initialLayoutSnapshot: ReelsLayoutConfig;
     moved: boolean;
@@ -1223,6 +1650,58 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       return localStorage.getItem("reels_page_handle") || "";
     } catch {
       return "";
+    }
+  });
+
+  // Brand Logo, WhatsApp Contact & Optional Outro State
+  const [logoDataUrl, setLogoDataUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(BRAND_LOGO_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [whatsappNumber, setWhatsappNumber] = useState<string>(() => {
+    try {
+      return localStorage.getItem(WHATSAPP_NUMBER_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [showLogoInVideo, setShowLogoInVideo] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SHOW_LOGO_VIDEO_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [showContactInVideo, setShowContactInVideo] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SHOW_CONTACT_VIDEO_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [showOutro, setShowOutro] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SHOW_OUTRO_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [outroSec, setOutroSec] = useState<number>(() => {
+    try {
+      const n = parseFloat(localStorage.getItem(OUTRO_SEC_STORAGE_KEY) || "3");
+      return [2, 3, 4].includes(n) ? n : 3;
+    } catch {
+      return 3;
+    }
+  });
+  const [outroTitle, setOutroTitle] = useState<string>(() => {
+    try {
+      return localStorage.getItem(OUTRO_TITLE_STORAGE_KEY) || "تواصل معنا عبر واتساب";
+    } catch {
+      return "تواصل معنا عبر واتساب";
     }
   });
 
@@ -1347,6 +1826,102 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       localStorage.setItem("reels_page_handle", pageHandle);
     } catch {}
   }, [pageHandle]);
+
+  useEffect(() => {
+    try {
+      if (logoDataUrl) localStorage.setItem(BRAND_LOGO_STORAGE_KEY, logoDataUrl);
+      else localStorage.removeItem(BRAND_LOGO_STORAGE_KEY);
+    } catch {}
+    if (!logoDataUrl) {
+      brandLogoImgRef.current = null;
+      setImageRevision((r) => r + 1);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled && img.naturalWidth > 0) {
+        brandLogoImgRef.current = img;
+        setImageRevision((r) => r + 1);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) {
+        brandLogoImgRef.current = null;
+      }
+    };
+    img.src = logoDataUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [logoDataUrl]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WHATSAPP_NUMBER_STORAGE_KEY, whatsappNumber);
+    } catch {}
+  }, [whatsappNumber]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_LOGO_VIDEO_KEY, String(showLogoInVideo));
+    } catch {}
+  }, [showLogoInVideo]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_CONTACT_VIDEO_KEY, String(showContactInVideo));
+    } catch {}
+  }, [showContactInVideo]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_OUTRO_STORAGE_KEY, String(showOutro));
+    } catch {}
+  }, [showOutro]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OUTRO_SEC_STORAGE_KEY, String(outroSec));
+    } catch {}
+  }, [outroSec]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OUTRO_TITLE_STORAGE_KEY, outroTitle);
+    } catch {}
+  }, [outroTitle]);
+
+  const handleLogoFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!rawUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 512;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        const tw = Math.max(1, Math.round(img.naturalWidth * scale));
+        const th = Math.max(1, Math.round(img.naturalHeight * scale));
+        const c = document.createElement("canvas");
+        c.width = tw;
+        c.height = th;
+        const cctx = c.getContext("2d");
+        if (cctx) {
+          cctx.drawImage(img, 0, 0, tw, th);
+          const compact = c.toDataURL("image/png");
+          setLogoDataUrl(compact);
+        } else {
+          setLogoDataUrl(rawUrl);
+        }
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  }, []);
 
   useEffect(() => {
     try {
@@ -1515,7 +2090,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   const activeItems = useMemo(() => questions.filter((q) => q.included), [questions]);
   const slideDuration = countdownSec + revealSec;
-  const totalDuration = activeItems.length * slideDuration;
+  const quizDuration = activeItems.length * slideDuration;
+  const totalDuration = quizDuration + (showOutro && activeItems.length > 0 ? outroSec : 0);
 
   const decodeImageFromSrc = (src: string, crossOrigin?: string): Promise<HTMLImageElement | null> =>
     new Promise((resolve) => {
@@ -1909,6 +2485,22 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     }
 
     const clamped = Math.min(Math.max(0, previewTime), Math.max(0.001, totalDuration - 0.001));
+    if (showOutro && clamped >= quizDuration) {
+      partBoxesRef.current = [];
+      drawOutroFrame(ctx, 1080, 1920, {
+        outroElapsed: clamped - quizDuration,
+        outroSec,
+        themeId,
+        fontId,
+        pageHandle,
+        loadedLogo: brandLogoImgRef.current,
+        whatsappNumber,
+        outroTitle,
+        totalSlides: activeItems.length,
+      });
+      return;
+    }
+
     const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
     const slideElapsed = clamped - slideIndex * slideDuration;
     const item = activeItems[slideIndex];
@@ -1929,6 +2521,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       fontId,
       pageHandle,
       loadedImage: img,
+      loadedLogo: brandLogoImgRef.current,
+      showLogoInVideo,
+      showContactInVideo,
+      whatsappNumber,
       layout,
       selectedParts: !isPlaying && !isExporting ? selectedParts : [],
       showCenterGuide: isDragging && showCenterGuide,
@@ -1937,6 +2533,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     previewTime,
     activeItems,
     slideDuration,
+    quizDuration,
     totalDuration,
     countdownSec,
     revealSec,
@@ -1947,6 +2544,12 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     imageRevision,
     pageHandle,
     showImages,
+    showLogoInVideo,
+    showContactInVideo,
+    whatsappNumber,
+    showOutro,
+    outroSec,
+    outroTitle,
     layout,
     selectedParts,
     isPlaying,
@@ -1968,9 +2571,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (isPlaying || isExporting || activeItems.length === 0) return;
+    if (showOutro && previewTimeRef.current >= quizDuration) return;
     const pt = getCanvasPoint(e);
 
-    // Check bottom height-resize grip of primary selected part first
+    // Check bottom height-resize grip & side width-resize grips of primary selected part first
     if (primarySelectedPart) {
       const activeBox = partBoxesRef.current.find((b) => b.key === primarySelectedPart);
       if (activeBox) {
@@ -1989,6 +2593,35 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             startCanvasX: pt.x,
             startCanvasY: pt.y,
             origTransforms,
+            origBoxW: Math.max(40, activeBox.w),
+            origBoxH: Math.max(40, activeBox.h),
+            initialLayoutSnapshot: structuredClone(layout),
+            moved: false,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          return;
+        }
+
+        const rightGripX = Math.min(1058, activeBox.x + activeBox.w + 10);
+        const leftGripX = Math.max(22, activeBox.x - 10);
+        const sideGripY = activeBox.y + activeBox.h / 2;
+        const hitRight = Math.abs(pt.x - rightGripX) <= 28 && Math.abs(pt.y - sideGripY) <= 68;
+        const hitLeft = Math.abs(pt.x - leftGripX) <= 28 && Math.abs(pt.y - sideGripY) <= 68;
+        if (hitRight || hitLeft) {
+          const origTransforms: Partial<Record<ReelPartKey, ReelPartTransform>> = {};
+          selectedParts.forEach((k) => {
+            origTransforms[k] = { ...layout[k] };
+          });
+          setIsDragging(true);
+          dragStateRef.current = {
+            primaryPart: primarySelectedPart,
+            parts: [...selectedParts],
+            mode: "resizeWidth",
+            resizeWidthSide: hitLeft ? "left" : "right",
+            startCanvasX: pt.x,
+            startCanvasY: pt.y,
+            origTransforms,
+            origBoxW: Math.max(40, activeBox.w),
             origBoxH: Math.max(40, activeBox.h),
             initialLayoutSnapshot: structuredClone(layout),
             moved: false,
@@ -2043,6 +2676,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       startCanvasX: pt.x,
       startCanvasY: pt.y,
       origTransforms,
+      origBoxW: Math.max(40, hit.w),
       origBoxH: Math.max(40, hit.h),
       initialLayoutSnapshot: structuredClone(layout),
       moved: false,
@@ -2065,10 +2699,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       const primaryOrig = drag.origTransforms[drag.primaryPart];
       if (!primaryOrig) return;
       const origHS = primaryOrig.heightScale ?? 1;
-      const baseH = drag.origBoxH / Math.max(0.6, origHS);
+      const baseH = drag.origBoxH / Math.max(0.55, origHS);
       const nextPrimaryHS = Math.min(
         1.65,
-        Math.max(0.6, Number(((drag.origBoxH + dy) / baseH).toFixed(2)))
+        Math.max(0.55, Number(((drag.origBoxH + dy) / baseH).toFixed(2)))
       );
       const deltaHS = nextPrimaryHS - origHS;
 
@@ -2080,7 +2714,35 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           const base = orig.heightScale ?? 1;
           next[k] = {
             ...prev[k],
-            heightScale: Math.min(1.65, Math.max(0.6, Number((base + deltaHS).toFixed(2)))),
+            heightScale: Math.min(1.65, Math.max(0.55, Number((base + deltaHS).toFixed(2)))),
+          };
+        });
+        return next;
+      });
+      return;
+    }
+
+    if (drag.mode === "resizeWidth") {
+      const primaryOrig = drag.origTransforms[drag.primaryPart];
+      if (!primaryOrig) return;
+      const origWS = primaryOrig.widthScale ?? 1;
+      const baseW = drag.origBoxW / Math.max(0.55, origWS);
+      const signedDx = drag.resizeWidthSide === "left" ? -dx : dx;
+      const nextPrimaryWS = Math.min(
+        1.65,
+        Math.max(0.55, Number(((drag.origBoxW + signedDx * 2) / baseW).toFixed(2)))
+      );
+      const deltaWS = nextPrimaryWS - origWS;
+
+      setLayout((prev) => {
+        const next = { ...prev };
+        drag.parts.forEach((k) => {
+          const orig = drag.origTransforms[k];
+          if (!orig) return;
+          const base = orig.widthScale ?? 1;
+          next[k] = {
+            ...prev[k],
+            widthScale: Math.min(1.65, Math.max(0.55, Number((base + deltaWS).toFixed(2)))),
           };
         });
         return next;
@@ -2205,15 +2867,17 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
     // Trigger slide audio immediately on playback start based on selected voiceTiming
     const initialClamped = Math.min(Math.max(0, previewTimeRef.current), Math.max(0.001, totalDuration - 0.001));
-    const initialSlideIdx = Math.min(activeItems.length - 1, Math.floor(initialClamped / slideDuration));
-    const initialElapsed = initialClamped - initialSlideIdx * slideDuration;
-    if (activeItems[initialSlideIdx]) {
-      if (wantQuestion && initialElapsed < countdownSec) {
-        lastQuestionSpokenSlide = initialSlideIdx;
-        playSlideVoiceNow(activeItems[initialSlideIdx]);
-      } else if (wantAnswer && initialElapsed >= countdownSec) {
-        lastAnswerSpokenSlide = initialSlideIdx;
-        playSlideVoiceNow(activeItems[initialSlideIdx]);
+    if (!showOutro || initialClamped < quizDuration) {
+      const initialSlideIdx = Math.min(activeItems.length - 1, Math.floor(initialClamped / slideDuration));
+      const initialElapsed = initialClamped - initialSlideIdx * slideDuration;
+      if (activeItems[initialSlideIdx]) {
+        if (wantQuestion && initialElapsed < countdownSec) {
+          lastQuestionSpokenSlide = initialSlideIdx;
+          playSlideVoiceNow(activeItems[initialSlideIdx]);
+        } else if (wantAnswer && initialElapsed >= countdownSec) {
+          lastAnswerSpokenSlide = initialSlideIdx;
+          playSlideVoiceNow(activeItems[initialSlideIdx]);
+        }
       }
     }
 
@@ -2233,26 +2897,33 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       previewTimeRef.current = next;
       setPreviewTimeState(next);
 
-      const slideIdx = Math.min(activeItems.length - 1, Math.floor(next / slideDuration));
-      const sElapsed = next - slideIdx * slideDuration;
-      const secBucket = Math.floor(sElapsed);
-      const marker = sElapsed >= countdownSec ? `${slideIdx}:reveal` : `${slideIdx}:tick:${secBucket}`;
-
-      if (activeItems[slideIdx]) {
-        if (wantQuestion && slideIdx !== lastQuestionSpokenSlide && sElapsed < countdownSec) {
-          lastQuestionSpokenSlide = slideIdx;
-          playSlideVoiceNow(activeItems[slideIdx]);
+      if (showOutro && next >= quizDuration) {
+        if (lastMarker !== "outro") {
+          lastMarker = "outro";
+          if (enableSfx) playPreviewTick(true);
         }
-        if (wantAnswer && slideIdx !== lastAnswerSpokenSlide && sElapsed >= countdownSec) {
-          lastAnswerSpokenSlide = slideIdx;
-          playSlideVoiceNow(activeItems[slideIdx]);
-        }
-      }
+      } else {
+        const slideIdx = Math.min(activeItems.length - 1, Math.floor(next / slideDuration));
+        const sElapsed = next - slideIdx * slideDuration;
+        const secBucket = Math.floor(sElapsed);
+        const marker = sElapsed >= countdownSec ? `${slideIdx}:reveal` : `${slideIdx}:tick:${secBucket}`;
 
-      if (marker !== lastMarker) {
-        lastMarker = marker;
-        if (enableSfx) {
-          playPreviewTick(sElapsed >= countdownSec);
+        if (activeItems[slideIdx]) {
+          if (wantQuestion && slideIdx !== lastQuestionSpokenSlide && sElapsed < countdownSec) {
+            lastQuestionSpokenSlide = slideIdx;
+            playSlideVoiceNow(activeItems[slideIdx]);
+          }
+          if (wantAnswer && slideIdx !== lastAnswerSpokenSlide && sElapsed >= countdownSec) {
+            lastAnswerSpokenSlide = slideIdx;
+            playSlideVoiceNow(activeItems[slideIdx]);
+          }
+        }
+
+        if (marker !== lastMarker) {
+          lastMarker = marker;
+          if (enableSfx) {
+            playPreviewTick(sElapsed >= countdownSec);
+          }
         }
       }
 
@@ -2268,7 +2939,9 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     isPlaying,
     activeItems,
     isExporting,
+    quizDuration,
     totalDuration,
+    showOutro,
     slideDuration,
     countdownSec,
     enableSfx,
@@ -2409,26 +3082,48 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         };
       });
 
+      const loadedLogoForExport = logoDataUrl
+        ? brandLogoImgRef.current || (await decodeImageFromSrc(logoDataUrl))
+        : null;
+
       const renderFrameAt = (timeSec: number) => {
         const clamped = Math.min(Math.max(0, timeSec), Math.max(0.001, totalDuration - 0.001));
-        const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
-        const slideElapsed = clamped - slideIndex * slideDuration;
-        drawReelFrame(ctx, 1080, 1920, {
-          item: activeItems[slideIndex],
-          slideIndex,
-          totalSlides: activeItems.length,
-          slideElapsed,
-          countdownSec,
-          revealSec,
-          themeId,
-          templateId,
-          fontId,
-          pageHandle,
-          loadedImage: slideAssets[slideIndex]?.img || null,
-          layout,
-          selectedParts: [],
-          showCenterGuide: false,
-        });
+        if (showOutro && clamped >= quizDuration) {
+          drawOutroFrame(ctx, 1080, 1920, {
+            outroElapsed: clamped - quizDuration,
+            outroSec,
+            themeId,
+            fontId,
+            pageHandle,
+            loadedLogo: loadedLogoForExport,
+            whatsappNumber,
+            outroTitle,
+            totalSlides: activeItems.length,
+          });
+        } else {
+          const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
+          const slideElapsed = clamped - slideIndex * slideDuration;
+          drawReelFrame(ctx, 1080, 1920, {
+            item: activeItems[slideIndex],
+            slideIndex,
+            totalSlides: activeItems.length,
+            slideElapsed,
+            countdownSec,
+            revealSec,
+            themeId,
+            templateId,
+            fontId,
+            pageHandle,
+            loadedImage: slideAssets[slideIndex]?.img || null,
+            loadedLogo: loadedLogoForExport,
+            showLogoInVideo,
+            showContactInVideo,
+            whatsappNumber,
+            layout,
+            selectedParts: [],
+            showCenterGuide: false,
+          });
+        }
         if (supportsManualFrame) {
           videoTrack?.requestFrame?.();
         }
@@ -2467,6 +3162,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           }
         }
       });
+
+      if (showOutro && enableSfx) {
+        scheduleAudioTone(exportCtx, audioDest, audioStart + quizDuration, true);
+      }
 
       setExportStatus(`جاري تسجيل الفيديو (${Math.round(totalDuration)} ثانية)...`);
       recorder.start(250);
@@ -2752,11 +3451,20 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {PART_LABELS.map((p) => {
                       const isSel = selectedParts.includes(p.key);
+                      const isHiddenBranding =
+                        (p.key === "logo" && !showLogoInVideo) ||
+                        (p.key === "contact" && !showContactInVideo);
                       return (
                         <button
                           key={p.key}
                           type="button"
                           onClick={(e) => {
+                            if (p.key === "logo" && !showLogoInVideo) setShowLogoInVideo(true);
+                            if (p.key === "contact" && !showContactInVideo) setShowContactInVideo(true);
+                            if (showOutro && previewTimeRef.current >= quizDuration) {
+                              setIsPlaying(false);
+                              setPreviewTime(0);
+                            }
                             const additive = isMultiSelectMode || e.shiftKey || e.ctrlKey || e.metaKey;
                             if (additive) {
                               setSelectedParts((prev) =>
@@ -2769,7 +3477,9 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                           className={`px-3 py-1.5 rounded-lg text-xs font-black border transition-colors cursor-pointer ${
                             isSel
                               ? "bg-sky-500 border-sky-400 text-white"
-                              : "bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800"
+                              : isHiddenBranding
+                                ? "bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-200 hover:bg-slate-800"
+                                : "bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800"
                           }`}
                         >
                           {p.label}
@@ -2793,12 +3503,18 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const allKeys = PART_LABELS.map((p) => p.key);
-                        setSelectedParts((prev) => (prev.length === allKeys.length ? [allKeys[1]] : allKeys));
+                        const visibleKeys = PART_LABELS.filter(
+                          (p) =>
+                            (p.key !== "logo" || showLogoInVideo) &&
+                            (p.key !== "contact" || showContactInVideo)
+                        ).map((p) => p.key);
+                        setSelectedParts((prev) =>
+                          prev.length === visibleKeys.length ? [visibleKeys[1]] : visibleKeys
+                        );
                       }}
                       className="px-2.5 py-1.5 rounded-lg text-[11px] font-black border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
                     >
-                      {selectedParts.length === PART_LABELS.length ? "عنصر واحد" : "تحديد الكل"}
+                      {selectedParts.length >= 6 ? "عنصر واحد" : "تحديد الكل"}
                     </button>
                   </div>
 
@@ -2808,7 +3524,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                         <span className="text-xs font-bold text-slate-400 w-14 shrink-0">الحجم:</span>
                         <input
                           type="range"
-                          min={0.6}
+                          min={0.55}
                           max={1.45}
                           step={0.05}
                           value={layout[primarySelectedPart].scale}
@@ -2848,10 +3564,52 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                       </div>
 
                       <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-slate-400 w-14 shrink-0">العرض:</span>
+                        <input
+                          type="range"
+                          min={0.55}
+                          max={1.65}
+                          step={0.05}
+                          value={layout[primarySelectedPart].widthScale ?? 1}
+                          onPointerDown={() => pushLayoutUndo(layout)}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value);
+                            setLayout((prev) => {
+                              const next = { ...prev };
+                              selectedParts.forEach((k) => {
+                                next[k] = { ...prev[k], widthScale: val };
+                              });
+                              return next;
+                            });
+                          }}
+                          className="flex-1 accent-emerald-500 cursor-pointer"
+                        />
+                        <span className="text-xs font-black text-slate-200 w-11 text-left tabular-nums">
+                          {Math.round((layout[primarySelectedPart].widthScale ?? 1) * 100)}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pushLayoutUndo(layout);
+                            setLayout((prev) => {
+                              const next = { ...prev };
+                              selectedParts.forEach((k) => {
+                                next[k] = { ...prev[k], widthScale: 1 };
+                              });
+                              return next;
+                            });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black cursor-pointer shrink-0"
+                        >
+                          100%
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-3">
                         <span className="text-xs font-bold text-slate-400 w-14 shrink-0">الارتفاع:</span>
                         <input
                           type="range"
-                          min={0.6}
+                          min={0.55}
                           max={1.65}
                           step={0.05}
                           value={layout[primarySelectedPart].heightScale ?? 1}
@@ -2878,14 +3636,14 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                             setLayout((prev) => {
                               const next = { ...prev };
                               selectedParts.forEach((k) => {
-                                next[k] = { ...prev[k], heightScale: 1, scale: 1 };
+                                next[k] = { ...prev[k], widthScale: 1, heightScale: 1, scale: 1 };
                               });
                               return next;
                             });
                           }}
                           className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black cursor-pointer shrink-0"
                         >
-                          100%
+                          الكل 100%
                         </button>
                       </div>
                     </div>
@@ -3380,6 +4138,184 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Branding: Logo + WhatsApp Contact + Optional Outro Slide */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-200">الشعار والتواصل ونهاية الفيديو</span>
+                    <input
+                      ref={logoFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoFileUpload}
+                      className="hidden"
+                    />
+                  </div>
+
+                  {/* Brand Logo & WhatsApp Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Logo Upload + In-Video Toggle */}
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-slate-300">شعار الصفحة / الأكاديمية</span>
+                        {logoDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setLogoDataUrl("")}
+                            className="text-[11px] font-black text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>حذف</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
+                        {logoDataUrl ? (
+                          <img
+                            src={logoDataUrl}
+                            alt="الشعار"
+                            className="w-11 h-11 rounded-lg object-contain bg-white p-1 border border-slate-700 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-11 h-11 rounded-lg border border-dashed border-slate-700 bg-slate-950 flex items-center justify-center text-slate-500 shrink-0">
+                            <ImageIcon className="w-5 h-5" />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => logoFileInputRef.current?.click()}
+                          className="flex-1 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-black text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5 text-sky-400" />
+                          <span>{logoDataUrl ? "تغيير الشعار" : "رفع الشعار"}</span>
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !showLogoInVideo;
+                          setShowLogoInVideo(next);
+                          if (next) {
+                            setSelectedParts(["logo"]);
+                          }
+                        }}
+                        className={`w-full px-3 py-1.5 rounded-lg border text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                          showLogoInVideo
+                            ? "bg-sky-500/20 border-sky-500 text-sky-300"
+                            : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
+                        }`}
+                      >
+                        {showLogoInVideo && <Check className="w-3.5 h-3.5" />}
+                        <span>إظهار الشعار كعنصر داخل الفيديو</span>
+                      </button>
+                    </div>
+
+                    {/* WhatsApp Number + In-Video Toggle */}
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
+                      <label className="block text-xs font-black text-slate-300">رقم الواتساب للتواصل</label>
+                      <div className="relative">
+                        <Phone className="w-3.5 h-3.5 text-emerald-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={whatsappNumber}
+                          onChange={(e) => setWhatsappNumber(e.target.value)}
+                          placeholder="+49 170 1234567"
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 pr-8 pl-3 py-2 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !showContactInVideo;
+                          setShowContactInVideo(next);
+                          if (next) {
+                            setSelectedParts(["contact"]);
+                          }
+                        }}
+                        className={`w-full px-3 py-1.5 rounded-lg border text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                          showContactInVideo
+                            ? "bg-emerald-500/20 border-emerald-500 text-emerald-300"
+                            : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
+                        }`}
+                      >
+                        {showContactInVideo && <Check className="w-3.5 h-3.5" />}
+                        <span>إظهار رقم التواصل داخل الفيديو</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Optional Ending Outro Slide */}
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setShowOutro((v) => !v)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-black flex items-center gap-2 cursor-pointer ${
+                          showOutro
+                            ? "bg-amber-500/20 border-amber-500 text-amber-300"
+                            : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
+                        }`}
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                        <span>{showOutro ? "شريحة النهاية الاختيارية مفعّلة" : "تفعيل شريحة النهاية الاختيارية"}</span>
+                      </button>
+
+                      {showOutro && activeItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPlaying(false);
+                            setPreviewTime(quizDuration + 0.35);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-black cursor-pointer"
+                        >
+                          معاينة النهاية
+                        </button>
+                      )}
+                    </div>
+
+                    {showOutro && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-black text-slate-400 mb-1">
+                            عبارة شريحة النهاية
+                          </label>
+                          <input
+                            type="text"
+                            value={outroTitle}
+                            onChange={(e) => setOutroTitle(e.target.value)}
+                            placeholder="تواصل معنا عبر واتساب"
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-black text-slate-400 mb-1">مدة النهاية</label>
+                          <div className="grid grid-cols-3 gap-1">
+                            {[2, 3, 4].map((sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => setOutroSec(sec)}
+                                className={`py-1.5 rounded-lg text-xs font-black border cursor-pointer ${
+                                  outroSec === sec
+                                    ? "bg-amber-500/25 border-amber-500 text-amber-300"
+                                    : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
+                                }`}
+                              >
+                                {sec}ث
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
 
@@ -3603,6 +4539,20 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
               >
                 {previewTime >= countdownSec ? "عرض العد" : "عرض الجواب"}
               </button>
+
+              {showOutro && (
+                <button
+                  type="button"
+                  disabled={activeItems.length === 0 || isExporting}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setPreviewTime(quizDuration + 0.35);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-black text-xs cursor-pointer disabled:opacity-45"
+                >
+                  النهاية
+                </button>
+              )}
 
               <button
                 type="button"
