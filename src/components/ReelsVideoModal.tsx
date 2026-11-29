@@ -126,25 +126,25 @@ interface ReelsVideoModalProps {
 }
 
 const DEFAULT_LAYOUT: ReelsLayoutConfig = {
-  header: { x: 0, y: 100, scale: 1, widthScale: 1, heightScale: 1 },
-  wordImage: { x: 0, y: 265, scale: 1, widthScale: 1, heightScale: 1 },
-  wordCard: { x: 0, y: 725, scale: 1, widthScale: 1, heightScale: 1 },
-  timer: { x: 0, y: 892, scale: 1, widthScale: 1, heightScale: 0.88 },
-  options: { x: 0, y: 1022, scale: 1, widthScale: 1, heightScale: 0.96 },
-  handle: { x: 0, y: 1835, scale: 1, widthScale: 1, heightScale: 1 },
-  logo: { x: 390, y: 105, scale: 1, widthScale: 1, heightScale: 1 },
-  contact: { x: 0, y: 1745, scale: 1, widthScale: 1, heightScale: 1 },
+  header: { x: 0, y: 238, scale: 1, widthScale: 1, heightScale: 1 },
+  wordImage: { x: 0, y: 386, scale: 1, widthScale: 1, heightScale: 1 },
+  wordCard: { x: 0, y: 998, scale: 1, widthScale: 1, heightScale: 1 },
+  timer: { x: -372, y: 52, scale: 1, widthScale: 1, heightScale: 1 },
+  options: { x: 0, y: 1146, scale: 1, widthScale: 1, heightScale: 1 },
+  handle: { x: 0, y: 1852, scale: 1, widthScale: 1, heightScale: 1 },
+  logo: { x: 400, y: 215, scale: 1, widthScale: 1, heightScale: 1 },
+  contact: { x: 0, y: 1834, scale: 1, widthScale: 1, heightScale: 1 },
 };
 
 const DEFAULT_LAYOUT_AR_TO_DE: ReelsLayoutConfig = {
-  header: { x: 0, y: 95, scale: 1, widthScale: 1, heightScale: 1 },
-  wordImage: { x: 0, y: 255, scale: 1, widthScale: 1, heightScale: 1 },
-  wordCard: { x: 0, y: 775, scale: 1, widthScale: 1, heightScale: 1 },
-  timer: { x: 0, y: 935, scale: 1, widthScale: 1, heightScale: 0.88 },
-  options: { x: 0, y: 1068, scale: 1, widthScale: 1, heightScale: 0.92 },
-  handle: { x: 0, y: 1840, scale: 1, widthScale: 1, heightScale: 1 },
-  logo: { x: 390, y: 100, scale: 1, widthScale: 1, heightScale: 1 },
-  contact: { x: 0, y: 1748, scale: 1, widthScale: 1, heightScale: 1 },
+  header: { x: 0, y: 238, scale: 1, widthScale: 1, heightScale: 1 },
+  wordImage: { x: 0, y: 386, scale: 1, widthScale: 1, heightScale: 1 },
+  wordCard: { x: 0, y: 998, scale: 1, widthScale: 1, heightScale: 1 },
+  timer: { x: -372, y: 52, scale: 1, widthScale: 1, heightScale: 1 },
+  options: { x: 0, y: 1146, scale: 1, widthScale: 1, heightScale: 1 },
+  handle: { x: 0, y: 1852, scale: 1, widthScale: 1, heightScale: 1 },
+  logo: { x: 400, y: 215, scale: 1, widthScale: 1, heightScale: 1 },
+  contact: { x: 0, y: 1834, scale: 1, widthScale: 1, heightScale: 1 },
 };
 
 const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
@@ -158,8 +158,8 @@ const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
   { key: "contact", label: "التواصل" },
 ];
 
-const LAYOUT_STORAGE_KEY = "reels_custom_layout_v2";
-const LAYOUT_STORAGE_KEY_AR_TO_DE = "reels_custom_layout_ar_de_v2";
+const LAYOUT_STORAGE_KEY = "reels_custom_layout_v3";
+const LAYOUT_STORAGE_KEY_AR_TO_DE = "reels_custom_layout_ar_de_v3";
 const PRESETS_STORAGE_KEY = "reels_layout_presets_v1";
 const REELS_AUDIO_CACHE_NAME = "tts-audio-cache-v1";
 const BRAND_LOGO_STORAGE_KEY = "reels_brand_logo_v1";
@@ -351,16 +351,16 @@ const REEL_THEMES: Record<
 > = {
   modern_blue: {
     label: "أزرق احترافي",
-    bgTop: "#0F172A",
-    bgBottom: "#1D4ED8",
-    accent: "#FACC15",
+    bgTop: "#070B19",
+    bgBottom: "#19156B",
+    accent: "#1DC8FF",
     cardBg: "#FFFFFF",
-    cardBorder: "#E2E8F0",
-    textPrimary: "#0F172A",
-    optionBg: "#FFFFFF",
-    optionText: "#0F172A",
+    cardBorder: "rgba(255, 255, 255, 0.14)",
+    textPrimary: "#FFFFFF",
+    optionBg: "rgba(33, 38, 49, 0.92)",
+    optionText: "#FFFFFF",
     correctBg: "#10B981",
-    badgeBg: "rgba(255,255,255,0.16)",
+    badgeBg: "rgba(255, 255, 255, 0.14)",
     badgeText: "#FFFFFF",
   },
   dark_neon: {
@@ -623,13 +623,13 @@ function getStaticBackgroundCanvas(W: number, H: number, themeId: ReelThemeId): 
   bctx.fillRect(0, 0, W, H);
 
   bctx.save();
-  bctx.globalAlpha = 0.09;
-  bctx.fillStyle = theme.accent;
+  bctx.globalAlpha = themeId === "cartoon_warm" ? 0.09 : 0.08;
+  bctx.fillStyle = themeId === "cartoon_warm" ? theme.accent : "#2563EB";
   bctx.beginPath();
-  bctx.arc(W * 0.88, H * 0.14, 240, 0, Math.PI * 2);
+  bctx.arc(W * 0.88, H * 0.14, 280, 0, Math.PI * 2);
   bctx.fill();
   bctx.beginPath();
-  bctx.arc(W * 0.1, H * 0.84, 280, 0, Math.PI * 2);
+  bctx.arc(W * 0.1, H * 0.84, 300, 0, Math.PI * 2);
   bctx.fill();
   bctx.restore();
 
@@ -715,15 +715,15 @@ function drawOutroFrame(
     ctx.fillRect(0, 0, W, H);
   }
 
-  // Completed top progress bar segments
-  const segMargin = 56;
-  const segGap = 12;
+  // Completed top progress bar segments (RTL aligned)
+  const segMargin = 48;
+  const segGap = 14;
   const segTotalW = W - segMargin * 2;
   const segW = (segTotalW - segGap * Math.max(0, totalSlides - 1)) / Math.max(1, totalSlides);
   for (let i = 0; i < totalSlides; i++) {
-    const sx = segMargin + i * (segW + segGap);
+    const sx = segMargin + (totalSlides - 1 - i) * (segW + segGap);
     ctx.fillStyle = theme.accent;
-    drawRoundedRect(ctx, sx, 66, segW, 10, 5);
+    drawRoundedRect(ctx, sx, 148, segW, 12, 6);
     ctx.fill();
   }
 
@@ -920,77 +920,73 @@ function drawReelFrame(
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
-    ctx.globalAlpha = 0.09;
-    ctx.fillStyle = theme.accent;
+    ctx.globalAlpha = themeId === "cartoon_warm" ? 0.09 : 0.08;
+    ctx.fillStyle = themeId === "cartoon_warm" ? theme.accent : "#2563EB";
     ctx.beginPath();
-    ctx.arc(W * 0.88, H * 0.14, 240, 0, Math.PI * 2);
+    ctx.arc(W * 0.88, H * 0.14, 280, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(W * 0.1, H * 0.84, 280, 0, Math.PI * 2);
+    ctx.arc(W * 0.1, H * 0.84, 300, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // 2. Fixed Top Progress Segments
-  const segMargin = 56;
-  const segGap = 12;
+  // 2. Fixed Top-Right Question Counter HUD + RTL Segmented Progress Bar
+  ctx.save();
+  ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+  ctx.font = `800 38px ${fontStack}`;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.direction = "rtl";
+  ctx.fillText(`السؤال ${slideIndex + 1} من ${totalSlides}`, W - 48, 82);
+  ctx.restore();
+
+  const segMargin = 48;
+  const segGap = 14;
   const segTotalW = W - segMargin * 2;
   const segW = (segTotalW - segGap * Math.max(0, totalSlides - 1)) / Math.max(1, totalSlides);
-  const segY = 66;
+  const segY = 148;
   const slideTotal = countdownSec + revealSec;
   const currentSlideRatio = Math.min(1, Math.max(0, slideElapsed / slideTotal));
 
   for (let i = 0; i < totalSlides; i++) {
-    const sx = segMargin + i * (segW + segGap);
-    ctx.fillStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.22)";
-    drawRoundedRect(ctx, sx, segY, segW, 10, 5);
+    // RTL progression: slide 0 sits at the far right
+    const sx = segMargin + (totalSlides - 1 - i) * (segW + segGap);
+    ctx.fillStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.18)" : "rgba(148, 163, 184, 0.34)";
+    drawRoundedRect(ctx, sx, segY, segW, 12, 6);
     ctx.fill();
 
     const fillRatio = i < slideIndex ? 1 : i === slideIndex ? currentSlideRatio : 0;
     if (fillRatio > 0) {
       ctx.fillStyle = theme.accent;
-      drawRoundedRect(ctx, sx, segY, segW * fillRatio, 10, 5);
+      drawRoundedRect(ctx, sx + segW * (1 - fillRatio), segY, segW * fillRatio, 12, 6);
       ctx.fill();
     }
   }
 
-  // 3. PART: HEADER
+  // 3. PART: HEADER (Clean centered question headline)
   {
     const t = layout.header;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const rawW = Math.max(260, Math.min(1000, Math.round(680 * wScale)));
-    const rawH = Math.round(148 * hScale);
+    const rawW = Math.max(260, Math.min(1000, Math.round(860 * wScale)));
+    const rawH = Math.max(64, Math.min(260, Math.round(92 * hScale)));
     ctx.save();
     ctx.translate(cx, ty);
     ctx.scale(t.scale, t.scale);
 
-    const pillW = Math.min(rawW, Math.round(280 * wScale));
-    const pillH = Math.round(54 * Math.min(1.25, Math.max(0.75, hScale)));
-    ctx.fillStyle = theme.badgeBg;
-    drawRoundedRect(ctx, -pillW / 2, 0, pillW, pillH, pillH / 2);
-    ctx.fill();
-    if (themeId === "cartoon_warm") {
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "#0F172A";
-      ctx.stroke();
-    }
-    ctx.fillStyle = theme.badgeText;
-    ctx.font = `700 30px ${fontStack}`;
+    ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+    const headlineSize = Math.round(66 * Math.min(1.4, Math.max(0.68, hScale)));
+    ctx.font = `800 ${headlineSize}px ${fontStack}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.direction = "rtl";
-    ctx.fillText(`السؤال ${slideIndex + 1} من ${totalSlides}`, 0, pillH / 2, pillW - 24);
-
-    ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
-    ctx.font = `800 46px ${fontStack}`;
-    ctx.direction = "rtl";
     ctx.fillText(
-      templateId === "quiz_ar_to_de" ? "ما اسم هذا بالألمانية؟ 🇩🇪" : "ما معنى هذه الكلمة؟ 🤔",
+      templateId === "quiz_ar_to_de" ? "شنو اسمها بالألمانية؟" : "ما معنى هذه الكلمة؟",
       0,
-      pillH + Math.round(58 * hScale),
+      rawH / 2,
       rawW - 24
     );
     ctx.restore();
@@ -1007,14 +1003,14 @@ function drawReelFrame(
   const isArToDe = templateId === "quiz_ar_to_de";
   const hasImg = Boolean(loadedImage && loadedImage.complete && loadedImage.naturalWidth > 0);
 
-  // 4a. PART: WORD IMAGE (Default 1:1 SQUARE & LARGE, independently resizable in width & height)
+  // 4a. PART: WORD IMAGE (Large 1:1 square rounded white card)
   if (hasImg && loadedImage) {
     const t = layout.wordImage;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const baseSquare = isArToDe ? 500 : 440;
+    const baseSquare = 560;
     const imgBoxW = Math.max(150, Math.min(960, Math.round(baseSquare * wScale)));
     const imgBoxH = Math.max(150, Math.min(820, Math.round(baseSquare * hScale)));
 
@@ -1024,26 +1020,26 @@ function drawReelFrame(
 
     if (themeId === "cartoon_warm") {
       ctx.fillStyle = "#0F172A";
-      drawRoundedRect(ctx, -imgBoxW / 2, 10, imgBoxW, imgBoxH, 36);
+      drawRoundedRect(ctx, -imgBoxW / 2, 10, imgBoxW, imgBoxH, 48);
       ctx.fill();
     } else {
-      ctx.shadowColor = "rgba(0,0,0,0.3)";
-      ctx.shadowBlur = 28;
+      ctx.shadowColor = "rgba(0,0,0,0.34)";
+      ctx.shadowBlur = 32;
       ctx.shadowOffsetY = 14;
     }
 
     ctx.fillStyle = theme.cardBg;
-    drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 36);
+    drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 48);
     ctx.fill();
     ctx.shadowColor = "transparent";
 
-    const pad = 12;
+    const pad = 22;
     const innerW = imgBoxW - pad * 2;
     const innerH = imgBoxH - pad * 2;
     const imgX = -innerW / 2;
     const imgY = pad;
     ctx.save();
-    drawRoundedRect(ctx, imgX, imgY, innerW, innerH, 26);
+    drawRoundedRect(ctx, imgX, imgY, innerW, innerH, 34);
     ctx.clip();
     const coverScale = Math.max(innerW / loadedImage.naturalWidth, innerH / loadedImage.naturalHeight);
     const dw = loadedImage.naturalWidth * coverScale;
@@ -1051,10 +1047,12 @@ function drawReelFrame(
     ctx.drawImage(loadedImage, imgX + (innerW - dw) / 2, imgY + (innerH - dh) / 2, dw, dh);
     ctx.restore();
 
-    ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
-    ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
-    drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 36);
-    ctx.stroke();
+    if (themeId === "cartoon_warm") {
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#0F172A";
+      drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 48);
+      ctx.stroke();
+    }
 
     ctx.restore();
 
@@ -1067,69 +1065,48 @@ function drawReelFrame(
     });
   }
 
-  // 4b. PART: WORD TEXT CARD (SEPARATE ELEMENT UNDERNEATH IMAGE)
+  // 4b. PART: WORD TEXT (Clean frameless typography directly below the image)
   {
     const t = layout.wordCard;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const cardW = Math.max(260, Math.min(1020, Math.round((W - 136) * wScale)));
-    const cardH = Math.max(84, Math.min(420, Math.round((isArToDe ? 142 : 154) * hScale)));
+    const cardW = Math.max(260, Math.min(1020, Math.round((W - 120) * wScale)));
+    const cardH = Math.max(76, Math.min(360, Math.round(108 * hScale)));
 
     ctx.save();
     ctx.translate(cx, ty);
     ctx.scale(t.scale, t.scale);
 
-    if (themeId === "cartoon_warm") {
-      ctx.fillStyle = "#0F172A";
-      drawRoundedRect(ctx, -cardW / 2, 10, cardW, cardH, 34);
-      ctx.fill();
-    } else {
-      ctx.shadowColor = "rgba(0,0,0,0.28)";
-      ctx.shadowBlur = 28;
-      ctx.shadowOffsetY = 14;
-    }
-
-    ctx.fillStyle = theme.cardBg;
-    drawRoundedRect(ctx, -cardW / 2, 0, cardW, cardH, 34);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
-    ctx.strokeStyle = theme.cardBorder;
-    ctx.stroke();
-
     const wordCenterY = cardH / 2;
     const promptWord = isArToDe
       ? (item.card.backText || "").trim()
       : (item.card.frontText || "").trim();
-    let fontSize = isArToDe
-      ? promptWord.length > 22
-        ? 46
-        : promptWord.length > 14
-          ? 56
-          : 64
-      : promptWord.length > 20
-        ? 50
-        : promptWord.length > 13
-          ? 62
-          : 74;
-    if (cardH < 130) fontSize = Math.min(fontSize, 52);
+    let fontSize = Math.round(
+      (promptWord.length > 22 ? 50 : promptWord.length > 14 ? 62 : 72) *
+        Math.min(1.4, Math.max(0.7, hScale))
+    );
     ctx.fillStyle = theme.textPrimary;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.direction = isArToDe ? "rtl" : "ltr";
+    if (themeId !== "cartoon_warm") {
+      ctx.shadowColor = "rgba(0,0,0,0.32)";
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 4;
+    }
 
     while (fontSize > 28) {
       ctx.font = `800 ${fontSize}px ${fontStack}`;
-      if (ctx.measureText(promptWord).width <= cardW - 70) break;
+      if (ctx.measureText(promptWord).width <= cardW - 40) break;
       fontSize -= 4;
     }
-    const frontLines = wrapCanvasText(ctx, promptWord, cardW - 70, 2);
+    const frontLines = wrapCanvasText(ctx, promptWord, cardW - 40, 2);
     const lineH = fontSize * 1.15;
     const startY = wordCenterY - ((frontLines.length - 1) * lineH) / 2;
     frontLines.forEach((line, idx) => {
-      ctx.fillText(line, 0, startY + idx * lineH, cardW - 56);
+      ctx.fillText(line, 0, startY + idx * lineH, cardW - 32);
     });
     ctx.restore();
 
@@ -1142,79 +1119,73 @@ function drawReelFrame(
     });
   }
 
-  // 5. PART: TIMER / ANSWER REVEAL BADGE
+  // 5. PART: TIMER (Sleek clock icon + countdown HUD, switches to reveal badge)
   {
     const t = layout.timer;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const boxW = Math.max(160, Math.min(960, Math.round(440 * wScale)));
-    const boxH = Math.max(76, Math.min(260, Math.round(128 * hScale)));
+    const boxW = Math.max(150, Math.min(960, Math.round(230 * wScale)));
+    const boxH = Math.max(52, Math.min(240, Math.round(64 * hScale)));
 
     ctx.save();
     ctx.translate(cx, ty + boxH / 2);
     ctx.scale(t.scale, t.scale);
 
     if (!isReveal) {
-      if (Math.abs(wScale - hScale) < 0.08) {
-        const radius = Math.min(90, Math.max(36, Math.round(58 * ((wScale + hScale) / 2))));
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.fillStyle = themeId === "cartoon_warm" ? "#FFFFFF" : "rgba(15,23,42,0.55)";
-        ctx.fill();
-        ctx.lineWidth = 10;
-        ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.22)";
-        ctx.stroke();
+      const sizeScale = Math.min(1.45, Math.max(0.7, hScale));
+      const iconR = Math.round(23 * sizeScale);
+      const timerFont = Math.round(38 * sizeScale);
+      ctx.font = `800 ${timerFont}px ${fontStack}`;
+      const labelTxt = `${countdownRemaining} ث`;
+      const txtW = ctx.measureText(labelTxt).width;
+      const gap = Math.round(16 * Math.min(1.6, Math.max(0.75, wScale)));
+      const totalContentW = iconR * 2 + gap + txtW;
+      const iconCx = -totalContentW / 2 + iconR;
 
-        const startAngle = -Math.PI / 2;
-        const endAngle = startAngle + Math.PI * 2 * (1 - countdownProgress);
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, startAngle, endAngle);
-        ctx.strokeStyle = theme.accent;
-        ctx.lineWidth = 11;
-        ctx.lineCap = "round";
-        ctx.stroke();
+      // Clean cyan clock ring + progress wipe hint
+      ctx.beginPath();
+      ctx.arc(iconCx, 0, iconR, 0, Math.PI * 2);
+      ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.22)" : "rgba(29, 200, 255, 0.28)";
+      ctx.lineWidth = Math.max(3, 4.5 * sizeScale);
+      ctx.stroke();
 
-        ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
-        ctx.font = `800 ${Math.round(54 * Math.min(1.25, Math.max(0.72, (wScale + hScale) / 2)))}px ${fontStack}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(countdownRemaining), 0, 2);
-      } else {
-        // Horizontal / vertical pill bar when width and height are resized independently
-        const pw = Math.max(140, Math.min(920, Math.round(320 * wScale)));
-        const ph = Math.max(66, Math.min(220, Math.round(92 * hScale)));
-        ctx.fillStyle = themeId === "cartoon_warm" ? "#FFFFFF" : "rgba(15,23,42,0.6)";
-        drawRoundedRect(ctx, -pw / 2, -ph / 2, pw, ph, ph / 2);
-        ctx.fill();
-        ctx.lineWidth = 6;
-        ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.2)" : "rgba(255,255,255,0.22)";
-        ctx.stroke();
+      const startAngle = -Math.PI / 2;
+      const endAngle = startAngle + Math.PI * 2 * (1 - countdownProgress);
+      ctx.beginPath();
+      ctx.arc(iconCx, 0, iconR, startAngle, endAngle);
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = Math.max(3, 4.5 * sizeScale);
+      ctx.lineCap = "round";
+      ctx.stroke();
 
-        const fillW = Math.max(ph, pw * (1 - countdownProgress));
-        ctx.save();
-        drawRoundedRect(ctx, -pw / 2, -ph / 2, pw, ph, ph / 2);
-        ctx.clip();
-        ctx.fillStyle = theme.accent;
-        ctx.globalAlpha = 0.32;
-        ctx.fillRect(-pw / 2, -ph / 2, fillW, ph);
-        ctx.restore();
+      // Clock hands
+      ctx.beginPath();
+      ctx.moveTo(iconCx, 0);
+      ctx.lineTo(iconCx, -iconR * 0.52);
+      ctx.moveTo(iconCx, 0);
+      ctx.lineTo(iconCx + iconR * 0.42, iconR * 0.24);
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = Math.max(2.5, 4 * sizeScale);
+      ctx.lineCap = "round";
+      ctx.stroke();
 
-        ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
-        ctx.font = `800 ${Math.round(48 * Math.min(1.25, Math.max(0.7, hScale)))}px ${fontStack}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(countdownRemaining), 0, 2);
-      }
+      ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.direction = "rtl";
+      ctx.fillText(labelTxt, iconCx + iconR + gap, 2);
     } else {
       const revealElapsed = slideElapsed - countdownSec;
       const popScale = revealElapsed < 0.2 ? 0.92 + (revealElapsed / 0.2) * 0.1 : 1;
       ctx.scale(popScale, popScale);
-      const rw = Math.max(220, Math.min(960, Math.round(440 * wScale)));
-      const rh = Math.max(54, Math.min(200, Math.round(78 * hScale)));
+      const rw = Math.max(180, Math.min(920, Math.round(240 * wScale)));
+      const rh = Math.max(48, Math.min(180, Math.round(58 * hScale)));
+      // Keep pill inside left margin if anchored on top-left HUD
+      const offsetX = cx - rw / 2 < 40 ? 40 + rw / 2 - cx : 0;
       ctx.fillStyle = theme.correctBg;
-      drawRoundedRect(ctx, -rw / 2, -rh / 2, rw, rh, rh / 2);
+      drawRoundedRect(ctx, -rw / 2 + offsetX, -rh / 2, rw, rh, rh / 2);
       ctx.fill();
       if (themeId === "cartoon_warm") {
         ctx.lineWidth = 4;
@@ -1222,11 +1193,11 @@ function drawReelFrame(
         ctx.stroke();
       }
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = `800 36px ${fontStack}`;
+      ctx.font = `800 ${Math.round(30 * Math.min(1.3, Math.max(0.75, hScale)))}px ${fontStack}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.direction = "rtl";
-      ctx.fillText("الإجابة الصحيحة ✅", 0, 2, rw - 32);
+      ctx.fillText("✓ الإجابة", offsetX, 1, rw - 24);
     }
     ctx.restore();
 
@@ -1246,9 +1217,9 @@ function drawReelFrame(
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const optH = Math.max(72, Math.min(260, Math.round(126 * hScale)));
-    const optGap = Math.max(12, Math.round(22 * hScale));
-    const optW = Math.max(360, Math.min(1020, Math.round((W - 136) * wScale)));
+    const optH = Math.max(72, Math.min(260, Math.round(150 * hScale)));
+    const optGap = Math.max(12, Math.round(24 * hScale));
+    const optW = Math.max(360, Math.min(1040, Math.round((W - 76) * wScale)));
     const totalOptH = item.options.length * optH + Math.max(0, item.options.length - 1) * optGap;
 
     ctx.save();
@@ -1265,7 +1236,7 @@ function drawReelFrame(
       let txtColor = theme.optionText;
       let borderCol = theme.cardBorder;
       let badgeFill = theme.accent;
-      let badgeTxt = "#0F172A";
+      let badgeTxt = "#090D16";
 
       if (isReveal) {
         if (isCorrect) {
@@ -1275,12 +1246,12 @@ function drawReelFrame(
           badgeFill = "#FFFFFF";
           badgeTxt = "#065F46";
         } else {
-          alpha = 0.42;
+          alpha = 0.38;
         }
       }
 
       ctx.globalAlpha = alpha;
-      const cardRadius = Math.min(28, Math.round(optH * 0.25));
+      const cardRadius = Math.min(34, Math.round(optH * 0.25));
 
       if (themeId === "cartoon_warm") {
         ctx.fillStyle = "#0F172A";
@@ -1291,16 +1262,16 @@ function drawReelFrame(
       ctx.fillStyle = fillBg;
       drawRoundedRect(ctx, -optW / 2, oy, optW, optH, cardRadius);
       ctx.fill();
-      ctx.lineWidth = themeId === "cartoon_warm" ? 4 : isReveal && isCorrect ? 5 : 2.5;
+      ctx.lineWidth = themeId === "cartoon_warm" ? 4 : isReveal && isCorrect ? 4 : 2;
       ctx.strokeStyle = borderCol;
       ctx.stroke();
 
       const isArToDeOptions = templateId === "quiz_ar_to_de";
-      const badgeSize = Math.min(72, Math.max(40, Math.round(optH * 0.56)));
-      const badgeX = isArToDeOptions ? -optW / 2 + 26 : optW / 2 - badgeSize - 26;
+      const badgeSize = Math.min(78, Math.max(42, Math.round(optH * 0.52)));
+      const badgeX = isArToDeOptions ? -optW / 2 + 32 : optW / 2 - badgeSize - 32;
       const badgeY = oy + (optH - badgeSize) / 2;
       ctx.fillStyle = badgeFill;
-      drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, Math.min(20, Math.round(badgeSize * 0.3)));
+      drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, Math.min(22, Math.round(badgeSize * 0.29)));
       ctx.fill();
       if (themeId === "cartoon_warm") {
         ctx.lineWidth = 3;
@@ -1309,7 +1280,7 @@ function drawReelFrame(
       }
 
       ctx.fillStyle = badgeTxt;
-      ctx.font = `800 ${Math.min(34, Math.round(badgeSize * 0.52))}px ${fontStack}`;
+      ctx.font = `800 ${Math.min(38, Math.round(badgeSize * 0.5))}px ${fontStack}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(isReveal && isCorrect ? "✓" : String(idx + 1), badgeX + badgeSize / 2, badgeY + badgeSize / 2 + 1);
@@ -1317,8 +1288,8 @@ function drawReelFrame(
       ctx.fillStyle = txtColor;
       ctx.direction = isArToDeOptions ? "ltr" : "rtl";
       ctx.textAlign = isArToDeOptions ? "left" : "right";
-      let optFontSize = Math.min(39, Math.max(22, Math.round(optH * 0.31)));
-      const maxOptTextW = Math.max(120, optW - badgeSize - 88);
+      let optFontSize = Math.min(44, Math.max(22, Math.round(optH * 0.295)));
+      const maxOptTextW = Math.max(120, optW - badgeSize - 98);
       while (optFontSize > 20) {
         ctx.font = `700 ${optFontSize}px ${fontStack}`;
         if (ctx.measureText(optText).width <= maxOptTextW) break;
@@ -1326,7 +1297,7 @@ function drawReelFrame(
       }
       ctx.fillText(
         optText,
-        isArToDeOptions ? badgeX + badgeSize + 24 : badgeX - 24,
+        isArToDeOptions ? badgeX + badgeSize + 30 : badgeX - 30,
         oy + optH / 2 + 2,
         maxOptTextW
       );
