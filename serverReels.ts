@@ -7,6 +7,7 @@ import net from "net";
 import multer from "multer";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 
 const execFileAsync = promisify(execFile);
 
@@ -213,6 +214,127 @@ export function registerReelsRoutes(app: express.Express) {
       if (!res.headersSent) {
         res.status(500).json({ error: "تعذر تحويل الفيديو إلى MP4 على الخادم." });
       }
+    }
+  });
+
+  // Generate ~50 themed distractor words via Gemini for smart Reels option distribution
+  app.post("/api/reels/generate-distractors", async (req: any, res: any) => {
+    if (!req.user) {
+      return res.status(401).json({ error: "غير مصرح لك." });
+    }
+
+    const headerKey =
+      typeof req.headers["x-gemini-key"] === "string" ? req.headers["x-gemini-key"].trim() : "";
+    const apiKey = headerKey || (process.env.GEMINI_API_KEY || "").trim();
+    if (!apiKey) {
+      return res.status(400).json({
+        error: "مفتاح GEMINI_API_KEY غير مهيأ على الخادم.",
+      });
+    }
+
+    const targetLanguage = req.body?.targetLanguage === "de" ? "de" : "ar";
+    const includeArticle = Boolean(req.body?.includeArticle);
+    const folderName = typeof req.body?.folderName === "string" ? req.body.folderName.trim() : "";
+    const sampleWords: string[] = Array.isArray(req.body?.sampleWords)
+      ? req.body.sampleWords
+          .map((w: unknown) => (typeof w === "string" ? w.trim() : ""))
+          .filter(Boolean)
+          .slice(0, 30)
+      : [];
+    const excludedWords: string[] = Array.isArray(req.body?.excludedWords)
+      ? req.body.excludedWords
+          .map((w: unknown) => (typeof w === "string" ? w.trim().toLowerCase() : ""))
+          .filter(Boolean)
+      : [];
+    const excludedSet = new Set(excludedWords);
+
+    const langInstruction =
+      targetLanguage === "de"
+        ? includeArticle
+          ? "باللغة الألمانية مع أداة التعريف المناسبة قبل كل اسم (der أو die أو das مثل: der Apfel, die Lampe, das Buch)."
+          : "باللغة الألمانية بدون أدوات تعريف (كلمات أو أسماء مفردة مباشرة مثل: Apfel, Lampe, Buch)."
+        : "باللغة العربية الفصحى المختصرة والمفهومة (معنى واحد مختصر لكل عنصر من كلمة أو كلمتين كحد أقصى).";
+
+    const contextLines = [
+      folderName ? `اسم المجلد أو الموضوع: "${folderName}"` : "",
+      sampleWords.length > 0 ? `أمثلة من كلمات المجلد: ${sampleWords.join("، ")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const prompt = `أنشئ قائمة تضم 50 كلمة مختلفة تماماً تصلح كخيارات تمويهية (Distractors) في اختبارات تعليم اللغة الألمانية.
+${contextLines}
+المطلوب:
+- أن تكون الكلمات ${langInstruction}
+- أن تكون قريبة من مستوى ومنطق الكلمات التعليمية (أشياء يومية، أفعال شائعة، أماكن، صفات أو مأكولات وغيرها بحسب أسلوب الأمثلة).
+- ممنوع تكرار أي كلمة داخل القائمة.
+- ممنوع استخدام أي كلمة من قائمة الإجابات الصحيحة الموجودة أصلاً.
+- أرجع مصفوفة JSON تحتوي على 50 نصاً فقط بدون ترقيم أو شروحات.`;
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      });
+
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+        },
+      });
+
+      const rawText = (response.text ?? "[]").trim();
+      let parsed: unknown = [];
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        const match = rawText.match(/\[[\s\S]*\]/);
+        if (match) {
+          parsed = JSON.parse(match[0]);
+        }
+      }
+
+      if (!Array.isArray(parsed)) {
+        return res.status(502).json({ error: "تعذر قراءة الكلمات المولدة من الذكاء." });
+      }
+
+      const seen = new Set<string>();
+      const cleanWords: string[] = [];
+      for (const item of parsed) {
+        if (typeof item !== "string") continue;
+        const cleaned = item
+          .replace(/^\d+[\.\-\)\s]+/, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!cleaned) continue;
+        const lower = cleaned.toLowerCase();
+        if (excludedSet.has(lower) || seen.has(lower)) continue;
+        seen.add(lower);
+        cleanWords.push(cleaned);
+      }
+
+      if (cleanWords.length === 0) {
+        return res.status(502).json({ error: "لم يرجع الذكاء كلمات صالحة، حاول مرة أخرى." });
+      }
+
+      return res.json({ words: cleanWords });
+    } catch (err: any) {
+      console.error("[Reels AI Distractors Error]", err?.message || err);
+      const status = typeof err?.status === "number" ? err.status : 500;
+      return res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: err?.message || "تعذر توليد الخيارات بالذكاء الاصطناعي.",
+      });
     }
   });
 }

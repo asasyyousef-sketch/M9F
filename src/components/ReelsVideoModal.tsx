@@ -21,6 +21,11 @@ import {
   Undo2,
   BookmarkPlus,
   Layers,
+  Wand2,
+  FolderOpen,
+  Palette,
+  SlidersHorizontal,
+  ListChecks,
 } from "lucide-react";
 import { Flashcard } from "../types";
 import { useAuth } from "../context/AuthContext";
@@ -31,6 +36,8 @@ type ReelTemplateId = "quiz_de_to_ar" | "quiz_ar_to_de";
 type ReelFontId = "alexandria" | "cairo" | "tajawal" | "ibm_plex" | "readex";
 type ReelVoiceTiming = "question" | "answer" | "both";
 type ReelPartKey = "header" | "wordImage" | "wordCard" | "timer" | "options" | "handle";
+type DistractorSourceMode = "folder_only" | "ai_bank";
+type StudioTabId = "layout" | "options" | "style" | "cards";
 
 const REEL_FONTS: Record<ReelFontId, { label: string; family: string; stack: string }> = {
   alexandria: {
@@ -385,69 +392,58 @@ function shuffleArray<T>(arr: T[]): T[] {
   return copy;
 }
 
+function getCardCorrectAnswer(
+  card: Flashcard,
+  templateId: ReelTemplateId,
+  includeArticle: boolean
+): string {
+  if (templateId === "quiz_ar_to_de") {
+    return getCardSpokenText(card, includeArticle) || (card.frontText || "").trim() || "Antwort";
+  }
+  return (card.backText || "").trim() || "إجابة";
+}
+
 function buildOptionsForCard(
   card: Flashcard,
-  pool: Flashcard[],
+  folderCards: Flashcard[],
   templateId: ReelTemplateId = "quiz_de_to_ar",
-  includeArticle: boolean = true
+  includeArticle: boolean = true,
+  distractorSource: DistractorSourceMode = "folder_only",
+  aiWords: string[] = []
 ): { options: string[]; correctIndex: number } {
-  if (templateId === "quiz_ar_to_de") {
-    const correct = getCardSpokenText(card, includeArticle) || (card.frontText || "").trim() || "Antwort";
-    const candidatePool = Array.from(
+  const correct = getCardCorrectAnswer(card, templateId, includeArticle);
+  const correctLower = correct.toLowerCase();
+
+  let picked: string[] = [];
+  if (distractorSource === "ai_bank" && aiWords.length > 0) {
+    const aiFiltered = shuffleArray(
+      Array.from(new Set(aiWords.map((w) => w.trim()).filter(Boolean))).filter(
+        (w) => w.toLowerCase() !== correctLower
+      )
+    );
+    picked = aiFiltered.slice(0, 3);
+  }
+
+  // Strictly pull from folder's own cards (never leave the folder in folder_only mode)
+  if (picked.length < 3) {
+    const folderPool = Array.from(
       new Set(
-        pool
-          .map((c) => getCardSpokenText(c, includeArticle))
-          .filter((txt) => txt && txt.toLowerCase() !== correct.toLowerCase())
+        folderCards
+          .map((c) => getCardCorrectAnswer(c, templateId, includeArticle))
+          .filter(
+            (txt) =>
+              txt &&
+              txt.toLowerCase() !== correctLower &&
+              !picked.some((p) => p.toLowerCase() === txt.toLowerCase())
+          )
       )
     );
-    const picked = shuffleArray(candidatePool).slice(0, 3);
-    const normalizedFallbacks = FALLBACK_GERMAN_DISTRACTORS.map((item) =>
-      includeArticle ? item : item.replace(/^(der|die|das)\s+/i, "").trim()
-    );
-    const fallbackFiltered = shuffleArray(
-      normalizedFallbacks.filter(
-        (d) =>
-          d.toLowerCase() !== correct.toLowerCase() &&
-          !picked.some((p) => p.toLowerCase() === d.toLowerCase())
-      )
-    );
-    while (picked.length < 3 && fallbackFiltered.length > 0) {
-      picked.push(fallbackFiltered.shift()!);
-    }
-    while (picked.length < 3) {
-      picked.push(`Wort ${picked.length + 1}`);
-    }
-
-    const combined = shuffleArray([
-      { text: correct, isCorrect: true },
-      ...picked.slice(0, 3).map((t) => ({ text: t, isCorrect: false })),
-    ]);
-
-    return {
-      options: combined.map((o) => o.text),
-      correctIndex: combined.findIndex((o) => o.isCorrect),
-    };
+    const needed = 3 - picked.length;
+    picked.push(...shuffleArray(folderPool).slice(0, needed));
   }
 
-  const correct = (card.backText || "").trim() || "إجابة";
-  const candidatePool = Array.from(
-    new Set(
-      pool
-        .map((c) => (c.backText || "").trim())
-        .filter((txt) => txt && txt.toLowerCase() !== correct.toLowerCase())
-    )
-  );
-  const picked = shuffleArray(candidatePool).slice(0, 3);
-  const fallbackFiltered = shuffleArray(
-    FALLBACK_DISTRACTORS.filter(
-      (d) => d.toLowerCase() !== correct.toLowerCase() && !picked.includes(d)
-    )
-  );
-  while (picked.length < 3 && fallbackFiltered.length > 0) {
-    picked.push(fallbackFiltered.shift()!);
-  }
   while (picked.length < 3) {
-    picked.push(`خيار ${picked.length + 1}`);
+    picked.push(templateId === "quiz_ar_to_de" ? `Wort ${picked.length + 1}` : `خيار ${picked.length + 1}`);
   }
 
   const combined = shuffleArray([
@@ -459,6 +455,96 @@ function buildOptionsForCard(
     options: combined.map((o) => o.text),
     correctIndex: combined.findIndex((o) => o.isCorrect),
   };
+}
+
+// Programmatic round-robin distributor across a 50-word AI bank (or strict folder-only pool)
+function assignOptionsBatch(
+  items: ReelQuestionItem[],
+  folderCards: Flashcard[],
+  templateId: ReelTemplateId,
+  includeArticle: boolean,
+  distractorSource: DistractorSourceMode,
+  aiWords: string[]
+): ReelQuestionItem[] {
+  if (distractorSource === "folder_only" || aiWords.length === 0) {
+    return items.map((q) => {
+      const { options, correctIndex } = buildOptionsForCard(
+        q.card,
+        folderCards,
+        templateId,
+        includeArticle,
+        "folder_only",
+        []
+      );
+      return { ...q, options, correctIndex };
+    });
+  }
+
+  // Build shuffled cycle deck of AI words so all 50 words distribute fairly without clustering repeats
+  let bankQueue = shuffleArray(Array.from(new Set(aiWords.map((w) => w.trim()).filter(Boolean))));
+  let slotCycle = shuffleArray([0, 1, 2, 3]);
+  let slotIdx = 0;
+
+  return items.map((q) => {
+    const correct = getCardCorrectAnswer(q.card, templateId, includeArticle);
+    const correctLower = correct.toLowerCase();
+    const chosen: string[] = [];
+
+    let guard = 0;
+    while (chosen.length < 3 && guard < bankQueue.length * 3 + 20) {
+      guard++;
+      if (bankQueue.length === 0) {
+        bankQueue = shuffleArray(Array.from(new Set(aiWords.map((w) => w.trim()).filter(Boolean))));
+      }
+      const nextWord = bankQueue.shift()!;
+      const lower = nextWord.toLowerCase();
+      if (lower === correctLower || chosen.some((c) => c.toLowerCase() === lower)) {
+        continue;
+      }
+      chosen.push(nextWord);
+    }
+
+    // Only fill from folderCards if AI bank happened to have fewer than 3 unique distractors
+    if (chosen.length < 3) {
+      const folderPool = Array.from(
+        new Set(
+          folderCards
+            .map((c) => getCardCorrectAnswer(c, templateId, includeArticle))
+            .filter(
+              (txt) =>
+                txt &&
+                txt.toLowerCase() !== correctLower &&
+                !chosen.some((c) => c.toLowerCase() === txt.toLowerCase())
+            )
+        )
+      );
+      chosen.push(...shuffleArray(folderPool).slice(0, 3 - chosen.length));
+    }
+    while (chosen.length < 3) {
+      chosen.push(templateId === "quiz_ar_to_de" ? `Wort ${chosen.length + 1}` : `خيار ${chosen.length + 1}`);
+    }
+
+    if (slotIdx >= slotCycle.length) {
+      slotCycle = shuffleArray([0, 1, 2, 3]);
+      slotIdx = 0;
+    }
+    const targetCorrectSlot = slotCycle[slotIdx++];
+    const options: string[] = [];
+    let dPtr = 0;
+    for (let i = 0; i < 4; i++) {
+      if (i === targetCorrectSlot) {
+        options.push(correct);
+      } else {
+        options.push(chosen[dPtr++]);
+      }
+    }
+
+    return {
+      ...q,
+      options,
+      correctIndex: targetCorrectSlot,
+    };
+  });
 }
 
 function drawRoundedRect(
@@ -1105,10 +1191,25 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [isAddingPreset, setIsAddingPreset] = useState<boolean>(false);
   const [newPresetName, setNewPresetName] = useState<string>("");
-  const [selectedParts, setSelectedParts] = useState<ReelPartKey[]>(["wordCard"]);
+  const [selectedParts, setSelectedParts] = useState<ReelPartKey[]>(["wordImage"]);
   const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [showCenterGuide, setShowCenterGuide] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<StudioTabId>("layout");
+
+  const [distractorSource, setDistractorSource] = useState<DistractorSourceMode>(() => {
+    try {
+      const saved = localStorage.getItem("reels_distractor_source");
+      if (saved === "ai_bank" || saved === "folder_only") return saved;
+    } catch {}
+    return "folder_only";
+  });
+  const [aiBankByKey, setAiBankByKey] = useState<Record<string, string[]>>({});
+  const [isGeneratingAiBank, setIsGeneratingAiBank] = useState<boolean>(false);
+  const [aiBankError, setAiBankError] = useState<string | null>(null);
+
+  const aiBankKey = `${templateId}::${templateId === "quiz_ar_to_de" ? voiceWithArticle : "ar"}`;
+  const currentAiBank = useMemo(() => aiBankByKey[aiBankKey] || [], [aiBankByKey, aiBankKey]);
 
   const primarySelectedPart: ReelPartKey | null =
     selectedParts.length > 0 ? selectedParts[selectedParts.length - 1] : null;
@@ -1153,22 +1254,32 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       setExportError(null);
       return;
     }
-    const pool = allLibraryCards.length >= 4 ? allLibraryCards : sourceCards;
     const validCards = sourceCards.filter((c) => c.frontText?.trim() && c.backText?.trim());
-    const initial = validCards.map((card, idx) => {
-      const { options, correctIndex } = buildOptionsForCard(card, pool, templateId, voiceWithArticle);
-      return {
-        card,
-        options,
-        correctIndex,
-        included: idx < 8,
-      };
-    });
-    setQuestions(initial);
+    const initialRaw: ReelQuestionItem[] = validCards.map((card, idx) => ({
+      card,
+      options: [],
+      correctIndex: 0,
+      included: idx < 8,
+    }));
+    const distributed = assignOptionsBatch(
+      initialRaw,
+      sourceCards,
+      templateId,
+      voiceWithArticle,
+      distractorSource,
+      currentAiBank
+    );
+    setQuestions(distributed);
     setPreviewTime(0);
     setIsPlaying(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, sourceCards, allLibraryCards]);
+  }, [isOpen, sourceCards]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("reels_distractor_source", distractorSource);
+    } catch {}
+  }, [distractorSource]);
 
   useEffect(() => {
     try {
@@ -1249,6 +1360,87 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     setActivePresetId((curr) => (curr === id ? null : curr));
   }, []);
 
+  const handleGenerateAiBank = useCallback(
+    async (
+      targetTpl: ReelTemplateId = templateId,
+      targetArticle: boolean = voiceWithArticle
+    ): Promise<string[]> => {
+      const targetLang = targetTpl === "quiz_ar_to_de" ? "de" : "ar";
+      const keyName = `${targetTpl}::${targetTpl === "quiz_ar_to_de" ? targetArticle : "ar"}`;
+      setIsGeneratingAiBank(true);
+      setAiBankError(null);
+      try {
+        const sampleWords = sourceCards
+          .slice(0, 30)
+          .map((c) => getCardCorrectAnswer(c, targetTpl, targetArticle))
+          .filter(Boolean);
+        const excludedWords = sourceCards
+          .map((c) => getCardCorrectAnswer(c, targetTpl, targetArticle))
+          .filter(Boolean);
+
+        let savedGeminiKey = "";
+        try {
+          savedGeminiKey = (localStorage.getItem("settings_gemini_api_key") || "").trim();
+        } catch {}
+
+        const res = await authFetch("/api/reels/generate-distractors", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(savedGeminiKey ? { "x-gemini-key": savedGeminiKey } : {}),
+          },
+          body: JSON.stringify({
+            targetLanguage: targetLang,
+            includeArticle: targetArticle,
+            folderName: folderName || "",
+            sampleWords,
+            excludedWords,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.error || "تعذر توليد الـ 50 كلمة من الذكاء.");
+        }
+        const words: string[] = Array.isArray(data?.words) ? data.words : [];
+        if (words.length === 0) {
+          throw new Error("لم يتم استلام كلمات كافية من الذكاء.");
+        }
+        setAiBankByKey((prev) => ({ ...prev, [keyName]: words }));
+        setQuestions((prev) =>
+          assignOptionsBatch(prev, sourceCards, targetTpl, targetArticle, "ai_bank", words)
+        );
+        return words;
+      } catch (err: any) {
+        setAiBankError(err?.message || "حدث خطأ أثناء توليد الكلمات.");
+        return [];
+      } finally {
+        setIsGeneratingAiBank(false);
+      }
+    },
+    [authFetch, folderName, sourceCards, templateId, voiceWithArticle]
+  );
+
+  const handleSwitchDistractorSource = useCallback(
+    async (mode: DistractorSourceMode) => {
+      setDistractorSource(mode);
+      setAiBankError(null);
+      if (mode === "folder_only") {
+        setQuestions((prev) =>
+          assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, "folder_only", [])
+        );
+        return;
+      }
+      if (currentAiBank.length > 0) {
+        setQuestions((prev) =>
+          assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, "ai_bank", currentAiBank)
+        );
+      } else {
+        await handleGenerateAiBank(templateId, voiceWithArticle);
+      }
+    },
+    [currentAiBank, handleGenerateAiBank, sourceCards, templateId, voiceWithArticle]
+  );
+
   const handleSelectTemplate = useCallback(
     (nextTpl: ReelTemplateId) => {
       setTemplateId(nextTpl);
@@ -1258,33 +1450,27 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       setVoiceTiming(nextTpl === "quiz_ar_to_de" ? "answer" : "question");
       setPreviewTime(0);
       setIsPlaying(false);
-      const pool = allLibraryCards.length >= 4 ? allLibraryCards : sourceCards;
+      const nextKey = `${nextTpl}::${nextTpl === "quiz_ar_to_de" ? voiceWithArticle : "ar"}`;
+      const nextBank = aiBankByKey[nextKey] || [];
       setQuestions((prev) =>
-        prev.map((q) => {
-          const { options, correctIndex } = buildOptionsForCard(q.card, pool, nextTpl, voiceWithArticle);
-          return { ...q, options, correctIndex };
-        })
+        assignOptionsBatch(prev, sourceCards, nextTpl, voiceWithArticle, distractorSource, nextBank)
       );
+      if (distractorSource === "ai_bank" && nextBank.length === 0) {
+        handleGenerateAiBank(nextTpl, voiceWithArticle);
+      }
     },
-    [allLibraryCards, sourceCards, voiceWithArticle, setPreviewTime]
+    [aiBankByKey, distractorSource, handleGenerateAiBank, sourceCards, voiceWithArticle, setPreviewTime]
   );
 
   // Refresh German options smoothly when article toggle changes while on Arabic->German template
   useEffect(() => {
     if (!isOpen || templateId !== "quiz_ar_to_de") return;
-    const pool = allLibraryCards.length >= 4 ? allLibraryCards : sourceCards;
+    const nextKey = `quiz_ar_to_de::${voiceWithArticle}`;
+    const bank = aiBankByKey[nextKey] || [];
     setQuestions((prev) =>
-      prev.map((q) => {
-        const { options, correctIndex } = buildOptionsForCard(
-          q.card,
-          pool,
-          "quiz_ar_to_de",
-          voiceWithArticle
-        );
-        return { ...q, options, correctIndex };
-      })
+      assignOptionsBatch(prev, sourceCards, "quiz_ar_to_de", voiceWithArticle, distractorSource, bank)
     );
-  }, [isOpen, templateId, voiceWithArticle, allLibraryCards, sourceCards]);
+  }, [isOpen, templateId, voiceWithArticle, sourceCards, distractorSource, aiBankByKey]);
 
   const activeItems = useMemo(() => questions.filter((q) => q.included), [questions]);
   const slideDuration = countdownSec + revealSec;
@@ -2287,18 +2473,25 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   };
 
   const handleRerollDistractors = (cardId: string) => {
-    const pool = allLibraryCards.length >= 4 ? allLibraryCards : sourceCards;
     setQuestions((prev) =>
       prev.map((q) => {
         if (q.card.id !== cardId) return q;
         const { options, correctIndex } = buildOptionsForCard(
           q.card,
-          pool,
+          sourceCards,
           templateId,
-          voiceWithArticle
+          voiceWithArticle,
+          distractorSource,
+          currentAiBank
         );
         return { ...q, options, correctIndex };
       })
+    );
+  };
+
+  const handleRedistributeAllOptions = () => {
+    setQuestions((prev) =>
+      assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, distractorSource, currentAiBank)
     );
   };
 
@@ -2323,328 +2516,946 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   if (!isOpen) return null;
 
+  const formatSec = (s: number) => {
+    const rounded = Math.max(0, Math.floor(s));
+    const m = Math.floor(rounded / 60);
+    const rem = rounded % 60;
+    return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  };
+
+  const TABS: Array<{ id: StudioTabId; label: string; icon: React.ReactNode }> = [
+    { id: "layout", label: "الترتيب والحجم", icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
+    { id: "options", label: "الخيارات والصوت", icon: <Wand2 className="w-3.5 h-3.5" /> },
+    { id: "style", label: "القالب والمظهر", icon: <Palette className="w-3.5 h-3.5" /> },
+    { id: "cards", label: `البطاقات (${activeItems.length})`, icon: <ListChecks className="w-3.5 h-3.5" /> },
+  ];
+
   return (
     <div
-      className="fixed inset-0 z-[100] bg-white w-screen h-dvh flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[100] bg-slate-950 text-slate-100 w-screen h-dvh flex flex-col overflow-hidden"
       dir="rtl"
     >
-      {/* Full-Screen Studio Header */}
-      <div className="px-4 sm:px-6 py-3 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/90 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shadow-sm shrink-0">
-            <Film className="w-5 h-5" />
+      {/* Slim Pro Studio Header */}
+      <header className="h-12 px-4 border-b border-slate-800/90 flex items-center justify-between gap-3 bg-slate-900/95 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0">
+            <Film className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <h2 className="text-base font-black text-slate-900 truncate">
-              استوديو فيديو ريلز (9:16)
-            </h2>
-            <p className="text-[11px] font-bold text-slate-500 truncate">
-              {folderName ? `المجلد: ${folderName}` : "البطاقات المختارة"} • {activeItems.length} أسئلة ({Math.round(totalDuration)} ثانية)
-            </p>
-          </div>
+          <h2 className="text-sm font-black text-white truncate">استوديو الريلز</h2>
+          <span className="text-[11px] font-bold text-slate-400 truncate hidden sm:inline">
+            • {folderName || "البطاقات المختارة"} • {activeItems.length} أسئلة ({Math.round(totalDuration)} ثانية)
+          </span>
         </div>
 
         <button
           type="button"
           onClick={onClose}
           disabled={isExporting}
-          className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors cursor-pointer disabled:opacity-40"
+          aria-label="إغلاق"
+          className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-40"
         >
           <X className="w-5 h-5" />
         </button>
-      </div>
+      </header>
 
-      {/* Full-Screen Body (RTL: First column = RIGHT video preview, Second column = LEFT controls & cards) */}
-      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
-        {/* RIGHT SIDE IN RTL: Interactive 9:16 Video Preview & Layout Editor */}
-        <div className="lg:col-span-5 h-auto lg:h-full min-h-0 bg-slate-100/95 p-3 sm:p-4 flex flex-col items-center justify-between gap-2.5 border-b lg:border-b-0 lg:border-l border-slate-200 lg:overflow-hidden shrink-0">
-          {/* Part Selector, Group Move, Presets & Size + Height Bar */}
-          <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-2.5 space-y-2 shrink-0 shadow-2xs">
-            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-              <div className="flex items-center gap-1 text-[11px] font-black text-slate-700">
-                <Move className="w-3.5 h-3.5 text-blue-600" />
-                <span>
-                  {selectedParts.length > 1
-                    ? `تحريك ${selectedParts.length} عناصر سوياً:`
-                    : "اسحب العنصر أو الحافة السفلية:"}
-                </span>
-              </div>
-              <div className="flex items-center gap-1 flex-wrap">
+      {/* Adobe-Style Split Workspace: RIGHT = Pure Full-Height Sharp Video Monitor | LEFT = Tabbed Inspector & Export Dock */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        {/* RIGHT SIDE IN RTL: PURE FULL-HEIGHT VIDEO MONITOR (Zero buttons above/below, sharp clean rectangle) */}
+        <div className="shrink-0 h-[46dvh] lg:h-full bg-neutral-950 flex items-center justify-center p-0 border-b lg:border-b-0 lg:border-l border-slate-800">
+          <div className="relative h-full aspect-[9/16] max-w-full bg-black border-x border-slate-800/80 touch-none overflow-hidden">
+            <canvas
+              ref={previewCanvasRef}
+              width={1080}
+              height={1920}
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerUp}
+              className={`w-full h-full block rounded-none ${
+                isPlaying || isExporting ? "cursor-default" : "cursor-grab active:cursor-grabbing"
+              }`}
+            />
+          </div>
+        </div>
+
+        {/* LEFT SIDE IN RTL: ORGANIZED ADOBE-STYLE INSPECTOR + TRANSPORT & EXPORT DOCK */}
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-slate-900">
+          {/* Inspector Tabs Bar */}
+          <nav className="px-3 sm:px-4 pt-2.5 border-b border-slate-800 bg-slate-900/90 flex items-center gap-1.5 overflow-x-auto shrink-0">
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
                 <button
+                  key={tab.id}
                   type="button"
-                  onClick={handleUndoLayout}
-                  disabled={layoutUndoStack.length === 0}
-                  title="تراجع عن آخر تعديل في الترتيب"
-                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-2 text-xs font-black flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? "border-sky-400 text-sky-400 bg-slate-800/50 rounded-t-lg"
+                      : "border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/30 rounded-t-lg"
+                  }`}
                 >
-                  <Undo2 className="w-3 h-3" />
-                  <span>تراجع</span>
+                  {tab.icon}
+                  <span>{tab.label}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    pushLayoutUndo(layout);
-                    setLayout(getDefaultLayoutForTemplate(templateId));
-                  }}
-                  title="إرجاع الترتيب الافتراضي للقالب"
-                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black flex items-center gap-1 cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>إعادة الترتيب</span>
-                </button>
-              </div>
-            </div>
+              );
+            })}
+          </nav>
 
-            <div className="flex flex-wrap items-center gap-1">
-              {PART_LABELS.map((p) => {
-                const isSel = selectedParts.includes(p.key);
-                return (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={(e) => {
-                      const additive = isMultiSelectMode || e.shiftKey || e.ctrlKey || e.metaKey;
-                      if (additive) {
-                        setSelectedParts((prev) =>
-                          prev.includes(p.key) ? prev.filter((k) => k !== p.key) : [...prev, p.key]
-                        );
-                      } else {
-                        setSelectedParts([p.key]);
-                      }
-                    }}
-                    className={`px-2 py-1 rounded-lg text-[11px] font-black border transition-colors cursor-pointer ${
-                      isSel
-                        ? "bg-sky-500 border-sky-600 text-white"
-                        : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
+          {/* Active Inspector Tab Content */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+            {/* TAB 1: LAYOUT, MULTI-MOVE & PRESETS */}
+            {activeTab === "layout" && (
+              <div className="space-y-4 max-w-3xl">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 text-xs font-black text-slate-200">
+                      <Move className="w-4 h-4 text-sky-400" />
+                      <span>
+                        {selectedParts.length > 1
+                          ? `تم تحديد ${selectedParts.length} عناصر معاً (اسحبها من الفيديو)`
+                          : "اختر عنصراً أو اسحبه مباشرة على الفيديو"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleUndoLayout}
+                        disabled={layoutUndoStack.length === 0}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                        <span>تراجع</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pushLayoutUndo(layout);
+                          setLayout(getDefaultLayoutForTemplate(templateId));
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>إعادة الترتيب</span>
+                      </button>
+                    </div>
+                  </div>
 
-              <button
-                type="button"
-                onClick={() => setIsMultiSelectMode((m) => !m)}
-                title="تحديد أكثر من عنصر لتحريكهم معاً"
-                className={`px-2 py-1 rounded-lg text-[10px] font-black border flex items-center gap-1 transition-colors cursor-pointer mr-auto ${
-                  isMultiSelectMode
-                    ? "bg-indigo-600 border-indigo-700 text-white"
-                    : "bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100"
-                }`}
-              >
-                <Layers className="w-3 h-3" />
-                <span>تحديد متعدد</span>
-              </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {PART_LABELS.map((p) => {
+                      const isSel = selectedParts.includes(p.key);
+                      return (
+                        <button
+                          key={p.key}
+                          type="button"
+                          onClick={(e) => {
+                            const additive = isMultiSelectMode || e.shiftKey || e.ctrlKey || e.metaKey;
+                            if (additive) {
+                              setSelectedParts((prev) =>
+                                prev.includes(p.key) ? prev.filter((k) => k !== p.key) : [...prev, p.key]
+                              );
+                            } else {
+                              setSelectedParts([p.key]);
+                            }
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-black border transition-colors cursor-pointer ${
+                            isSel
+                              ? "bg-sky-500 border-sky-400 text-white"
+                              : "bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800"
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
 
-              <button
-                type="button"
-                onClick={() => {
-                  const allKeys = PART_LABELS.map((p) => p.key);
-                  setSelectedParts((prev) => (prev.length === allKeys.length ? [allKeys[1]] : allKeys));
-                }}
-                className="px-2 py-1 rounded-lg text-[10px] font-black border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 cursor-pointer"
-              >
-                {selectedParts.length === PART_LABELS.length ? "عنصر واحد" : "الكل"}
-              </button>
-            </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsMultiSelectMode((m) => !m)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border flex items-center gap-1 transition-colors cursor-pointer mr-auto ${
+                        isMultiSelectMode
+                          ? "bg-indigo-600 border-indigo-400 text-white"
+                          : "bg-slate-800 border-slate-700 text-indigo-300 hover:bg-slate-700"
+                      }`}
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      <span>تحديد متعدد</span>
+                    </button>
 
-            {primarySelectedPart && (
-              <div className="space-y-1.5 pt-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-600 w-12 shrink-0">الحجم:</span>
-                  <input
-                    type="range"
-                    min={0.6}
-                    max={1.45}
-                    step={0.05}
-                    value={layout[primarySelectedPart].scale}
-                    onPointerDown={() => pushLayoutUndo(layout)}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      setLayout((prev) => {
-                        const next = { ...prev };
-                        selectedParts.forEach((k) => {
-                          next[k] = { ...prev[k], scale: val };
-                        });
-                        return next;
-                      });
-                    }}
-                    className="flex-1 accent-sky-600 cursor-pointer"
-                  />
-                  <span className="text-[11px] font-black text-slate-800 w-10 text-left tabular-nums">
-                    {Math.round(layout[primarySelectedPart].scale * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      pushLayoutUndo(layout);
-                      setLayout((prev) => {
-                        const next = { ...prev };
-                        selectedParts.forEach((k) => {
-                          next[k] = { ...prev[k], x: 0 };
-                        });
-                        return next;
-                      });
-                    }}
-                    title="توسيط أفقي"
-                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[10px] font-black flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <AlignCenterHorizontal className="w-3 h-3" />
-                    <span>توسيط</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allKeys = PART_LABELS.map((p) => p.key);
+                        setSelectedParts((prev) => (prev.length === allKeys.length ? [allKeys[1]] : allKeys));
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-black border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                    >
+                      {selectedParts.length === PART_LABELS.length ? "عنصر واحد" : "تحديد الكل"}
+                    </button>
+                  </div>
+
+                  {primarySelectedPart && (
+                    <div className="space-y-2.5 pt-2 border-t border-slate-800">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-slate-400 w-14 shrink-0">الحجم:</span>
+                        <input
+                          type="range"
+                          min={0.6}
+                          max={1.45}
+                          step={0.05}
+                          value={layout[primarySelectedPart].scale}
+                          onPointerDown={() => pushLayoutUndo(layout)}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value);
+                            setLayout((prev) => {
+                              const next = { ...prev };
+                              selectedParts.forEach((k) => {
+                                next[k] = { ...prev[k], scale: val };
+                              });
+                              return next;
+                            });
+                          }}
+                          className="flex-1 accent-sky-500 cursor-pointer"
+                        />
+                        <span className="text-xs font-black text-slate-200 w-11 text-left tabular-nums">
+                          {Math.round(layout[primarySelectedPart].scale * 100)}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pushLayoutUndo(layout);
+                            setLayout((prev) => {
+                              const next = { ...prev };
+                              selectedParts.forEach((k) => {
+                                next[k] = { ...prev[k], x: 0 };
+                              });
+                              return next;
+                            });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <AlignCenterHorizontal className="w-3.5 h-3.5" />
+                          <span>توسيط</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-bold text-slate-400 w-14 shrink-0">الارتفاع:</span>
+                        <input
+                          type="range"
+                          min={0.6}
+                          max={1.65}
+                          step={0.05}
+                          value={layout[primarySelectedPart].heightScale ?? 1}
+                          onPointerDown={() => pushLayoutUndo(layout)}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value);
+                            setLayout((prev) => {
+                              const next = { ...prev };
+                              selectedParts.forEach((k) => {
+                                next[k] = { ...prev[k], heightScale: val };
+                              });
+                              return next;
+                            });
+                          }}
+                          className="flex-1 accent-indigo-500 cursor-pointer"
+                        />
+                        <span className="text-xs font-black text-slate-200 w-11 text-left tabular-nums">
+                          {Math.round((layout[primarySelectedPart].heightScale ?? 1) * 100)}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            pushLayoutUndo(layout);
+                            setLayout((prev) => {
+                              const next = { ...prev };
+                              selectedParts.forEach((k) => {
+                                next[k] = { ...prev[k], heightScale: 1, scale: 1 };
+                              });
+                              return next;
+                            });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black cursor-pointer shrink-0"
+                        >
+                          100%
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-600 w-12 shrink-0">الارتفاع:</span>
-                  <input
-                    type="range"
-                    min={0.6}
-                    max={1.65}
-                    step={0.05}
-                    value={layout[primarySelectedPart].heightScale ?? 1}
-                    onPointerDown={() => pushLayoutUndo(layout)}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      setLayout((prev) => {
-                        const next = { ...prev };
-                        selectedParts.forEach((k) => {
-                          next[k] = { ...prev[k], heightScale: val };
-                        });
-                        return next;
-                      });
-                    }}
-                    className="flex-1 accent-indigo-600 cursor-pointer"
-                  />
-                  <span className="text-[11px] font-black text-slate-800 w-10 text-left tabular-nums">
-                    {Math.round((layout[primarySelectedPart].heightScale ?? 1) * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      pushLayoutUndo(layout);
-                      setLayout((prev) => {
-                        const next = { ...prev };
-                        selectedParts.forEach((k) => {
-                          next[k] = { ...prev[k], heightScale: 1, scale: 1 };
-                        });
-                        return next;
-                      });
-                    }}
-                    title="إرجاع الحجم والارتفاع الافتراضي"
-                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black cursor-pointer shrink-0"
-                  >
-                    100%
-                  </button>
+                {/* Presets Box */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-black text-slate-200">البريسيتات المحفوظة للترتيب</span>
+                    {!isAddingPreset ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewPresetName(`ترتيب ${layoutPresets.length + 1}`);
+                          setIsAddingPreset(true);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <BookmarkPlus className="w-3.5 h-3.5" />
+                        <span>حفظ الترتيب كـ بريسيت</span>
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5 flex-1 justify-end">
+                        <input
+                          type="text"
+                          value={newPresetName}
+                          onChange={(e) => setNewPresetName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") handleSavePreset();
+                            if (e.key === "Escape") setIsAddingPreset(false);
+                          }}
+                          placeholder="اسم البريسيت..."
+                          autoFocus
+                          className="w-36 sm:w-44 px-2.5 py-1 rounded-lg border border-emerald-500/60 bg-slate-900 text-xs font-bold text-white focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSavePreset}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
+                        >
+                          حفظ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsAddingPreset(false)}
+                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {layoutPresets.length === 0 ? (
+                    <p className="text-[11px] font-bold text-slate-500">
+                      لا توجد بريسيتات محفوظة بعد. عدّل أماكن العناصر على الفيديو ثم اضغط حفظ كـ بريسيت.
+                    </p>
+                  ) : (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {layoutPresets.map((preset) => (
+                        <div
+                          key={preset.id}
+                          className={`inline-flex items-center rounded-lg border text-xs font-black overflow-hidden ${
+                            activePresetId === preset.id
+                              ? "bg-emerald-600 border-emerald-500 text-white"
+                              : "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700/80"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleApplyPreset(preset)}
+                            className="px-3 py-1.5 cursor-pointer"
+                          >
+                            {preset.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePreset(preset.id)}
+                            title="حذف"
+                            className="px-2 py-1.5 border-r border-slate-700/80 hover:bg-rose-600/30 hover:text-rose-200 cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Presets Bar: Save current layout & restore anytime */}
-            <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[10px] font-black text-slate-500">البريسيتات المحفوظة:</span>
-                {!isAddingPreset ? (
+            {/* TAB 2: DISTRACTOR SOURCE (AI 50 WORDS vs FOLDER ONLY) & AUDIO/TIMER */}
+            {activeTab === "options" && (
+              <div className="space-y-4 max-w-3xl">
+                {/* Distractor Generation Mode */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-black text-slate-200">مصدر الخيارات التمويهية</span>
+                    <button
+                      type="button"
+                      onClick={handleRedistributeAllOptions}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                    >
+                      <Dices className="w-3.5 h-3.5 text-sky-400" />
+                      <span>إعادة توزيع الخيارات</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchDistractorSource("folder_only")}
+                      className={`text-right p-3 rounded-xl border transition-all cursor-pointer ${
+                        distractorSource === "folder_only"
+                          ? "border-sky-500 bg-sky-500/15 ring-1 ring-sky-500"
+                          : "border-slate-800 bg-slate-900/70 hover:bg-slate-800/70"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-xs font-black text-white flex items-center gap-1.5">
+                          <FolderOpen className="w-4 h-4 text-sky-400" />
+                          <span>كلمات المجلد فقط</span>
+                        </span>
+                        {distractorSource === "folder_only" && <Check className="w-4 h-4 text-sky-400" />}
+                      </div>
+                      <p className="text-[11px] font-bold text-slate-400">
+                        يأخذ الخيارات حصراً من كلمات المجلد نفسه ولا يخرج عنها أبداً.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchDistractorSource("ai_bank")}
+                      className={`text-right p-3 rounded-xl border transition-all cursor-pointer ${
+                        distractorSource === "ai_bank"
+                          ? "border-indigo-500 bg-indigo-500/15 ring-1 ring-indigo-500"
+                          : "border-slate-800 bg-slate-900/70 hover:bg-slate-800/70"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-xs font-black text-white flex items-center gap-1.5">
+                          <Wand2 className="w-4 h-4 text-indigo-400" />
+                          <span>ذكاء اصطناعي (50 كلمة + توزيع آلي)</span>
+                        </span>
+                        {distractorSource === "ai_bank" && <Check className="w-4 h-4 text-indigo-400" />}
+                      </div>
+                      <p className="text-[11px] font-bold text-slate-400">
+                        يولّد الذكاء 50 كلمة مناسبة ويوزعها النظام برمجياً بتوازن وبدون تكرار.
+                      </p>
+                    </button>
+                  </div>
+
+                  {distractorSource === "ai_bank" && (
+                    <div className="rounded-xl border border-indigo-500/30 bg-slate-900/80 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[11px] font-black text-indigo-300">
+                          {isGeneratingAiBank
+                            ? "جاري توليد 50 كلمة من الذكاء الاصطناعي..."
+                            : currentAiBank.length > 0
+                              ? `بنك الذكاء جاهز (${currentAiBank.length} كلمة موزعة آلياً)`
+                              : "لم يتم توليد بنك الكلمات بعد"}
+                        </span>
+
+                        <button
+                          type="button"
+                          disabled={isGeneratingAiBank}
+                          onClick={() => handleGenerateAiBank(templateId, voiceWithArticle)}
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {isGeneratingAiBank ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
+                          <span>{currentAiBank.length > 0 ? "توليد 50 كلمة جديدة" : "توليد 50 كلمة"}</span>
+                        </button>
+                      </div>
+
+                      {aiBankError && (
+                        <div className="rounded-lg bg-rose-500/15 border border-rose-500/40 px-2.5 py-1.5 text-[11px] font-bold text-rose-300">
+                          {aiBankError}
+                        </div>
+                      )}
+
+                      {currentAiBank.length > 0 && (
+                        <div
+                          className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pt-1"
+                          dir={templateId === "quiz_ar_to_de" ? "ltr" : "rtl"}
+                        >
+                          {currentAiBank.map((w, idx) => (
+                            <span
+                              key={`${w}_${idx}`}
+                              className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300"
+                            >
+                              {w}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Countdown & Sound Settings */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-black text-slate-300 mb-1.5">عداد التفكير</label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[3, 4, 5].map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => {
+                              setCountdownSec(sec);
+                              setPreviewTime(0);
+                              setIsPlaying(false);
+                            }}
+                            className={`py-1.5 rounded-lg text-xs font-black border transition-all cursor-pointer ${
+                              countdownSec === sec
+                                ? "border-sky-500 bg-sky-500/20 text-sky-300"
+                                : "border-slate-700 bg-slate-900 text-slate-400 hover:bg-slate-800"
+                            }`}
+                          >
+                            {sec} ثواني
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-black text-slate-300 mb-1.5">التأثيرات والنطق</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEnableVoice((v) => !v)}
+                          className={`flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                            enableVoice
+                              ? "bg-sky-500/20 border-sky-500 text-sky-300"
+                              : "bg-slate-900 border-slate-700 text-slate-500"
+                          }`}
+                        >
+                          {enableVoice ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                          <span>نطق الكلمة</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setEnableSfx((v) => !v)}
+                          className={`flex-1 px-2.5 py-1.5 rounded-lg border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                            enableSfx
+                              ? "bg-amber-500/20 border-amber-500 text-amber-300"
+                              : "bg-slate-900 border-slate-700 text-slate-500"
+                          }`}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>أصوات العد</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {enableVoice && (
+                    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="text-xs font-black text-slate-300">نطق الأرتكل (der / die / das):</span>
+                        <div className="grid grid-cols-2 gap-1.5 sm:w-64">
+                          <button
+                            type="button"
+                            onClick={() => setVoiceWithArticle(true)}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-black border transition-colors cursor-pointer ${
+                              voiceWithArticle
+                                ? "bg-sky-600 border-sky-500 text-white"
+                                : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                            }`}
+                          >
+                            مع الأرتكل
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setVoiceWithArticle(false)}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-black border transition-colors cursor-pointer ${
+                              !voiceWithArticle
+                                ? "bg-sky-600 border-sky-500 text-white"
+                                : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                            }`}
+                          >
+                            بدون أرتكل
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="text-xs font-black text-slate-300">توقيت خروج الصوت:</span>
+                        <div className="grid grid-cols-3 gap-1.5 sm:w-80">
+                          {(
+                            [
+                              { id: "question", label: "بداية السؤال" },
+                              { id: "answer", label: "ظهور الجواب" },
+                              { id: "both", label: "كلاهما" },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setVoiceTiming(opt.id)}
+                              className={`px-2 py-1.5 rounded-lg text-xs font-black border transition-colors cursor-pointer ${
+                                voiceTiming === opt.id
+                                  ? "bg-indigo-600 border-indigo-500 text-white"
+                                  : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {activeItems.length > 0 && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              ensurePreviewAudioCtx();
+                              preloadAllVoices();
+                            }}
+                            className={`px-3 py-1.5 rounded-lg border text-xs font-black flex items-center gap-1.5 cursor-pointer ${
+                              voiceReadyCount >= activeItems.length
+                                ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+                                : "bg-sky-500/20 border-sky-500/50 text-sky-300"
+                            }`}
+                          >
+                            {isPreloadingAudio ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Volume2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {voiceReadyCount >= activeItems.length
+                                ? `الصوتيات جاهزة (${voiceReadyCount}/${activeItems.length})`
+                                : `تنزيل الصوتيات (${voiceReadyCount}/${activeItems.length})`}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: TEMPLATES, THEMES, FONTS & WATERMARK */}
+            {activeTab === "style" && (
+              <div className="space-y-4 max-w-3xl">
+                {/* Hidden/Collapsible Templates Section */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 overflow-hidden">
                   <button
                     type="button"
-                    onClick={() => {
-                      setNewPresetName(`ترتيب ${layoutPresets.length + 1}`);
-                      setIsAddingPreset(true);
-                    }}
-                    className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                    onClick={() => setShowTemplatesDrawer((s) => !s)}
+                    className="w-full px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-800/50 transition-colors cursor-pointer"
                   >
-                    <BookmarkPlus className="w-3 h-3" />
-                    <span>حفظ كـ بريسيت</span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <LayoutTemplate className="w-4 h-4 text-indigo-400 shrink-0" />
+                      <span className="text-xs font-black text-slate-200 truncate">
+                        القوالب:{" "}
+                        <span className="text-indigo-400">
+                          {templateId === "quiz_ar_to_de"
+                            ? "سؤال عربي + صورة كبيرة ← خيارات ألمانية"
+                            : "ألماني ← خيارات عربية (الأساسي)"}
+                        </span>
+                      </span>
+                    </div>
+                    <span className="flex items-center gap-1 text-[11px] font-black text-slate-400 shrink-0">
+                      <span>{showTemplatesDrawer ? "إخفاء القوالب" : "تغيير القالب"}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform ${showTemplatesDrawer ? "rotate-180" : ""}`}
+                      />
+                    </span>
                   </button>
-                ) : (
-                  <div className="flex items-center gap-1 flex-1 justify-end">
-                    <input
-                      type="text"
-                      value={newPresetName}
-                      onChange={(e) => setNewPresetName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleSavePreset();
-                        if (e.key === "Escape") setIsAddingPreset(false);
+
+                  {showTemplatesDrawer && (
+                    <div className="p-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-900/60">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTemplate("quiz_de_to_ar")}
+                        className={`text-right p-3 rounded-xl border transition-all cursor-pointer ${
+                          templateId === "quiz_de_to_ar"
+                            ? "border-sky-500 bg-sky-500/15 ring-1 ring-sky-500"
+                            : "border-slate-800 bg-slate-900 hover:bg-slate-800"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-xs font-black text-white">ألماني ← عربي (الأساسي)</span>
+                          {templateId === "quiz_de_to_ar" && <Check className="w-4 h-4 text-sky-400 shrink-0" />}
+                        </div>
+                        <p className="text-[11px] font-bold text-slate-400">
+                          يعرض الصورة والكلمة الألمانية، ويختار المشاهد المعنى بالعربية.
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTemplate("quiz_ar_to_de")}
+                        className={`text-right p-3 rounded-xl border transition-all cursor-pointer ${
+                          templateId === "quiz_ar_to_de"
+                            ? "border-indigo-500 bg-indigo-500/15 ring-1 ring-indigo-500"
+                            : "border-slate-800 bg-slate-900 hover:bg-slate-800"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-xs font-black text-white">عربي + صورة كبيرة ← ألماني</span>
+                          {templateId === "quiz_ar_to_de" && <Check className="w-4 h-4 text-indigo-400 shrink-0" />}
+                        </div>
+                        <p className="text-[11px] font-bold text-slate-400">
+                          يعرض صورة مربعة كبيرة والاسم بالعربي، ويختار المشاهد الكلمة بالألمانية.
+                        </p>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Theme & Font & Handle */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-black text-slate-300 mb-2">تصميم الفيديو</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(Object.keys(REEL_THEMES) as ReelThemeId[]).map((tId) => (
+                        <button
+                          key={tId}
+                          type="button"
+                          onClick={() => setThemeId(tId)}
+                          className={`px-3 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                            themeId === tId
+                              ? "border-sky-500 bg-sky-500/20 text-sky-300"
+                              : "border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800"
+                          }`}
+                        >
+                          {REEL_THEMES[tId].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-300 mb-2">الخط العربي في الفيديو</label>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {(Object.keys(REEL_FONTS) as ReelFontId[]).map((fId) => (
+                        <button
+                          key={fId}
+                          type="button"
+                          onClick={() => setFontId(fId)}
+                          style={{ fontFamily: REEL_FONTS[fId].stack }}
+                          className={`px-2.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            fontId === fId
+                              ? "border-indigo-500 bg-indigo-500/20 text-indigo-300"
+                              : "border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800"
+                          }`}
+                        >
+                          {REEL_FONTS[fId].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-xs font-black text-slate-300 mb-1.5">اسم صفحتك</label>
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={pageHandle}
+                        onChange={(e) => setPageHandle(e.target.value)}
+                        placeholder="@deutsch_page"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                      />
+                    </div>
+
+                    <div className="flex flex-col justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setShowImages((v) => !v)}
+                        className={`w-full px-3 py-2 rounded-xl border text-xs font-black flex items-center justify-center gap-2 cursor-pointer ${
+                          showImages
+                            ? "bg-emerald-500/20 border-emerald-500 text-emerald-300"
+                            : "bg-slate-900 border-slate-700 text-slate-400"
+                        }`}
+                      >
+                        <ImageIcon className="w-4 h-4" />
+                        <span>{showImages ? "صور البطاقات مفعّلة" : "صور البطاقات مخفية"}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: CARDS & EDITABLE OPTIONS */}
+            {activeTab === "cards" && (
+              <div className="space-y-3 max-w-3xl">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-xs font-black text-slate-200">
+                    البطاقات المختارة ({activeItems.length} من {questions.length})
+                  </h3>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleRedistributeAllOptions}
+                      className="px-2.5 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-xs font-black text-indigo-300 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Dices className="w-3.5 h-3.5" />
+                      <span>إعادة توزيع الخيارات</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuestions((prev) => prev.map((q) => ({ ...q, included: true })));
+                        setPreviewTime(0);
+                        setIsPlaying(false);
                       }}
-                      placeholder="اسم البريسيت..."
-                      autoFocus
-                      className="w-32 sm:w-40 px-2 py-1 rounded-lg border border-emerald-300 text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleSavePreset}
-                      className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-xs font-black text-sky-300 cursor-pointer"
                     >
-                      حفظ
+                      تحديد الكل
                     </button>
                     <button
                       type="button"
-                      onClick={() => setIsAddingPreset(false)}
-                      className="px-1.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-black cursor-pointer"
+                      onClick={() => {
+                        setQuestions((prev) => prev.map((q) => ({ ...q, included: false })));
+                        setPreviewTime(0);
+                        setIsPlaying(false);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-black text-slate-300 cursor-pointer"
                     >
-                      إلغاء
+                      إلغاء تحديد الكل
                     </button>
+                  </div>
+                </div>
+
+                {questions.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-700 p-8 text-center text-xs font-bold text-slate-500">
+                    لا توجد بطاقات تحتوي على كلمة ومعنى في هذا الاختيار.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {questions.map((item) => (
+                      <div
+                        key={item.card.id}
+                        className={`rounded-xl border p-3 transition-colors ${
+                          item.included
+                            ? "border-slate-700 bg-slate-950/60"
+                            : "border-slate-800 bg-slate-950/30 opacity-55"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <label className="flex items-center gap-2.5 cursor-pointer min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleInclude(item.card.id)}
+                              className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer ${
+                                item.included
+                                  ? "bg-sky-500 border-sky-400 text-white"
+                                  : "bg-slate-900 border-slate-700"
+                              }`}
+                            >
+                              {item.included && <Check className="w-3.5 h-3.5" />}
+                            </button>
+                            <div className="min-w-0 flex items-center gap-2">
+                              <span
+                                className="font-black text-sm text-white truncate"
+                                dir={templateId === "quiz_ar_to_de" ? "rtl" : "ltr"}
+                              >
+                                {templateId === "quiz_ar_to_de"
+                                  ? item.card.backText
+                                  : getCardSpokenText(item.card, voiceWithArticle)}
+                              </span>
+                              {templateId === "quiz_ar_to_de" && (
+                                <span className="text-[11px] font-bold text-slate-400 truncate" dir="ltr">
+                                  ({getCardSpokenText(item.card, voiceWithArticle)})
+                                </span>
+                              )}
+                            </div>
+                          </label>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRerollDistractors(item.card.id)}
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                          >
+                            <Dices className="w-3.5 h-3.5" />
+                            <span>تبديل</span>
+                          </button>
+                        </div>
+
+                        {item.included && (
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                            {item.options.map((opt, oIdx) => {
+                              const isCorrect = oIdx === item.correctIndex;
+                              return (
+                                <input
+                                  key={oIdx}
+                                  type="text"
+                                  dir={templateId === "quiz_ar_to_de" ? "ltr" : "rtl"}
+                                  value={opt}
+                                  onChange={(e) => handleOptionEdit(item.card.id, oIdx, e.target.value)}
+                                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold focus:outline-none ${
+                                    isCorrect
+                                      ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-200"
+                                      : "border-slate-700 bg-slate-900 text-slate-200"
+                                  }`}
+                                />
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
-
-              {layoutPresets.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap max-h-16 overflow-y-auto">
-                  {layoutPresets.map((preset) => (
-                    <div
-                      key={preset.id}
-                      className={`inline-flex items-center rounded-lg border text-[10px] font-black overflow-hidden transition-colors ${
-                        activePresetId === preset.id
-                          ? "bg-emerald-600 border-emerald-700 text-white"
-                          : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleApplyPreset(preset)}
-                        className="px-2 py-1 cursor-pointer"
-                        title="استرجاع هذا الترتيب"
-                      >
-                        {preset.name}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePreset(preset.id)}
-                        title="حذف البريسيت"
-                        className={`px-1.5 py-1 border-r cursor-pointer ${
-                          activePresetId === preset.id
-                            ? "border-emerald-500 hover:bg-emerald-700 text-emerald-100"
-                            : "border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-400"
-                        }`}
-                      >
-                        <X className="w-2.5 h-2.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
           </div>
 
-          {/* Exact 1080x1920 Preview Canvas filling full available vertical height */}
-          <div className="w-full h-[460px] lg:h-auto lg:flex-1 min-h-0 flex items-center justify-center overflow-hidden">
-            <div className="relative h-full max-h-full max-w-full aspect-[9/16] rounded-3xl overflow-hidden shadow-2xl border-4 border-slate-900 bg-slate-900 touch-none">
-              <canvas
-                ref={previewCanvasRef}
-                width={1080}
-                height={1920}
-                onPointerDown={handleCanvasPointerDown}
-                onPointerMove={handleCanvasPointerMove}
-                onPointerUp={handleCanvasPointerUp}
-                onPointerCancel={handleCanvasPointerUp}
-                className={`w-full h-full block ${isPlaying || isExporting ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}
+          {/* Pinned Bottom Premiere-Style Transport & MP4 Export Dock */}
+          <div className="px-4 py-3 border-t border-slate-800 bg-slate-950/90 space-y-2.5 shrink-0">
+            {/* Timeline Scrubber */}
+            <div className="flex items-center gap-3">
+              <span className="text-[11px] font-bold text-slate-400 tabular-nums w-10 text-center">
+                {formatSec(previewTime)}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0.1, totalDuration - 0.01)}
+                step={0.05}
+                value={Math.min(previewTime, Math.max(0.1, totalDuration - 0.01))}
+                disabled={activeItems.length === 0 || isExporting}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setPreviewTime(parseFloat(e.target.value));
+                }}
+                className="flex-1 accent-sky-500 cursor-pointer"
               />
+              <span className="text-[11px] font-bold text-slate-400 tabular-nums w-10 text-center">
+                {formatSec(totalDuration)}
+              </span>
             </div>
-          </div>
 
-          {/* Playback & Export Controls */}
-          <div className="w-full max-w-lg space-y-2 shrink-0">
-            <div className="flex items-center gap-2">
+            {isExporting && (
+              <div className="rounded-lg bg-slate-900 border border-slate-800 p-2 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-200">
+                  <span className="flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />
+                    {exportStatus}
+                  </span>
+                  <span className="tabular-nums">{exportProgress}%</span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-all duration-200"
+                    style={{ width: `${exportProgress}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {exportError && (
+              <div className="rounded-lg bg-rose-500/15 border border-rose-500/40 px-3 py-1.5 text-xs font-bold text-rose-300 text-center">
+                {exportError}
+              </div>
+            )}
+
+            {!isExporting && exportStatus && !exportError && exportProgress === 100 && (
+              <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-3 py-1.5 text-xs font-bold text-emerald-300 text-center">
+                {exportStatus}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
               <button
                 type="button"
                 disabled={activeItems.length === 0 || isExporting}
@@ -2665,10 +3476,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   }
                   setIsPlaying((p) => !p);
                 }}
-                className="flex-1 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-black text-xs flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-45"
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
               >
                 {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                <span>{isPlaying ? "إيقاف المعاينة" : "تشغيل المعاينة"}</span>
+                <span>{isPlaying ? "إيقاف" : "تشغيل"}</span>
               </button>
 
               <button
@@ -2680,7 +3491,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     prev >= countdownSec ? 0 : Math.min(totalDuration - 0.1, countdownSec + 0.3)
                   );
                 }}
-                className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-black text-xs cursor-pointer disabled:opacity-45"
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-black text-xs cursor-pointer disabled:opacity-45"
               >
                 {previewTime >= countdownSec ? "عرض العد" : "عرض الجواب"}
               </button>
@@ -2693,448 +3504,25 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   setPreviewTime(0);
                 }}
                 title="إعادة للبداية"
-                className="p-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 cursor-pointer disabled:opacity-45"
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 cursor-pointer disabled:opacity-45"
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
-            </div>
-
-            {isExporting && (
-              <div className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                  <span className="flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                    {exportStatus}
-                  </span>
-                  <span className="tabular-nums">{exportProgress}%</span>
-                </div>
-                <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-200"
-                    style={{ width: `${exportProgress}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {exportError && (
-              <div className="rounded-xl bg-rose-50 border border-rose-200 p-2 text-xs font-bold text-rose-700 text-center">
-                {exportError}
-              </div>
-            )}
-
-            {!isExporting && exportStatus && !exportError && exportProgress === 100 && (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2 text-xs font-bold text-emerald-800 text-center">
-                {exportStatus}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleExportVideo}
-              disabled={activeItems.length === 0 || isExporting}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 hover:brightness-105 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
-            >
-              {isExporting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Download className="w-4 h-4" />
-              )}
-              <span>{isExporting ? "جاري إنشاء الفيديو..." : "تنزيل فيديو ريلز (MP4)"}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* LEFT SIDE IN RTL: Controls & Cards Column */}
-        <div className="lg:col-span-7 h-auto lg:h-full min-h-0 lg:overflow-y-auto p-4 sm:p-6 space-y-4">
-          {/* Hidden/Collapsible Templates Section */}
-          <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setShowTemplatesDrawer((s) => !s)}
-              className="w-full px-4 py-2.5 flex items-center justify-between gap-2 bg-slate-50/80 hover:bg-slate-100/80 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <LayoutTemplate className="w-4 h-4 text-indigo-600 shrink-0" />
-                <span className="text-xs font-black text-slate-800 truncate">
-                  القوالب:{" "}
-                  <span className="text-indigo-600">
-                    {templateId === "quiz_ar_to_de"
-                      ? "سؤال عربي + صورة كبيرة ← خيارات ألمانية"
-                      : "ألماني ← خيارات عربية (الأساسي)"}
-                  </span>
-                </span>
-              </div>
-              <span className="flex items-center gap-1 text-[11px] font-black text-slate-600 shrink-0">
-                <span>{showTemplatesDrawer ? "إخفاء القوالب" : "تغيير القالب"}</span>
-                <ChevronDown
-                  className={`w-4 h-4 transition-transform ${showTemplatesDrawer ? "rotate-180" : ""}`}
-                />
-              </span>
-            </button>
-
-            {showTemplatesDrawer && (
-              <div className="p-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white">
-                <button
-                  type="button"
-                  onClick={() => handleSelectTemplate("quiz_de_to_ar")}
-                  className={`text-right p-3 rounded-xl border transition-all cursor-pointer ${
-                    templateId === "quiz_de_to_ar"
-                      ? "border-blue-600 bg-blue-50/70 ring-1 ring-blue-600"
-                      : "border-slate-200 bg-slate-50/60 hover:bg-slate-100"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs font-black text-slate-900">ألماني ← عربي (الأساسي)</span>
-                    {templateId === "quiz_de_to_ar" && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-600">
-                    يعرض الكلمة الألمانية والصورة، ويختار المشاهد المعنى بالعربية.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSelectTemplate("quiz_ar_to_de")}
-                  className={`text-right p-3 rounded-xl border transition-all cursor-pointer ${
-                    templateId === "quiz_ar_to_de"
-                      ? "border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600"
-                      : "border-slate-200 bg-slate-50/60 hover:bg-slate-100"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs font-black text-slate-900">عربي + صورة كبيرة ← ألماني</span>
-                    {templateId === "quiz_ar_to_de" && <Check className="w-4 h-4 text-indigo-600 shrink-0" />}
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-600">
-                    يعرض صورة كبيرة والاسم بالعربي، ويختار المشاهد الكلمة بالألمانية.
-                  </p>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Style & Timing Controls */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1.5">التصميم</label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(Object.keys(REEL_THEMES) as ReelThemeId[]).map((tId) => (
-                    <button
-                      key={tId}
-                      type="button"
-                      onClick={() => setThemeId(tId)}
-                      className={`px-2 py-1.5 rounded-xl text-[11px] font-black border transition-all cursor-pointer ${
-                        themeId === tId
-                          ? "border-blue-600 bg-blue-50 text-blue-700 shadow-2xs"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                      }`}
-                    >
-                      {REEL_THEMES[tId].label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1.5">عداد التفكير</label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {[3, 4, 5].map((sec) => (
-                    <button
-                      key={sec}
-                      type="button"
-                      onClick={() => {
-                        setCountdownSec(sec);
-                        setPreviewTime(0);
-                        setIsPlaying(false);
-                      }}
-                      className={`py-1.5 rounded-xl text-xs font-black border transition-all cursor-pointer ${
-                        countdownSec === sec
-                          ? "border-blue-600 bg-blue-50 text-blue-700"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                      }`}
-                    >
-                      {sec} ثواني
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1.5">اسم صفحتك</label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={pageHandle}
-                  onChange={(e) => setPageHandle(e.target.value)}
-                  placeholder="@deutsch_page"
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-extrabold text-slate-700 mb-1.5">الخط العربي في الفيديو</label>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                {(Object.keys(REEL_FONTS) as ReelFontId[]).map((fId) => (
-                  <button
-                    key={fId}
-                    type="button"
-                    onClick={() => setFontId(fId)}
-                    style={{ fontFamily: REEL_FONTS[fId].stack }}
-                    className={`px-2 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      fontId === fId
-                        ? "border-indigo-600 bg-indigo-50 text-indigo-700 shadow-2xs"
-                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {REEL_FONTS[fId].label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setEnableVoice((v) => !v)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  enableVoice
-                    ? "bg-blue-50 border-blue-300 text-blue-700"
-                    : "bg-white border-slate-200 text-slate-500"
-                }`}
-              >
-                {enableVoice ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span>نطق الكلمة</span>
-              </button>
 
               <button
                 type="button"
-                onClick={() => setEnableSfx((v) => !v)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  enableSfx
-                    ? "bg-amber-50 border-amber-300 text-amber-800"
-                    : "bg-white border-slate-200 text-slate-500"
-                }`}
+                onClick={handleExportVideo}
+                disabled={activeItems.length === 0 || isExporting}
+                className="flex-1 py-2 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 hover:brightness-105 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>أصوات العد</span>
+                {isExporting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>{isExporting ? "جاري إنشاء الفيديو..." : "تنزيل فيديو ريلز (MP4)"}</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => setShowImages((v) => !v)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                  showImages
-                    ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                    : "bg-white border-slate-200 text-slate-500"
-                }`}
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>صور البطاقات</span>
-              </button>
-
-              {enableVoice && activeItems.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    ensurePreviewAudioCtx();
-                    preloadAllVoices();
-                  }}
-                  title="تنزيل الصوتيات مسبقاً لتعمل لحظياً"
-                  className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-black flex items-center gap-1.5 cursor-pointer ${
-                    voiceReadyCount >= activeItems.length
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                      : "bg-sky-50 border-sky-200 text-sky-700"
-                  }`}
-                >
-                  {isPreloadingAudio ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Volume2 className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {voiceReadyCount >= activeItems.length
-                      ? `الصوتيات جاهزة (${voiceReadyCount}/${activeItems.length})`
-                      : `تنزيل الصوتيات (${voiceReadyCount}/${activeItems.length})`}
-                  </span>
-                </button>
-              )}
             </div>
-
-            {/* Voice Customization Section: Article & Timing */}
-            {enableVoice && (
-              <div className="rounded-xl border border-blue-200/80 bg-white p-3 space-y-2.5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-[11px] font-black text-slate-700">نطق الأرتكل (der / die / das):</span>
-                  <div className="grid grid-cols-2 gap-1.5 sm:w-64">
-                    <button
-                      type="button"
-                      onClick={() => setVoiceWithArticle(true)}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border transition-colors cursor-pointer ${
-                        voiceWithArticle
-                          ? "bg-blue-600 border-blue-600 text-white"
-                          : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                      }`}
-                    >
-                      مع الأرتكل
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setVoiceWithArticle(false)}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border transition-colors cursor-pointer ${
-                        !voiceWithArticle
-                          ? "bg-blue-600 border-blue-600 text-white"
-                          : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                      }`}
-                    >
-                      بدون أرتكل
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-[11px] font-black text-slate-700">توقيت خروج الصوت:</span>
-                  <div className="grid grid-cols-3 gap-1.5 sm:w-80">
-                    {(
-                      [
-                        { id: "question", label: "بداية السؤال" },
-                        { id: "answer", label: "ظهور الجواب" },
-                        { id: "both", label: "كلاهما" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setVoiceTiming(opt.id)}
-                        className={`px-2 py-1.5 rounded-lg text-[11px] font-black border transition-colors cursor-pointer ${
-                          voiceTiming === opt.id
-                            ? "bg-indigo-600 border-indigo-600 text-white"
-                            : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Cards & Editable Options List */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h3 className="text-xs font-black text-slate-800">
-                البطاقات ({activeItems.length} من {questions.length})
-              </h3>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuestions((prev) => prev.map((q) => ({ ...q, included: true })));
-                    setPreviewTime(0);
-                    setIsPlaying(false);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-black text-blue-700 cursor-pointer"
-                >
-                  تحديد الكل
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuestions((prev) => prev.map((q) => ({ ...q, included: false })));
-                    setPreviewTime(0);
-                    setIsPlaying(false);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-black text-slate-700 cursor-pointer"
-                >
-                  إلغاء تحديد الكل
-                </button>
-              </div>
-            </div>
-
-            {questions.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs font-bold text-slate-500">
-                لا توجد بطاقات تحتوي على كلمة ومعنى في هذا الاختيار.
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {questions.map((item) => (
-                  <div
-                    key={item.card.id}
-                    className={`rounded-2xl border p-3 transition-colors ${
-                      item.included
-                        ? "border-slate-300 bg-white shadow-2xs"
-                        : "border-slate-200 bg-slate-50/70 opacity-60"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <label className="flex items-center gap-2.5 cursor-pointer min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleInclude(item.card.id)}
-                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer ${
-                            item.included
-                              ? "bg-blue-600 border-blue-600 text-white"
-                              : "bg-white border-slate-300"
-                          }`}
-                        >
-                          {item.included && <Check className="w-3.5 h-3.5" />}
-                        </button>
-                        <div className="min-w-0 flex items-center gap-2">
-                          <span
-                            className="font-black text-sm text-slate-900 truncate"
-                            dir={templateId === "quiz_ar_to_de" ? "rtl" : "ltr"}
-                          >
-                            {templateId === "quiz_ar_to_de"
-                              ? item.card.backText
-                              : getCardSpokenText(item.card, voiceWithArticle)}
-                          </span>
-                          {templateId === "quiz_ar_to_de" && (
-                            <span className="text-[11px] font-bold text-slate-500 truncate" dir="ltr">
-                              ({getCardSpokenText(item.card, voiceWithArticle)})
-                            </span>
-                          )}
-                        </div>
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRerollDistractors(item.card.id)}
-                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
-                      >
-                        <Dices className="w-3.5 h-3.5" />
-                        <span>تغيير الخيارات</span>
-                      </button>
-                    </div>
-
-                    {item.included && (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                        {item.options.map((opt, oIdx) => {
-                          const isCorrect = oIdx === item.correctIndex;
-                          return (
-                            <input
-                              key={oIdx}
-                              type="text"
-                              dir={templateId === "quiz_ar_to_de" ? "ltr" : "rtl"}
-                              value={opt}
-                              onChange={(e) => handleOptionEdit(item.card.id, oIdx, e.target.value)}
-                              className={`px-2 py-1 rounded-lg border text-[11px] font-bold focus:outline-none ${
-                                isCorrect
-                                  ? "border-emerald-400 bg-emerald-50 text-emerald-900"
-                                  : "border-slate-200 bg-slate-50 text-slate-700"
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </div>
