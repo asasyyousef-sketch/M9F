@@ -20,6 +20,7 @@ import { formatSubtitleTrackProtocol } from "./src/utils/subtitleNaming";
 import { GoogleGenAI, Type } from "@google/genai";
 import { authMiddleware, registerAuthRoutes, loadUsers, syncUsersWithSupabase } from "./serverAuth";
 import { registerWritingDuelRoutes, attachWritingDuelWebSocket } from "./serverWritingDuel";
+import { registerReelsRoutes } from "./serverReels";
 
 // ─── Crash & Unhandled Rejection Immunity ───────────────────────────────────────
 // Prevents server crashes from remote sockets (e.g. Gradio / Python / Whisper server disconnecting mid-stream)
@@ -11391,6 +11392,7 @@ ${structureDirective}
   });
 
   registerWritingDuelRoutes(app);
+  registerReelsRoutes(app);
 
   const httpServer = http.createServer(app);
   const disableHmr =

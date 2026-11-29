@@ -1,10 +1,11 @@
 import React from "react";
-import { ChevronLeft, Folder, Volume2, Trash2, FolderPlus, Bell, User, Play, Plus, Search, Pencil, Menu, Home, Layers, BookOpen, RectangleVertical, CheckSquare, Scissors, Copy, X, Check, Clipboard, ListChecks, Sparkles, History, Headphones, DownloadCloud, Download, CheckCircle2, Loader2, VolumeX, FileAudio, Image as ImageIcon, FileImage, Minimize2, Maximize2, Share2, MoreVertical, ChevronDown, Info, Calendar, Send, Inbox } from "lucide-react";
+import { ChevronLeft, Folder, Volume2, Trash2, FolderPlus, Bell, User, Play, Plus, Search, Pencil, Menu, Home, Layers, BookOpen, RectangleVertical, CheckSquare, Scissors, Copy, X, Check, Clipboard, ListChecks, Sparkles, History, Headphones, DownloadCloud, Download, CheckCircle2, Loader2, VolumeX, FileAudio, Image as ImageIcon, FileImage, Minimize2, Maximize2, Share2, MoreVertical, ChevronDown, Info, Calendar, Send, Inbox, Film } from "lucide-react";
 import { Folder as FolderType, Flashcard, DirectShareItem, getSafeImageStyle, getCardSearchQuery, isGermanSentence, isImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard } from "../types";
 import { FolderThumbnail, CardThumbnail } from "./ThumbnailStyles";
 import { speakClient, preloadTTS, preloadImage, fetchGradioAudioBlob, fetchAudioBlob } from "./Modals";
 import { ImageWithSkeleton, brokenImagesSet } from "./ReviewSession";
 import { SharedFolderPreview } from "./SharedFolderPreview";
+import { ReelsVideoModal } from "./ReelsVideoModal";
 import { useAuth } from "../context/AuthContext";
 import { motion } from "motion/react";
 import JSZip from "jszip";
@@ -617,6 +618,11 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
   const [isSelectionMode, setIsSelectionMode] = React.useState(false);
   const [selectedFolderIds, setSelectedFolderIds] = React.useState<string[]>([]);
   const [selectedCardIds, setSelectedCardIds] = React.useState<string[]>([]);
+
+  // Reels Video Studio Modal state
+  const [isReelsModalOpen, setIsReelsModalOpen] = React.useState(false);
+  const [reelsSourceCards, setReelsSourceCards] = React.useState<Flashcard[]>([]);
+  const [reelsFolderName, setReelsFolderName] = React.useState<string>("");
   
   // Clipboard state for Cut/Copy/Paste operations
   const [clipboard, setClipboard] = React.useState<{
@@ -2275,6 +2281,25 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
                     <Layers className="w-4 h-4 text-amber-600" />
                     <span>تنزيل 10 صور مقترحة</span>
                   </button>
+
+                  <div className="my-1 border-t border-slate-100" />
+
+                  {/* Reels Quiz Video Generator */}
+                  <button
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      const targetCards = activeFolder
+                        ? getFolderCardsRecursive(activeFolder.id)
+                        : (displayedCards.length > 0 ? displayedCards : cards);
+                      setReelsSourceCards(targetCards);
+                      setReelsFolderName(activeFolder?.name || "المكتبة");
+                      setIsReelsModalOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                  >
+                    <Film className="w-4 h-4 text-rose-600" />
+                    <span>تحويل إلى فيديو ريلز</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -2327,6 +2352,34 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
                   title="قص العناصر المحددة"
                 >
                   <Scissors className="w-4 h-4" />
+                </button>
+
+                {/* Reels Video from Selection */}
+                <button
+                  onClick={() => {
+                    const cardMap = new Map<string, Flashcard>();
+                    for (const fId of selectedFolderIds) {
+                      for (const fc of getFolderCardsRecursive(fId)) {
+                        cardMap.set(fc.id, fc);
+                      }
+                    }
+                    for (const cId of selectedCardIds) {
+                      const found = cards.find((c) => c.id === cId);
+                      if (found) cardMap.set(found.id, found);
+                    }
+                    setReelsSourceCards(Array.from(cardMap.values()));
+                    setReelsFolderName(activeFolder?.name || "المحدد");
+                    setIsReelsModalOpen(true);
+                  }}
+                  disabled={selectedFolderIds.length === 0 && selectedCardIds.length === 0}
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-95 outline-none bg-white text-rose-600 border border-slate-200/70 shadow-3xs ${
+                    selectedFolderIds.length === 0 && selectedCardIds.length === 0
+                      ? "opacity-50 cursor-not-allowed"
+                      : "hover:bg-rose-50 hover:border-rose-200"
+                  }`}
+                  title="تحويل المحدد إلى فيديو ريلز"
+                >
+                  <Film className="w-4 h-4" />
                 </button>
               </div>
 
@@ -2407,6 +2460,23 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
                   </div>
                 )}
               </div>
+
+              {/* Reels Video Quick Shortcut */}
+              <button
+                onClick={() => {
+                  const targetCards = activeFolder
+                    ? getFolderCardsRecursive(activeFolder.id)
+                    : (displayedCards.length > 0 ? displayedCards : cards);
+                  setReelsSourceCards(targetCards);
+                  setReelsFolderName(activeFolder?.name || "المكتبة");
+                  setIsReelsModalOpen(true);
+                }}
+                className="w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-xs bg-gradient-to-br from-rose-500 to-amber-500 hover:brightness-105 hover:scale-105 active:scale-95 shrink-0 text-white outline-none"
+                title="تحويل إلى فيديو ريلز"
+                aria-label="تحويل إلى فيديو ريلز"
+              >
+                <Film className="w-4 h-4" />
+              </button>
 
               {/* 2. زر المراجعة (بأقصى اليسار) */}
               <button
@@ -3968,6 +4038,14 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
 
         </>
       )}
+
+      <ReelsVideoModal
+        isOpen={isReelsModalOpen}
+        onClose={() => setIsReelsModalOpen(false)}
+        sourceCards={reelsSourceCards}
+        allLibraryCards={cards}
+        folderName={reelsFolderName}
+      />
 
     </div>
   );
