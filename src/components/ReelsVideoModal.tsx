@@ -2646,7 +2646,9 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   allLibraryCards,
   folderName,
 }) => {
-  const { authFetch } = useAuth();
+  const { authFetch, currentUser } = useAuth();
+  const isAdminUser = currentUser?.role === "admin";
+  const effectiveOpen = isOpen && isAdminUser;
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const cardImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
@@ -2985,7 +2987,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) {
+    if (!effectiveOpen) {
       setIsPlaying(false);
       setPreviewTime(0);
       setExportError(null);
@@ -3011,11 +3013,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     setPreviewTime(0);
     setIsPlaying(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, sourceCards]);
+  }, [effectiveOpen, sourceCards]);
 
   // Keep card images & crop positions fresh if library cards update without closing/reloading
   useEffect(() => {
-    if (!isOpen || allLibraryCards.length === 0) return;
+    if (!effectiveOpen || allLibraryCards.length === 0) return;
     const byId = new Map<string, Flashcard>();
     allLibraryCards.forEach((c) => {
       if (c.id) byId.set(c.id, c);
@@ -3040,7 +3042,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       });
       return changed ? next : prev;
     });
-  }, [isOpen, allLibraryCards]);
+  }, [effectiveOpen, allLibraryCards]);
 
   useEffect(() => {
     try {
@@ -3070,7 +3072,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     try {
       localStorage.setItem("reels_font_id", fontId);
     } catch {}
-    if (!isOpen) return;
+    if (!effectiveOpen) return;
     let cancelled = false;
     ensureCanvasFontLoaded(fontId).then(() => {
       if (!cancelled) setFontRevision((r) => r + 1);
@@ -3078,7 +3080,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [fontId, isOpen]);
+  }, [fontId, effectiveOpen]);
 
   useEffect(() => {
     try {
@@ -3720,13 +3722,13 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   // Refresh German options smoothly when article toggle changes while on Arabic->German template
   useEffect(() => {
-    if (!isOpen || templateId !== "quiz_ar_to_de") return;
+    if (!effectiveOpen || templateId !== "quiz_ar_to_de") return;
     const nextKey = `quiz_ar_to_de::${voiceWithArticle}`;
     const bank = aiBankByKey[nextKey] || [];
     setQuestions((prev) =>
       assignOptionsBatch(prev, sourceCards, "quiz_ar_to_de", voiceWithArticle, distractorSource, bank, optionCount)
     );
-  }, [isOpen, templateId, voiceWithArticle, sourceCards, distractorSource, aiBankByKey, optionCount]);
+  }, [effectiveOpen, templateId, voiceWithArticle, sourceCards, distractorSource, aiBankByKey, optionCount]);
 
   const activeItems = useMemo(() => questions.filter((q) => q.included), [questions]);
   const slideDuration = countdownSec + revealSec;
@@ -3884,7 +3886,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   );
 
   useEffect(() => {
-    if (!isOpen || !showImages || activeItems.length === 0) return;
+    if (!effectiveOpen || !showImages || activeItems.length === 0) return;
     let cancelled = false;
     Promise.all(
       activeItems.map(async (item) => {
@@ -3897,7 +3899,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, showImages, activeItems, loadCardImage]);
+  }, [effectiveOpen, showImages, activeItems, loadCardImage]);
 
   useEffect(() => {
     if (!introImageUrl) {
@@ -4117,9 +4119,9 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   }, [enableVoice, voiceWithArticle, activeItems, ensureVoiceArrayBuffer, decodeVoiceBuffer]);
 
   useEffect(() => {
-    if (!isOpen || !enableVoice || activeItems.length === 0) return;
+    if (!effectiveOpen || !enableVoice || activeItems.length === 0) return;
     preloadAllVoices();
-  }, [isOpen, enableVoice, voiceWithArticle, activeItems, preloadAllVoices]);
+  }, [effectiveOpen, enableVoice, voiceWithArticle, activeItems, preloadAllVoices]);
 
   const playPreviewTick = useCallback((isRevealDing: boolean) => {
     try {
@@ -5329,7 +5331,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     );
   };
 
-  if (!isOpen) return null;
+  if (!effectiveOpen) return null;
 
   const formatSec = (s: number) => {
     const rounded = Math.max(0, Math.floor(s));

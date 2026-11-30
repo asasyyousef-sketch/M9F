@@ -71,7 +71,8 @@ import {
   FolderArchive,
   FileSpreadsheet,
   CornerUpRight,
-  Scissors
+  Scissors,
+  Image as ImageIcon
 } from "lucide-react";
 import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext } from "../types";
 import {
@@ -1253,6 +1254,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const controlsBarRef = useRef<HTMLDivElement | null>(null);
   const transcriptContainerRef = useRef<HTMLDivElement | null>(null);
   const activeCueRef = useRef<HTMLDivElement | null>(null);
+  const audioBgInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Per-audio stage background image (50% opacity) + right-click context menu
+  const [audioBgMap, setAudioBgMap] = useState<Record<string, string>>({});
+  const [audioStageContextMenu, setAudioStageContextMenu] = useState<{ x: number; y: number } | null>(null);
 
   // Dynamic measurement of controls bar height in fullscreen/immersive modes
   const [controlsBarHeight, setControlsBarHeight] = useState<number>(108);
@@ -1317,7 +1323,113 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   useEffect(() => {
     currentFileRef.current = currentFile;
+    setAudioStageContextMenu(null);
   }, [currentFile]);
+
+  const getAudioBgStorageKey = useCallback(
+    (file: MediaFile | null): string => {
+      if (!file) return "";
+      const uid = currentUser?.id || "public";
+      const fileKey = file.id || file.originalName || file.url || "default";
+      return `media_audio_stage_bg_v1_${uid}_${fileKey}`;
+    },
+    [currentUser?.id]
+  );
+
+  useEffect(() => {
+    if (!currentFile || currentFile.type !== "audio") return;
+    const key = getAudioBgStorageKey(currentFile);
+    if (!key) return;
+    setAudioBgMap((prev) => {
+      if (Object.prototype.hasOwnProperty.call(prev, currentFile.id)) return prev;
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved) {
+          return { ...prev, [currentFile.id]: saved };
+        }
+      } catch {}
+      return prev;
+    });
+  }, [currentFile, getAudioBgStorageKey]);
+
+  useEffect(() => {
+    if (!audioStageContextMenu) return;
+    const closeMenu = () => setAudioStageContextMenu(null);
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAudioStageContextMenu(null);
+    };
+    window.addEventListener("mousedown", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("keydown", handleKey);
+    return () => {
+      window.removeEventListener("mousedown", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [audioStageContextMenu]);
+
+  const handleAudioBgFileSelect = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      const activeMedia = currentFileRef.current;
+      if (!file || !activeMedia) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const rawUrl = typeof reader.result === "string" ? reader.result : "";
+        if (!rawUrl) return;
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1440;
+          const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+          const tw = Math.max(1, Math.round(img.naturalWidth * scale));
+          const th = Math.max(1, Math.round(img.naturalHeight * scale));
+          let finalDataUrl = rawUrl;
+          try {
+            const canvas = document.createElement("canvas");
+            canvas.width = tw;
+            canvas.height = th;
+            const cctx = canvas.getContext("2d");
+            if (cctx) {
+              cctx.drawImage(img, 0, 0, tw, th);
+              finalDataUrl = canvas.toDataURL("image/jpeg", 0.84);
+            }
+          } catch {}
+
+          setAudioBgMap((prev) => ({ ...prev, [activeMedia.id]: finalDataUrl }));
+          const storageKey = getAudioBgStorageKey(activeMedia);
+          if (storageKey) {
+            try {
+              localStorage.setItem(storageKey, finalDataUrl);
+            } catch {}
+          }
+        };
+        img.src = rawUrl;
+      };
+      reader.readAsDataURL(file);
+    },
+    [getAudioBgStorageKey]
+  );
+
+  const handleRemoveAudioBg = useCallback(() => {
+    const activeMedia = currentFileRef.current;
+    if (!activeMedia) return;
+    setAudioBgMap((prev) => {
+      const next = { ...prev };
+      delete next[activeMedia.id];
+      return next;
+    });
+    const storageKey = getAudioBgStorageKey(activeMedia);
+    if (storageKey) {
+      try {
+        localStorage.removeItem(storageKey);
+      } catch {}
+    }
+    setAudioStageContextMenu(null);
+  }, [getAudioBgStorageKey]);
+
+  const currentAudioBgUrl = currentFile?.type === "audio" ? audioBgMap[currentFile.id] || "" : "";
 
   // Fetch folders and mapping from server
   const fetchMediaFolders = useCallback(async () => {
@@ -4548,6 +4660,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   );
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button === 2) return;
     // Ignore clicks on buttons, inputs, modals, menus
     const target = e.target as HTMLElement;
     if (
@@ -4812,6 +4925,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         onChange={handleSubtitleFileSelect}
       />
 
+      <input
+        ref={audioBgInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleAudioBgFileSelect}
+      />
+
       {/* Top Header Bar (Shown in Player Mode for direct back to manager & panel controls) */}
       {isPlayerOpen && currentFile && (
         <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-2.5 flex items-center justify-between shadow-xs shrink-0">
@@ -5051,6 +5172,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   }}
                   onPointerUp={handleStagePointerUp}
                   onPointerCancel={handleStagePointerCancel}
+                  onContextMenu={(e) => {
+                    if (currentFile.type !== "audio") return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setAudioStageContextMenu({ x: e.clientX, y: e.clientY });
+                  }}
                   onMouseMove={() => {
                     if (isFullscreen && showFullscreenControls) resetFullscreenControlsTimer();
                   }}
@@ -5298,6 +5425,39 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                   <Sparkles className="w-4 h-4 text-purple-400" />
                                   <span>ترجمة بالذكاء الاصطناعي</span>
                                 </button>
+                              )}
+
+                              {/* 6. Audio Scene Background Image (50%) */}
+                              {currentFile.type === "audio" && (
+                                <>
+                                  <div className="my-1 border-t border-slate-800/80" />
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setShowTopOptionsMenu(false);
+                                      audioBgInputRef.current?.click();
+                                    }}
+                                    className="w-full px-3 py-2 hover:bg-slate-800 text-slate-200 hover:text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0"
+                                  >
+                                    <ImageIcon className="w-4 h-4 text-emerald-400" />
+                                    <span>{currentAudioBgUrl ? "تغيير صورة الخلفية (50%)" : "رفع صورة خلفية للموقف (50%)"}</span>
+                                  </button>
+                                  {currentAudioBgUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setShowTopOptionsMenu(false);
+                                        handleRemoveAudioBg();
+                                      }}
+                                      className="w-full px-3 py-2 hover:bg-rose-950/50 text-rose-300 hover:text-rose-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0"
+                                    >
+                                      <Trash2 className="w-4 h-4 text-rose-400" />
+                                      <span>إزالة صورة الخلفية</span>
+                                    </button>
+                                  )}
+                                </>
                               )}
                             </div>
                           )}
@@ -5689,8 +5849,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     /* Audio Aesthetic Stage */
                     <div
                       className={`w-full ${
-                        isImmersiveMode ? "h-full justify-center" : "py-12 sm:py-16"
-                      } px-6 flex flex-col items-center justify-center gap-5 relative bg-linear-to-b from-slate-900 via-slate-900/90 to-slate-950 pointer-events-none`}
+                        isImmersiveMode ? "h-full" : "min-h-[260px] sm:min-h-[380px]"
+                      } flex flex-col items-center justify-center relative overflow-hidden bg-linear-to-b from-slate-900 via-slate-900/90 to-slate-950 pointer-events-none`}
                     >
                       <audio
                         ref={audioRef}
@@ -5699,23 +5859,26 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         playsInline
                       />
 
-                      {/* Rotating Vinyl Record Graphic */}
+                      {currentAudioBgUrl && (
+                        <img
+                          src={currentAudioBgUrl}
+                          alt=""
+                          className="absolute inset-0 w-full h-full object-cover object-center opacity-50 pointer-events-none select-none"
+                        />
+                      )}
+
+                      {/* Compact Rotating Music Disc */}
                       <div
-                        className={`${
-                          isImmersiveMode ? "w-36 h-36" : "w-32 h-32"
-                        } rounded-full border-4 border-slate-700/80 bg-linear-to-tr from-purple-600 via-indigo-600 to-blue-600 flex items-center justify-center shadow-xl shadow-purple-500/20 transition-transform ${
+                        className={`relative z-10 ${
+                          isImmersiveMode ? "w-16 h-16" : "w-14 h-14"
+                        } rounded-full border-2 border-slate-700/80 bg-linear-to-tr from-purple-600/85 via-indigo-600/85 to-blue-600/85 flex items-center justify-center shadow-lg shadow-purple-500/20 transition-transform ${
                           isPlaying ? "animate-spin" : ""
                         }`}
                         style={{ animationDuration: "8s" }}
                       >
-                        <div className="w-12 h-12 rounded-full bg-slate-900 border-2 border-slate-700 flex items-center justify-center text-purple-300">
-                          <Music className="w-6 h-6" />
+                        <div className="w-7 h-7 rounded-full bg-slate-900/90 border border-slate-700/80 flex items-center justify-center text-purple-300">
+                          <Music className="w-3.5 h-3.5" />
                         </div>
-                      </div>
-
-                      <div className="text-center">
-                        <p className="font-bold text-slate-100 text-base">{currentFile.title}</p>
-                        <p className="text-xs text-slate-400 mt-1">{currentFile.originalName}</p>
                       </div>
                     </div>
                   )}
@@ -6789,6 +6952,60 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     </button>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Right-Click Context Menu for Audio Stage Background Image (50%) */}
+            {audioStageContextMenu && currentFile.type === "audio" && (
+              <div
+                data-ignore-stage-click="true"
+                onMouseDown={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                style={{
+                  left: Math.max(
+                    12,
+                    Math.min(
+                      audioStageContextMenu.x,
+                      (typeof window !== "undefined" ? window.innerWidth : 1000) - 240
+                    )
+                  ),
+                  top: Math.max(
+                    12,
+                    Math.min(
+                      audioStageContextMenu.y,
+                      (typeof window !== "undefined" ? window.innerHeight : 800) - 130
+                    )
+                  ),
+                }}
+                className="fixed z-[10050] min-w-[225px] bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-1.5 shadow-2xl shadow-black/80 text-right select-none"
+                dir="rtl"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudioStageContextMenu(null);
+                    audioBgInputRef.current?.click();
+                  }}
+                  className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-100 hover:bg-slate-800 flex items-center gap-2.5 transition-colors cursor-pointer"
+                >
+                  <ImageIcon className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>{currentAudioBgUrl ? "تغيير صورة الخلفية (50%)" : "رفع صورة خلفية (50%)"}</span>
+                </button>
+                {currentAudioBgUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveAudioBg}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-bold text-rose-300 hover:bg-rose-950/60 flex items-center gap-2.5 transition-colors cursor-pointer mt-0.5"
+                  >
+                    <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>إزالة صورة الخلفية</span>
+                  </button>
+                )}
               </div>
             )}
           </section>

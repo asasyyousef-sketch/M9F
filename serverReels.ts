@@ -48,12 +48,22 @@ function isPrivateOrLocalHost(hostname: string): boolean {
   return false;
 }
 
+function requireReelsAdmin(req: any, res: any): boolean {
+  if (!req.user) {
+    res.status(401).json({ error: "غير مصرح لك." });
+    return false;
+  }
+  if (req.user.role !== "admin") {
+    res.status(403).json({ error: "استوديو الريلز متاح للأدمن فقط." });
+    return false;
+  }
+  return true;
+}
+
 export function registerReelsRoutes(app: express.Express) {
   // Safely fetch external card image same-origin so HTML5 Canvas captureStream is never tainted
   app.get("/api/reels/image-proxy", async (req: any, res: any) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "غير مصرح لك." });
-    }
+    if (!requireReelsAdmin(req, res)) return;
     const rawUrl = typeof req.query.url === "string" ? req.query.url.trim() : "";
     if (!rawUrl) {
       return res.status(400).json({ error: "Missing url" });
@@ -183,11 +193,11 @@ export function registerReelsRoutes(app: express.Express) {
 
   // Transcode browser-recorded WebM Reel into Instagram/TikTok-ready H.264 + AAC MP4
   app.post("/api/reels/convert-mp4", reelsUpload.single("video"), async (req: any, res: any) => {
-    if (!req.user) {
+    if (!requireReelsAdmin(req, res)) {
       if (req.file?.path) {
         fs.promises.unlink(req.file.path).catch(() => {});
       }
-      return res.status(401).json({ error: "غير مصرح لك." });
+      return;
     }
 
     const inputPath: string | undefined = req.file?.path;
@@ -232,9 +242,7 @@ export function registerReelsRoutes(app: express.Express) {
   fs.mkdirSync(CHUNK_DIR, { recursive: true });
 
   app.post("/api/reels/convert-mp4/init", async (req: any, res: any) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "غير مصرح لك." });
-    }
+    if (!requireReelsAdmin(req, res)) return;
     const uploadId = crypto.randomBytes(12).toString("hex");
     const targetPath = path.join(CHUNK_DIR, `${uploadId}.webm`);
     try {
@@ -251,9 +259,9 @@ export function registerReelsRoutes(app: express.Express) {
       if (chunkPath) fs.promises.unlink(chunkPath).catch(() => {});
     };
 
-    if (!req.user) {
+    if (!requireReelsAdmin(req, res)) {
       cleanupChunk();
-      return res.status(401).json({ error: "غير مصرح لك." });
+      return;
     }
 
     const uploadId = typeof req.body?.uploadId === "string" ? req.body.uploadId.trim() : "";
@@ -280,9 +288,7 @@ export function registerReelsRoutes(app: express.Express) {
   });
 
   app.post("/api/reels/convert-mp4/finish", async (req: any, res: any) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "غير مصرح لك." });
-    }
+    if (!requireReelsAdmin(req, res)) return;
     const uploadId = typeof req.body?.uploadId === "string" ? req.body.uploadId.trim() : "";
     if (!/^[a-f0-9]{24}$/.test(uploadId)) {
       return res.status(400).json({ error: "معرف الرفع غير صالح." });
@@ -326,9 +332,7 @@ export function registerReelsRoutes(app: express.Express) {
 
   // Generate ~50 themed distractor words via Gemini for smart Reels option distribution
   app.post("/api/reels/generate-distractors", async (req: any, res: any) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "غير مصرح لك." });
-    }
+    if (!requireReelsAdmin(req, res)) return;
 
     const headerKey =
       typeof req.headers["x-gemini-key"] === "string" ? req.headers["x-gemini-key"].trim() : "";
