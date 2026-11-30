@@ -238,7 +238,10 @@ function getCardImageCandidates(card: Flashcard): string[] {
 }
 
 function getCardImageMapKey(card: Flashcard): string {
-  return card.id || `${card.frontText || ""}::${card.backText || ""}`;
+  const idPart = card.id || `${card.frontText || ""}::${card.backText || ""}`;
+  const fImg = (card.frontImage || "").trim();
+  const bImg = (card.backImage || "").trim();
+  return `${idPart}::${fImg}::${bImg}`;
 }
 
 interface ReelPresetStyleConfig {
@@ -1777,7 +1780,7 @@ function drawReelFrame(
   const isArToDe = templateId === "quiz_ar_to_de";
   const hasImg = Boolean(loadedImage && loadedImage.complete && loadedImage.naturalWidth > 0);
 
-  // 4a. PART: WORD IMAGE (Clean 1:1 PNG transparent or light soft white-framed square — NO harsh shadow or stroke)
+  // 4a. PART: WORD IMAGE (Respects Front/Back Card Editor Zoom & Pan Position + White Stroke/Frame Toggle)
   if (!hiddenParts.wordImage && hasImg && loadedImage) {
     const t = layout.wordImage;
     const wScale = t.widthScale ?? 1;
@@ -1788,22 +1791,75 @@ function drawReelFrame(
     const imgBoxW = Math.max(150, Math.min(960, Math.round(baseSquare * wScale)));
     const imgBoxH = Math.max(150, Math.min(820, Math.round(baseSquare * hScale)));
 
+    const activePosStr =
+      item.card.frontImage && item.card.frontImage.trim()
+        ? item.card.frontImagePosition
+        : item.card.backImage && item.card.backImage.trim()
+          ? item.card.backImagePosition
+          : undefined;
+    const posParts = (activePosStr || "").trim().split(/\s+/);
+    const rawX = parseFloat(posParts[0] || "50");
+    const rawY = parseFloat(posParts[1] || "50");
+    const rawZ = parseFloat(posParts[2] || "1");
+    const posX = Number.isFinite(rawX) ? Math.max(0, Math.min(100, rawX)) : 50;
+    const posY = Number.isFinite(rawY) ? Math.max(0, Math.min(100, rawY)) : 50;
+    const imgZoom = Number.isFinite(rawZ) ? Math.max(1, Math.min(4, rawZ)) : 1;
+    const hasCustomCrop =
+      Boolean(activePosStr && activePosStr.trim()) &&
+      (Math.abs(imgZoom - 1) > 0.01 || Math.abs(posX - 50) > 0.5 || Math.abs(posY - 50) > 0.5);
+
+    const drawFramedPositionedImage = (
+      bx: number,
+      by: number,
+      bw: number,
+      bh: number,
+      radius: number
+    ) => {
+      ctx.save();
+      drawRoundedRect(ctx, bx, by, bw, bh, radius);
+      ctx.clip();
+      const coverScale = Math.max(bw / loadedImage.naturalWidth, bh / loadedImage.naturalHeight);
+      const baseW = loadedImage.naturalWidth * coverScale;
+      const baseH = loadedImage.naturalHeight * coverScale;
+      const offsetX = (bw - baseW) * (posX / 100);
+      const offsetY = (bh - baseH) * (posY / 100);
+      if (Math.abs(imgZoom - 1) > 0.005) {
+        const txPx = (((50 - posX) * (imgZoom - 1)) / 100) * bw;
+        const tyPx = (((50 - posY) * (imgZoom - 1)) / 100) * bh;
+        ctx.translate(bx + bw / 2, by + bh / 2);
+        ctx.scale(imgZoom, imgZoom);
+        ctx.translate(txPx, tyPx);
+        ctx.translate(-(bx + bw / 2), -(by + bh / 2));
+      }
+      ctx.drawImage(loadedImage, bx + offsetX, by + offsetY, baseW, baseH);
+      ctx.restore();
+    };
+
     ctx.save();
     ctx.translate(cx, ty);
     ctx.scale(t.scale, t.scale);
 
     if (transparentImageBg) {
-      // Transparent PNG mode: clean floating image with subtle light elevation (no harsh shadow / stroke)
-      const containScale = Math.min(imgBoxW / loadedImage.naturalWidth, imgBoxH / loadedImage.naturalHeight);
-      const dw = loadedImage.naturalWidth * containScale;
-      const dh = loadedImage.naturalHeight * containScale;
-      ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.16)";
-      ctx.shadowBlur = 12;
-      ctx.shadowOffsetY = 4;
-      ctx.drawImage(loadedImage, -dw / 2, (imgBoxH - dh) / 2, dw, dh);
-      ctx.shadowColor = "transparent";
+      if (hasCustomCrop) {
+        // Apply exact front/back editor zoom & pan crop even without white frame
+        ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.16)";
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 4;
+        drawFramedPositionedImage(-imgBoxW / 2, 0, imgBoxW, imgBoxH, 28);
+        ctx.shadowColor = "transparent";
+      } else {
+        // Transparent PNG mode: clean floating image with subtle light elevation
+        const containScale = Math.min(imgBoxW / loadedImage.naturalWidth, imgBoxH / loadedImage.naturalHeight);
+        const dw = loadedImage.naturalWidth * containScale;
+        const dh = loadedImage.naturalHeight * containScale;
+        ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.16)";
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 4;
+        ctx.drawImage(loadedImage, -dw / 2, (imgBoxH - dh) / 2, dw, dh);
+        ctx.shadowColor = "transparent";
+      }
     } else {
-      // Clean white rounded square frame matching reference sheets (no stroke, no heavy shadow)
+      // Clean white rounded square frame matching reference sheets
       ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.06)" : "rgba(0,0,0,0.12)";
       ctx.shadowBlur = 10;
       ctx.shadowOffsetY = 3;
@@ -1816,16 +1872,7 @@ function drawReelFrame(
       const pad = 18;
       const innerW = imgBoxW - pad * 2;
       const innerH = imgBoxH - pad * 2;
-      const imgX = -innerW / 2;
-      const imgY = pad;
-      ctx.save();
-      drawRoundedRect(ctx, imgX, imgY, innerW, innerH, 30);
-      ctx.clip();
-      const coverScale = Math.max(innerW / loadedImage.naturalWidth, innerH / loadedImage.naturalHeight);
-      const dw = loadedImage.naturalWidth * coverScale;
-      const dh = loadedImage.naturalHeight * coverScale;
-      ctx.drawImage(loadedImage, imgX + (innerW - dw) / 2, imgY + (innerH - dh) / 2, dw, dh);
-      ctx.restore();
+      drawFramedPositionedImage(-innerW / 2, pad, innerW, innerH, 30);
     }
 
     ctx.restore();
@@ -2868,6 +2915,35 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, sourceCards]);
 
+  // Keep card images & crop positions fresh if library cards update without closing/reloading
+  useEffect(() => {
+    if (!isOpen || allLibraryCards.length === 0) return;
+    const byId = new Map<string, Flashcard>();
+    allLibraryCards.forEach((c) => {
+      if (c.id) byId.set(c.id, c);
+    });
+    setQuestions((prev) => {
+      let changed = false;
+      const next = prev.map((q) => {
+        const fresh = q.card.id ? byId.get(q.card.id) : undefined;
+        if (
+          fresh &&
+          (fresh.frontImage !== q.card.frontImage ||
+            fresh.frontImagePosition !== q.card.frontImagePosition ||
+            fresh.backImage !== q.card.backImage ||
+            fresh.backImagePosition !== q.card.backImagePosition ||
+            fresh.frontText !== q.card.frontText ||
+            fresh.backText !== q.card.backText)
+        ) {
+          changed = true;
+          return { ...q, card: fresh };
+        }
+        return q;
+      });
+      return changed ? next : prev;
+    });
+  }, [isOpen, allLibraryCards]);
+
   useEffect(() => {
     try {
       localStorage.setItem("reels_distractor_source", distractorSource);
@@ -3880,33 +3956,41 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         previewAudioCtxRef.current = new AudioCtx();
       }
       const ctx = previewAudioCtxRef.current;
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
-      const now = ctx.currentTime;
 
-      if (isRevealDing) {
-        [659.25, 880, 1174.66].forEach((freq, idx) => {
+      const emitTone = () => {
+        if (ctx.state !== "running") return;
+        const now = ctx.currentTime;
+        if (isRevealDing) {
+          [659.25, 880, 1174.66].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+            gain.gain.setValueAtTime(0.09, now + idx * 0.07);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.25);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + idx * 0.07);
+            osc.stop(now + idx * 0.07 + 0.26);
+          });
+        } else {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(freq, now + idx * 0.07);
-          gain.gain.setValueAtTime(0.09, now + idx * 0.07);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.25);
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(980, now);
+          gain.gain.setValueAtTime(0.07, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
           osc.connect(gain);
           gain.connect(ctx.destination);
-          osc.start(now + idx * 0.07);
-          osc.stop(now + idx * 0.07 + 0.26);
-        });
+          osc.start(now);
+          osc.stop(now + 0.1);
+        }
+      };
+
+      if (ctx.state === "suspended") {
+        ctx.resume().then(emitTone).catch(() => {});
       } else {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(980, now);
-        gain.gain.setValueAtTime(0.07, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.1);
+        emitTone();
       }
     } catch {}
   }, []);
@@ -4352,6 +4436,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     }
     if (activeItems.length === 0 || isExporting) return;
 
+    let cancelled = false;
     let rafId = 0;
     let lastTs = performance.now();
     let lastMarker = "";
@@ -4361,77 +4446,99 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     const wantQuestion = voiceTiming === "question" || voiceTiming === "both";
     const wantAnswer = voiceTiming === "answer" || voiceTiming === "both";
 
-    // Trigger slide audio immediately on playback start based on selected voiceTiming
-    const initialClamped = Math.min(Math.max(0, previewTimeRef.current), Math.max(0.001, totalDuration - 0.001));
-    if (initialClamped >= introDuration && (!showOutro || initialClamped < quizEnd)) {
-      const initialQuizTime = initialClamped - introDuration;
-      const initialSlideIdx = Math.min(activeItems.length - 1, Math.floor(initialQuizTime / slideDuration));
-      const initialElapsed = initialQuizTime - initialSlideIdx * slideDuration;
-      if (activeItems[initialSlideIdx]) {
-        if (wantQuestion && initialElapsed < countdownSec) {
-          lastQuestionSpokenSlide = initialSlideIdx;
-          playSlideVoiceNow(activeItems[initialSlideIdx]);
-        } else if (wantAnswer && initialElapsed >= countdownSec) {
-          lastAnswerSpokenSlide = initialSlideIdx;
-          playSlideVoiceNow(activeItems[initialSlideIdx]);
-        }
-      }
-    }
+    const startLoop = () => {
+      if (cancelled) return;
+      lastTs = performance.now();
 
-    const step = (now: number) => {
-      const dt = Math.min(0.1, (now - lastTs) / 1000);
-      lastTs = now;
-
-      const next = previewTimeRef.current + dt;
-      if (next >= totalDuration) {
-        previewTimeRef.current = 0;
-        setPreviewTime(0);
-        setIsPlaying(false);
-        stopActivePreviewVoice();
-        return;
-      }
-
-      previewTimeRef.current = next;
-      setPreviewTimeState(next);
-
-      if (introDuration > 0 && next < introDuration) {
-        lastMarker = "intro";
-      } else if (showOutro && next >= quizEnd) {
-        if (lastMarker !== "outro") {
-          lastMarker = "outro";
-          if (enableSfx) playPreviewTick(true);
-        }
-      } else {
-        const qTime = next - introDuration;
-        const slideIdx = Math.min(activeItems.length - 1, Math.floor(qTime / slideDuration));
-        const sElapsed = qTime - slideIdx * slideDuration;
-        const secBucket = Math.floor(sElapsed);
-        const marker = sElapsed >= countdownSec ? `${slideIdx}:reveal` : `${slideIdx}:tick:${secBucket}`;
-
-        if (activeItems[slideIdx]) {
-          if (wantQuestion && slideIdx !== lastQuestionSpokenSlide && sElapsed < countdownSec) {
-            lastQuestionSpokenSlide = slideIdx;
-            playSlideVoiceNow(activeItems[slideIdx]);
-          }
-          if (wantAnswer && slideIdx !== lastAnswerSpokenSlide && sElapsed >= countdownSec) {
-            lastAnswerSpokenSlide = slideIdx;
-            playSlideVoiceNow(activeItems[slideIdx]);
-          }
-        }
-
-        if (marker !== lastMarker) {
-          lastMarker = marker;
-          if (enableSfx) {
-            playPreviewTick(sElapsed >= countdownSec);
+      // Trigger slide audio immediately on playback start based on selected voiceTiming
+      const initialClamped = Math.min(Math.max(0, previewTimeRef.current), Math.max(0.001, totalDuration - 0.001));
+      if (initialClamped >= introDuration && (!showOutro || initialClamped < quizEnd)) {
+        const initialQuizTime = initialClamped - introDuration;
+        const initialSlideIdx = Math.min(activeItems.length - 1, Math.floor(initialQuizTime / slideDuration));
+        const initialElapsed = initialQuizTime - initialSlideIdx * slideDuration;
+        if (activeItems[initialSlideIdx]) {
+          if (wantQuestion && initialElapsed < countdownSec) {
+            lastQuestionSpokenSlide = initialSlideIdx;
+            playSlideVoiceNow(activeItems[initialSlideIdx]);
+          } else if (wantAnswer && initialElapsed >= countdownSec) {
+            lastAnswerSpokenSlide = initialSlideIdx;
+            playSlideVoiceNow(activeItems[initialSlideIdx]);
           }
         }
       }
+
+      const step = (now: number) => {
+        if (cancelled) return;
+        const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+        lastTs = now;
+
+        const next = previewTimeRef.current + dt;
+        if (next >= totalDuration) {
+          previewTimeRef.current = 0;
+          setPreviewTime(0);
+          setIsPlaying(false);
+          stopActivePreviewVoice();
+          return;
+        }
+
+        previewTimeRef.current = next;
+        setPreviewTimeState(next);
+
+        if (introDuration > 0 && next < introDuration) {
+          lastMarker = "intro";
+        } else if (showOutro && next >= quizEnd) {
+          if (lastMarker !== "outro") {
+            lastMarker = "outro";
+            if (enableSfx) playPreviewTick(true);
+          }
+        } else {
+          const qTime = next - introDuration;
+          const slideIdx = Math.min(activeItems.length - 1, Math.floor(qTime / slideDuration));
+          const sElapsed = qTime - slideIdx * slideDuration;
+          const secBucket = Math.floor(sElapsed);
+          const marker = sElapsed >= countdownSec ? `${slideIdx}:reveal` : `${slideIdx}:tick:${secBucket}`;
+
+          if (activeItems[slideIdx]) {
+            if (wantQuestion && slideIdx !== lastQuestionSpokenSlide && sElapsed < countdownSec) {
+              lastQuestionSpokenSlide = slideIdx;
+              playSlideVoiceNow(activeItems[slideIdx]);
+            }
+            if (wantAnswer && slideIdx !== lastAnswerSpokenSlide && sElapsed >= countdownSec) {
+              lastAnswerSpokenSlide = slideIdx;
+              playSlideVoiceNow(activeItems[slideIdx]);
+            }
+          }
+
+          if (marker !== lastMarker) {
+            lastMarker = marker;
+            if (enableSfx) {
+              playPreviewTick(sElapsed >= countdownSec);
+            }
+          }
+        }
+
+        rafId = requestAnimationFrame(step);
+      };
 
       rafId = requestAnimationFrame(step);
     };
 
-    rafId = requestAnimationFrame(step);
+    const audioCtx = ensurePreviewAudioCtx();
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx
+        .resume()
+        .then(() => {
+          if (!cancelled) startLoop();
+        })
+        .catch(() => {
+          if (!cancelled) startLoop();
+        });
+    } else {
+      startLoop();
+    }
+
     return () => {
+      cancelled = true;
       cancelAnimationFrame(rafId);
       stopActivePreviewVoice();
     };
@@ -7036,16 +7143,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
               <button
                 type="button"
                 disabled={activeItems.length === 0 || isExporting}
-                onClick={() => {
+                onClick={async () => {
                   const ctx = ensurePreviewAudioCtx();
-                  if (ctx && enableVoice) {
-                    activeItems.forEach((it) => {
-                      decodeVoiceBuffer(
-                        ctx,
-                        getCardSpokenText(it.card, voiceWithArticle),
-                        it.card.frontLang || "de"
-                      );
-                    });
+                  if (ctx && ctx.state === "suspended") {
+                    await ctx.resume().catch(() => {});
                   }
                   if (previewTimeRef.current >= totalDuration) {
                     previewTimeRef.current = 0;
