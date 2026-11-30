@@ -1020,6 +1020,71 @@ function getStaticBackgroundCanvas(W: number, H: number, themeId: ReelThemeId): 
   return offscreen;
 }
 
+function getCenteredTextY(ctx: CanvasRenderingContext2D, text: string, targetCenterY: number): number {
+  const m = ctx.measureText(text);
+  if (
+    typeof m.actualBoundingBoxAscent === "number" &&
+    typeof m.actualBoundingBoxDescent === "number" &&
+    (m.actualBoundingBoxAscent > 0 || m.actualBoundingBoxDescent > 0)
+  ) {
+    return targetCenterY - (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2;
+  }
+  return targetCenterY;
+}
+
+function trimImageTransparentBounds(img: HTMLImageElement, maxDim = 256): { dataUrl: string; hadExtraPadding: boolean } | null {
+  try {
+    const sw = img.naturalWidth;
+    const sh = img.naturalHeight;
+    if (!sw || !sh) return null;
+    const scanScale = Math.min(1, 512 / Math.max(sw, sh));
+    const cw = Math.max(1, Math.round(sw * scanScale));
+    const ch = Math.max(1, Math.round(sh * scanScale));
+    const scanCanvas = document.createElement("canvas");
+    scanCanvas.width = cw;
+    scanCanvas.height = ch;
+    const sctx = scanCanvas.getContext("2d");
+    if (!sctx) return null;
+    sctx.drawImage(img, 0, 0, cw, ch);
+    const { data } = sctx.getImageData(0, 0, cw, ch);
+    let minX = cw;
+    let minY = ch;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < ch; y++) {
+      const rowOffset = y * cw * 4;
+      for (let x = 0; x < cw; x++) {
+        if (data[rowOffset + x * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    const hadExtraPadding = minX > 1 || minY > 1 || maxX < cw - 2 || maxY < ch - 2;
+    const srcX = Math.floor(minX / scanScale);
+    const srcY = Math.floor(minY / scanScale);
+    const srcW = Math.max(1, Math.min(sw - srcX, Math.ceil((maxX - minX + 1) / scanScale)));
+    const srcH = Math.max(1, Math.min(sh - srcY, Math.ceil((maxY - minY + 1) / scanScale)));
+    const outScale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const tw = Math.max(1, Math.round(srcW * outScale));
+    const th = Math.max(1, Math.round(srcH * outScale));
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = tw;
+    outCanvas.height = th;
+    const octx = outCanvas.getContext("2d");
+    if (!octx) return null;
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = "high";
+    octx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, tw, th);
+    return { dataUrl: outCanvas.toDataURL("image/png"), hadExtraPadding };
+  } catch {
+    return null;
+  }
+}
+
 function drawWhatsAppIcon(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -1179,7 +1244,8 @@ function drawOutroFrame(
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.direction = "ltr";
-    ctx.fillText(cleanPhone, startX + iconR * 2 + gap, cy + 1, txtW + 4);
+    const alignedY = getCenteredTextY(ctx, cleanPhone, cy);
+    ctx.fillText(cleanPhone, startX + iconR * 2 + gap, alignedY, txtW + 4);
   };
 
   const drawHandleInline = (cy: number, color: string, fontSize = 38, maxW = 680) => {
@@ -2372,16 +2438,18 @@ function drawReelFrame(
       const iconR = Math.min(28, Math.max(16, Math.round(cH * 0.34)));
       drawWhatsAppIcon(ctx, -cW / 2 + iconR + 18, cH / 2, iconR, loadedWhatsappLogo);
 
+      const displayPhone = cleanPhone || "+49 170 0000000";
       ctx.fillStyle = theme.isLight ? "#0F172A" : "#FAFAFA";
       const txtFontSize = Math.min(36, Math.max(20, Math.round(cH * 0.42)));
       ctx.font = `800 ${txtFontSize}px ${fontStack}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.direction = "ltr";
+      const alignedTextY = getCenteredTextY(ctx, displayPhone, cH / 2);
       ctx.fillText(
-        cleanPhone || "+49 170 0000000",
+        displayPhone,
         iconR * 0.7,
-        cH / 2 + 1,
+        alignedTextY,
         Math.max(100, cW - iconR * 2 - 56)
       );
 
@@ -2476,7 +2544,7 @@ function drawReelFrame(
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
             ctx.direction = "ltr";
-            ctx.fillText(it.text, curX, 1, it.w + 4);
+            ctx.fillText(it.text, curX, getCenteredTextY(ctx, it.text, 0), it.w + 4);
           } else if (it.kind === "phone") {
             drawWhatsAppIcon(ctx, curX + it.iconR, 0, it.iconR, loadedWhatsappLogo);
             ctx.fillStyle = textColor;
@@ -2484,7 +2552,12 @@ function drawReelFrame(
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
             ctx.direction = "ltr";
-            ctx.fillText(it.text, curX + it.iconR * 2 + 10, 1, it.w - it.iconR * 2 - 6);
+            ctx.fillText(
+              it.text,
+              curX + it.iconR * 2 + 10,
+              getCenteredTextY(ctx, it.text, 0),
+              it.w - it.iconR * 2 - 6
+            );
           }
           curX += it.w + itemGap;
         });
@@ -3061,7 +3134,18 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     let cancelled = false;
     const img = new Image();
     img.onload = () => {
-      if (!cancelled && img.naturalWidth > 0) {
+      if (cancelled || img.naturalWidth <= 0) return;
+      const trimmed = trimImageTransparentBounds(img, 256);
+      if (trimmed && trimmed.hadExtraPadding && trimmed.dataUrl !== whatsappLogoDataUrl) {
+        const tightImg = new Image();
+        tightImg.onload = () => {
+          if (!cancelled && tightImg.naturalWidth > 0) {
+            whatsappLogoImgRef.current = tightImg;
+            setImageRevision((r) => r + 1);
+          }
+        };
+        tightImg.src = trimmed.dataUrl;
+      } else {
         whatsappLogoImgRef.current = img;
         setImageRevision((r) => r + 1);
       }
@@ -3265,6 +3349,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       if (!rawUrl) return;
       const img = new Image();
       img.onload = () => {
+        const trimmed = trimImageTransparentBounds(img, 256);
+        if (trimmed) {
+          setWhatsappLogoDataUrl(trimmed.dataUrl);
+          return;
+        }
         const maxDim = 256;
         const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
         const tw = Math.max(1, Math.round(img.naturalWidth * scale));
