@@ -204,6 +204,7 @@ const PRESETS_STORAGE_KEY = "reels_layout_presets_v1";
 const REELS_AUDIO_CACHE_NAME = "tts-audio-cache-v1";
 const BRAND_LOGO_STORAGE_KEY = "reels_brand_logo_v1";
 const WHATSAPP_NUMBER_STORAGE_KEY = "reels_whatsapp_number_v1";
+const WHATSAPP_LOGO_STORAGE_KEY = "reels_whatsapp_logo_v1";
 const SHOW_LOGO_VIDEO_KEY = "reels_show_logo_video_v1";
 const SHOW_CONTACT_VIDEO_KEY = "reels_show_contact_video_v1";
 const SHOW_FOOTER_STORAGE_KEY = "reels_show_footer_v1";
@@ -1023,8 +1024,19 @@ function drawWhatsAppIcon(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  radius: number
+  radius: number,
+  customLogo?: HTMLImageElement | null
 ) {
+  if (customLogo && customLogo.complete && customLogo.naturalWidth > 0) {
+    ctx.save();
+    const maxBox = radius * 2.15;
+    const ratio = Math.min(maxBox / customLogo.naturalWidth, maxBox / customLogo.naturalHeight);
+    const dw = customLogo.naturalWidth * ratio;
+    const dh = customLogo.naturalHeight * ratio;
+    ctx.drawImage(customLogo, cx - dw / 2, cy - dh / 2, dw, dh);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   // WhatsApp green circle
   ctx.beginPath();
@@ -1068,6 +1080,7 @@ function drawOutroFrame(
     fontId?: ReelFontId;
     pageHandle: string;
     loadedLogo: HTMLImageElement | null;
+    loadedWhatsappLogo?: HTMLImageElement | null;
     whatsappNumber: string;
     outroTitle: string;
     totalSlides: number;
@@ -1082,6 +1095,7 @@ function drawOutroFrame(
     fontId = "alexandria",
     pageHandle,
     loadedLogo,
+    loadedWhatsappLogo = null,
     whatsappNumber,
     outroTitle,
     totalSlides,
@@ -1160,7 +1174,7 @@ function drawOutroFrame(
     const gap = 14;
     const totalW = iconR * 2 + gap + txtW;
     const startX = W / 2 - totalW / 2;
-    drawWhatsAppIcon(ctx, startX + iconR, cy, iconR);
+    drawWhatsAppIcon(ctx, startX + iconR, cy, iconR, loadedWhatsappLogo);
     ctx.fillStyle = color;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -1630,6 +1644,7 @@ function drawReelFrame(
     pageHandle: string;
     loadedImage: HTMLImageElement | null;
     loadedLogo?: HTMLImageElement | null;
+    loadedWhatsappLogo?: HTMLImageElement | null;
     showLogoInVideo?: boolean;
     showContactInVideo?: boolean;
     showFooter?: boolean;
@@ -1657,6 +1672,7 @@ function drawReelFrame(
     pageHandle,
     loadedImage,
     loadedLogo = null,
+    loadedWhatsappLogo = null,
     showLogoInVideo = false,
     showContactInVideo = false,
     showFooter = false,
@@ -2354,7 +2370,7 @@ function drawReelFrame(
       ctx.stroke();
 
       const iconR = Math.min(28, Math.max(16, Math.round(cH * 0.34)));
-      drawWhatsAppIcon(ctx, -cW / 2 + iconR + 18, cH / 2, iconR);
+      drawWhatsAppIcon(ctx, -cW / 2 + iconR + 18, cH / 2, iconR, loadedWhatsappLogo);
 
       ctx.fillStyle = theme.isLight ? "#0F172A" : "#FAFAFA";
       const txtFontSize = Math.min(36, Math.max(20, Math.round(cH * 0.42)));
@@ -2462,7 +2478,7 @@ function drawReelFrame(
             ctx.direction = "ltr";
             ctx.fillText(it.text, curX, 1, it.w + 4);
           } else if (it.kind === "phone") {
-            drawWhatsAppIcon(ctx, curX + it.iconR, 0, it.iconR);
+            drawWhatsAppIcon(ctx, curX + it.iconR, 0, it.iconR, loadedWhatsappLogo);
             ctx.fillStyle = textColor;
             ctx.font = `600 ${fontSize}px ${fontStack}`;
             ctx.textAlign = "left";
@@ -2571,6 +2587,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const partBoxesRef = useRef<PartBoundingBox[]>([]);
   const brandLogoImgRef = useRef<HTMLImageElement | null>(null);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const whatsappLogoImgRef = useRef<HTMLImageElement | null>(null);
+  const whatsappLogoFileInputRef = useRef<HTMLInputElement | null>(null);
   const introImgRef = useRef<HTMLImageElement | null>(null);
   const introFileInputRef = useRef<HTMLInputElement | null>(null);
   const presetFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -2660,6 +2678,13 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const [whatsappNumber, setWhatsappNumber] = useState<string>(() => {
     try {
       return localStorage.getItem(WHATSAPP_NUMBER_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [whatsappLogoDataUrl, setWhatsappLogoDataUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(WHATSAPP_LOGO_STORAGE_KEY) || "";
     } catch {
       return "";
     }
@@ -3025,6 +3050,35 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   useEffect(() => {
     try {
+      if (whatsappLogoDataUrl) localStorage.setItem(WHATSAPP_LOGO_STORAGE_KEY, whatsappLogoDataUrl);
+      else localStorage.removeItem(WHATSAPP_LOGO_STORAGE_KEY);
+    } catch {}
+    if (!whatsappLogoDataUrl) {
+      whatsappLogoImgRef.current = null;
+      setImageRevision((r) => r + 1);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled && img.naturalWidth > 0) {
+        whatsappLogoImgRef.current = img;
+        setImageRevision((r) => r + 1);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) {
+        whatsappLogoImgRef.current = null;
+      }
+    };
+    img.src = whatsappLogoDataUrl;
+    return () => {
+      cancelled = true;
+    };
+  }, [whatsappLogoDataUrl]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(SHOW_LOGO_VIDEO_KEY, String(showLogoInVideo));
     } catch {}
   }, [showLogoInVideo]);
@@ -3194,6 +3248,36 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           setLogoDataUrl(compact);
         } else {
           setLogoDataUrl(rawUrl);
+        }
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  }, []);
+
+  const handleWhatsappLogoFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === "string" ? reader.result : "";
+      if (!rawUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 256;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        const tw = Math.max(1, Math.round(img.naturalWidth * scale));
+        const th = Math.max(1, Math.round(img.naturalHeight * scale));
+        const c = document.createElement("canvas");
+        c.width = tw;
+        c.height = th;
+        const cctx = c.getContext("2d");
+        if (cctx) {
+          cctx.drawImage(img, 0, 0, tw, th);
+          setWhatsappLogoDataUrl(c.toDataURL("image/png"));
+        } else {
+          setWhatsappLogoDataUrl(rawUrl);
         }
       };
       img.src = rawUrl;
@@ -4049,6 +4133,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         fontId,
         pageHandle,
         loadedLogo: brandLogoImgRef.current,
+        loadedWhatsappLogo: whatsappLogoImgRef.current,
         whatsappNumber,
         outroTitle,
         totalSlides: activeItems.length,
@@ -4081,6 +4166,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       pageHandle,
       loadedImage: img,
       loadedLogo: brandLogoImgRef.current,
+      loadedWhatsappLogo: whatsappLogoImgRef.current,
       showLogoInVideo,
       showContactInVideo,
       showFooter,
@@ -4621,6 +4707,9 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       const loadedLogoForExport = logoDataUrl
         ? brandLogoImgRef.current || (await decodeImageFromSrc(logoDataUrl))
         : null;
+      const loadedWhatsappLogoForExport = whatsappLogoDataUrl
+        ? whatsappLogoImgRef.current || (await decodeImageFromSrc(whatsappLogoDataUrl))
+        : null;
       const loadedIntroImgForExport =
         showIntro && introImageUrl
           ? introImgRef.current || (await loadSafeImage(introImageUrl))
@@ -4658,6 +4747,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             fontId,
             pageHandle,
             loadedLogo: loadedLogoForExport,
+            loadedWhatsappLogo: loadedWhatsappLogoForExport,
             whatsappNumber,
             outroTitle,
             totalSlides: activeItems.length,
@@ -4682,6 +4772,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             pageHandle,
             loadedImage: loadedAssets[slideIndex]?.img || null,
             loadedLogo: loadedLogoForExport,
+            loadedWhatsappLogo: loadedWhatsappLogoForExport,
             showLogoInVideo,
             showContactInVideo,
             showFooter,
@@ -6480,9 +6571,28 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                       </button>
                     </div>
 
-                    {/* WhatsApp Number + In-Video Toggle */}
+                    {/* WhatsApp Number + Custom PNG Icon + In-Video Toggle */}
                     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-2.5">
-                      <label className="block text-xs font-black text-slate-300">رقم الواتساب للتواصل</label>
+                      <input
+                        ref={whatsappLogoFileInputRef}
+                        type="file"
+                        accept="image/png,image/*"
+                        onChange={handleWhatsappLogoFileUpload}
+                        className="hidden"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-xs font-black text-slate-300">رقم الواتساب للتواصل</label>
+                        {whatsappLogoDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setWhatsappLogoDataUrl("")}
+                            className="text-[11px] font-black text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>إرجاع الافتراضي</span>
+                          </button>
+                        )}
+                      </div>
                       <div className="relative">
                         <Phone className="w-3.5 h-3.5 text-emerald-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
@@ -6493,6 +6603,28 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                           placeholder="+49 170 1234567"
                           className="w-full rounded-lg border border-slate-700 bg-slate-950 pr-8 pl-3 py-2 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {whatsappLogoDataUrl ? (
+                          <img
+                            src={whatsappLogoDataUrl}
+                            alt="شعار الواتساب"
+                            className="w-9 h-9 rounded-lg object-contain bg-slate-950 p-1 border border-slate-700 shrink-0"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-lg border border-dashed border-slate-700 bg-slate-950 flex items-center justify-center text-emerald-400 shrink-0">
+                            <Phone className="w-4 h-4" />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => whatsappLogoFileInputRef.current?.click()}
+                          className="flex-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-black text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>{whatsappLogoDataUrl ? "تغيير شعار الواتساب (PNG)" : "رفع شعار الواتساب (PNG)"}</span>
+                        </button>
                       </div>
 
                       <button
