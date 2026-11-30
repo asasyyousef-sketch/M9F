@@ -30,12 +30,48 @@ import {
   Trash2,
   Phone,
   Flag,
+  Eye,
+  EyeOff,
+  Search,
+  Share2,
+  Copy,
 } from "lucide-react";
 import { Flashcard } from "../types";
 import { useAuth } from "../context/AuthContext";
 import { fetchAudioBlob } from "./Modals";
+import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 
-type ReelThemeId = "modern_blue" | "dark_neon" | "cartoon_warm";
+type ReelThemeId =
+  | "navy_cyan"
+  | "emerald_mint"
+  | "warm_sand"
+  | "plum_lavender"
+  | "royal_gold"
+  | "rose_blush"
+  | "charcoal_copper"
+  | "ice_blue"
+  | "forest_gold"
+  | "lavender_violet";
+type ReelOptionCardStyleId =
+  | "card_01"
+  | "card_02"
+  | "card_03"
+  | "card_04"
+  | "card_05"
+  | "card_06"
+  | "card_07"
+  | "card_08"
+  | "card_09"
+  | "card_10";
+type ReelOutroStyleId =
+  | "outro_01"
+  | "outro_02"
+  | "outro_03"
+  | "outro_04"
+  | "outro_05"
+  | "outro_06"
+  | "outro_07"
+  | "outro_08";
 type ReelTemplateId = "quiz_de_to_ar" | "quiz_ar_to_de";
 type ReelFontId = "alexandria" | "cairo" | "tajawal" | "ibm_plex" | "readex";
 type ReelVoiceTiming = "question" | "answer" | "both";
@@ -172,9 +208,23 @@ const SHOW_LOGO_VIDEO_KEY = "reels_show_logo_video_v1";
 const SHOW_CONTACT_VIDEO_KEY = "reels_show_contact_video_v1";
 const SHOW_FOOTER_STORAGE_KEY = "reels_show_footer_v1";
 const TRANSPARENT_IMAGE_BG_KEY = "reels_transparent_image_bg_v1";
+const THEME_STORAGE_KEY = "reels_theme_id_v2";
+const OPTION_CARD_STYLE_KEY = "reels_option_card_style_v1";
 const SHOW_OUTRO_STORAGE_KEY = "reels_show_outro_v1";
 const OUTRO_SEC_STORAGE_KEY = "reels_outro_sec_v1";
-const OUTRO_TITLE_STORAGE_KEY = "reels_outro_title_v1";
+const OUTRO_TITLE_STORAGE_KEY = "reels_outro_title_v2";
+const OUTRO_STYLE_STORAGE_KEY = "reels_outro_style_v1";
+const SHOW_INTRO_STORAGE_KEY = "reels_show_intro_v1";
+const INTRO_SEC_STORAGE_KEY = "reels_intro_sec_v1";
+const INTRO_SERIES_STORAGE_KEY = "reels_intro_series_v1";
+const INTRO_SUBTITLE_STORAGE_KEY = "reels_intro_subtitle_v1";
+const INTRO_TITLE_STORAGE_KEY = "reels_intro_title_v1";
+const INTRO_IMAGE_URL_STORAGE_KEY = "reels_intro_image_url_v1";
+const INTRO_TRANSPARENT_BG_KEY = "reels_intro_transparent_bg_v1";
+const HIDDEN_PARTS_STORAGE_KEY = "reels_hidden_parts_v1";
+const SHOW_TOP_HUD_STORAGE_KEY = "reels_show_top_hud_v1";
+const OPTION_COUNT_STORAGE_KEY = "reels_option_count_v1";
+const CUSTOM_HEADERS_STORAGE_KEY = "reels_custom_headers_v1";
 
 function getCardImageCandidates(card: Flashcard): string[] {
   const list = [
@@ -191,12 +241,35 @@ function getCardImageMapKey(card: Flashcard): string {
   return card.id || `${card.frontText || ""}::${card.backText || ""}`;
 }
 
+interface ReelPresetStyleConfig {
+  themeId?: ReelThemeId;
+  optionCardStyle?: ReelOptionCardStyleId;
+  outroStyle?: ReelOutroStyleId;
+  fontId?: ReelFontId;
+  optionCount?: number;
+  showTopHud?: boolean;
+  hiddenParts?: Partial<Record<ReelPartKey, boolean>>;
+  transparentImageBg?: boolean;
+  showImages?: boolean;
+  showLogoInVideo?: boolean;
+  showContactInVideo?: boolean;
+  showFooter?: boolean;
+  countdownSec?: number;
+  showIntro?: boolean;
+  introSec?: number;
+  introTransparentBg?: boolean;
+  showOutro?: boolean;
+  outroSec?: number;
+  customHeaders?: Record<ReelTemplateId, string>;
+}
+
 interface ReelLayoutPreset {
   id: string;
   name: string;
   layout: ReelsLayoutConfig;
   templateId: ReelTemplateId;
   createdAt: number;
+  styleConfig?: ReelPresetStyleConfig;
 }
 
 function sanitizeLayoutConfig(rawLayout: unknown, tpl: ReelTemplateId = "quiz_de_to_ar"): ReelsLayoutConfig {
@@ -227,6 +300,112 @@ function sanitizeLayoutConfig(rawLayout: unknown, tpl: ReelTemplateId = "quiz_de
   return merged;
 }
 
+function sanitizePresetStyleConfig(raw: unknown): ReelPresetStyleConfig | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const s = raw as Record<string, any>;
+  const clean: ReelPresetStyleConfig = {};
+  if (typeof s.themeId === "string") clean.themeId = sanitizeThemeId(s.themeId);
+  if (typeof s.optionCardStyle === "string" && REEL_OPTION_STYLES.some((o) => o.id === s.optionCardStyle)) {
+    clean.optionCardStyle = s.optionCardStyle as ReelOptionCardStyleId;
+  }
+  if (typeof s.outroStyle === "string" && REEL_OUTRO_STYLES.some((o) => o.id === s.outroStyle)) {
+    clean.outroStyle = s.outroStyle as ReelOutroStyleId;
+  }
+  if (typeof s.fontId === "string" && s.fontId in REEL_FONTS) {
+    clean.fontId = s.fontId as ReelFontId;
+  }
+  if (typeof s.optionCount === "number" && s.optionCount >= 2 && s.optionCount <= 4) {
+    clean.optionCount = Math.round(s.optionCount);
+  }
+  if (typeof s.showTopHud === "boolean") clean.showTopHud = s.showTopHud;
+  if (s.hiddenParts && typeof s.hiddenParts === "object") {
+    const hp: Partial<Record<ReelPartKey, boolean>> = {};
+    (Object.keys(DEFAULT_LAYOUT) as ReelPartKey[]).forEach((k) => {
+      if (typeof s.hiddenParts[k] === "boolean") hp[k] = s.hiddenParts[k];
+    });
+    clean.hiddenParts = hp;
+  }
+  if (typeof s.transparentImageBg === "boolean") clean.transparentImageBg = s.transparentImageBg;
+  if (typeof s.showImages === "boolean") clean.showImages = s.showImages;
+  if (typeof s.showLogoInVideo === "boolean") clean.showLogoInVideo = s.showLogoInVideo;
+  if (typeof s.showContactInVideo === "boolean") clean.showContactInVideo = s.showContactInVideo;
+  if (typeof s.showFooter === "boolean") clean.showFooter = s.showFooter;
+  if (typeof s.countdownSec === "number" && s.countdownSec >= 1 && s.countdownSec <= 10) {
+    clean.countdownSec = s.countdownSec;
+  }
+  if (typeof s.showIntro === "boolean") clean.showIntro = s.showIntro;
+  if (typeof s.introSec === "number" && [1, 1.5, 2, 3].includes(s.introSec)) {
+    clean.introSec = s.introSec;
+  }
+  if (typeof s.introTransparentBg === "boolean") clean.introTransparentBg = s.introTransparentBg;
+  if (typeof s.showOutro === "boolean") clean.showOutro = s.showOutro;
+  if (typeof s.outroSec === "number" && [2, 3, 4].includes(s.outroSec)) {
+    clean.outroSec = s.outroSec;
+  }
+  if (s.customHeaders && typeof s.customHeaders === "object") {
+    clean.customHeaders = {
+      quiz_de_to_ar: typeof s.customHeaders.quiz_de_to_ar === "string" ? s.customHeaders.quiz_de_to_ar : "",
+      quiz_ar_to_de: typeof s.customHeaders.quiz_ar_to_de === "string" ? s.customHeaders.quiz_ar_to_de : "",
+    };
+  }
+  return Object.keys(clean).length > 0 ? clean : undefined;
+}
+
+function encodePresetShareCode(preset: Pick<ReelLayoutPreset, "name" | "templateId" | "layout" | "styleConfig">): string {
+  const payload = {
+    v: 2,
+    name: preset.name,
+    templateId: preset.templateId,
+    layout: preset.layout,
+    ...(preset.styleConfig ? { styleConfig: preset.styleConfig } : {}),
+  };
+  const json = JSON.stringify(payload);
+  const bytes = new TextEncoder().encode(json);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `ND-PRESET:${b64}`;
+}
+
+function decodePresetInput(rawInput: string): ReelLayoutPreset | null {
+  try {
+    const trimmed = (rawInput || "").trim();
+    if (!trimmed) return null;
+    let parsed: any = null;
+    if (trimmed.startsWith("ND-PRESET:")) {
+      const token = trimmed.slice("ND-PRESET:".length).trim().replace(/-/g, "+").replace(/_/g, "/");
+      const pad = token.length % 4 === 0 ? "" : "=".repeat(4 - (token.length % 4));
+      const bin = atob(token + pad);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const json = new TextDecoder().decode(bytes);
+      parsed = JSON.parse(json);
+    } else {
+      parsed = JSON.parse(trimmed);
+    }
+    if (!parsed || typeof parsed !== "object" || !parsed.layout) return null;
+    const tpl: ReelTemplateId = parsed.templateId === "quiz_ar_to_de" ? "quiz_ar_to_de" : "quiz_de_to_ar";
+    const cleanName =
+      typeof parsed.name === "string" && parsed.name.trim()
+        ? parsed.name.trim().slice(0, 60)
+        : "بريست مستورد";
+    return {
+      id: `preset_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      templateId: tpl,
+      layout: sanitizeLayoutConfig(parsed.layout, tpl),
+      createdAt: Date.now(),
+      styleConfig: sanitizePresetStyleConfig(parsed.styleConfig),
+    };
+  } catch {
+    return null;
+  }
+}
+
 function loadLayoutPresets(): ReelLayoutPreset[] {
   try {
     const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
@@ -235,13 +414,17 @@ function loadLayoutPresets(): ReelLayoutPreset[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && p.layout)
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-        templateId: p.templateId === "quiz_ar_to_de" ? "quiz_ar_to_de" : "quiz_de_to_ar",
-        layout: sanitizeLayoutConfig(p.layout, p.templateId === "quiz_ar_to_de" ? "quiz_ar_to_de" : "quiz_de_to_ar"),
-        createdAt: typeof p.createdAt === "number" ? p.createdAt : Date.now(),
-      }));
+      .map((p) => {
+        const tpl: ReelTemplateId = p.templateId === "quiz_ar_to_de" ? "quiz_ar_to_de" : "quiz_de_to_ar";
+        return {
+          id: p.id,
+          name: p.name,
+          templateId: tpl,
+          layout: sanitizeLayoutConfig(p.layout, tpl),
+          createdAt: typeof p.createdAt === "number" ? p.createdAt : Date.now(),
+          styleConfig: sanitizePresetStyleConfig(p.styleConfig),
+        };
+      });
   } catch {
     return [];
   }
@@ -341,10 +524,14 @@ const FALLBACK_GERMAN_DISTRACTORS = [
 const REEL_THEMES: Record<
   ReelThemeId,
   {
+    code: string;
     label: string;
+    isLight: boolean;
     bgTop: string;
     bgBottom: string;
+    ambient: string;
     accent: string;
+    trackBg: string;
     cardBg: string;
     cardBorder: string;
     textPrimary: string;
@@ -355,49 +542,226 @@ const REEL_THEMES: Record<
     badgeText: string;
   }
 > = {
-  modern_blue: {
-    label: "أزرق احترافي",
-    bgTop: "#070B19",
-    bgBottom: "#19156B",
+  navy_cyan: {
+    code: "01",
+    label: "كحلي سماوي",
+    isLight: false,
+    bgTop: "#0B1026",
+    bgBottom: "#1B2559",
+    ambient: "#2563EB",
     accent: "#1DC8FF",
+    trackBg: "rgba(255, 255, 255, 0.18)",
+    cardBg: "#FFFFFF",
+    cardBorder: "rgba(255, 255, 255, 0.18)",
+    textPrimary: "#FFFFFF",
+    optionBg: "rgba(255, 255, 255, 0.05)",
+    optionText: "#FFFFFF",
+    correctBg: "#10B981",
+    badgeBg: "#1DC8FF",
+    badgeText: "#071324",
+  },
+  emerald_mint: {
+    code: "02",
+    label: "زمردي نعناعي",
+    isLight: false,
+    bgTop: "#063B37",
+    bgBottom: "#0C594F",
+    ambient: "#10B981",
+    accent: "#4ADEB7",
+    trackBg: "rgba(255, 255, 255, 0.18)",
+    cardBg: "#FFFFFF",
+    cardBorder: "rgba(74, 222, 183, 0.28)",
+    textPrimary: "#FFFFFF",
+    optionBg: "rgba(255, 255, 255, 0.05)",
+    optionText: "#FFFFFF",
+    correctBg: "#10B981",
+    badgeBg: "#4ADEB7",
+    badgeText: "#042F2B",
+  },
+  warm_sand: {
+    code: "03",
+    label: "رملي دافئ",
+    isLight: true,
+    bgTop: "#FFF7ED",
+    bgBottom: "#F3DEC5",
+    ambient: "#D97706",
+    accent: "#9A4322",
+    trackBg: "rgba(154, 67, 34, 0.18)",
+    cardBg: "#FFFFFF",
+    cardBorder: "rgba(154, 67, 34, 0.24)",
+    textPrimary: "#3E1F14",
+    optionBg: "rgba(255, 255, 255, 0.92)",
+    optionText: "#3E1F14",
+    correctBg: "#16A34A",
+    badgeBg: "#9A4322",
+    badgeText: "#FFFFFF",
+  },
+  plum_lavender: {
+    code: "04",
+    label: "أرجواني ليلي",
+    isLight: false,
+    bgTop: "#2E1035",
+    bgBottom: "#4D2059",
+    ambient: "#A855F7",
+    accent: "#C490E4",
+    trackBg: "rgba(255, 255, 255, 0.18)",
+    cardBg: "#FFFFFF",
+    cardBorder: "rgba(196, 144, 228, 0.28)",
+    textPrimary: "#FFFFFF",
+    optionBg: "rgba(255, 255, 255, 0.05)",
+    optionText: "#FFFFFF",
+    correctBg: "#10B981",
+    badgeBg: "#C490E4",
+    badgeText: "#260C2C",
+  },
+  royal_gold: {
+    code: "05",
+    label: "ملكي ذهبي",
+    isLight: false,
+    bgTop: "#10246B",
+    bgBottom: "#1B3B9C",
+    ambient: "#3B82F6",
+    accent: "#F7D154",
+    trackBg: "rgba(255, 255, 255, 0.20)",
+    cardBg: "#FFFFFF",
+    cardBorder: "rgba(255, 255, 255, 0.20)",
+    textPrimary: "#FFFFFF",
+    optionBg: "rgba(255, 255, 255, 0.06)",
+    optionText: "#FFFFFF",
+    correctBg: "#10B981",
+    badgeBg: "#F7D154",
+    badgeText: "#0F172A",
+  },
+  rose_blush: {
+    code: "06",
+    label: "وردي ناعم",
+    isLight: true,
+    bgTop: "#FDF2F5",
+    bgBottom: "#F8D8E0",
+    ambient: "#DB2777",
+    accent: "#91244E",
+    trackBg: "rgba(145, 36, 78, 0.18)",
+    cardBg: "#FFFFFF",
+    cardBorder: "rgba(145, 36, 78, 0.22)",
+    textPrimary: "#4A1128",
+    optionBg: "rgba(255, 255, 255, 0.92)",
+    optionText: "#4A1128",
+    correctBg: "#16A34A",
+    badgeBg: "#91244E",
+    badgeText: "#FFFFFF",
+  },
+  charcoal_copper: {
+    code: "07",
+    label: "فحمي نحاسي",
+    isLight: false,
+    bgTop: "#1C1D22",
+    bgBottom: "#2B2D35",
+    ambient: "#D97706",
+    accent: "#E29B65",
+    trackBg: "rgba(255, 255, 255, 0.16)",
     cardBg: "#FFFFFF",
     cardBorder: "rgba(255, 255, 255, 0.14)",
     textPrimary: "#FFFFFF",
-    optionBg: "rgba(33, 38, 49, 0.92)",
+    optionBg: "rgba(255, 255, 255, 0.04)",
     optionText: "#FFFFFF",
     correctBg: "#10B981",
-    badgeBg: "rgba(255, 255, 255, 0.14)",
+    badgeBg: "#E29B65",
+    badgeText: "#1A120B",
+  },
+  ice_blue: {
+    code: "08",
+    label: "ثلجي سماوي",
+    isLight: true,
+    bgTop: "#ECF8FC",
+    bgBottom: "#CFEAF4",
+    ambient: "#0284C7",
+    accent: "#0B6994",
+    trackBg: "rgba(11, 105, 148, 0.18)",
+    cardBg: "#FFFFFF",
+    cardBorder: "rgba(11, 105, 148, 0.22)",
+    textPrimary: "#0C3347",
+    optionBg: "rgba(255, 255, 255, 0.92)",
+    optionText: "#0C3347",
+    correctBg: "#16A34A",
+    badgeBg: "#0B6994",
     badgeText: "#FFFFFF",
   },
-  dark_neon: {
-    label: "ليلي نيون",
-    bgTop: "#09090B",
-    bgBottom: "#312E81",
-    accent: "#38BDF8",
-    cardBg: "#18181B",
-    cardBorder: "#3F3F46",
-    textPrimary: "#FAFAFA",
-    optionBg: "#27272A",
-    optionText: "#FAFAFA",
-    correctBg: "#10B981",
-    badgeBg: "rgba(56, 189, 248, 0.2)",
-    badgeText: "#E0F2FE",
-  },
-  cartoon_warm: {
-    label: "كارتوني دافئ",
-    bgTop: "#FEF3C7",
-    bgBottom: "#FDE68A",
-    accent: "#F97316",
+  forest_gold: {
+    code: "09",
+    label: "غابي ذهبي",
+    isLight: false,
+    bgTop: "#0E2419",
+    bgBottom: "#1C3D2C",
+    ambient: "#EAB308",
+    accent: "#E5B952",
+    trackBg: "rgba(255, 255, 255, 0.16)",
     cardBg: "#FFFFFF",
-    cardBorder: "#0F172A",
-    textPrimary: "#0F172A",
-    optionBg: "#FFFDF8",
-    optionText: "#0F172A",
-    correctBg: "#22C55E",
-    badgeBg: "#0F172A",
-    badgeText: "#FEF3C7",
+    cardBorder: "rgba(229, 185, 82, 0.24)",
+    textPrimary: "#FFFFFF",
+    optionBg: "rgba(255, 255, 255, 0.04)",
+    optionText: "#FFFFFF",
+    correctBg: "#10B981",
+    badgeBg: "#E5B952",
+    badgeText: "#111E15",
+  },
+  lavender_violet: {
+    code: "10",
+    label: "لافندر بنفسجي",
+    isLight: true,
+    bgTop: "#F4EEFC",
+    bgBottom: "#DFD2F6",
+    ambient: "#7C3AED",
+    accent: "#63379E",
+    trackBg: "rgba(99, 55, 158, 0.18)",
+    cardBg: "#FFFFFF",
+    cardBorder: "rgba(99, 55, 158, 0.22)",
+    textPrimary: "#2A154A",
+    optionBg: "rgba(255, 255, 255, 0.92)",
+    optionText: "#2A154A",
+    correctBg: "#16A34A",
+    badgeBg: "#63379E",
+    badgeText: "#FFFFFF",
   },
 };
+
+function sanitizeThemeId(raw: string | null): ReelThemeId {
+  if (raw && raw in REEL_THEMES) return raw as ReelThemeId;
+  if (raw === "dark_neon") return "plum_lavender";
+  if (raw === "cartoon_warm") return "warm_sand";
+  return "navy_cyan";
+}
+
+const REEL_OPTION_STYLES: Array<{
+  id: ReelOptionCardStyleId;
+  code: string;
+  label: string;
+}> = [
+  { id: "card_01", code: "01", label: "رقم مفتوح" },
+  { id: "card_02", code: "02", label: "كبسولة بفاصل" },
+  { id: "card_03", code: "03", label: "دائرة مفرغة" },
+  { id: "card_04", code: "04", label: "شريط جانبي" },
+  { id: "card_05", code: "05", label: "مربع ممتلئ" },
+  { id: "card_06", code: "06", label: "طبقة متدرجة" },
+  { id: "card_07", code: "07", label: "مربع ناعم" },
+  { id: "card_08", code: "08", label: "خط سفلي" },
+  { id: "card_09", code: "09", label: "إطار حاد" },
+  { id: "card_10", code: "10", label: "كبسولة مزدوجة" },
+];
+
+const REEL_OUTRO_STYLES: Array<{
+  id: ReelOutroStyleId;
+  code: string;
+  label: string;
+}> = [
+  { id: "outro_01", code: "01", label: "بسيط عائم" },
+  { id: "outro_02", code: "02", label: "بطاقة زجاجية" },
+  { id: "outro_03", code: "03", label: "إطار أبيض" },
+  { id: "outro_04", code: "04", label: "كبسولات + شريط" },
+  { id: "outro_05", code: "05", label: "صندوق شعار" },
+  { id: "outro_06", code: "06", label: "زوايا هندسية" },
+  { id: "outro_07", code: "07", label: "كبسولة تواصل" },
+  { id: "outro_08", code: "08", label: "بيضاوي للشعار" },
+];
 
 function shuffleArray<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -425,8 +789,11 @@ function buildOptionsForCard(
   templateId: ReelTemplateId = "quiz_de_to_ar",
   includeArticle: boolean = true,
   distractorSource: DistractorSourceMode = "folder_only",
-  aiWords: string[] = []
+  aiWords: string[] = [],
+  optionCount: number = 4
 ): { options: string[]; correctIndex: number } {
+  const totalOpts = Math.max(2, Math.min(4, Math.round(optionCount)));
+  const neededDistractors = totalOpts - 1;
   const correct = getCardCorrectAnswer(card, templateId, includeArticle);
   const correctLower = correct.toLowerCase();
 
@@ -437,11 +804,11 @@ function buildOptionsForCard(
         (w) => w.toLowerCase() !== correctLower
       )
     );
-    picked = aiFiltered.slice(0, 3);
+    picked = aiFiltered.slice(0, neededDistractors);
   }
 
   // Strictly pull from folder's own cards (never leave the folder in folder_only mode)
-  if (picked.length < 3) {
+  if (picked.length < neededDistractors) {
     const folderPool = Array.from(
       new Set(
         folderCards
@@ -454,17 +821,17 @@ function buildOptionsForCard(
           )
       )
     );
-    const needed = 3 - picked.length;
+    const needed = neededDistractors - picked.length;
     picked.push(...shuffleArray(folderPool).slice(0, needed));
   }
 
-  while (picked.length < 3) {
+  while (picked.length < neededDistractors) {
     picked.push(templateId === "quiz_ar_to_de" ? `Wort ${picked.length + 1}` : `خيار ${picked.length + 1}`);
   }
 
   const combined = shuffleArray([
     { text: correct, isCorrect: true },
-    ...picked.slice(0, 3).map((t) => ({ text: t, isCorrect: false })),
+    ...picked.slice(0, neededDistractors).map((t) => ({ text: t, isCorrect: false })),
   ]);
 
   return {
@@ -480,8 +847,12 @@ function assignOptionsBatch(
   templateId: ReelTemplateId,
   includeArticle: boolean,
   distractorSource: DistractorSourceMode,
-  aiWords: string[]
+  aiWords: string[],
+  optionCount: number = 4
 ): ReelQuestionItem[] {
+  const totalOpts = Math.max(2, Math.min(4, Math.round(optionCount)));
+  const neededDistractors = totalOpts - 1;
+
   if (distractorSource === "folder_only" || aiWords.length === 0) {
     return items.map((q) => {
       const { options, correctIndex } = buildOptionsForCard(
@@ -490,7 +861,8 @@ function assignOptionsBatch(
         templateId,
         includeArticle,
         "folder_only",
-        []
+        [],
+        totalOpts
       );
       return { ...q, options, correctIndex };
     });
@@ -498,7 +870,8 @@ function assignOptionsBatch(
 
   // Build shuffled cycle deck of AI words so all 50 words distribute fairly without clustering repeats
   let bankQueue = shuffleArray(Array.from(new Set(aiWords.map((w) => w.trim()).filter(Boolean))));
-  let slotCycle = shuffleArray([0, 1, 2, 3]);
+  const slotSeed = Array.from({ length: totalOpts }, (_, i) => i);
+  let slotCycle = shuffleArray(slotSeed);
   let slotIdx = 0;
 
   return items.map((q) => {
@@ -507,7 +880,7 @@ function assignOptionsBatch(
     const chosen: string[] = [];
 
     let guard = 0;
-    while (chosen.length < 3 && guard < bankQueue.length * 3 + 20) {
+    while (chosen.length < neededDistractors && guard < bankQueue.length * 3 + 20) {
       guard++;
       if (bankQueue.length === 0) {
         bankQueue = shuffleArray(Array.from(new Set(aiWords.map((w) => w.trim()).filter(Boolean))));
@@ -520,8 +893,8 @@ function assignOptionsBatch(
       chosen.push(nextWord);
     }
 
-    // Only fill from folderCards if AI bank happened to have fewer than 3 unique distractors
-    if (chosen.length < 3) {
+    // Only fill from folderCards if AI bank happened to have fewer unique distractors
+    if (chosen.length < neededDistractors) {
       const folderPool = Array.from(
         new Set(
           folderCards
@@ -534,20 +907,20 @@ function assignOptionsBatch(
             )
         )
       );
-      chosen.push(...shuffleArray(folderPool).slice(0, 3 - chosen.length));
+      chosen.push(...shuffleArray(folderPool).slice(0, neededDistractors - chosen.length));
     }
-    while (chosen.length < 3) {
+    while (chosen.length < neededDistractors) {
       chosen.push(templateId === "quiz_ar_to_de" ? `Wort ${chosen.length + 1}` : `خيار ${chosen.length + 1}`);
     }
 
     if (slotIdx >= slotCycle.length) {
-      slotCycle = shuffleArray([0, 1, 2, 3]);
+      slotCycle = shuffleArray(slotSeed);
       slotIdx = 0;
     }
     const targetCorrectSlot = slotCycle[slotIdx++];
     const options: string[] = [];
     let dPtr = 0;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < totalOpts; i++) {
       if (i === targetCorrectSlot) {
         options.push(correct);
       } else {
@@ -629,8 +1002,8 @@ function getStaticBackgroundCanvas(W: number, H: number, themeId: ReelThemeId): 
   bctx.fillRect(0, 0, W, H);
 
   bctx.save();
-  bctx.globalAlpha = themeId === "cartoon_warm" ? 0.09 : 0.08;
-  bctx.fillStyle = themeId === "cartoon_warm" ? theme.accent : "#2563EB";
+  bctx.globalAlpha = theme.isLight ? 0.08 : 0.07;
+  bctx.fillStyle = theme.ambient;
   bctx.beginPath();
   bctx.arc(W * 0.88, H * 0.14, 280, 0, Math.PI * 2);
   bctx.fill();
@@ -688,6 +1061,7 @@ function drawOutroFrame(
     outroElapsed: number;
     outroSec: number;
     themeId: ReelThemeId;
+    outroStyle?: ReelOutroStyleId;
     fontId?: ReelFontId;
     pageHandle: string;
     loadedLogo: HTMLImageElement | null;
@@ -695,18 +1069,20 @@ function drawOutroFrame(
     outroTitle: string;
     totalSlides: number;
     transparentImageBg?: boolean;
+    showTopHud?: boolean;
   }
 ) {
   const {
     outroElapsed,
     themeId,
+    outroStyle = "outro_01",
     fontId = "alexandria",
     pageHandle,
     loadedLogo,
     whatsappNumber,
     outroTitle,
     totalSlides,
-    transparentImageBg = true,
+    showTopHud = true,
   } = params;
   const fontStack = (REEL_FONTS[fontId] || REEL_FONTS.alexandria).stack;
   const theme = REEL_THEMES[themeId];
@@ -723,16 +1099,18 @@ function drawOutroFrame(
     ctx.fillRect(0, 0, W, H);
   }
 
-  // Completed top progress bar segments (RTL aligned)
-  const segMargin = 48;
-  const segGap = 14;
-  const segTotalW = W - segMargin * 2;
-  const segW = (segTotalW - segGap * Math.max(0, totalSlides - 1)) / Math.max(1, totalSlides);
-  for (let i = 0; i < totalSlides; i++) {
-    const sx = segMargin + (totalSlides - 1 - i) * (segW + segGap);
-    ctx.fillStyle = theme.accent;
-    drawRoundedRect(ctx, sx, 148, segW, 12, 6);
-    ctx.fill();
+  // Completed top progress bar segments (RTL aligned) — respects showTopHud
+  if (showTopHud) {
+    const segMargin = 48;
+    const segGap = 14;
+    const segTotalW = W - segMargin * 2;
+    const segW = (segTotalW - segGap * Math.max(0, totalSlides - 1)) / Math.max(1, totalSlides);
+    for (let i = 0; i < totalSlides; i++) {
+      const sx = segMargin + (totalSlides - 1 - i) * (segW + segGap);
+      ctx.fillStyle = theme.accent;
+      drawRoundedRect(ctx, sx, 148, segW, 12, 6);
+      ctx.fill();
+    }
   }
 
   const enterRatio = Math.min(1, Math.max(0, outroElapsed / 0.28));
@@ -747,129 +1125,485 @@ function drawOutroFrame(
   const hasLogo = Boolean(loadedLogo && loadedLogo.complete && loadedLogo.naturalWidth > 0);
   const cleanPhone = whatsappNumber.trim();
   const cleanHandle = pageHandle.trim();
-  const cleanTitle = outroTitle.trim() || "تواصل معنا عبر واتساب";
+  const cleanTitle = outroTitle.trim();
 
-  let cursorY = hasLogo ? 360 : 540;
+  const drawLogoCentered = (cyCenter: number, maxW: number, maxH: number, fallbackInk: string) => {
+    if (hasLogo && loadedLogo) {
+      const ratio = Math.min(maxW / loadedLogo.naturalWidth, maxH / loadedLogo.naturalHeight);
+      const dw = loadedLogo.naturalWidth * ratio;
+      const dh = loadedLogo.naturalHeight * ratio;
+      ctx.drawImage(loadedLogo, W / 2 - dw / 2, cyCenter - dh / 2, dw, dh);
+    } else {
+      ctx.fillStyle = fallbackInk;
+      ctx.font = `800 54px ${fontStack}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.direction = "ltr";
+      ctx.fillText(cleanHandle || "@brand", W / 2, cyCenter, maxW);
+    }
+  };
 
-  // Brand Logo Showcase
-  if (hasLogo && loadedLogo) {
-    const boxSize = 420;
-    const bx = W / 2 - boxSize / 2;
-    const by = cursorY;
+  const drawAccentDash = (cy: number, width = 84) => {
+    ctx.fillStyle = theme.accent;
+    drawRoundedRect(ctx, W / 2 - width / 2, cy - 2, width, 4, 2);
+    ctx.fill();
+  };
+
+  const drawPhoneInline = (cy: number, color: string, fontSize = 36, maxW = 680) => {
+    if (!cleanPhone) return;
+    ctx.font = `700 ${fontSize}px ${fontStack}`;
+    const txtW = Math.min(maxW - 60, ctx.measureText(cleanPhone).width);
+    const iconR = Math.round(fontSize * 0.44);
+    const gap = 14;
+    const totalW = iconR * 2 + gap + txtW;
+    const startX = W / 2 - totalW / 2;
+    drawWhatsAppIcon(ctx, startX + iconR, cy, iconR);
+    ctx.fillStyle = color;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.direction = "ltr";
+    ctx.fillText(cleanPhone, startX + iconR * 2 + gap, cy + 1, txtW + 4);
+  };
+
+  const drawHandleInline = (cy: number, color: string, fontSize = 38, maxW = 680) => {
+    if (!cleanHandle) return;
+    ctx.fillStyle = color;
+    ctx.font = `700 ${fontSize}px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "ltr";
+    ctx.fillText(cleanHandle, W / 2, cy, maxW);
+  };
+
+  const drawTitleInline = (cy: number, color: string, fontSize = 34, maxW = 720) => {
+    if (!cleanTitle) return;
+    ctx.fillStyle = color;
+    ctx.font = `700 ${fontSize}px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    ctx.fillText(cleanTitle, W / 2, cy, maxW);
+  };
+
+  // Compute compact balanced vertical layout centered cleanly around H / 2
+  const logoBlockH = hasLogo ? 310 : 90;
+  const titleBlockH = cleanTitle ? 54 : 0;
+  const handleBlockH = cleanHandle ? 56 : 0;
+  const phoneBlockH = cleanPhone ? 56 : 0;
+  const dividerH = cleanHandle || cleanPhone || cleanTitle ? 48 : 0;
+  const centerOffset = showTopHud ? 26 : 0;
+
+  if (outroStyle === "outro_02" || outroStyle === "outro_03") {
+    // 02: Glassmorphic card | 03: Crisp white classic card wrapping Logo + Divider + Contact
+    const isWhiteCard = outroStyle === "outro_03";
+    const cardW = 780;
+    const innerH = logoBlockH + dividerH + titleBlockH + handleBlockH + phoneBlockH;
+    const cardH = Math.max(460, innerH + 170);
+    const cardX = W / 2 - cardW / 2;
+    const cardY = H / 2 + centerOffset - cardH / 2;
 
     ctx.save();
-    if (transparentImageBg) {
-      const ratio = Math.min(boxSize / loadedLogo.naturalWidth, boxSize / loadedLogo.naturalHeight);
-      const dw = loadedLogo.naturalWidth * ratio;
-      const dh = loadedLogo.naturalHeight * ratio;
-      if (themeId !== "cartoon_warm") {
-        ctx.shadowColor = "rgba(0,0,0,0.38)";
-        ctx.shadowBlur = 28;
-        ctx.shadowOffsetY = 12;
-      }
-      ctx.drawImage(loadedLogo, W / 2 - dw / 2, by + (boxSize - dh) / 2, dw, dh);
-    } else {
-      if (themeId === "cartoon_warm") {
-        ctx.fillStyle = "#0F172A";
-        drawRoundedRect(ctx, bx, by + 12, boxSize, boxSize, 52);
-        ctx.fill();
-      } else {
-        ctx.shadowColor = "rgba(0,0,0,0.34)";
-        ctx.shadowBlur = 32;
-        ctx.shadowOffsetY = 16;
-      }
+    if (isWhiteCard) {
+      ctx.shadowColor = "rgba(0,0,0,0.08)";
+      ctx.shadowBlur = 20;
+      ctx.shadowOffsetY = 6;
       ctx.fillStyle = theme.cardBg;
-      drawRoundedRect(ctx, bx, by, boxSize, boxSize, 52);
+      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 20);
       ctx.fill();
       ctx.shadowColor = "transparent";
-      ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 3;
-      ctx.strokeStyle = themeId === "cartoon_warm" ? "#0F172A" : theme.cardBorder;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = theme.cardBorder;
       ctx.stroke();
+    } else {
+      ctx.fillStyle = theme.isLight ? "rgba(255,255,255,0.62)" : "rgba(255,255,255,0.08)";
+      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 56);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = theme.cardBorder;
+      ctx.stroke();
+    }
+    ctx.restore();
 
-      const pad = 26;
-      const inner = boxSize - pad * 2;
-      const ratio = Math.min(inner / loadedLogo.naturalWidth, inner / loadedLogo.naturalHeight);
-      const dw = loadedLogo.naturalWidth * ratio;
-      const dh = loadedLogo.naturalHeight * ratio;
+    const ink = isWhiteCard ? "#0F172A" : theme.textPrimary;
+    let curY = cardY + (cardH - innerH) / 2;
+    drawLogoCentered(curY + logoBlockH / 2, 460, 290, ink);
+    curY += logoBlockH;
+
+    if (dividerH > 0) {
+      drawAccentDash(curY + dividerH / 2, 84);
+      curY += dividerH;
+    }
+    if (cleanTitle) {
+      drawTitleInline(curY + titleBlockH / 2, ink, 34, cardW - 80);
+      curY += titleBlockH;
+    }
+    if (cleanHandle) {
+      drawHandleInline(curY + handleBlockH / 2, ink, 38, cardW - 80);
+      curY += handleBlockH;
+    }
+    if (cleanPhone) {
+      drawPhoneInline(curY + phoneBlockH / 2, ink, 36, cardW - 80);
+    }
+  } else if (outroStyle === "outro_04") {
+    // 04: Left vertical accent line + Logo + Outlined capsule pills for handle & WhatsApp
+    const pillH = 74;
+    const pillGap = 18;
+    const pillsCount = (cleanHandle ? 1 : 0) + (cleanPhone ? 1 : 0);
+    const pillsTotalH = pillsCount > 0 ? pillsCount * pillH + (pillsCount - 1) * pillGap : 0;
+    const totalH = logoBlockH + (cleanTitle ? 62 : 0) + (pillsTotalH > 0 ? 44 + pillsTotalH : 0);
+    const topY = H / 2 + centerOffset - totalH / 2;
+
+    // Vertical left accent line
+    const barH = Math.max(460, totalH + 110);
+    ctx.fillStyle = theme.accent;
+    drawRoundedRect(ctx, 118, H / 2 + centerOffset - barH / 2, 7, barH, 3.5);
+    ctx.fill();
+
+    let curY = topY;
+    drawLogoCentered(curY + logoBlockH / 2, 460, 290, theme.textPrimary);
+    curY += logoBlockH;
+
+    if (cleanTitle) {
+      curY += 10;
+      drawTitleInline(curY + 26, theme.textPrimary, 34, 700);
+      curY += 52;
+    }
+
+    if (pillsTotalH > 0) {
+      curY += 44;
+      const pillW = 540;
+      const pillX = W / 2 - pillW / 2;
+
+      if (cleanHandle) {
+        ctx.fillStyle = theme.optionBg;
+        drawRoundedRect(ctx, pillX, curY, pillW, pillH, pillH / 2);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = theme.cardBorder;
+        ctx.stroke();
+        drawHandleInline(curY + pillH / 2, theme.textPrimary, 34, pillW - 56);
+        curY += pillH + pillGap;
+      }
+
+      if (cleanPhone) {
+        ctx.fillStyle = theme.optionBg;
+        drawRoundedRect(ctx, pillX, curY, pillW, pillH, pillH / 2);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = theme.cardBorder;
+        ctx.stroke();
+        drawPhoneInline(curY + pillH / 2, theme.textPrimary, 33, pillW - 56);
+      }
+    }
+  } else if (outroStyle === "outro_05" || outroStyle === "outro_08") {
+    // 05: White rounded rectangle behind logo | 08: White full-pill oval behind logo
+    const isOval = outroStyle === "outro_08";
+    const boxW = isOval ? 670 : 650;
+    const boxH = isOval ? 360 : 380;
+    const contactH = (cleanTitle ? 56 : 0) + (cleanHandle ? 56 : 0) + (cleanPhone ? 56 : 0);
+    const midGap = contactH > 0 ? (isOval ? 68 : 54) : 0;
+    const totalH = boxH + midGap + contactH;
+    const topY = H / 2 + centerOffset - totalH / 2;
+
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.08)";
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 5;
+    ctx.fillStyle = "#FFFFFF";
+    drawRoundedRect(ctx, W / 2 - boxW / 2, topY, boxW, boxH, isOval ? boxH / 2 : 44);
+    ctx.fill();
+    ctx.restore();
+
+    drawLogoCentered(topY + boxH / 2, boxW - 140, boxH - 90, "#0F172A");
+
+    let curY = topY + boxH;
+    if (isOval && contactH > 0) {
+      drawAccentDash(curY + 34, 54);
+    }
+    curY += midGap;
+
+    if (cleanTitle) {
+      drawTitleInline(curY + 28, theme.textPrimary, 34, 720);
+      curY += 56;
+    }
+    if (cleanHandle) {
+      drawHandleInline(curY + 28, theme.textPrimary, 38, 720);
+      curY += 56;
+    }
+    if (cleanPhone) {
+      drawPhoneInline(curY + 28, theme.textPrimary, 36, 720);
+    }
+  } else if (outroStyle === "outro_07") {
+    // 07: Floating Logo + White rounded bottom card holding handle & phone
+    const cardContentH = (cleanTitle ? 54 : 0) + (cleanHandle ? 56 : 0) + (cleanPhone ? 56 : 0);
+    const hasContactCard = cardContentH > 0;
+    const cardW = 760;
+    const cardH = Math.max(176, cardContentH + 84);
+    const gap = hasContactCard ? 54 : 0;
+    const totalH = logoBlockH + gap + (hasContactCard ? cardH : 0);
+    const topY = H / 2 + centerOffset - totalH / 2;
+
+    drawLogoCentered(topY + logoBlockH / 2, 460, 290, theme.textPrimary);
+
+    if (hasContactCard) {
+      const cardY = topY + logoBlockH + gap;
+      const cardX = W / 2 - cardW / 2;
       ctx.save();
-      drawRoundedRect(ctx, bx + pad, by + pad, inner, inner, 34);
+      ctx.shadowColor = "rgba(0,0,0,0.08)";
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 5;
+      ctx.fillStyle = "#FFFFFF";
+      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 34);
+      ctx.fill();
+      ctx.restore();
+
+      let curY = cardY + (cardH - cardContentH) / 2;
+      if (cleanTitle) {
+        drawTitleInline(curY + 27, "#0F172A", 33, cardW - 80);
+        curY += 54;
+      }
+      if (cleanHandle) {
+        drawHandleInline(curY + 28, "#0F172A", 38, cardW - 80);
+        curY += 56;
+      }
+      if (cleanPhone) {
+        drawPhoneInline(curY + 28, "#0F172A", 36, cardW - 80);
+      }
+    }
+  } else {
+    // 01: Minimal floating | 06: Geometric diagonal L-brackets framing minimal floating
+    const innerH = logoBlockH + dividerH + titleBlockH + handleBlockH + phoneBlockH;
+    const topY = H / 2 + centerOffset - innerH / 2;
+
+    if (outroStyle === "outro_06") {
+      const frameLeft = 148;
+      const frameRight = W - 148;
+      const frameTop = topY - 46;
+      const frameBot = topY + innerH + 46;
+      const arm = 96;
+      ctx.save();
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      // Top-left L corner
+      ctx.beginPath();
+      ctx.moveTo(frameLeft, frameTop + arm);
+      ctx.lineTo(frameLeft, frameTop);
+      ctx.lineTo(frameLeft + arm, frameTop);
+      ctx.stroke();
+      // Bottom-right L corner
+      ctx.beginPath();
+      ctx.moveTo(frameRight - arm, frameBot);
+      ctx.lineTo(frameRight, frameBot);
+      ctx.lineTo(frameRight, frameBot - arm);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    let curY = topY;
+    drawLogoCentered(curY + logoBlockH / 2, 460, 290, theme.textPrimary);
+    curY += logoBlockH;
+
+    if (dividerH > 0) {
+      drawAccentDash(curY + dividerH / 2, 84);
+      curY += dividerH;
+    }
+    if (cleanTitle) {
+      drawTitleInline(curY + titleBlockH / 2, theme.textPrimary, 34, 720);
+      curY += titleBlockH;
+    }
+    if (cleanHandle) {
+      drawHandleInline(curY + handleBlockH / 2, theme.textPrimary, 38, 720);
+      curY += handleBlockH;
+    }
+    if (cleanPhone) {
+      drawPhoneInline(curY + phoneBlockH / 2, theme.textPrimary, 36, 720);
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawIntroFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  params: {
+    introElapsed: number;
+    themeId: ReelThemeId;
+    fontId?: ReelFontId;
+    seriesLabel: string;
+    subtitleLabel: string;
+    topicTitle: string;
+    introImage: HTMLImageElement | null;
+    loadedLogo: HTMLImageElement | null;
+    pageHandle: string;
+    introTransparentBg?: boolean;
+  }
+) {
+  const {
+    themeId,
+    fontId = "alexandria",
+    seriesLabel,
+    subtitleLabel,
+    topicTitle,
+    introImage,
+    loadedLogo,
+    pageHandle,
+    introTransparentBg = false,
+  } = params;
+  const fontStack = (REEL_FONTS[fontId] || REEL_FONTS.alexandria).stack;
+  const theme = REEL_THEMES[themeId];
+
+  // Static cached background (matches quiz slides seamlessly)
+  const bgCanvas = getStaticBackgroundCanvas(W, H, themeId);
+  if (bgCanvas) {
+    ctx.drawImage(bgCanvas, 0, 0);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, theme.bgTop);
+    grad.addColorStop(1, theme.bgBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  ctx.save();
+
+  const cleanSeries = seriesLabel.trim();
+  const cleanSub = subtitleLabel.trim();
+  const cleanTopic = topicTitle.trim();
+
+  // 1. Small Series Headline
+  if (cleanSeries) {
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `700 44px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    ctx.fillText(cleanSeries, W / 2, 412, W - 140);
+  }
+
+  // 2. Accent Language / Category Subtitle
+  if (cleanSub) {
+    ctx.fillStyle = theme.accent;
+    ctx.font = `800 34px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "ltr";
+    ctx.fillText(cleanSub, W / 2, 486, W - 160);
+  }
+
+  // 3. Big Bold Topic Name
+  if (cleanTopic) {
+    ctx.fillStyle = theme.textPrimary;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    let topicFont = 108;
+    while (topicFont > 52) {
+      ctx.font = `800 ${topicFont}px ${fontStack}`;
+      if (ctx.measureText(cleanTopic).width <= W - 150) break;
+      topicFont -= 4;
+    }
+    const topicLines = wrapCanvasText(ctx, cleanTopic, W - 150, 2);
+    const lineH = topicFont * 1.15;
+    const topicCenterY = topicLines.length > 1 ? 616 : 620;
+    const startY = topicCenterY - ((topicLines.length - 1) * lineH) / 2;
+    topicLines.forEach((line, idx) => {
+      ctx.fillText(line, W / 2, startY + idx * lineH, W - 130);
+    });
+  }
+
+  // 4. Centered Square Cover Image (Soft pastel-tinted frame matching template, or transparent PNG)
+  const boxSize = 540;
+  const bx = W / 2 - boxSize / 2;
+  const by = 742;
+  const hasIntroImg = Boolean(introImage && introImage.complete && introImage.naturalWidth > 0);
+
+  if (hasIntroImg && introImage) {
+    ctx.save();
+    if (introTransparentBg) {
+      const ratio = Math.min(boxSize / introImage.naturalWidth, boxSize / introImage.naturalHeight);
+      const dw = introImage.naturalWidth * ratio;
+      const dh = introImage.naturalHeight * ratio;
+      const dx = W / 2 - dw / 2;
+      const dy = by + (boxSize - dh) / 2;
+      ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.16)";
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+      drawRoundedRect(ctx, dx, dy, dw, dh, 20);
       ctx.clip();
-      ctx.drawImage(loadedLogo, W / 2 - dw / 2, by + pad + (inner - dh) / 2, dw, dh);
+      ctx.drawImage(introImage, dx, dy, dw, dh);
+      ctx.shadowColor = "transparent";
+    } else {
+      ctx.shadowColor = "rgba(0,0,0,0.08)";
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = theme.isLight ? "#FFFFFF" : "rgba(255,255,255,0.92)";
+      drawRoundedRect(ctx, bx, by, boxSize, boxSize, 20);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+
+      const aspect = introImage.naturalWidth / introImage.naturalHeight;
+      const isNearSquare = aspect >= 0.72 && aspect <= 1.38;
+      const pad = isNearSquare ? 18 : 0;
+      const inner = boxSize - pad * 2;
+      const ix = bx + pad;
+      const iy = by + pad;
+      ctx.save();
+      drawRoundedRect(ctx, ix, iy, inner, inner, isNearSquare ? 14 : 20);
+      ctx.clip();
+      const scale = isNearSquare
+        ? Math.min(inner / introImage.naturalWidth, inner / introImage.naturalHeight)
+        : Math.max(inner / introImage.naturalWidth, inner / introImage.naturalHeight);
+      const dw = introImage.naturalWidth * scale;
+      const dh = introImage.naturalHeight * scale;
+      ctx.drawImage(introImage, ix + (inner - dw) / 2, iy + (inner - dh) / 2, dw, dh);
       ctx.restore();
     }
     ctx.restore();
-
-    cursorY += boxSize + 90;
-  }
-
-  // Outro Headline
-  ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.direction = "rtl";
-  ctx.font = `800 54px ${fontStack}`;
-  const titleLines = wrapCanvasText(ctx, cleanTitle, W - 140, 2);
-  titleLines.forEach((line, idx) => {
-    ctx.fillText(line, W / 2, cursorY + idx * 68);
-  });
-  cursorY += titleLines.length * 68 + 60;
-
-  // WhatsApp Card
-  if (cleanPhone) {
-    const cardW = W - 160;
-    const cardH = 164;
-    const cx = W / 2 - cardW / 2;
-    const cy = cursorY;
-
+  } else {
     ctx.save();
-    if (themeId === "cartoon_warm") {
-      ctx.fillStyle = "#0F172A";
-      drawRoundedRect(ctx, cx, cy + 10, cardW, cardH, 42);
-      ctx.fill();
-    } else {
-      ctx.shadowColor = "rgba(16, 185, 129, 0.35)";
-      ctx.shadowBlur = 32;
-      ctx.shadowOffsetY = 12;
-    }
-    ctx.fillStyle = "#FFFFFF";
-    drawRoundedRect(ctx, cx, cy, cardW, cardH, 42);
+    ctx.fillStyle = theme.isLight ? "rgba(255,255,255,0.65)" : "rgba(255,255,255,0.08)";
+    drawRoundedRect(ctx, bx, by, boxSize, boxSize, 24);
     ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.lineWidth = themeId === "cartoon_warm" ? 5 : 4;
-    ctx.strokeStyle = "#25D366";
+    ctx.setLineDash([12, 10]);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = theme.cardBorder;
     ctx.stroke();
-
-    drawWhatsAppIcon(ctx, cx + 92, cy + cardH / 2, 46);
-
-    ctx.fillStyle = "#065F46";
-    ctx.font = `700 28px ${fontStack}`;
-    ctx.textAlign = "right";
+    ctx.setLineDash([]);
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `700 32px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     ctx.direction = "rtl";
-    ctx.fillText("واتساب للتواصل", cx + cardW - 44, cy + 48);
-
-    ctx.fillStyle = "#0F172A";
-    ctx.font = `800 52px ${fontStack}`;
-    ctx.textAlign = "left";
-    ctx.direction = "ltr";
-    ctx.fillText(cleanPhone, cx + 162, cy + cardH / 2 + 18, cardW - 210);
+    ctx.fillText("اختر صورة المقدمة من البحث", W / 2, by + boxSize / 2, boxSize - 60);
     ctx.restore();
-
-    cursorY += cardH + 70;
   }
 
-  // Page Handle CTA
-  if (cleanHandle) {
-    const pillW = 480;
-    const pillH = 74;
-    ctx.fillStyle = theme.badgeBg;
-    drawRoundedRect(ctx, W / 2 - pillW / 2, cursorY, pillW, pillH, pillH / 2);
-    ctx.fill();
-    ctx.fillStyle = theme.badgeText;
+  // 5. Bottom Brand Logo (or subtle page handle if no logo)
+  const hasLogo = Boolean(loadedLogo && loadedLogo.complete && loadedLogo.naturalWidth > 0);
+  const logoCenterY = 1435;
+  if (hasLogo && loadedLogo) {
+    const maxW = 260;
+    const maxH = 165;
+    const ratio = Math.min(maxW / loadedLogo.naturalWidth, maxH / loadedLogo.naturalHeight);
+    const dw = loadedLogo.naturalWidth * ratio;
+    const dh = loadedLogo.naturalHeight * ratio;
+    ctx.save();
+    ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.06)" : "rgba(0,0,0,0.14)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
+    ctx.drawImage(loadedLogo, W / 2 - dw / 2, logoCenterY - dh / 2, dw, dh);
+    ctx.restore();
+  } else if (pageHandle.trim()) {
+    ctx.fillStyle = theme.textPrimary;
     ctx.font = `700 34px ${fontStack}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.direction = "ltr";
-    ctx.fillText(cleanHandle, W / 2, cursorY + pillH / 2);
+    ctx.fillText(pageHandle.trim(), W / 2, logoCenterY, 540);
   }
 
   ctx.restore();
@@ -887,6 +1621,7 @@ function drawReelFrame(
     countdownSec: number;
     revealSec: number;
     themeId: ReelThemeId;
+    optionCardStyle?: ReelOptionCardStyleId;
     templateId?: ReelTemplateId;
     fontId?: ReelFontId;
     pageHandle: string;
@@ -900,6 +1635,9 @@ function drawReelFrame(
     layout: ReelsLayoutConfig;
     selectedParts?: ReelPartKey[];
     showCenterGuide?: boolean;
+    hiddenParts?: Partial<Record<ReelPartKey, boolean>>;
+    showTopHud?: boolean;
+    customHeaderText?: string;
   }
 ): PartBoundingBox[] {
   const {
@@ -910,6 +1648,7 @@ function drawReelFrame(
     countdownSec,
     revealSec,
     themeId,
+    optionCardStyle = "card_05",
     templateId = "quiz_de_to_ar",
     fontId = "alexandria",
     pageHandle,
@@ -923,6 +1662,9 @@ function drawReelFrame(
     layout,
     selectedParts = [],
     showCenterGuide = false,
+    hiddenParts = {},
+    showTopHud = true,
+    customHeaderText = "",
   } = params;
 
   const fontStack = (REEL_FONTS[fontId] || REEL_FONTS.alexandria).stack;
@@ -944,8 +1686,8 @@ function drawReelFrame(
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
-    ctx.globalAlpha = themeId === "cartoon_warm" ? 0.09 : 0.08;
-    ctx.fillStyle = themeId === "cartoon_warm" ? theme.accent : "#2563EB";
+    ctx.globalAlpha = theme.isLight ? 0.08 : 0.07;
+    ctx.fillStyle = theme.ambient;
     ctx.beginPath();
     ctx.arc(W * 0.88, H * 0.14, 280, 0, Math.PI * 2);
     ctx.fill();
@@ -956,40 +1698,42 @@ function drawReelFrame(
   }
 
   // 2. Fixed Top-Right Question Counter HUD + RTL Segmented Progress Bar
-  ctx.save();
-  ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
-  ctx.font = `800 38px ${fontStack}`;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  ctx.direction = "rtl";
-  ctx.fillText(`السؤال ${slideIndex + 1} من ${totalSlides}`, W - 48, 82);
-  ctx.restore();
+  if (showTopHud) {
+    ctx.save();
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `800 38px ${fontStack}`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    ctx.fillText(`السؤال ${slideIndex + 1} من ${totalSlides}`, W - 48, 82);
+    ctx.restore();
 
-  const segMargin = 48;
-  const segGap = 14;
-  const segTotalW = W - segMargin * 2;
-  const segW = (segTotalW - segGap * Math.max(0, totalSlides - 1)) / Math.max(1, totalSlides);
-  const segY = 148;
-  const slideTotal = countdownSec + revealSec;
-  const currentSlideRatio = Math.min(1, Math.max(0, slideElapsed / slideTotal));
+    const segMargin = 48;
+    const segGap = 14;
+    const segTotalW = W - segMargin * 2;
+    const segW = (segTotalW - segGap * Math.max(0, totalSlides - 1)) / Math.max(1, totalSlides);
+    const segY = 148;
+    const slideTotal = countdownSec + revealSec;
+    const currentSlideRatio = Math.min(1, Math.max(0, slideElapsed / slideTotal));
 
-  for (let i = 0; i < totalSlides; i++) {
-    // RTL progression: slide 0 sits at the far right
-    const sx = segMargin + (totalSlides - 1 - i) * (segW + segGap);
-    ctx.fillStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.18)" : "rgba(148, 163, 184, 0.34)";
-    drawRoundedRect(ctx, sx, segY, segW, 12, 6);
-    ctx.fill();
-
-    const fillRatio = i < slideIndex ? 1 : i === slideIndex ? currentSlideRatio : 0;
-    if (fillRatio > 0) {
-      ctx.fillStyle = theme.accent;
-      drawRoundedRect(ctx, sx + segW * (1 - fillRatio), segY, segW * fillRatio, 12, 6);
+    for (let i = 0; i < totalSlides; i++) {
+      // RTL progression: slide 0 sits at the far right
+      const sx = segMargin + (totalSlides - 1 - i) * (segW + segGap);
+      ctx.fillStyle = theme.trackBg;
+      drawRoundedRect(ctx, sx, segY, segW, 12, 6);
       ctx.fill();
+
+      const fillRatio = i < slideIndex ? 1 : i === slideIndex ? currentSlideRatio : 0;
+      if (fillRatio > 0) {
+        ctx.fillStyle = theme.accent;
+        drawRoundedRect(ctx, sx + segW * (1 - fillRatio), segY, segW * fillRatio, 12, 6);
+        ctx.fill();
+      }
     }
   }
 
-  // 3. PART: HEADER (Clean centered question headline)
-  {
+  // 3. PART: HEADER (Clean centered question headline with custom override support)
+  if (!hiddenParts.header) {
     const t = layout.header;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
@@ -1001,18 +1745,24 @@ function drawReelFrame(
     ctx.translate(cx, ty);
     ctx.scale(t.scale, t.scale);
 
-    ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
-    const headlineSize = Math.round(66 * Math.min(1.4, Math.max(0.68, hScale)));
-    ctx.font = `800 ${headlineSize}px ${fontStack}`;
+    ctx.fillStyle = theme.textPrimary;
+    const defaultHeadline = templateId === "quiz_ar_to_de" ? "شنو اسمها بالألمانية؟" : "ما معنى هذه الكلمة؟";
+    const headlineText = (customHeaderText || "").trim() || defaultHeadline;
+    let headlineSize = Math.round(66 * Math.min(1.4, Math.max(0.68, hScale)));
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.direction = "rtl";
-    ctx.fillText(
-      templateId === "quiz_ar_to_de" ? "شنو اسمها بالألمانية؟" : "ما معنى هذه الكلمة؟",
-      0,
-      rawH / 2,
-      rawW - 24
-    );
+    while (headlineSize > 34) {
+      ctx.font = `800 ${headlineSize}px ${fontStack}`;
+      if (ctx.measureText(headlineText).width <= rawW - 28) break;
+      headlineSize -= 4;
+    }
+    const headlineLines = wrapCanvasText(ctx, headlineText, rawW - 28, 2);
+    const headLineH = headlineSize * 1.18;
+    const headStartY = rawH / 2 - ((headlineLines.length - 1) * headLineH) / 2;
+    headlineLines.forEach((line, idx) => {
+      ctx.fillText(line, 0, headStartY + idx * headLineH, rawW - 24);
+    });
     ctx.restore();
 
     boxes.push({
@@ -1027,8 +1777,8 @@ function drawReelFrame(
   const isArToDe = templateId === "quiz_ar_to_de";
   const hasImg = Boolean(loadedImage && loadedImage.complete && loadedImage.naturalWidth > 0);
 
-  // 4a. PART: WORD IMAGE (Large 1:1 PNG transparent or white-framed square)
-  if (hasImg && loadedImage) {
+  // 4a. PART: WORD IMAGE (Clean 1:1 PNG transparent or light soft white-framed square — NO harsh shadow or stroke)
+  if (!hiddenParts.wordImage && hasImg && loadedImage) {
     const t = layout.wordImage;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
@@ -1043,53 +1793,39 @@ function drawReelFrame(
     ctx.scale(t.scale, t.scale);
 
     if (transparentImageBg) {
-      // Transparent PNG mode: no white background card, preserve alpha cleanly with soft drop shadow
+      // Transparent PNG mode: clean floating image with subtle light elevation (no harsh shadow / stroke)
       const containScale = Math.min(imgBoxW / loadedImage.naturalWidth, imgBoxH / loadedImage.naturalHeight);
       const dw = loadedImage.naturalWidth * containScale;
       const dh = loadedImage.naturalHeight * containScale;
-      if (themeId !== "cartoon_warm") {
-        ctx.shadowColor = "rgba(0,0,0,0.4)";
-        ctx.shadowBlur = 28;
-        ctx.shadowOffsetY = 12;
-      }
+      ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.16)";
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
       ctx.drawImage(loadedImage, -dw / 2, (imgBoxH - dh) / 2, dw, dh);
       ctx.shadowColor = "transparent";
     } else {
-      if (themeId === "cartoon_warm") {
-        ctx.fillStyle = "#0F172A";
-        drawRoundedRect(ctx, -imgBoxW / 2, 10, imgBoxW, imgBoxH, 48);
-        ctx.fill();
-      } else {
-        ctx.shadowColor = "rgba(0,0,0,0.34)";
-        ctx.shadowBlur = 32;
-        ctx.shadowOffsetY = 14;
-      }
+      // Clean white rounded square frame matching reference sheets (no stroke, no heavy shadow)
+      ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.06)" : "rgba(0,0,0,0.12)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
 
       ctx.fillStyle = theme.cardBg;
-      drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 48);
+      drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 42);
       ctx.fill();
       ctx.shadowColor = "transparent";
 
-      const pad = 22;
+      const pad = 18;
       const innerW = imgBoxW - pad * 2;
       const innerH = imgBoxH - pad * 2;
       const imgX = -innerW / 2;
       const imgY = pad;
       ctx.save();
-      drawRoundedRect(ctx, imgX, imgY, innerW, innerH, 34);
+      drawRoundedRect(ctx, imgX, imgY, innerW, innerH, 30);
       ctx.clip();
       const coverScale = Math.max(innerW / loadedImage.naturalWidth, innerH / loadedImage.naturalHeight);
       const dw = loadedImage.naturalWidth * coverScale;
       const dh = loadedImage.naturalHeight * coverScale;
       ctx.drawImage(loadedImage, imgX + (innerW - dw) / 2, imgY + (innerH - dh) / 2, dw, dh);
       ctx.restore();
-
-      if (themeId === "cartoon_warm") {
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = "#0F172A";
-        drawRoundedRect(ctx, -imgBoxW / 2, 0, imgBoxW, imgBoxH, 48);
-        ctx.stroke();
-      }
     }
 
     ctx.restore();
@@ -1104,7 +1840,7 @@ function drawReelFrame(
   }
 
   // 4b. PART: WORD TEXT (Clean frameless typography directly below the image)
-  {
+  if (!hiddenParts.wordCard) {
     const t = layout.wordCard;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
@@ -1129,10 +1865,10 @@ function drawReelFrame(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.direction = isArToDe ? "rtl" : "ltr";
-    if (themeId !== "cartoon_warm") {
-      ctx.shadowColor = "rgba(0,0,0,0.32)";
-      ctx.shadowBlur = 16;
-      ctx.shadowOffsetY = 4;
+    if (!theme.isLight) {
+      ctx.shadowColor = "rgba(0,0,0,0.14)";
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 2;
     }
 
     while (fontSize > 28) {
@@ -1158,7 +1894,7 @@ function drawReelFrame(
   }
 
   // 5. PART: TIMER (Sleek clock icon + countdown HUD, stays clean without turning green on reveal)
-  {
+  if (!hiddenParts.timer) {
     const t = layout.timer;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
@@ -1182,10 +1918,10 @@ function drawReelFrame(
     const totalContentW = iconR * 2 + strokeW + gap + txtW;
     const iconCx = -totalContentW / 2 + iconR + strokeW / 2;
 
-    // Clean cyan clock ring + progress wipe hint
+    // Clean accent clock ring + progress wipe hint
     ctx.beginPath();
     ctx.arc(iconCx, 0, iconR, 0, Math.PI * 2);
-    ctx.strokeStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.22)" : "rgba(29, 200, 255, 0.32)";
+    ctx.strokeStyle = theme.trackBg;
     ctx.lineWidth = strokeW;
     ctx.stroke();
 
@@ -1211,7 +1947,7 @@ function drawReelFrame(
     ctx.lineCap = "round";
     ctx.stroke();
 
-    ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+    ctx.fillStyle = theme.textPrimary;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.direction = "rtl";
@@ -1228,8 +1964,8 @@ function drawReelFrame(
     });
   }
 
-  // 6. PART: 4 OPTIONS
-  {
+  // 6. PART: OPTIONS (Supports 2, 3, or 4 options & all 10 Answer Card Styles)
+  if (!hiddenParts.options) {
     const t = layout.options;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
@@ -1253,61 +1989,189 @@ function drawReelFrame(
       let fillBg = theme.optionBg;
       let txtColor = theme.optionText;
       let borderCol = theme.cardBorder;
-      let badgeFill = theme.accent;
-      let badgeTxt = "#090D16";
+      let accentCol = theme.accent;
+      let badgeFill = theme.badgeBg;
+      let badgeTxt = theme.badgeText;
 
       if (isReveal) {
         if (isCorrect) {
           fillBg = theme.correctBg;
           txtColor = "#FFFFFF";
-          borderCol = themeId === "cartoon_warm" ? "#0F172A" : "#34D399";
+          borderCol = "#34D399";
+          accentCol = "#FFFFFF";
           badgeFill = "#FFFFFF";
           badgeTxt = "#065F46";
         } else {
-          alpha = 0.38;
+          alpha = 0.36;
         }
       }
 
       ctx.globalAlpha = alpha;
-      const cardRadius = Math.min(34, Math.round(optH * 0.25));
-
-      if (themeId === "cartoon_warm") {
-        ctx.fillStyle = "#0F172A";
-        drawRoundedRect(ctx, -optW / 2, oy + 8, optW, optH, cardRadius);
-        ctx.fill();
-      }
-
-      ctx.fillStyle = fillBg;
-      drawRoundedRect(ctx, -optW / 2, oy, optW, optH, cardRadius);
-      ctx.fill();
-      ctx.lineWidth = themeId === "cartoon_warm" ? 4 : isReveal && isCorrect ? 4 : 2;
-      ctx.strokeStyle = borderCol;
-      ctx.stroke();
-
       const isArToDeOptions = templateId === "quiz_ar_to_de";
-      const badgeSize = Math.min(78, Math.max(42, Math.round(optH * 0.52)));
+      const badgeSize = Math.min(76, Math.max(42, Math.round(optH * 0.51)));
       const badgeX = isArToDeOptions ? -optW / 2 + 32 : optW / 2 - badgeSize - 32;
       const badgeY = oy + (optH - badgeSize) / 2;
-      ctx.fillStyle = badgeFill;
-      drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, Math.min(22, Math.round(badgeSize * 0.29)));
-      ctx.fill();
-      if (themeId === "cartoon_warm") {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#0F172A";
+      const badgeCx = badgeX + badgeSize / 2;
+      const badgeCy = badgeY + badgeSize / 2;
+      const badgeLabel = isReveal && isCorrect ? "✓" : String(idx + 1);
+      const numFont = `800 ${Math.min(38, Math.round(badgeSize * 0.52))}px ${fontStack}`;
+
+      // Base shape radius per card style
+      const cardRadius =
+        optionCardStyle === "card_02" || optionCardStyle === "card_10"
+          ? optH / 2
+          : optionCardStyle === "card_09"
+            ? 8
+            : optionCardStyle === "card_04" || optionCardStyle === "card_08"
+              ? 18
+              : 26;
+
+      // Style 06: Offset layered card shadow frame
+      if (optionCardStyle === "card_06") {
+        const offX = isArToDeOptions ? 8 : -8;
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = 2;
+        drawRoundedRect(ctx, -optW / 2 + offX, oy + 7, optW, optH, cardRadius);
         ctx.stroke();
       }
 
-      ctx.fillStyle = badgeTxt;
-      ctx.font = `800 ${Math.min(38, Math.round(badgeSize * 0.5))}px ${fontStack}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(isReveal && isCorrect ? "✓" : String(idx + 1), badgeX + badgeSize / 2, badgeY + badgeSize / 2 + 1);
+      // Main card background fill
+      ctx.fillStyle = fillBg;
+      drawRoundedRect(ctx, -optW / 2, oy, optW, optH, cardRadius);
+      ctx.fill();
 
+      // Main card outline or bottom/side bar accent
+      if (optionCardStyle === "card_04") {
+        // Side accent vertical bar
+        const barW = 8;
+        const barH = Math.round(optH * 0.72);
+        const barX = isArToDeOptions ? -optW / 2 + 12 : optW / 2 - 12 - barW;
+        ctx.fillStyle = accentCol;
+        drawRoundedRect(ctx, barX, oy + (optH - barH) / 2, barW, barH, barW / 2);
+        ctx.fill();
+      } else if (optionCardStyle === "card_08") {
+        // Bottom full-width hairline + accent segment under number
+        const lineY = oy + optH - 2;
+        ctx.strokeStyle = borderCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-optW / 2 + 12, lineY);
+        ctx.lineTo(optW / 2 - 12, lineY);
+        ctx.stroke();
+
+        ctx.strokeStyle = accentCol;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        if (isArToDeOptions) {
+          ctx.moveTo(-optW / 2 + 16, lineY);
+          ctx.lineTo(badgeX + badgeSize + 18, lineY);
+        } else {
+          ctx.moveTo(badgeX - 18, lineY);
+          ctx.lineTo(optW / 2 - 16, lineY);
+        }
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = isReveal && isCorrect ? 3.5 : 2;
+        ctx.strokeStyle = borderCol;
+        ctx.stroke();
+      }
+
+      // Style 10: Inner inset pill border
+      if (optionCardStyle === "card_10") {
+        const inset = 8;
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = isReveal && isCorrect ? "rgba(255,255,255,0.55)" : borderCol;
+        drawRoundedRect(
+          ctx,
+          -optW / 2 + inset,
+          oy + inset,
+          optW - inset * 2,
+          optH - inset * 2,
+          Math.max(12, (optH - inset * 2) / 2)
+        );
+        ctx.stroke();
+      }
+
+      // Render Number Badge per selected card style
+      if (optionCardStyle === "card_01" || optionCardStyle === "card_04" || optionCardStyle === "card_06" || optionCardStyle === "card_08" || optionCardStyle === "card_10") {
+        // Bare number in accent color
+        ctx.fillStyle = accentCol;
+        ctx.font = numFont;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badgeLabel, badgeCx, badgeCy + 1);
+      } else if (optionCardStyle === "card_02") {
+        // Bare number + sleek vertical divider
+        ctx.fillStyle = accentCol;
+        ctx.font = numFont;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badgeLabel, badgeCx, badgeCy + 1);
+
+        const divX = isArToDeOptions ? badgeX + badgeSize + 10 : badgeX - 10;
+        const divH = Math.round(optH * 0.56);
+        ctx.strokeStyle = isReveal && isCorrect ? "rgba(255,255,255,0.55)" : borderCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(divX, oy + (optH - divH) / 2);
+        ctx.lineTo(divX, oy + (optH + divH) / 2);
+        ctx.stroke();
+      } else if (optionCardStyle === "card_03") {
+        // Hollow circle ring
+        ctx.beginPath();
+        ctx.arc(badgeCx, badgeCy, badgeSize * 0.46, 0, Math.PI * 2);
+        ctx.strokeStyle = accentCol;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = accentCol;
+        ctx.font = numFont;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badgeLabel, badgeCx, badgeCy + 1);
+      } else if (optionCardStyle === "card_07") {
+        // Soft translucent tinted square
+        ctx.fillStyle = isReveal && isCorrect ? "rgba(255,255,255,0.22)" : theme.isLight ? "rgba(15,23,42,0.08)" : "rgba(255,255,255,0.10)";
+        drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, 18);
+        ctx.fill();
+
+        ctx.fillStyle = accentCol;
+        ctx.font = numFont;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badgeLabel, badgeCx, badgeCy + 1);
+      } else if (optionCardStyle === "card_09") {
+        // Crisp hollow square
+        ctx.strokeStyle = accentCol;
+        ctx.lineWidth = 2.5;
+        drawRoundedRect(ctx, badgeX + 6, badgeY + 6, badgeSize - 12, badgeSize - 12, 4);
+        ctx.stroke();
+
+        ctx.fillStyle = accentCol;
+        ctx.font = numFont;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badgeLabel, badgeCx, badgeCy + 1);
+      } else {
+        // card_05 (Default): Solid filled accent badge square
+        ctx.fillStyle = badgeFill;
+        drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, Math.min(22, Math.round(badgeSize * 0.29)));
+        ctx.fill();
+
+        ctx.fillStyle = badgeTxt;
+        ctx.font = numFont;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badgeLabel, badgeCx, badgeCy + 1);
+      }
+
+      // Option text
       ctx.fillStyle = txtColor;
       ctx.direction = isArToDeOptions ? "ltr" : "rtl";
       ctx.textAlign = isArToDeOptions ? "left" : "right";
       let optFontSize = Math.min(44, Math.max(22, Math.round(optH * 0.295)));
-      const maxOptTextW = Math.max(120, optW - badgeSize - 98);
+      const textOffset = optionCardStyle === "card_02" ? 36 : 28;
+      const maxOptTextW = Math.max(120, optW - badgeSize - 104);
       while (optFontSize > 20) {
         ctx.font = `700 ${optFontSize}px ${fontStack}`;
         if (ctx.measureText(optText).width <= maxOptTextW) break;
@@ -1315,7 +2179,7 @@ function drawReelFrame(
       }
       ctx.fillText(
         optText,
-        isArToDeOptions ? badgeX + badgeSize + 30 : badgeX - 30,
+        isArToDeOptions ? badgeX + badgeSize + textOffset : badgeX - textOffset,
         oy + optH / 2 + 2,
         maxOptTextW
       );
@@ -1333,8 +2197,8 @@ function drawReelFrame(
     });
   }
 
-  // 7. PART: PAGE HANDLE / WATERMARK (hidden automatically if compact footer is active)
-  {
+  // 7. PART: PAGE HANDLE / WATERMARK (hidden automatically if compact footer is active or user hid it)
+  if (!hiddenParts.handle) {
     const t = layout.handle;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
@@ -1348,7 +2212,7 @@ function drawReelFrame(
       ctx.save();
       ctx.translate(cx, ty + boxH / 2);
       ctx.scale(t.scale, t.scale);
-      ctx.fillStyle = themeId === "cartoon_warm" ? "rgba(15,23,42,0.8)" : "rgba(255,255,255,0.82)";
+      ctx.fillStyle = theme.isLight ? theme.textPrimary : "rgba(255,255,255,0.82)";
       ctx.font = `700 ${Math.round(30 * Math.min(1.4, Math.max(0.75, hScale)))}px ${fontStack}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1366,7 +2230,7 @@ function drawReelFrame(
     }
   }
 
-  // 8. PART: OPTIONAL BRAND LOGO ELEMENT IN VIDEO (Transparent PNG friendly — no forced white card!)
+  // 8. PART: OPTIONAL BRAND LOGO ELEMENT IN VIDEO (Transparent PNG friendly — soft light elevation)
   {
     const t = layout.logo;
     const wScale = t.widthScale ?? 1;
@@ -1377,7 +2241,7 @@ function drawReelFrame(
     const logoH = Math.max(70, Math.min(680, Math.round(148 * hScale)));
     const hasLogo = Boolean(loadedLogo && loadedLogo.complete && loadedLogo.naturalWidth > 0);
 
-    if (showLogoInVideo && (hasLogo || selectedParts.includes("logo"))) {
+    if (!hiddenParts.logo && showLogoInVideo && (hasLogo || selectedParts.includes("logo"))) {
       ctx.save();
       ctx.translate(cx, ty);
       ctx.scale(t.scale, t.scale);
@@ -1387,18 +2251,16 @@ function drawReelFrame(
         const dw = loadedLogo.naturalWidth * ratio;
         const dh = loadedLogo.naturalHeight * ratio;
         ctx.save();
-        if (themeId !== "cartoon_warm") {
-          ctx.shadowColor = "rgba(0,0,0,0.34)";
-          ctx.shadowBlur = 18;
-          ctx.shadowOffsetY = 6;
-        }
+        ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.14)";
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
         ctx.drawImage(loadedLogo, -dw / 2, (logoH - dh) / 2, dw, dh);
         ctx.restore();
       } else {
-        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillStyle = theme.trackBg;
         drawRoundedRect(ctx, -logoW / 2, 0, logoW, logoH, 24);
         ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
+        ctx.fillStyle = theme.textPrimary;
         ctx.font = `700 24px ${fontStack}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -1428,22 +2290,15 @@ function drawReelFrame(
     const cH = Math.max(48, Math.min(180, Math.round(74 * hScale)));
     const cleanPhone = whatsappNumber.trim();
 
-    if (showContactInVideo && (cleanPhone || selectedParts.includes("contact"))) {
+    if (!hiddenParts.contact && showContactInVideo && (cleanPhone || selectedParts.includes("contact"))) {
       ctx.save();
       ctx.translate(cx, ty);
       ctx.scale(t.scale, t.scale);
 
-      if (themeId === "cartoon_warm") {
-        ctx.fillStyle = "#0F172A";
-        drawRoundedRect(ctx, -cW / 2, 6, cW, cH, cH / 2);
-        ctx.fill();
-      } else {
-        ctx.shadowColor = "rgba(0,0,0,0.28)";
-        ctx.shadowBlur = 18;
-        ctx.shadowOffsetY = 8;
-      }
-
-      ctx.fillStyle = themeId === "dark_neon" ? "rgba(24,24,27,0.92)" : "rgba(255,255,255,0.95)";
+      ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.16)";
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = theme.isLight ? "rgba(255,255,255,0.96)" : "rgba(24,24,27,0.92)";
       drawRoundedRect(ctx, -cW / 2, 0, cW, cH, cH / 2);
       ctx.fill();
       ctx.shadowColor = "transparent";
@@ -1454,7 +2309,7 @@ function drawReelFrame(
       const iconR = Math.min(28, Math.max(16, Math.round(cH * 0.34)));
       drawWhatsAppIcon(ctx, -cW / 2 + iconR + 18, cH / 2, iconR);
 
-      ctx.fillStyle = themeId === "dark_neon" ? "#FAFAFA" : "#0F172A";
+      ctx.fillStyle = theme.isLight ? "#0F172A" : "#FAFAFA";
       const txtFontSize = Math.min(36, Math.max(20, Math.round(cH * 0.42)));
       ctx.font = `800 ${txtFontSize}px ${fontStack}`;
       ctx.textAlign = "center";
@@ -1479,96 +2334,97 @@ function drawReelFrame(
     }
   }
 
-  // 10. PART: LIGHT & SUBTLE FOOTER (Phone on right margin, Logo + spacing + Username on left margin)
+  // 10. PART: LIGHT & SUBTLE FOOTER (Logo + Username + WhatsApp in bottom safe margin without squeezing options)
   {
     const t = layout.footer;
     const wScale = t.widthScale ?? 1;
     const hScale = t.heightScale ?? 1;
     const cx = W / 2 + t.x;
     const ty = t.y;
-    const fW = Math.max(360, Math.min(1040, Math.round((W - 96) * wScale)));
+    const fW = Math.max(320, Math.min(1040, Math.round((W - 88) * wScale)));
     const fH = Math.max(38, Math.min(140, Math.round(52 * hScale)));
     const hasLogo = Boolean(loadedLogo && loadedLogo.complete && loadedLogo.naturalWidth > 0);
     const cleanHandle = pageHandle.trim();
     const cleanPhone = whatsappNumber.trim();
     const hasAnyContent = hasLogo || Boolean(cleanHandle) || Boolean(cleanPhone);
 
-    if (showFooter && (hasAnyContent || selectedParts.includes("footer"))) {
+    if (!hiddenParts.footer && showFooter && (hasAnyContent || selectedParts.includes("footer"))) {
       ctx.save();
       ctx.translate(cx, ty + fH / 2);
       ctx.scale(t.scale, t.scale);
 
       const sizeScale = Math.min(1.45, Math.max(0.7, hScale));
-      let fontSize = Math.round(27 * sizeScale);
-      const textColor = themeId === "cartoon_warm" ? "rgba(15, 23, 42, 0.84)" : "rgba(255, 255, 255, 0.85)";
-      const mutedColor = themeId === "cartoon_warm" ? "rgba(15, 23, 42, 0.35)" : "rgba(255, 255, 255, 0.35)";
+      const fontSize = Math.round(25 * sizeScale);
+      const textColor = theme.isLight ? theme.textPrimary : "rgba(255, 255, 255, 0.84)";
+      const dotColor = theme.trackBg;
 
       if (!hasAnyContent) {
-        ctx.fillStyle = mutedColor;
-        ctx.font = `600 ${fontSize}px ${fontStack}`;
+        ctx.fillStyle = dotColor;
+        ctx.font = `700 ${fontSize}px ${fontStack}`;
+        ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.textAlign = "left";
-        ctx.direction = "ltr";
-        ctx.fillText("@username", -fW / 2, 0, fW * 0.45);
-        ctx.textAlign = "right";
-        ctx.fillText("+49 170 0000000", fW / 2, 0, fW * 0.45);
+        ctx.direction = "rtl";
+        ctx.fillText("الشعار  •  @username  •  واتساب", 0, 0, fW - 24);
       } else {
-        const iconR = Math.round(14 * sizeScale);
-        const logoHandleGap = Math.round(20 * Math.min(1.5, Math.max(0.75, wScale)));
-        const phoneGap = Math.round(12 * sizeScale);
+        type FooterPart =
+          | { kind: "logo"; w: number; h: number }
+          | { kind: "handle"; w: number; text: string }
+          | { kind: "phone"; w: number; text: string; iconR: number };
 
-        let lw = 0;
-        let lh = 0;
+        const items: FooterPart[] = [];
+        ctx.font = `600 ${fontSize}px ${fontStack}`;
+
         if (hasLogo && loadedLogo) {
-          lh = Math.min(fH - 2, Math.round(44 * sizeScale));
-          lw = Math.min(
-            Math.round(130 * wScale),
-            Math.round(lh * (loadedLogo.naturalWidth / loadedLogo.naturalHeight))
-          );
-        }
-
-        // Shrink font slightly only if left + right sides exceed total footer width
-        while (fontSize > 16) {
-          ctx.font = `600 ${fontSize}px ${fontStack}`;
-          const hw = cleanHandle ? ctx.measureText(cleanHandle).width : 0;
-          const pw = cleanPhone ? iconR * 2 + phoneGap + ctx.measureText(cleanPhone).width : 0;
-          const leftTotal = (hasLogo ? lw : 0) + (hasLogo && cleanHandle ? logoHandleGap : 0) + hw;
-          if (leftTotal + pw + (leftTotal > 0 && pw > 0 ? 28 : 0) <= fW) break;
-          fontSize -= 2;
-        }
-
-        // LEFT MARGIN: Logo + clean gap + Username
-        let leftX = -fW / 2;
-        if (hasLogo && loadedLogo) {
-          ctx.drawImage(loadedLogo, leftX, -lh / 2, lw, lh);
-          leftX += lw + logoHandleGap;
+          const lh = Math.min(fH - 4, Math.round(38 * sizeScale));
+          const lw = Math.min(Math.round(120 * wScale), Math.round(lh * (loadedLogo.naturalWidth / loadedLogo.naturalHeight)));
+          items.push({ kind: "logo", w: lw, h: lh });
         }
         if (cleanHandle) {
-          ctx.fillStyle = textColor;
-          ctx.font = `600 ${fontSize}px ${fontStack}`;
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.direction = "ltr";
-          const maxHandleW = cleanPhone ? Math.max(120, fW * 0.56 - (leftX + fW / 2)) : fW - (leftX + fW / 2);
-          ctx.fillText(cleanHandle, leftX, 1, maxHandleW);
+          const hw = Math.min(340, ctx.measureText(cleanHandle).width);
+          items.push({ kind: "handle", w: hw, text: cleanHandle });
+        }
+        if (cleanPhone) {
+          const iconR = Math.round(12 * sizeScale);
+          const pw = iconR * 2 + 10 + Math.min(320, ctx.measureText(cleanPhone).width);
+          items.push({ kind: "phone", w: pw, text: cleanPhone, iconR });
         }
 
-        // RIGHT MARGIN: WhatsApp icon + Phone number
-        if (cleanPhone) {
-          const rightEdge = fW / 2;
-          drawWhatsAppIcon(ctx, rightEdge - iconR, 0, iconR);
-          ctx.fillStyle = textColor;
-          ctx.font = `600 ${fontSize}px ${fontStack}`;
-          ctx.textAlign = "right";
-          ctx.textBaseline = "middle";
-          ctx.direction = "ltr";
-          ctx.fillText(
-            cleanPhone,
-            rightEdge - iconR * 2 - phoneGap,
-            1,
-            Math.max(120, fW * 0.48 - iconR * 2 - phoneGap)
-          );
-        }
+        const itemGap = Math.round(30 * Math.min(1.5, Math.max(0.75, wScale)));
+        const rawTotalW =
+          items.reduce((acc, it) => acc + it.w, 0) + itemGap * Math.max(0, items.length - 1);
+        const fitRatio = rawTotalW > fW - 24 ? (fW - 24) / rawTotalW : 1;
+        if (fitRatio < 1) ctx.scale(fitRatio, fitRatio);
+
+        let curX = -rawTotalW / 2;
+        items.forEach((it, idx) => {
+          if (idx > 0) {
+            // Subtle separator dot
+            ctx.fillStyle = dotColor;
+            ctx.beginPath();
+            ctx.arc(curX - itemGap / 2, 0, 2.5 * sizeScale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (it.kind === "logo" && loadedLogo) {
+            ctx.drawImage(loadedLogo, curX, -it.h / 2, it.w, it.h);
+          } else if (it.kind === "handle") {
+            ctx.fillStyle = textColor;
+            ctx.font = `600 ${fontSize}px ${fontStack}`;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.direction = "ltr";
+            ctx.fillText(it.text, curX, 1, it.w + 4);
+          } else if (it.kind === "phone") {
+            drawWhatsAppIcon(ctx, curX + it.iconR, 0, it.iconR);
+            ctx.fillStyle = textColor;
+            ctx.font = `600 ${fontSize}px ${fontStack}`;
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.direction = "ltr";
+            ctx.fillText(it.text, curX + it.iconR * 2 + 10, 1, it.w - it.iconR * 2 - 6);
+          }
+          curX += it.w + itemGap;
+        });
       }
 
       ctx.restore();
@@ -1661,13 +2517,16 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const inFlightImagesRef = useRef<Map<string, Promise<HTMLImageElement | null>>>(new Map());
   const audioBytesRef = useRef<Map<string, ArrayBuffer>>(new Map());
   const inFlightVoiceRef = useRef<Map<string, Promise<ArrayBuffer | null>>>(new Map());
-  const decodedVoiceCacheRef = useRef<WeakMap<AudioContext, Map<string, AudioBuffer>>>(new WeakMap());
+  const decodedVoiceCacheRef = useRef<WeakMap<BaseAudioContext, Map<string, AudioBuffer>>>(new WeakMap());
   const activePreviewVoiceSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const previewAudioCtxRef = useRef<AudioContext | null>(null);
   const previewTimeRef = useRef<number>(0);
   const partBoxesRef = useRef<PartBoundingBox[]>([]);
   const brandLogoImgRef = useRef<HTMLImageElement | null>(null);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const introImgRef = useRef<HTMLImageElement | null>(null);
+  const introFileInputRef = useRef<HTMLInputElement | null>(null);
+  const presetFileInputRef = useRef<HTMLInputElement | null>(null);
   const dragStateRef = useRef<{
     primaryPart: ReelPartKey;
     parts: ReelPartKey[];
@@ -1692,7 +2551,20 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     return "quiz_de_to_ar";
   });
   const [showTemplatesDrawer, setShowTemplatesDrawer] = useState<boolean>(false);
-  const [themeId, setThemeId] = useState<ReelThemeId>("modern_blue");
+  const [themeId, setThemeId] = useState<ReelThemeId>(() => {
+    try {
+      return sanitizeThemeId(localStorage.getItem(THEME_STORAGE_KEY));
+    } catch {
+      return "navy_cyan";
+    }
+  });
+  const [optionCardStyle, setOptionCardStyle] = useState<ReelOptionCardStyleId>(() => {
+    try {
+      const saved = localStorage.getItem(OPTION_CARD_STYLE_KEY) as ReelOptionCardStyleId | null;
+      if (saved && REEL_OPTION_STYLES.some((s) => s.id === saved)) return saved;
+    } catch {}
+    return "card_05";
+  });
   const [fontId, setFontId] = useState<ReelFontId>(() => {
     try {
       const saved = localStorage.getItem("reels_font_id") as ReelFontId | null;
@@ -1791,10 +2663,114 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   });
   const [outroTitle, setOutroTitle] = useState<string>(() => {
     try {
-      return localStorage.getItem(OUTRO_TITLE_STORAGE_KEY) || "تواصل معنا عبر واتساب";
+      return localStorage.getItem(OUTRO_TITLE_STORAGE_KEY) || "";
     } catch {
-      return "تواصل معنا عبر واتساب";
+      return "";
     }
+  });
+  const [outroStyle, setOutroStyle] = useState<ReelOutroStyleId>(() => {
+    try {
+      const saved = localStorage.getItem(OUTRO_STYLE_STORAGE_KEY) as ReelOutroStyleId | null;
+      if (saved && REEL_OUTRO_STYLES.some((s) => s.id === saved)) return saved;
+    } catch {}
+    return "outro_01";
+  });
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SHOW_INTRO_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [introSec, setIntroSec] = useState<number>(() => {
+    try {
+      const n = parseFloat(localStorage.getItem(INTRO_SEC_STORAGE_KEY) || "2");
+      return [1, 1.5, 2, 3].includes(n) ? n : 2;
+    } catch {
+      return 2;
+    }
+  });
+  const [introSeriesTitle, setIntroSeriesTitle] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(INTRO_SERIES_STORAGE_KEY);
+      return saved === null ? "سلسلة المفردات الألمانية" : saved;
+    } catch {
+      return "سلسلة المفردات الألمانية";
+    }
+  });
+  const [introSubtitle, setIntroSubtitle] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(INTRO_SUBTITLE_STORAGE_KEY);
+      return saved === null ? "Wortschatz" : saved;
+    } catch {
+      return "Wortschatz";
+    }
+  });
+  const [introTitle, setIntroTitle] = useState<string>(() => {
+    try {
+      return localStorage.getItem(INTRO_TITLE_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [introImageUrl, setIntroImageUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(INTRO_IMAGE_URL_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [introTransparentBg, setIntroTransparentBg] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(INTRO_TRANSPARENT_BG_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [introSearchQuery, setIntroSearchQuery] = useState<string>(() => (folderName || "").trim());
+  const [introSearchResults, setIntroSearchResults] = useState<
+    Array<{ id: string; thumb: string; full: string }>
+  >([]);
+  const [isSearchingIntroImages, setIsSearchingIntroImages] = useState<boolean>(false);
+  const [introSearchError, setIntroSearchError] = useState<string | null>(null);
+  const [hiddenParts, setHiddenParts] = useState<Partial<Record<ReelPartKey, boolean>>>(() => {
+    try {
+      const raw = localStorage.getItem(HIDDEN_PARTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch {}
+    return {};
+  });
+  const [showTopHud, setShowTopHud] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(SHOW_TOP_HUD_STORAGE_KEY);
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  });
+  const [optionCount, setOptionCount] = useState<number>(() => {
+    try {
+      const n = parseInt(localStorage.getItem(OPTION_COUNT_STORAGE_KEY) || "4", 10);
+      return n >= 2 && n <= 4 ? n : 4;
+    } catch {
+      return 4;
+    }
+  });
+  const [customHeaders, setCustomHeaders] = useState<Record<ReelTemplateId, string>>(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_HEADERS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          quiz_de_to_ar: typeof parsed?.quiz_de_to_ar === "string" ? parsed.quiz_de_to_ar : "",
+          quiz_ar_to_de: typeof parsed?.quiz_ar_to_de === "string" ? parsed.quiz_ar_to_de : "",
+        };
+      }
+    } catch {}
+    return { quiz_de_to_ar: "", quiz_ar_to_de: "" };
   });
 
   const [layout, setLayout] = useState<ReelsLayoutConfig>(() => loadSavedLayout(templateId));
@@ -1803,6 +2779,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [isAddingPreset, setIsAddingPreset] = useState<boolean>(false);
   const [newPresetName, setNewPresetName] = useState<string>("");
+  const [presetShareNotice, setPresetShareNotice] = useState<string | null>(null);
+  const [showImportPresetBox, setShowImportPresetBox] = useState<boolean>(false);
+  const [importPresetText, setImportPresetText] = useState<string>("");
+  const [importPresetError, setImportPresetError] = useState<string | null>(null);
   const [selectedParts, setSelectedParts] = useState<ReelPartKey[]>(["wordImage"]);
   const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -1879,7 +2859,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       templateId,
       voiceWithArticle,
       distractorSource,
-      currentAiBank
+      currentAiBank,
+      optionCount
     );
     setQuestions(distributed);
     setPreviewTime(0);
@@ -1898,6 +2879,18 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       localStorage.setItem("reels_template_id", templateId);
     } catch {}
   }, [templateId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeId);
+    } catch {}
+  }, [themeId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OPTION_CARD_STYLE_KEY, optionCardStyle);
+    } catch {}
+  }, [optionCardStyle]);
 
   useEffect(() => {
     try {
@@ -1996,6 +2989,111 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     } catch {}
   }, [outroTitle]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(OUTRO_STYLE_STORAGE_KEY, outroStyle);
+    } catch {}
+  }, [outroStyle]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_INTRO_STORAGE_KEY, String(showIntro));
+    } catch {}
+  }, [showIntro]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INTRO_SEC_STORAGE_KEY, String(introSec));
+    } catch {}
+  }, [introSec]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INTRO_SERIES_STORAGE_KEY, introSeriesTitle);
+    } catch {}
+  }, [introSeriesTitle]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INTRO_SUBTITLE_STORAGE_KEY, introSubtitle);
+    } catch {}
+  }, [introSubtitle]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INTRO_TITLE_STORAGE_KEY, introTitle);
+    } catch {}
+  }, [introTitle]);
+
+  useEffect(() => {
+    try {
+      if (introImageUrl) localStorage.setItem(INTRO_IMAGE_URL_STORAGE_KEY, introImageUrl);
+      else localStorage.removeItem(INTRO_IMAGE_URL_STORAGE_KEY);
+    } catch {}
+  }, [introImageUrl]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INTRO_TRANSPARENT_BG_KEY, String(introTransparentBg));
+    } catch {}
+  }, [introTransparentBg]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HIDDEN_PARTS_STORAGE_KEY, JSON.stringify(hiddenParts));
+    } catch {}
+  }, [hiddenParts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_TOP_HUD_STORAGE_KEY, String(showTopHud));
+    } catch {}
+  }, [showTopHud]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OPTION_COUNT_STORAGE_KEY, String(optionCount));
+    } catch {}
+  }, [optionCount]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CUSTOM_HEADERS_STORAGE_KEY, JSON.stringify(customHeaders));
+    } catch {}
+  }, [customHeaders]);
+
+  const isPartVisible = useCallback(
+    (key: ReelPartKey): boolean => {
+      if (key === "wordImage") return showImages && !hiddenParts.wordImage;
+      if (key === "logo") return showLogoInVideo && !hiddenParts.logo;
+      if (key === "contact") return showContactInVideo && !hiddenParts.contact;
+      if (key === "footer") return showFooter && !hiddenParts.footer;
+      return !hiddenParts[key];
+    },
+    [hiddenParts, showImages, showLogoInVideo, showContactInVideo, showFooter]
+  );
+
+  const setPartVisible = useCallback((key: ReelPartKey, visible: boolean) => {
+    if (key === "wordImage") {
+      setShowImages(visible);
+      setHiddenParts((prev) => ({ ...prev, wordImage: !visible }));
+    } else if (key === "logo") {
+      setShowLogoInVideo(visible);
+      setHiddenParts((prev) => ({ ...prev, logo: !visible }));
+    } else if (key === "contact") {
+      setShowContactInVideo(visible);
+      setHiddenParts((prev) => ({ ...prev, contact: !visible }));
+    } else if (key === "footer") {
+      setShowFooter(visible);
+      setHiddenParts((prev) => ({ ...prev, footer: !visible }));
+    } else {
+      setHiddenParts((prev) => ({ ...prev, [key]: !visible }));
+    }
+    if (!visible) {
+      setSelectedParts((prev) => prev.filter((k) => k !== key));
+    }
+  }, []);
+
   const handleLogoFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -2051,6 +3149,58 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     } catch {}
   }, [layoutPresets]);
 
+  const buildCurrentPresetStyleConfig = useCallback(
+    (): ReelPresetStyleConfig => ({
+      themeId,
+      optionCardStyle,
+      outroStyle,
+      fontId,
+      optionCount,
+      showTopHud,
+      hiddenParts: structuredClone(hiddenParts),
+      transparentImageBg,
+      showImages,
+      showLogoInVideo,
+      showContactInVideo,
+      showFooter,
+      countdownSec,
+      showIntro,
+      introSec,
+      introTransparentBg,
+      showOutro,
+      outroSec,
+      customHeaders: structuredClone(customHeaders),
+    }),
+    [
+      themeId,
+      optionCardStyle,
+      outroStyle,
+      fontId,
+      optionCount,
+      showTopHud,
+      hiddenParts,
+      transparentImageBg,
+      showImages,
+      showLogoInVideo,
+      showContactInVideo,
+      showFooter,
+      countdownSec,
+      showIntro,
+      introSec,
+      introTransparentBg,
+      showOutro,
+      outroSec,
+      customHeaders,
+    ]
+  );
+
+  const notifyPresetShare = useCallback((msg: string) => {
+    setPresetShareNotice(msg);
+    window.setTimeout(() => {
+      setPresetShareNotice((curr) => (curr === msg ? null : curr));
+    }, 3200);
+  }, []);
+
   const handleSavePreset = useCallback(() => {
     const trimmed = newPresetName.trim() || `ترتيب ${layoutPresets.length + 1}`;
     const preset: ReelLayoutPreset = {
@@ -2059,20 +3209,146 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       layout: structuredClone(layout),
       templateId,
       createdAt: Date.now(),
+      styleConfig: buildCurrentPresetStyleConfig(),
     };
     setLayoutPresets((prev) => [preset, ...prev]);
     setActivePresetId(preset.id);
     setNewPresetName("");
     setIsAddingPreset(false);
-  }, [newPresetName, layoutPresets.length, layout, templateId]);
+  }, [newPresetName, layoutPresets.length, layout, templateId, buildCurrentPresetStyleConfig]);
 
   const handleApplyPreset = useCallback(
     (preset: ReelLayoutPreset) => {
       pushLayoutUndo(layout);
-      setLayout(sanitizeLayoutConfig(preset.layout, templateId));
+      const targetTpl = preset.templateId;
+      const sc = preset.styleConfig;
+      if (targetTpl !== templateId) {
+        setTemplateId(targetTpl);
+      }
+      setLayout(sanitizeLayoutConfig(preset.layout, targetTpl));
+      if (sc) {
+        if (sc.themeId) setThemeId(sanitizeThemeId(sc.themeId));
+        if (sc.optionCardStyle) setOptionCardStyle(sc.optionCardStyle);
+        if (sc.outroStyle) setOutroStyle(sc.outroStyle);
+        if (sc.fontId) setFontId(sc.fontId);
+        if (typeof sc.showTopHud === "boolean") setShowTopHud(sc.showTopHud);
+        if (sc.hiddenParts) setHiddenParts(structuredClone(sc.hiddenParts));
+        if (typeof sc.transparentImageBg === "boolean") setTransparentImageBg(sc.transparentImageBg);
+        if (typeof sc.showImages === "boolean") setShowImages(sc.showImages);
+        if (typeof sc.showLogoInVideo === "boolean") setShowLogoInVideo(sc.showLogoInVideo);
+        if (typeof sc.showContactInVideo === "boolean") setShowContactInVideo(sc.showContactInVideo);
+        if (typeof sc.showFooter === "boolean") setShowFooter(sc.showFooter);
+        if (typeof sc.countdownSec === "number") setCountdownSec(sc.countdownSec);
+        if (typeof sc.showIntro === "boolean") setShowIntro(sc.showIntro);
+        if (typeof sc.introSec === "number") setIntroSec(sc.introSec);
+        if (typeof sc.introTransparentBg === "boolean") setIntroTransparentBg(sc.introTransparentBg);
+        if (typeof sc.showOutro === "boolean") setShowOutro(sc.showOutro);
+        if (typeof sc.outroSec === "number") setOutroSec(sc.outroSec);
+        if (sc.customHeaders) setCustomHeaders(structuredClone(sc.customHeaders));
+      }
+      const nextCount = sc?.optionCount && sc.optionCount >= 2 && sc.optionCount <= 4 ? sc.optionCount : optionCount;
+      if (sc?.optionCount && sc.optionCount !== optionCount) {
+        setOptionCount(nextCount);
+      }
+      if (targetTpl !== templateId || (sc?.optionCount && sc.optionCount !== optionCount)) {
+        const nextKey = `${targetTpl}::${targetTpl === "quiz_ar_to_de" ? voiceWithArticle : "ar"}`;
+        const nextBank = aiBankByKey[nextKey] || [];
+        setQuestions((prev) =>
+          assignOptionsBatch(prev, sourceCards, targetTpl, voiceWithArticle, distractorSource, nextBank, nextCount)
+        );
+      }
       setActivePresetId(preset.id);
     },
-    [layout, pushLayoutUndo, templateId]
+    [layout, pushLayoutUndo, templateId, optionCount, voiceWithArticle, aiBankByKey, sourceCards, distractorSource]
+  );
+
+  const handleCopyPresetCode = useCallback(
+    async (preset?: ReelLayoutPreset) => {
+      const target: ReelLayoutPreset = preset || {
+        id: `share_${Date.now()}`,
+        name: "ترتيب مخصص",
+        layout: structuredClone(layout),
+        templateId,
+        createdAt: Date.now(),
+        styleConfig: buildCurrentPresetStyleConfig(),
+      };
+      const code = encodePresetShareCode(target);
+      try {
+        await navigator.clipboard.writeText(code);
+        notifyPresetShare(`تم نسخ كود البريست "${target.name}" — أرسله لصديقك أو الصقه بالاستيراد`);
+      } catch {
+        setShowImportPresetBox(true);
+        setImportPresetText(code);
+        setImportPresetError(null);
+        notifyPresetShare("الكود جاهز داخل مربع الاستيراد/المشاركة للنسخ اليدوي");
+      }
+    },
+    [layout, templateId, buildCurrentPresetStyleConfig, notifyPresetShare]
+  );
+
+  const handleDownloadPresetFile = useCallback(
+    (preset?: ReelLayoutPreset) => {
+      const target: ReelLayoutPreset = preset || {
+        id: `share_${Date.now()}`,
+        name: "ترتيب_الريلز",
+        layout: structuredClone(layout),
+        templateId,
+        createdAt: Date.now(),
+        styleConfig: buildCurrentPresetStyleConfig(),
+      };
+      const payload = {
+        v: 2,
+        name: target.name,
+        templateId: target.templateId,
+        layout: target.layout,
+        styleConfig: target.styleConfig,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const safeName = target.name.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "reel_preset";
+      a.download = `${safeName}.reelpreset.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      notifyPresetShare(`تم تنزيل ملف البريست "${target.name}" للمشاركة`);
+    },
+    [layout, templateId, buildCurrentPresetStyleConfig, notifyPresetShare]
+  );
+
+  const handleImportPresetSubmit = useCallback(
+    (rawOverride?: string) => {
+      const raw = typeof rawOverride === "string" ? rawOverride : importPresetText;
+      const decoded = decodePresetInput(raw);
+      if (!decoded) {
+        setImportPresetError("كود أو ملف البريست غير صالح. تأكد من لصق الكود كاملاً.");
+        return;
+      }
+      setImportPresetError(null);
+      setLayoutPresets((prev) => [decoded, ...prev]);
+      handleApplyPreset(decoded);
+      setImportPresetText("");
+      setShowImportPresetBox(false);
+      notifyPresetShare(`تم استيراد وتطبيق البريست "${decoded.name}" بنجاح`);
+    },
+    [importPresetText, handleApplyPreset, notifyPresetShare]
+  );
+
+  const handleImportPresetFile = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = typeof reader.result === "string" ? reader.result : "";
+        handleImportPresetSubmit(text);
+      };
+      reader.readAsText(file);
+    },
+    [handleImportPresetSubmit]
   );
 
   const handleDeletePreset = useCallback((id: string) => {
@@ -2127,7 +3403,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         }
         setAiBankByKey((prev) => ({ ...prev, [keyName]: words }));
         setQuestions((prev) =>
-          assignOptionsBatch(prev, sourceCards, targetTpl, targetArticle, "ai_bank", words)
+          assignOptionsBatch(prev, sourceCards, targetTpl, targetArticle, "ai_bank", words, optionCount)
         );
         return words;
       } catch (err: any) {
@@ -2137,7 +3413,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         setIsGeneratingAiBank(false);
       }
     },
-    [authFetch, folderName, sourceCards, templateId, voiceWithArticle]
+    [authFetch, folderName, sourceCards, templateId, voiceWithArticle, optionCount]
   );
 
   const handleSwitchDistractorSource = useCallback(
@@ -2146,19 +3422,19 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       setAiBankError(null);
       if (mode === "folder_only") {
         setQuestions((prev) =>
-          assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, "folder_only", [])
+          assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, "folder_only", [], optionCount)
         );
         return;
       }
       if (currentAiBank.length > 0) {
         setQuestions((prev) =>
-          assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, "ai_bank", currentAiBank)
+          assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, "ai_bank", currentAiBank, optionCount)
         );
       } else {
         await handleGenerateAiBank(templateId, voiceWithArticle);
       }
     },
-    [currentAiBank, handleGenerateAiBank, sourceCards, templateId, voiceWithArticle]
+    [currentAiBank, handleGenerateAiBank, sourceCards, templateId, voiceWithArticle, optionCount]
   );
 
   const handleSelectTemplate = useCallback(
@@ -2173,13 +3449,24 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       const nextKey = `${nextTpl}::${nextTpl === "quiz_ar_to_de" ? voiceWithArticle : "ar"}`;
       const nextBank = aiBankByKey[nextKey] || [];
       setQuestions((prev) =>
-        assignOptionsBatch(prev, sourceCards, nextTpl, voiceWithArticle, distractorSource, nextBank)
+        assignOptionsBatch(prev, sourceCards, nextTpl, voiceWithArticle, distractorSource, nextBank, optionCount)
       );
       if (distractorSource === "ai_bank" && nextBank.length === 0) {
         handleGenerateAiBank(nextTpl, voiceWithArticle);
       }
     },
-    [aiBankByKey, distractorSource, handleGenerateAiBank, sourceCards, voiceWithArticle, setPreviewTime]
+    [aiBankByKey, distractorSource, handleGenerateAiBank, sourceCards, voiceWithArticle, optionCount, setPreviewTime]
+  );
+
+  const handleChangeOptionCount = useCallback(
+    (nextCount: number) => {
+      const clamped = Math.max(2, Math.min(4, Math.round(nextCount)));
+      setOptionCount(clamped);
+      setQuestions((prev) =>
+        assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, distractorSource, currentAiBank, clamped)
+      );
+    },
+    [sourceCards, templateId, voiceWithArticle, distractorSource, currentAiBank]
   );
 
   // Refresh German options smoothly when article toggle changes while on Arabic->German template
@@ -2188,14 +3475,16 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     const nextKey = `quiz_ar_to_de::${voiceWithArticle}`;
     const bank = aiBankByKey[nextKey] || [];
     setQuestions((prev) =>
-      assignOptionsBatch(prev, sourceCards, "quiz_ar_to_de", voiceWithArticle, distractorSource, bank)
+      assignOptionsBatch(prev, sourceCards, "quiz_ar_to_de", voiceWithArticle, distractorSource, bank, optionCount)
     );
-  }, [isOpen, templateId, voiceWithArticle, sourceCards, distractorSource, aiBankByKey]);
+  }, [isOpen, templateId, voiceWithArticle, sourceCards, distractorSource, aiBankByKey, optionCount]);
 
   const activeItems = useMemo(() => questions.filter((q) => q.included), [questions]);
   const slideDuration = countdownSec + revealSec;
+  const introDuration = showIntro && activeItems.length > 0 ? introSec : 0;
   const quizDuration = activeItems.length * slideDuration;
-  const totalDuration = quizDuration + (showOutro && activeItems.length > 0 ? outroSec : 0);
+  const quizEnd = introDuration + quizDuration;
+  const totalDuration = quizEnd + (showOutro && activeItems.length > 0 ? outroSec : 0);
 
   const decodeImageFromSrc = (src: string, crossOrigin?: string): Promise<HTMLImageElement | null> =>
     new Promise((resolve) => {
@@ -2361,6 +3650,64 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     };
   }, [isOpen, showImages, activeItems, loadCardImage]);
 
+  useEffect(() => {
+    if (!introImageUrl) {
+      introImgRef.current = null;
+      setImageRevision((r) => r + 1);
+      return;
+    }
+    let cancelled = false;
+    loadSafeImage(introImageUrl).then((img) => {
+      if (!cancelled && img) {
+        introImgRef.current = img;
+        setImageRevision((r) => r + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [introImageUrl, loadSafeImage]);
+
+  const handleSearchIntroImages = useCallback(async (queryOverride?: string) => {
+    const q = (queryOverride ?? introSearchQuery).trim();
+    if (!q) return;
+    setIsSearchingIntroImages(true);
+    setIntroSearchError(null);
+    try {
+      const res = await fetch(`/api/images?q=${encodeURIComponent(q)}&page=1&provider=duckduckgo`);
+      if (!res.ok) throw new Error("تعذر البحث عن الصور حالياً.");
+      const data = await res.json();
+      const hits: any[] = Array.isArray(data?.hits) ? data.hits : [];
+      const mapped = hits
+        .map((h, idx) => ({
+          id: String(h.id || `${idx}_${h.webformatURL || h.largeImageURL || ""}`),
+          thumb: String(h.previewURL || h.webformatURL || h.largeImageURL || "").trim(),
+          full: String(h.largeImageURL || h.webformatURL || h.previewURL || "").trim(),
+        }))
+        .filter((item) => item.thumb && item.full);
+      setIntroSearchResults(mapped.slice(0, 15));
+      if (mapped.length === 0) {
+        setIntroSearchError("لم يتم العثور على صور مطابقة. جرّب كلمة أخرى باللغة الإنجليزية أو العربية.");
+      }
+    } catch (err: any) {
+      setIntroSearchError(err?.message || "حدث خطأ أثناء البحث عن الصور.");
+    } finally {
+      setIsSearchingIntroImages(false);
+    }
+  }, [introSearchQuery]);
+
+  const handleIntroFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === "string" ? reader.result : "";
+      if (rawUrl) setIntroImageUrl(rawUrl);
+    };
+    reader.readAsDataURL(file);
+  }, []);
+
   const ensureVoiceArrayBuffer = useCallback(
     async (text: string, lang: string): Promise<ArrayBuffer | null> => {
       const clean = stripWordEmojis(text);
@@ -2443,7 +3790,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   );
 
   const decodeVoiceBuffer = useCallback(
-    async (ctx: AudioContext, text: string, lang: string): Promise<AudioBuffer | null> => {
+    async (ctx: BaseAudioContext, text: string, lang: string): Promise<AudioBuffer | null> => {
       const key = getVoiceCacheKey(text, lang);
       let ctxMap = decodedVoiceCacheRef.current.get(ctx);
       if (!ctxMap) {
@@ -2468,7 +3815,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   );
 
   const getCachedDecodedVoice = useCallback(
-    (ctx: AudioContext | null, text: string, lang: string): AudioBuffer | null => {
+    (ctx: BaseAudioContext | null, text: string, lang: string): AudioBuffer | null => {
       if (!ctx) return null;
       const key = getVoiceCacheKey(text, lang);
       return decodedVoiceCacheRef.current.get(ctx)?.get(key) || null;
@@ -2570,6 +3917,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     if (activeItems.length === 0) {
       partBoxesRef.current = [];
@@ -2579,7 +3928,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       grad.addColorStop(1, theme.bgBottom);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 1080, 1920);
-      ctx.fillStyle = themeId === "cartoon_warm" ? "#0F172A" : "#FFFFFF";
+      ctx.fillStyle = theme.textPrimary;
       ctx.font = `700 44px ${(REEL_FONTS[fontId] || REEL_FONTS.alexandria).stack}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -2589,12 +3938,30 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     }
 
     const clamped = Math.min(Math.max(0, previewTime), Math.max(0.001, totalDuration - 0.001));
-    if (showOutro && clamped >= quizDuration) {
+    if (introDuration > 0 && clamped < introDuration) {
+      partBoxesRef.current = [];
+      drawIntroFrame(ctx, 1080, 1920, {
+        introElapsed: clamped,
+        themeId,
+        fontId,
+        seriesLabel: introSeriesTitle,
+        subtitleLabel: introSubtitle,
+        topicTitle: introTitle.trim() || folderName || "المفردات",
+        introImage: introImgRef.current,
+        loadedLogo: brandLogoImgRef.current,
+        pageHandle,
+        introTransparentBg,
+      });
+      return;
+    }
+
+    if (showOutro && clamped >= quizEnd) {
       partBoxesRef.current = [];
       drawOutroFrame(ctx, 1080, 1920, {
-        outroElapsed: clamped - quizDuration,
+        outroElapsed: clamped - quizEnd,
         outroSec,
         themeId,
+        outroStyle,
         fontId,
         pageHandle,
         loadedLogo: brandLogoImgRef.current,
@@ -2602,12 +3969,14 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         outroTitle,
         totalSlides: activeItems.length,
         transparentImageBg,
+        showTopHud,
       });
       return;
     }
 
-    const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
-    const slideElapsed = clamped - slideIndex * slideDuration;
+    const quizTime = Math.max(0, clamped - introDuration);
+    const slideIndex = Math.min(activeItems.length - 1, Math.floor(quizTime / slideDuration));
+    const slideElapsed = quizTime - slideIndex * slideDuration;
     const item = activeItems[slideIndex];
     const img = showImages
       ? cardImagesRef.current.get(getCardImageMapKey(item.card)) ||
@@ -2622,6 +3991,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       countdownSec,
       revealSec,
       themeId,
+      optionCardStyle,
       templateId,
       fontId,
       pageHandle,
@@ -2635,16 +4005,22 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       layout,
       selectedParts: !isPlaying && !isExporting ? selectedParts : [],
       showCenterGuide: isDragging && showCenterGuide,
+      hiddenParts,
+      showTopHud,
+      customHeaderText: customHeaders[templateId] || "",
     });
   }, [
     previewTime,
     activeItems,
     slideDuration,
-    quizDuration,
+    introDuration,
+    quizEnd,
     totalDuration,
     countdownSec,
     revealSec,
     themeId,
+    outroStyle,
+    optionCardStyle,
     templateId,
     fontId,
     fontRevision,
@@ -2656,11 +4032,21 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     showFooter,
     transparentImageBg,
     whatsappNumber,
+    showIntro,
+    introSeriesTitle,
+    introSubtitle,
+    introTitle,
+    introImageUrl,
+    introTransparentBg,
+    folderName,
     showOutro,
     outroSec,
     outroTitle,
     layout,
     selectedParts,
+    hiddenParts,
+    showTopHud,
+    customHeaders,
     isPlaying,
     isExporting,
     isDragging,
@@ -2680,7 +4066,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (isPlaying || isExporting || activeItems.length === 0) return;
-    if (showOutro && previewTimeRef.current >= quizDuration) return;
+    if (introDuration > 0 && previewTimeRef.current < introDuration) return;
+    if (showOutro && previewTimeRef.current >= quizEnd) return;
     const pt = getCanvasPoint(e);
 
     // Check bottom height-resize grip & side width-resize grips of primary selected part first
@@ -2976,9 +4363,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
     // Trigger slide audio immediately on playback start based on selected voiceTiming
     const initialClamped = Math.min(Math.max(0, previewTimeRef.current), Math.max(0.001, totalDuration - 0.001));
-    if (!showOutro || initialClamped < quizDuration) {
-      const initialSlideIdx = Math.min(activeItems.length - 1, Math.floor(initialClamped / slideDuration));
-      const initialElapsed = initialClamped - initialSlideIdx * slideDuration;
+    if (initialClamped >= introDuration && (!showOutro || initialClamped < quizEnd)) {
+      const initialQuizTime = initialClamped - introDuration;
+      const initialSlideIdx = Math.min(activeItems.length - 1, Math.floor(initialQuizTime / slideDuration));
+      const initialElapsed = initialQuizTime - initialSlideIdx * slideDuration;
       if (activeItems[initialSlideIdx]) {
         if (wantQuestion && initialElapsed < countdownSec) {
           lastQuestionSpokenSlide = initialSlideIdx;
@@ -3006,14 +4394,17 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       previewTimeRef.current = next;
       setPreviewTimeState(next);
 
-      if (showOutro && next >= quizDuration) {
+      if (introDuration > 0 && next < introDuration) {
+        lastMarker = "intro";
+      } else if (showOutro && next >= quizEnd) {
         if (lastMarker !== "outro") {
           lastMarker = "outro";
           if (enableSfx) playPreviewTick(true);
         }
       } else {
-        const slideIdx = Math.min(activeItems.length - 1, Math.floor(next / slideDuration));
-        const sElapsed = next - slideIdx * slideDuration;
+        const qTime = next - introDuration;
+        const slideIdx = Math.min(activeItems.length - 1, Math.floor(qTime / slideDuration));
+        const sElapsed = qTime - slideIdx * slideDuration;
         const secBucket = Math.floor(sElapsed);
         const marker = sElapsed >= countdownSec ? `${slideIdx}:reveal` : `${slideIdx}:tick:${secBucket}`;
 
@@ -3048,7 +4439,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     isPlaying,
     activeItems,
     isExporting,
-    quizDuration,
+    introDuration,
+    quizEnd,
     totalDuration,
     showOutro,
     slideDuration,
@@ -3062,8 +4454,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   ]);
 
   const scheduleAudioTone = (
-    ctx: AudioContext,
-    dest: MediaStreamAudioDestinationNode,
+    ctx: BaseAudioContext,
+    dest: AudioNode,
     atTime: number,
     isReveal: boolean
   ) => {
@@ -3102,106 +4494,60 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     setIsExporting(true);
     setExportError(null);
     setExportProgress(0);
-    setExportStatus("جاري تجهيز الصور والنطق الألماني...");
-
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    const exportCtx = new AudioCtx();
-    if (exportCtx.state === "suspended") {
-      await exportCtx.resume().catch(() => {});
-    }
+    setExportStatus("جاري تجهيز الصور والنطق الألماني بجودة FHD...");
 
     let transcodeTicker: number | null = null;
+    let exportCtx: AudioContext | null = null;
     try {
       await ensureCanvasFontLoaded(fontId);
-      const slideAssets = await Promise.all(
+
+      const loadedAssets = await Promise.all(
         activeItems.map(async (item) => {
           const img = showImages ? await loadCardImage(item.card) : null;
           const spoken = getCardSpokenText(item.card, voiceWithArticle);
-          const voiceBuf = enableVoice
-            ? await decodeVoiceBuffer(exportCtx, spoken, item.card.frontLang || "de")
-            : null;
-          return { img, voiceBuf };
+          const lang = item.card.frontLang || "de";
+          const voiceBytes = enableVoice ? await ensureVoiceArrayBuffer(spoken, lang) : null;
+          return { img, spoken, lang, voiceBytes };
         })
       );
+
+      const loadedLogoForExport = logoDataUrl
+        ? brandLogoImgRef.current || (await decodeImageFromSrc(logoDataUrl))
+        : null;
+      const loadedIntroImgForExport =
+        showIntro && introImageUrl
+          ? introImgRef.current || (await loadSafeImage(introImageUrl))
+          : null;
 
       const exportCanvas = document.createElement("canvas");
       exportCanvas.width = 1080;
       exportCanvas.height = 1920;
       const ctx = exportCanvas.getContext("2d");
       if (!ctx) throw new Error("تعذر تهيئة لوحة الرسم.");
-
-      const audioDest = exportCtx.createMediaStreamDestination();
-      const keepAliveOsc = exportCtx.createOscillator();
-      const keepAliveGain = exportCtx.createGain();
-      keepAliveGain.gain.value = 0.0001;
-      keepAliveOsc.connect(keepAliveGain);
-      keepAliveGain.connect(audioDest);
-      keepAliveOsc.start();
-
-      // Use explicit frame pushing when supported so MediaRecorder never captures partial/jittered frames
-      const testStream = exportCanvas.captureStream(0);
-      const testTrack = testStream.getVideoTracks()[0] as
-        | (MediaStreamTrack & { requestFrame?: () => void })
-        | undefined;
-      const supportsManualFrame = typeof testTrack?.requestFrame === "function";
-
-      let canvasStream: MediaStream;
-      let videoTrack: (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
-      if (supportsManualFrame) {
-        canvasStream = testStream;
-        videoTrack = testTrack;
-      } else {
-        testStream.getTracks().forEach((tr) => tr.stop());
-        canvasStream = exportCanvas.captureStream(30);
-        videoTrack = canvasStream.getVideoTracks()[0] as
-          | (MediaStreamTrack & { requestFrame?: () => void })
-          | undefined;
-      }
-
-      const combinedStream = new MediaStream([
-        ...canvasStream.getVideoTracks(),
-        ...audioDest.stream.getAudioTracks(),
-      ]);
-
-      // Prefer H.264 / VP9 over VP8, and use high bitrate (8-10 Mbps) to prevent background block pumping
-      const mimeCandidates = [
-        "video/webm;codecs=h264,opus",
-        "video/webm;codecs=vp9,opus",
-        "video/webm;codecs=vp8,opus",
-        "video/webm",
-      ];
-      const supportedMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
-      const targetBitrate = Math.min(
-        10_000_000,
-        Math.max(5_500_000, Math.floor((80 * 1024 * 1024 * 8) / Math.max(10, totalDuration)))
-      );
-      const recorder = new MediaRecorder(combinedStream, {
-        ...(supportedMime ? { mimeType: supportedMime } : {}),
-        videoBitsPerSecond: targetBitrate,
-      });
-
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-
-      const recordingDonePromise = new Promise<Blob>((resolve) => {
-        recorder.onstop = () => {
-          resolve(new Blob(chunks, { type: supportedMime || "video/webm" }));
-        };
-      });
-
-      const loadedLogoForExport = logoDataUrl
-        ? brandLogoImgRef.current || (await decodeImageFromSrc(logoDataUrl))
-        : null;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
 
       const renderFrameAt = (timeSec: number) => {
         const clamped = Math.min(Math.max(0, timeSec), Math.max(0.001, totalDuration - 0.001));
-        if (showOutro && clamped >= quizDuration) {
+        if (introDuration > 0 && clamped < introDuration) {
+          drawIntroFrame(ctx, 1080, 1920, {
+            introElapsed: clamped,
+            themeId,
+            fontId,
+            seriesLabel: introSeriesTitle,
+            subtitleLabel: introSubtitle,
+            topicTitle: introTitle.trim() || folderName || "المفردات",
+            introImage: loadedIntroImgForExport,
+            loadedLogo: loadedLogoForExport,
+            pageHandle,
+            introTransparentBg,
+          });
+        } else if (showOutro && clamped >= quizEnd) {
           drawOutroFrame(ctx, 1080, 1920, {
-            outroElapsed: clamped - quizDuration,
+            outroElapsed: clamped - quizEnd,
             outroSec,
             themeId,
+            outroStyle,
             fontId,
             pageHandle,
             loadedLogo: loadedLogoForExport,
@@ -3209,10 +4555,12 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             outroTitle,
             totalSlides: activeItems.length,
             transparentImageBg,
+            showTopHud,
           });
         } else {
-          const slideIndex = Math.min(activeItems.length - 1, Math.floor(clamped / slideDuration));
-          const slideElapsed = clamped - slideIndex * slideDuration;
+          const quizTime = Math.max(0, clamped - introDuration);
+          const slideIndex = Math.min(activeItems.length - 1, Math.floor(quizTime / slideDuration));
+          const slideElapsed = quizTime - slideIndex * slideDuration;
           drawReelFrame(ctx, 1080, 1920, {
             item: activeItems[slideIndex],
             slideIndex,
@@ -3221,10 +4569,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             countdownSec,
             revealSec,
             themeId,
+            optionCardStyle,
             templateId,
             fontId,
             pageHandle,
-            loadedImage: slideAssets[slideIndex]?.img || null,
+            loadedImage: loadedAssets[slideIndex]?.img || null,
             loadedLogo: loadedLogoForExport,
             showLogoInVideo,
             showContactInVideo,
@@ -3234,160 +4583,419 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             layout,
             selectedParts: [],
             showCenterGuide: false,
+            hiddenParts,
+            showTopHud,
+            customHeaderText: customHeaders[templateId] || "",
           });
-        }
-        if (supportsManualFrame) {
-          videoTrack?.requestFrame?.();
         }
       };
 
-      // Draw frame 0 cleanly before recording starts
-      renderFrameAt(0);
-
-      const audioStart = exportCtx.currentTime + 0.08;
-      activeItems.forEach((_, sIdx) => {
-        const slideOffset = sIdx * slideDuration;
-        if (enableSfx) {
-          for (let sec = 0; sec < countdownSec; sec++) {
-            scheduleAudioTone(exportCtx, audioDest, audioStart + slideOffset + sec, false);
+      const scheduleTimelineAudioOnContext = async (targetCtx: BaseAudioContext, dest: AudioNode, audioStart: number) => {
+        const decodedList = await Promise.all(
+          loadedAssets.map(async (asset) => {
+            if (!enableVoice || !asset.voiceBytes) return null;
+            return await decodeVoiceBuffer(targetCtx, asset.spoken, asset.lang);
+          })
+        );
+        activeItems.forEach((_, sIdx) => {
+          const slideOffset = introDuration + sIdx * slideDuration;
+          if (enableSfx) {
+            for (let sec = 0; sec < countdownSec; sec++) {
+              scheduleAudioTone(targetCtx, dest, audioStart + slideOffset + sec, false);
+            }
+            scheduleAudioTone(targetCtx, dest, audioStart + slideOffset + countdownSec, true);
           }
-          scheduleAudioTone(exportCtx, audioDest, audioStart + slideOffset + countdownSec, true);
+          const vBuf = decodedList[sIdx];
+          if (enableVoice && vBuf) {
+            if (voiceTiming === "question" || voiceTiming === "both") {
+              const srcQ = targetCtx.createBufferSource();
+              srcQ.buffer = vBuf;
+              srcQ.connect(dest);
+              const startQ = audioStart + slideOffset + 0.03;
+              const maxWindowQ = voiceTiming === "both" ? countdownSec - 0.08 : slideDuration - 0.08;
+              srcQ.start(startQ);
+              srcQ.stop(startQ + Math.min(vBuf.duration + 0.05, Math.max(0.25, maxWindowQ)));
+            }
+            if (voiceTiming === "answer" || voiceTiming === "both") {
+              const srcA = targetCtx.createBufferSource();
+              srcA.buffer = vBuf;
+              srcA.connect(dest);
+              const startA = audioStart + slideOffset + countdownSec + 0.03;
+              srcA.start(startA);
+              srcA.stop(startA + Math.min(vBuf.duration + 0.05, Math.max(0.25, revealSec - 0.08)));
+            }
+          }
+        });
+        if (showOutro && enableSfx) {
+          scheduleAudioTone(targetCtx, dest, audioStart + quizEnd, true);
         }
-        const vBuf = slideAssets[sIdx]?.voiceBuf;
-        if (enableVoice && vBuf) {
-          if (voiceTiming === "question" || voiceTiming === "both") {
-            const srcQ = exportCtx.createBufferSource();
-            srcQ.buffer = vBuf;
-            srcQ.connect(audioDest);
-            const startQ = audioStart + slideOffset + 0.03;
-            const maxWindowQ = voiceTiming === "both" ? countdownSec - 0.08 : slideDuration - 0.08;
-            srcQ.start(startQ);
-            srcQ.stop(startQ + Math.min(vBuf.duration + 0.05, Math.max(0.25, maxWindowQ)));
-          }
-          if (voiceTiming === "answer" || voiceTiming === "both") {
-            const srcA = exportCtx.createBufferSource();
-            srcA.buffer = vBuf;
-            srcA.connect(audioDest);
-            const startA = audioStart + slideOffset + countdownSec + 0.03;
-            srcA.start(startA);
-            srcA.stop(startA + Math.min(vBuf.duration + 0.05, Math.max(0.25, revealSec - 0.08)));
-          }
-        }
-      });
+      };
 
-      if (showOutro && enableSfx) {
-        scheduleAudioTone(exportCtx, audioDest, audioStart + quizDuration, true);
+      let mp4Blob: Blob | null = null;
+
+      // 1. Primary True-FHD Path: Offline WebCodecs H.264 + AAC -> native MP4 (no real-time downscaling, no upload limit)
+      const hasWebCodecs =
+        typeof VideoEncoder !== "undefined" &&
+        typeof AudioEncoder !== "undefined" &&
+        typeof VideoFrame !== "undefined" &&
+        typeof AudioData !== "undefined" &&
+        typeof OfflineAudioContext !== "undefined";
+
+      if (hasWebCodecs) {
+        try {
+          let supportedVideoConfig: VideoEncoderConfig | null = null;
+          const h264Codecs = ["avc1.64002a", "avc1.4d402a", "avc1.42e02a"];
+          const hwModes: HardwareAcceleration[] = ["prefer-hardware", "no-preference"];
+          outerCodecSearch: for (const codec of h264Codecs) {
+            for (const hw of hwModes) {
+              const cfg: VideoEncoderConfig = {
+                codec,
+                width: 1080,
+                height: 1920,
+                bitrate: 14_000_000,
+                framerate: 30,
+                hardwareAcceleration: hw,
+              };
+              const check = await VideoEncoder.isConfigSupported(cfg).catch(() => null);
+              if (check?.supported) {
+                supportedVideoConfig = cfg;
+                break outerCodecSearch;
+              }
+            }
+          }
+
+          const audioCfg: AudioEncoderConfig = {
+            codec: "mp4a.40.2",
+            numberOfChannels: 2,
+            sampleRate: 48000,
+            bitrate: 192_000,
+          };
+          const audioCheck = await AudioEncoder.isConfigSupported(audioCfg).catch(() => null);
+
+          if (supportedVideoConfig && audioCheck?.supported) {
+            setExportStatus("جاري معالجة الصوت بدقة عالية...");
+            setExportProgress(6);
+
+            const sampleRate = 48000;
+            const totalSamples = Math.max(4800, Math.ceil(totalDuration * sampleRate));
+            const offlineCtx = new OfflineAudioContext(2, totalSamples, sampleRate);
+            await scheduleTimelineAudioOnContext(offlineCtx, offlineCtx.destination, 0);
+            const renderedAudio = await offlineCtx.startRendering();
+
+            const fps = 30;
+            const totalFrames = Math.max(1, Math.ceil(totalDuration * fps));
+            const frameDurationUs = Math.round(1_000_000 / fps);
+
+            const muxerTarget = new ArrayBufferTarget();
+            const muxer = new Muxer({
+              target: muxerTarget,
+              video: {
+                codec: "avc",
+                width: 1080,
+                height: 1920,
+                frameRate: fps,
+              },
+              audio: {
+                codec: "aac",
+                numberOfChannels: 2,
+                sampleRate,
+              },
+              fastStart: "in-memory",
+              firstTimestampBehavior: "offset",
+            });
+
+            let codecError: Error | null = null;
+            const videoEncoder = new VideoEncoder({
+              output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+              error: (err) => {
+                codecError = err instanceof Error ? err : new Error(String(err));
+              },
+            });
+            videoEncoder.configure(supportedVideoConfig);
+
+            const audioEncoder = new AudioEncoder({
+              output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+              error: (err) => {
+                codecError = err instanceof Error ? err : new Error(String(err));
+              },
+            });
+            audioEncoder.configure(audioCfg);
+
+            setExportStatus("جاري تصدير الفيديو بدقة 1080×1920 FHD حقيقية (MP4)...");
+
+            // Encode rendered stereo PCM audio in 1024-sample AAC frames
+            const ch0 = renderedAudio.getChannelData(0);
+            const ch1 = renderedAudio.numberOfChannels > 1 ? renderedAudio.getChannelData(1) : ch0;
+            const audioChunkSize = 1024;
+            for (let offset = 0; offset < renderedAudio.length; offset += audioChunkSize) {
+              if (codecError) throw codecError;
+              const frames = Math.min(audioChunkSize, renderedAudio.length - offset);
+              const planar = new Float32Array(frames * 2);
+              planar.set(ch0.subarray(offset, offset + frames), 0);
+              planar.set(ch1.subarray(offset, offset + frames), frames);
+              const audioData = new AudioData({
+                format: "f32-planar",
+                sampleRate,
+                numberOfChannels: 2,
+                numberOfFrames: frames,
+                timestamp: Math.round((offset / sampleRate) * 1_000_000),
+                data: planar,
+              });
+              audioEncoder.encode(audioData);
+              audioData.close();
+            }
+
+            // Encode every video frame at full 1080x1920 resolution (no real-time downscaling)
+            for (let f = 0; f < totalFrames; f++) {
+              if (codecError) throw codecError;
+              while (videoEncoder.encodeQueueSize > 8) {
+                await new Promise((r) => window.setTimeout(r, 6));
+                if (codecError) throw codecError;
+              }
+              const tSec = f / fps;
+              renderFrameAt(tSec);
+              const frame = new VideoFrame(exportCanvas, {
+                timestamp: Math.round(f * (1_000_000 / fps)),
+                duration: frameDurationUs,
+              });
+              videoEncoder.encode(frame, { keyFrame: f % 60 === 0 });
+              frame.close();
+
+              if (f % 4 === 0 || f === totalFrames - 1) {
+                const pct = 10 + Math.round(((f + 1) / totalFrames) * 85);
+                setExportProgress(Math.min(95, pct));
+                await new Promise((r) => window.setTimeout(r, 0));
+              }
+            }
+
+            setExportStatus("جاري إنهاء ملف MP4...");
+            await Promise.all([videoEncoder.flush(), audioEncoder.flush()]);
+            if (codecError) throw codecError;
+            videoEncoder.close();
+            audioEncoder.close();
+            muxer.finalize();
+            mp4Blob = new Blob([muxerTarget.buffer], { type: "video/mp4" });
+          }
+        } catch (webCodecsErr) {
+          console.warn("[Reels WebCodecs Fallback]", webCodecsErr);
+          mp4Blob = null;
+        }
       }
 
-      setExportStatus(`جاري تسجيل الفيديو (${Math.round(totalDuration)} ثانية)...`);
-      recorder.start(250);
+      // 2. Fallback Path (for browsers without WebCodecs H.264/AAC): High-bitrate VP9 WebM + Chunked Server FFmpeg MP4
+      if (!mp4Blob) {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        exportCtx = new AudioCtx();
+        if (exportCtx.state === "suspended") {
+          await exportCtx.resume().catch(() => {});
+        }
 
-      const startPerf = performance.now();
-      const frameIntervalMs = 1000 / 30;
-      let nextFrameDue = startPerf + frameIntervalMs;
-      let lastUiProgress = 0;
-      let lastUiUpdatePerf = startPerf;
+        const audioDest = exportCtx.createMediaStreamDestination();
+        const keepAliveOsc = exportCtx.createOscillator();
+        const keepAliveGain = exportCtx.createGain();
+        keepAliveGain.gain.value = 0.0001;
+        keepAliveOsc.connect(keepAliveGain);
+        keepAliveGain.connect(audioDest);
+        keepAliveOsc.start();
 
-      await new Promise<void>((resolve) => {
-        let finished = false;
-        let rafId = 0;
-        let fallbackTimer = 0;
+        const testStream = exportCanvas.captureStream(0);
+        const testTrack = testStream.getVideoTracks()[0] as
+          | (MediaStreamTrack & { requestFrame?: () => void })
+          | undefined;
+        const supportsManualFrame = typeof testTrack?.requestFrame === "function";
 
-        const tick = () => {
-          if (finished) return;
-          const now = performance.now();
-          const elapsed = (now - startPerf) / 1000;
+        let canvasStream: MediaStream;
+        let videoTrack: (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+        if (supportsManualFrame) {
+          canvasStream = testStream;
+          videoTrack = testTrack;
+        } else {
+          testStream.getTracks().forEach((tr) => tr.stop());
+          canvasStream = exportCanvas.captureStream(30);
+          videoTrack = canvasStream.getVideoTracks()[0] as
+            | (MediaStreamTrack & { requestFrame?: () => void })
+            | undefined;
+        }
 
-          if (elapsed >= totalDuration) {
-            finished = true;
-            window.clearTimeout(fallbackTimer);
-            cancelAnimationFrame(rafId);
-            renderFrameAt(totalDuration);
-            setExportProgress(88);
-            window.setTimeout(resolve, 60);
-            return;
-          }
+        const combinedStream = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...audioDest.stream.getAudioTracks(),
+        ]);
 
-          if (now >= nextFrameDue - 2) {
-            renderFrameAt(elapsed);
-            while (nextFrameDue <= now) {
-              nextFrameDue += frameIntervalMs;
-            }
-            const pct = Math.min(88, Math.round((elapsed / totalDuration) * 88));
-            if (pct > lastUiProgress && now - lastUiUpdatePerf >= 220) {
-              lastUiProgress = pct;
-              lastUiUpdatePerf = now;
-              setExportProgress(pct);
-            }
-          }
+        // Prefer standard VP9/VP8 WebM over Chromium's non-standard H264-in-WebM for clean FFmpeg transcoding
+        const mimeCandidates = [
+          "video/webm;codecs=vp9,opus",
+          "video/webm;codecs=vp8,opus",
+          "video/webm;codecs=vp9",
+          "video/webm;codecs=vp8",
+          "video/webm",
+        ];
+        const supportedMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+        const recorder = new MediaRecorder(combinedStream, {
+          ...(supportedMime ? { mimeType: supportedMime } : {}),
+          videoBitsPerSecond: 14_000_000,
+        });
 
-          rafId = requestAnimationFrame(tick);
-          window.clearTimeout(fallbackTimer);
-          fallbackTimer = window.setTimeout(tick, 40);
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
         };
 
-        rafId = requestAnimationFrame(tick);
-        fallbackTimer = window.setTimeout(tick, 40);
-      });
-
-      try {
-        keepAliveOsc.stop();
-      } catch {}
-      recorder.stop();
-      const webmBlob = await recordingDonePromise;
-
-      setExportStatus("جاري التحويل عالي الثبات إلى MP4...");
-      setExportProgress(90);
-      transcodeTicker = window.setInterval(() => {
-        setExportProgress((p) => (p < 98 ? p + 1 : p));
-      }, 650);
-
-      const form = new FormData();
-      form.append("video", webmBlob, "reel.webm");
-      const convertController = new AbortController();
-      const convertTimeout = window.setTimeout(() => convertController.abort(), 150000);
-      let convertRes: Response | null = null;
-      try {
-        convertRes = await authFetch("/api/reels/convert-mp4", {
-          method: "POST",
-          body: form,
-          signal: convertController.signal,
+        const recordingDonePromise = new Promise<Blob>((resolve) => {
+          recorder.onstop = () => {
+            resolve(new Blob(chunks, { type: supportedMime || "video/webm" }));
+          };
         });
-      } finally {
-        window.clearTimeout(convertTimeout);
-      }
 
-      if (transcodeTicker) {
-        window.clearInterval(transcodeTicker);
-        transcodeTicker = null;
-      }
+        renderFrameAt(0);
+        if (supportsManualFrame) videoTrack?.requestFrame?.();
 
-      let downloadBlob = webmBlob;
-      let downloadExt = "webm";
+        const audioStart = exportCtx.currentTime + 0.08;
+        await scheduleTimelineAudioOnContext(exportCtx, audioDest, audioStart);
 
-      if (convertRes && convertRes.ok) {
-        downloadBlob = await convertRes.blob();
-        downloadExt = "mp4";
+        setExportStatus(`جاري تسجيل الفيديو بجودة FHD (${Math.round(totalDuration)} ثانية)...`);
+        recorder.start(250);
+
+        const startPerf = performance.now();
+        const frameIntervalMs = 1000 / 30;
+        let nextFrameDue = startPerf + frameIntervalMs;
+        let lastUiProgress = 0;
+        let lastUiUpdatePerf = startPerf;
+
+        await new Promise<void>((resolve) => {
+          let finished = false;
+          let rafId = 0;
+          let fallbackTimer = 0;
+
+          const tick = () => {
+            if (finished) return;
+            const now = performance.now();
+            const elapsed = (now - startPerf) / 1000;
+
+            if (elapsed >= totalDuration) {
+              finished = true;
+              window.clearTimeout(fallbackTimer);
+              cancelAnimationFrame(rafId);
+              renderFrameAt(totalDuration);
+              if (supportsManualFrame) videoTrack?.requestFrame?.();
+              setExportProgress(72);
+              window.setTimeout(resolve, 60);
+              return;
+            }
+
+            if (now >= nextFrameDue - 2) {
+              renderFrameAt(elapsed);
+              if (supportsManualFrame) videoTrack?.requestFrame?.();
+              while (nextFrameDue <= now) {
+                nextFrameDue += frameIntervalMs;
+              }
+              const pct = Math.min(72, Math.round((elapsed / totalDuration) * 72));
+              if (pct > lastUiProgress && now - lastUiUpdatePerf >= 220) {
+                lastUiProgress = pct;
+                lastUiUpdatePerf = now;
+                setExportProgress(pct);
+              }
+            }
+
+            rafId = requestAnimationFrame(tick);
+            window.clearTimeout(fallbackTimer);
+            fallbackTimer = window.setTimeout(tick, 40);
+          };
+
+          rafId = requestAnimationFrame(tick);
+          fallbackTimer = window.setTimeout(tick, 40);
+        });
+
+        try {
+          keepAliveOsc.stop();
+        } catch {}
+        recorder.stop();
+        const webmBlob = await recordingDonePromise;
+
+        setExportStatus("جاري التحويل إلى MP4 بدقة FHD على الخادم...");
+        setExportProgress(75);
+
+        // Use chunked upload (> 4MB per chunk) so Cloud Run 32MB request limits never block conversion
+        const CHUNK_SIZE = 4 * 1024 * 1024;
+        if (webmBlob.size <= 10 * 1024 * 1024) {
+          const form = new FormData();
+          form.append("video", webmBlob, "reel.webm");
+          transcodeTicker = window.setInterval(() => {
+            setExportProgress((p) => (p < 97 ? p + 1 : p));
+          }, 550);
+          const convertRes = await authFetch("/api/reels/convert-mp4", {
+            method: "POST",
+            body: form,
+          });
+          if (!convertRes.ok) {
+            const errJson = await convertRes.json().catch(() => ({}));
+            throw new Error(errJson?.error || "تعذر تحويل الفيديو إلى MP4 على الخادم.");
+          }
+          mp4Blob = await convertRes.blob();
+        } else {
+          const initRes = await authFetch("/api/reels/convert-mp4/init", { method: "POST" });
+          const initJson = await initRes.json().catch(() => ({}));
+          if (!initRes.ok || !initJson?.uploadId) {
+            throw new Error(initJson?.error || "تعذر بدء رفع الفيديو للتحويل إلى MP4.");
+          }
+          const uploadId: string = initJson.uploadId;
+          const totalChunks = Math.ceil(webmBlob.size / CHUNK_SIZE);
+          for (let c = 0; c < totalChunks; c++) {
+            const slice = webmBlob.slice(c * CHUNK_SIZE, Math.min(webmBlob.size, (c + 1) * CHUNK_SIZE));
+            const chunkForm = new FormData();
+            chunkForm.append("uploadId", uploadId);
+            chunkForm.append("chunk", slice, `part_${c}.webm`);
+            const chunkRes = await authFetch("/api/reels/convert-mp4/chunk", {
+              method: "POST",
+              body: chunkForm,
+            });
+            if (!chunkRes.ok) {
+              const errJson = await chunkRes.json().catch(() => ({}));
+              throw new Error(errJson?.error || "تعذر رفع جزء من الفيديو أثناء التحويل إلى MP4.");
+            }
+            setExportProgress(75 + Math.round(((c + 1) / totalChunks) * 15));
+          }
+          transcodeTicker = window.setInterval(() => {
+            setExportProgress((p) => (p < 98 ? p + 1 : p));
+          }, 600);
+          const finishRes = await authFetch("/api/reels/convert-mp4/finish", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ uploadId }),
+          });
+          if (!finishRes.ok) {
+            const errJson = await finishRes.json().catch(() => ({}));
+            throw new Error(errJson?.error || "تعذر إتمام تحويل الفيديو إلى MP4.");
+          }
+          mp4Blob = await finishRes.blob();
+        }
+
+        if (transcodeTicker) {
+          window.clearInterval(transcodeTicker);
+          transcodeTicker = null;
+        }
       }
 
       setExportProgress(100);
-      const url = URL.createObjectURL(downloadBlob);
+      const url = URL.createObjectURL(mp4Blob);
       const a = document.createElement("a");
       a.href = url;
       const safeFolder = (folderName || "library").replace(/[^\w\u0600-\u06FF-]+/g, "_");
-      a.download = `reel_${safeFolder}.${downloadExt}`;
+      a.download = `reel_${safeFolder}.mp4`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      setExportStatus("تم تنزيل الفيديو بنجاح!");
+      setExportStatus("تم تنزيل الفيديو بصيغة MP4 بدقة 1080×1920 FHD بنجاح!");
     } catch (err: any) {
       if (transcodeTicker) window.clearInterval(transcodeTicker);
       console.error("[Reels Export Error]", err);
       setExportError(err?.message || "حدث خطأ أثناء إنشاء الفيديو.");
     } finally {
       setIsExporting(false);
-      exportCtx.close().catch(() => {});
+      if (exportCtx) {
+        exportCtx.close().catch(() => {});
+      }
     }
   };
 
@@ -3401,7 +5009,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           templateId,
           voiceWithArticle,
           distractorSource,
-          currentAiBank
+          currentAiBank,
+          optionCount
         );
         return { ...q, options, correctIndex };
       })
@@ -3410,7 +5019,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   const handleRedistributeAllOptions = () => {
     setQuestions((prev) =>
-      assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, distractorSource, currentAiBank)
+      assignOptionsBatch(prev, sourceCards, templateId, voiceWithArticle, distractorSource, currentAiBank, optionCount)
     );
   };
 
@@ -3563,43 +5172,72 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {PART_LABELS.map((p) => {
                       const isSel = selectedParts.includes(p.key);
-                      const isHiddenBranding =
-                        (p.key === "logo" && !showLogoInVideo) ||
-                        (p.key === "contact" && !showContactInVideo) ||
-                        (p.key === "footer" && !showFooter);
+                      const isVisible = isPartVisible(p.key);
                       return (
-                        <button
+                        <div
                           key={p.key}
-                          type="button"
-                          onClick={(e) => {
-                            if (p.key === "logo" && !showLogoInVideo) setShowLogoInVideo(true);
-                            if (p.key === "contact" && !showContactInVideo) setShowContactInVideo(true);
-                            if (p.key === "footer" && !showFooter) setShowFooter(true);
-                            if (showOutro && previewTimeRef.current >= quizDuration) {
-                              setIsPlaying(false);
-                              setPreviewTime(0);
-                            }
-                            const additive = isMultiSelectMode || e.shiftKey || e.ctrlKey || e.metaKey;
-                            if (additive) {
-                              setSelectedParts((prev) =>
-                                prev.includes(p.key) ? prev.filter((k) => k !== p.key) : [...prev, p.key]
-                              );
-                            } else {
-                              setSelectedParts([p.key]);
-                            }
-                          }}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-black border transition-colors cursor-pointer ${
-                            isSel
+                          className={`inline-flex items-center rounded-lg border text-xs font-black overflow-hidden transition-colors ${
+                            isSel && isVisible
                               ? "bg-sky-500 border-sky-400 text-white"
-                              : isHiddenBranding
-                                ? "bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-200 hover:bg-slate-800"
-                                : "bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800"
+                              : !isVisible
+                                ? "bg-slate-900/70 border-slate-800 text-slate-500"
+                                : "bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-800"
                           }`}
                         >
-                          {p.label}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              if (!isVisible) setPartVisible(p.key, true);
+                              if (
+                                (introDuration > 0 && previewTimeRef.current < introDuration) ||
+                                (showOutro && previewTimeRef.current >= quizEnd)
+                              ) {
+                                setIsPlaying(false);
+                                setPreviewTime(introDuration);
+                              }
+                              const additive = isMultiSelectMode || e.shiftKey || e.ctrlKey || e.metaKey;
+                              if (additive) {
+                                setSelectedParts((prev) =>
+                                  prev.includes(p.key) ? prev.filter((k) => k !== p.key) : [...prev, p.key]
+                                );
+                              } else {
+                                setSelectedParts([p.key]);
+                              }
+                            }}
+                            className={`px-2.5 py-1.5 cursor-pointer ${!isVisible ? "line-through opacity-75" : ""}`}
+                          >
+                            {p.label}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPartVisible(p.key, !isVisible)}
+                            title={isVisible ? `إخفاء ${p.label}` : `إظهار ${p.label}`}
+                            aria-label={isVisible ? `إخفاء ${p.label}` : `إظهار ${p.label}`}
+                            className={`px-1.5 py-1.5 border-r cursor-pointer transition-colors ${
+                              isSel && isVisible
+                                ? "border-sky-400/50 hover:bg-sky-600 text-white"
+                                : "border-slate-700/70 hover:bg-slate-700 text-slate-400 hover:text-white"
+                            }`}
+                          >
+                            {isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5 text-rose-400" />}
+                          </button>
+                        </div>
                       );
                     })}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowTopHud((v) => !v)}
+                      title="إظهار أو إخفاء شريط التقدم ورقم السؤال العلوي"
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border flex items-center gap-1 transition-colors cursor-pointer ${
+                        showTopHud
+                          ? "bg-slate-800/80 border-slate-700 text-slate-200 hover:bg-slate-800"
+                          : "bg-slate-900/70 border-slate-800 text-slate-500 hover:text-slate-300"
+                      }`}
+                    >
+                      {showTopHud ? <Eye className="w-3.5 h-3.5 text-sky-400" /> : <EyeOff className="w-3.5 h-3.5 text-rose-400" />}
+                      <span className={!showTopHud ? "line-through" : ""}>الشريط العلوي</span>
+                    </button>
 
                     <button
                       type="button"
@@ -3617,24 +5255,95 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const visibleKeys = PART_LABELS.filter(
-                          (p) =>
-                            (p.key !== "logo" || showLogoInVideo) &&
-                            (p.key !== "contact" || showContactInVideo) &&
-                            (p.key !== "footer" || showFooter)
-                        ).map((p) => p.key);
+                        const visibleKeys = PART_LABELS.filter((p) => isPartVisible(p.key)).map((p) => p.key);
+                        if (visibleKeys.length === 0) return;
                         setSelectedParts((prev) =>
-                          prev.length === visibleKeys.length ? [visibleKeys[1]] : visibleKeys
+                          prev.length === visibleKeys.length ? [visibleKeys[0]] : visibleKeys
                         );
                       }}
                       className="px-2.5 py-1.5 rounded-lg text-[11px] font-black border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
                     >
-                      {selectedParts.length >= 6 ? "عنصر واحد" : "تحديد الكل"}
+                      {selectedParts.length >= 4 ? "عنصر واحد" : "تحديد الكل"}
                     </button>
                   </div>
 
                   {primarySelectedPart && (
                     <div className="space-y-2.5 pt-2 border-t border-slate-800">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[11px] font-black text-sky-300">
+                          تعديل: {PART_LABELS.find((p) => p.key === primarySelectedPart)?.label}
+                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {primarySelectedPart === "options" && (
+                            <div className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-900 overflow-hidden">
+                              {[2, 3, 4].map((cnt) => (
+                                <button
+                                  key={cnt}
+                                  type="button"
+                                  onClick={() => handleChangeOptionCount(cnt)}
+                                  className={`px-2 py-1 text-[11px] font-black cursor-pointer transition-colors ${
+                                    optionCount === cnt
+                                      ? "bg-sky-500 text-white"
+                                      : "text-slate-400 hover:text-white hover:bg-slate-800"
+                                  }`}
+                                >
+                                  {cnt} خيارات
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {primarySelectedPart === "wordImage" && (
+                            <button
+                              type="button"
+                              onClick={() => setTransparentImageBg((v) => !v)}
+                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer transition-colors ${
+                                !transparentImageBg
+                                  ? "bg-sky-500/20 border-sky-400 text-sky-300"
+                                  : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                              }`}
+                            >
+                              {transparentImageBg ? "ستروك أبيض: ملغي" : "ستروك أبيض: مفعّل"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setPartVisible(primarySelectedPart, false)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                          >
+                            <EyeOff className="w-3.5 h-3.5" />
+                            <span>إخفاء العنصر</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {primarySelectedPart === "header" && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-slate-400 shrink-0">نص العنوان:</span>
+                          <input
+                            type="text"
+                            value={customHeaders[templateId] || ""}
+                            onChange={(e) =>
+                              setCustomHeaders((prev) => ({ ...prev, [templateId]: e.target.value }))
+                            }
+                            placeholder={
+                              templateId === "quiz_ar_to_de" ? "شنو اسمها بالألمانية؟" : "ما معنى هذه الكلمة؟"
+                            }
+                            className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                          />
+                          {(customHeaders[templateId] || "").trim() && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCustomHeaders((prev) => ({ ...prev, [templateId]: "" }))
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-black cursor-pointer shrink-0"
+                            >
+                              افتراضي
+                            </button>
+                          )}
+                        </div>
+                      )}
+
                       <div className="flex items-center gap-3">
                         <span className="text-xs font-bold text-slate-400 w-14 shrink-0">الحجم:</span>
                         <input
@@ -3765,22 +5474,64 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   )}
                 </div>
 
-                {/* Presets Box */}
+                {/* Presets & Share Box */}
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                  <input
+                    ref={presetFileInputRef}
+                    type="file"
+                    accept=".json,.reelpreset.json,application/json"
+                    onChange={handleImportPresetFile}
+                    className="hidden"
+                  />
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-xs font-black text-slate-200">البريسيتات المحفوظة للترتيب</span>
+                    <span className="text-xs font-black text-slate-200">البريسيتات ومشاركة الترتيب والقياسات</span>
                     {!isAddingPreset ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewPresetName(`ترتيب ${layoutPresets.length + 1}`);
-                          setIsAddingPreset(true);
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-black flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <BookmarkPlus className="w-3.5 h-3.5" />
-                        <span>حفظ الترتيب كـ بريسيت</span>
-                      </button>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewPresetName(`ترتيب ${layoutPresets.length + 1}`);
+                            setIsAddingPreset(true);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <BookmarkPlus className="w-3.5 h-3.5" />
+                          <span>حفظ الترتيب</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPresetCode()}
+                          title="نسخ كود الترتيب والقياسات الحالي لمشاركته"
+                          className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          <span>مشاركة الحالي</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPresetFile()}
+                          title="تصدير البريست الحالي كملف"
+                          className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-black flex items-center gap-1 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5 text-sky-400" />
+                          <span>ملف</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowImportPresetBox((v) => !v);
+                            setImportPresetError(null);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-black flex items-center gap-1.5 cursor-pointer ${
+                            showImportPresetBox
+                              ? "bg-indigo-500/25 border-indigo-400 text-indigo-200"
+                              : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                          }`}
+                        >
+                          <Upload className="w-3.5 h-3.5 text-indigo-400" />
+                          <span>استيراد بريست</span>
+                        </button>
+                      </div>
                     ) : (
                       <div className="flex items-center gap-1.5 flex-1 justify-end">
                         <input
@@ -3813,9 +5564,68 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     )}
                   </div>
 
+                  {presetShareNotice && (
+                    <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-3 py-1.5 text-[11px] font-black text-emerald-300 flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>{presetShareNotice}</span>
+                    </div>
+                  )}
+
+                  {showImportPresetBox && (
+                    <div className="rounded-xl border border-indigo-500/40 bg-slate-900/80 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[11px] font-black text-indigo-200">
+                          الصق كود البريست (ND-PRESET:...) أو ارفع ملف البريست
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => presetFileInputRef.current?.click()}
+                          className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-black text-slate-200 flex items-center gap-1 cursor-pointer"
+                        >
+                          <Upload className="w-3 h-3 text-indigo-400" />
+                          <span>رفع ملف .json</span>
+                        </button>
+                      </div>
+                      <textarea
+                        rows={2}
+                        dir="ltr"
+                        value={importPresetText}
+                        onChange={(e) => {
+                          setImportPresetText(e.target.value);
+                          if (importPresetError) setImportPresetError(null);
+                        }}
+                        placeholder="ND-PRESET:..."
+                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] font-mono text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                      {importPresetError && (
+                        <p className="text-[11px] font-bold text-rose-300">{importPresetError}</p>
+                      )}
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowImportPresetBox(false);
+                            setImportPresetError(null);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-black cursor-pointer"
+                        >
+                          إغلاق
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!importPresetText.trim()}
+                          onClick={() => handleImportPresetSubmit()}
+                          className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black cursor-pointer disabled:opacity-50"
+                        >
+                          تطبيق وحفظ البريست
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {layoutPresets.length === 0 ? (
                     <p className="text-[11px] font-bold text-slate-500">
-                      لا توجد بريسيتات محفوظة بعد. عدّل أماكن العناصر على الفيديو ثم اضغط حفظ كـ بريسيت.
+                      لا توجد بريسيتات محفوظة بعد. عدّل أماكن وقياسات العناصر ثم اضغط حفظ أو مشاركة الحالي.
                     </p>
                   ) : (
                     <div className="flex items-center gap-2 flex-wrap">
@@ -3834,6 +5644,22 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                             className="px-3 py-1.5 cursor-pointer"
                           >
                             {preset.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyPresetCode(preset)}
+                            title="نسخ كود البريست للمشاركة"
+                            className="px-2 py-1.5 border-r border-slate-700/80 hover:bg-sky-500/25 hover:text-sky-200 cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadPresetFile(preset)}
+                            title="تصدير البريست كملف"
+                            className="px-2 py-1.5 border-r border-slate-700/80 hover:bg-indigo-500/25 hover:text-indigo-200 cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
                           </button>
                           <button
                             type="button"
@@ -3857,15 +5683,33 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                 {/* Distractor Generation Mode */}
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-xs font-black text-slate-200">مصدر الخيارات التمويهية</span>
-                    <button
-                      type="button"
-                      onClick={handleRedistributeAllOptions}
-                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black flex items-center gap-1 cursor-pointer"
-                    >
-                      <Dices className="w-3.5 h-3.5 text-sky-400" />
-                      <span>إعادة توزيع الخيارات</span>
-                    </button>
+                    <span className="text-xs font-black text-slate-200">عدد ومصدر الخيارات النصية</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-900 overflow-hidden">
+                        {[2, 3, 4].map((cnt) => (
+                          <button
+                            key={cnt}
+                            type="button"
+                            onClick={() => handleChangeOptionCount(cnt)}
+                            className={`px-2.5 py-1 text-[11px] font-black cursor-pointer transition-colors ${
+                              optionCount === cnt
+                                ? "bg-sky-500 text-white"
+                                : "text-slate-400 hover:text-white hover:bg-slate-800"
+                            }`}
+                          >
+                            {cnt} خيارات
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRedistributeAllOptions}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                      >
+                        <Dices className="w-3.5 h-3.5 text-sky-400" />
+                        <span>إعادة توزيع</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -4181,25 +6025,155 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   )}
                 </div>
 
-                {/* Theme & Font & Handle */}
+                {/* Theme (10 Palettes) & Answer Card Styles (10 Styles) & Font & Handle */}
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
                   <div>
-                    <label className="block text-xs font-black text-slate-300 mb-2">تصميم الفيديو</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(Object.keys(REEL_THEMES) as ReelThemeId[]).map((tId) => (
-                        <button
-                          key={tId}
-                          type="button"
-                          onClick={() => setThemeId(tId)}
-                          className={`px-3 py-2 rounded-xl text-xs font-black border transition-all cursor-pointer ${
-                            themeId === tId
-                              ? "border-sky-500 bg-sky-500/20 text-sky-300"
-                              : "border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800"
-                          }`}
-                        >
-                          {REEL_THEMES[tId].label}
-                        </button>
-                      ))}
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-xs font-black text-slate-300">الألوان والثيمات (10 ستايلات)</label>
+                      <span className="text-[10px] font-bold text-slate-500">
+                        {REEL_THEMES[themeId].code} — {REEL_THEMES[themeId].label}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {(Object.keys(REEL_THEMES) as ReelThemeId[]).map((tId) => {
+                        const th = REEL_THEMES[tId];
+                        const active = themeId === tId;
+                        return (
+                          <button
+                            key={tId}
+                            type="button"
+                            onClick={() => setThemeId(tId)}
+                            className={`p-2 rounded-xl border text-right transition-all cursor-pointer flex flex-col gap-1.5 ${
+                              active
+                                ? "border-sky-400 bg-sky-500/15 ring-1 ring-sky-400/50"
+                                : "border-slate-800 bg-slate-900/90 hover:bg-slate-800"
+                            }`}
+                          >
+                            <div
+                              className="w-full h-7 rounded-lg flex items-center justify-between px-2 border border-white/10"
+                              style={{ background: `linear-gradient(135deg, ${th.bgTop}, ${th.bgBottom})` }}
+                            >
+                              <span
+                                className="w-3.5 h-3.5 rounded-full shadow-sm"
+                                style={{ backgroundColor: th.accent }}
+                              />
+                              <span
+                                className="text-[10px] font-black"
+                                style={{ color: th.textPrimary }}
+                              >
+                                {th.code}
+                              </span>
+                            </div>
+                            <span
+                              className={`text-[11px] font-black truncate ${
+                                active ? "text-sky-300" : "text-slate-300"
+                              }`}
+                            >
+                              {th.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-xs font-black text-slate-300">شكل بطاقات الخيارات (10 أنماط)</label>
+                      <span className="text-[10px] font-bold text-slate-500">
+                        {REEL_OPTION_STYLES.find((s) => s.id === optionCardStyle)?.code} —{" "}
+                        {REEL_OPTION_STYLES.find((s) => s.id === optionCardStyle)?.label}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {REEL_OPTION_STYLES.map((st) => {
+                        const active = optionCardStyle === st.id;
+                        const activeTheme = REEL_THEMES[themeId];
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => setOptionCardStyle(st.id)}
+                            className={`p-2 rounded-xl border text-right transition-all cursor-pointer flex flex-col gap-1.5 ${
+                              active
+                                ? "border-cyan-400 bg-cyan-500/15 ring-1 ring-cyan-400/50"
+                                : "border-slate-800 bg-slate-900/90 hover:bg-slate-800"
+                            }`}
+                          >
+                            <div
+                              dir="ltr"
+                              className={`w-full h-8 px-2 flex items-center gap-1.5 relative overflow-hidden ${
+                                st.id === "card_02" || st.id === "card_10"
+                                  ? "rounded-full"
+                                  : st.id === "card_09"
+                                    ? "rounded"
+                                    : "rounded-lg"
+                              } ${
+                                st.id === "card_04" || st.id === "card_08"
+                                  ? "border-0"
+                                  : "border"
+                              }`}
+                              style={{
+                                backgroundColor: "#141B36",
+                                borderColor: "rgba(255,255,255,0.22)",
+                              }}
+                            >
+                              {st.id === "card_04" && (
+                                <span
+                                  className="w-1 h-5 rounded-full shrink-0"
+                                  style={{ backgroundColor: activeTheme.accent }}
+                                />
+                              )}
+                              {st.id === "card_08" && (
+                                <span
+                                  className="absolute bottom-0 left-0 right-0 h-[2px]"
+                                  style={{
+                                    background: `linear-gradient(to right, ${activeTheme.accent} 32%, rgba(255,255,255,0.2) 32%)`,
+                                  }}
+                                />
+                              )}
+                              <span
+                                className={`text-[10px] font-black w-4 h-4 flex items-center justify-center shrink-0 ${
+                                  st.id === "card_03"
+                                    ? "rounded-full border"
+                                    : st.id === "card_09"
+                                      ? "rounded-[2px] border"
+                                      : st.id === "card_05"
+                                        ? "rounded-[4px]"
+                                        : st.id === "card_07"
+                                          ? "rounded-[4px] bg-white/15"
+                                          : ""
+                                }`}
+                                style={{
+                                  borderColor:
+                                    st.id === "card_03" || st.id === "card_09"
+                                      ? activeTheme.accent
+                                      : undefined,
+                                  backgroundColor:
+                                    st.id === "card_05" ? activeTheme.accent : undefined,
+                                  color:
+                                    st.id === "card_05"
+                                      ? activeTheme.badgeText
+                                      : activeTheme.accent,
+                                }}
+                              >
+                                1
+                              </span>
+                              {st.id === "card_02" && (
+                                <span className="w-[1px] h-4 bg-white/30 shrink-0" />
+                              )}
+                              <span className="h-1.5 flex-1 rounded-full bg-white/25" />
+                            </div>
+                            <span
+                              className={`text-[10px] font-black truncate ${
+                                active ? "text-cyan-300" : "text-slate-300"
+                              }`}
+                            >
+                              {st.code} {st.label}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -4225,16 +6199,46 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <label className="block text-xs font-black text-slate-300 mb-1.5">اسم صفحتك</label>
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={pageHandle}
-                        onChange={(e) => setPageHandle(e.target.value)}
-                        placeholder="@deutsch_page"
-                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
-                      />
+                    <div className="space-y-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <label className="block text-xs font-black text-slate-300">نص السؤال / العنوان</label>
+                          {(customHeaders[templateId] || "").trim() && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCustomHeaders((prev) => ({ ...prev, [templateId]: "" }))
+                              }
+                              className="text-[11px] font-black text-sky-400 hover:text-sky-300 cursor-pointer"
+                            >
+                              استعادة الافتراضي
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={customHeaders[templateId] || ""}
+                          onChange={(e) =>
+                            setCustomHeaders((prev) => ({ ...prev, [templateId]: e.target.value }))
+                          }
+                          placeholder={
+                            templateId === "quiz_ar_to_de" ? "شنو اسمها بالألمانية؟" : "ما معنى هذه الكلمة؟"
+                          }
+                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-black text-slate-300 mb-1.5">اسم صفحتك</label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={pageHandle}
+                          onChange={(e) => setPageHandle(e.target.value)}
+                          placeholder="@deutsch_page"
+                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex flex-col justify-end gap-2">
@@ -4257,11 +6261,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                         className={`w-full px-3 py-1.5 rounded-xl border text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer ${
                           transparentImageBg
                             ? "bg-sky-500/20 border-sky-500 text-sky-300"
-                            : "bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200"
+                            : "bg-amber-500/15 border-amber-400/60 text-amber-200 hover:bg-amber-500/20"
                         }`}
                       >
                         {transparentImageBg && <Check className="w-3.5 h-3.5" />}
-                        <span>{transparentImageBg ? "PNG شفاف (بدون خلفية بيضاء)" : "إطار أبيض خلف الصور"}</span>
+                        <span>{transparentImageBg ? "بدون ستروك / إطار أبيض حول الصور" : "ستروك / إطار أبيض حول الصور (مفعّل)"}</span>
                       </button>
                     </div>
                   </div>
@@ -4405,6 +6409,234 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     </div>
                   </div>
 
+                  {/* Optional Opening Intro Slide (Series + Title + Search Image + Logo) */}
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-3">
+                    <input
+                      ref={introFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleIntroFileUpload}
+                      className="hidden"
+                    />
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !showIntro;
+                          setShowIntro(next);
+                          if (next && activeItems.length > 0) {
+                            setIsPlaying(false);
+                            setPreviewTime(0);
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-black flex items-center gap-2 cursor-pointer ${
+                          showIntro
+                            ? "bg-sky-500/20 border-sky-400 text-sky-300"
+                            : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{showIntro ? "شريحة المقدمة الاختيارية مفعّلة" : "تفعيل شريحة المقدمة الاختيارية"}</span>
+                      </button>
+
+                      {showIntro && activeItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPlaying(false);
+                            setPreviewTime(0);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-black cursor-pointer"
+                        >
+                          معاينة المقدمة
+                        </button>
+                      )}
+                    </div>
+
+                    {showIntro && (
+                      <div className="space-y-3 pt-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-black text-slate-300 mb-1">
+                              اسم الموضوع (العنوان الكبير)
+                            </label>
+                            <input
+                              type="text"
+                              value={introTitle}
+                              onChange={(e) => setIntroTitle(e.target.value)}
+                              placeholder={folderName || "مثال: الفواكه"}
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-black text-slate-400 mb-1">مدة المقدمة</label>
+                            <div className="grid grid-cols-4 gap-1">
+                              {[1, 1.5, 2, 3].map((sec) => (
+                                <button
+                                  key={sec}
+                                  type="button"
+                                  onClick={() => setIntroSec(sec)}
+                                  className={`py-1.5 rounded-lg text-xs font-black border cursor-pointer ${
+                                    introSec === sec
+                                      ? "bg-sky-500/25 border-sky-400 text-sky-300"
+                                      : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
+                                  }`}
+                                >
+                                  {sec}ث
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-black text-slate-400 mb-1">
+                              السطر العلوي (السلسلة)
+                            </label>
+                            <input
+                              type="text"
+                              value={introSeriesTitle}
+                              onChange={(e) => setIntroSeriesTitle(e.target.value)}
+                              placeholder="سلسلة المفردات الألمانية"
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-black text-slate-400 mb-1">
+                              الكلمة الفرعية
+                            </label>
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={introSubtitle}
+                              onChange={(e) => setIntroSubtitle(e.target.value)}
+                              placeholder="Wortschatz"
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Intro Image Picker via Search or Upload */}
+                        <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[11px] font-black text-slate-300">صورة المقدمة (من البحث)</span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setIntroTransparentBg((v) => !v)}
+                                className={`px-2.5 py-1 rounded-md border text-[10px] font-black cursor-pointer ${
+                                  introTransparentBg
+                                    ? "bg-sky-500/20 border-sky-500 text-sky-300"
+                                    : "bg-amber-500/15 border-amber-400/60 text-amber-200 hover:bg-amber-500/20"
+                                }`}
+                              >
+                                {introTransparentBg ? "بدون ستروك أبيض" : "ستروك / إطار أبيض (مفعّل)"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => introFileInputRef.current?.click()}
+                                className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-black text-slate-200 flex items-center gap-1 cursor-pointer"
+                              >
+                                <Upload className="w-3 h-3 text-sky-400" />
+                                <span>رفع</span>
+                              </button>
+                              {introImageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setIntroImageUrl("")}
+                                  className="px-2 py-1 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-[10px] font-black text-rose-300 cursor-pointer"
+                                >
+                                  حذف
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {introImageUrl && (
+                              <img
+                                src={introImageUrl}
+                                alt="صورة المقدمة"
+                                className="w-10 h-10 rounded-lg object-cover bg-white border border-slate-700 shrink-0"
+                              />
+                            )}
+                            <input
+                              type="text"
+                              value={introSearchQuery}
+                              onChange={(e) => setIntroSearchQuery(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleSearchIntroImages();
+                                }
+                              }}
+                              placeholder="ابحث عن صورة (مثال: Avocado, Obst, فواكه)..."
+                              className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                            />
+                            <button
+                              type="button"
+                              disabled={isSearchingIntroImages || !introSearchQuery.trim()}
+                              onClick={() => handleSearchIntroImages()}
+                              className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                            >
+                              {isSearchingIntroImages ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Search className="w-3.5 h-3.5" />
+                              )}
+                              <span>بحث</span>
+                            </button>
+                          </div>
+
+                          {introSearchError && (
+                            <p className="text-[11px] font-bold text-rose-300">{introSearchError}</p>
+                          )}
+
+                          {introSearchResults.length > 0 && (
+                            <div className="grid grid-cols-5 gap-1.5 max-h-40 overflow-y-auto pt-1">
+                              {introSearchResults.map((imgItem) => {
+                                const selected = introImageUrl === imgItem.full;
+                                return (
+                                  <button
+                                    key={imgItem.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setIntroImageUrl(imgItem.full);
+                                      if (activeItems.length > 0) {
+                                        setIsPlaying(false);
+                                        setPreviewTime(0);
+                                      }
+                                    }}
+                                    className={`relative aspect-square rounded-lg overflow-hidden border transition-all cursor-pointer bg-white ${
+                                      selected
+                                        ? "border-sky-400 ring-2 ring-sky-400"
+                                        : "border-slate-700 hover:border-sky-400/70"
+                                    }`}
+                                  >
+                                    <img
+                                      src={imgItem.thumb}
+                                      alt=""
+                                      loading="lazy"
+                                      className="w-full h-full object-cover"
+                                    />
+                                    {selected && (
+                                      <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-sky-500 text-white flex items-center justify-center">
+                                        <Check className="w-2.5 h-2.5" />
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Optional Ending Outro Slide */}
                   <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-3">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -4426,7 +6658,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                           type="button"
                           onClick={() => {
                             setIsPlaying(false);
-                            setPreviewTime(quizDuration + 0.35);
+                            setPreviewTime(quizEnd + 0.35);
                           }}
                           className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-black cursor-pointer"
                         >
@@ -4436,37 +6668,181 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                     </div>
 
                     {showOutro && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                        <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-black text-slate-400 mb-1">
-                            عبارة شريحة النهاية
-                          </label>
-                          <input
-                            type="text"
-                            value={outroTitle}
-                            onChange={(e) => setOutroTitle(e.target.value)}
-                            placeholder="تواصل معنا عبر واتساب"
-                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-                          />
+                      <div className="space-y-3 pt-1">
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <label className="block text-[11px] font-black text-slate-300">
+                              أشكال شريحة النهاية (8 ستايلات)
+                            </label>
+                            <span className="text-[11px] font-bold text-amber-300">
+                              {REEL_OUTRO_STYLES.find((s) => s.id === outroStyle)?.code}{" "}
+                              {REEL_OUTRO_STYLES.find((s) => s.id === outroStyle)?.label}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-2">
+                            {REEL_OUTRO_STYLES.map((st) => {
+                              const active = outroStyle === st.id;
+                              const activeTheme = REEL_THEMES[themeId];
+                              return (
+                                <button
+                                  key={st.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setOutroStyle(st.id);
+                                    if (activeItems.length > 0) {
+                                      setIsPlaying(false);
+                                      setPreviewTime(quizEnd + 0.35);
+                                    }
+                                  }}
+                                  className={`flex flex-col items-center gap-1.5 p-1.5 rounded-xl border transition-all cursor-pointer ${
+                                    active
+                                      ? "border-amber-400 bg-amber-500/15 ring-1 ring-amber-400/50"
+                                      : "border-slate-800 bg-slate-950/90 hover:bg-slate-800"
+                                  }`}
+                                >
+                                  <div
+                                    className="w-full h-16 rounded-lg relative flex flex-col items-center justify-center p-1.5 overflow-hidden border border-white/10"
+                                    style={{
+                                      background: `linear-gradient(180deg, ${activeTheme.bgTop}, ${activeTheme.bgBottom})`,
+                                    }}
+                                  >
+                                    {st.id === "outro_04" && (
+                                      <span
+                                        className="absolute left-2 top-2.5 bottom-2.5 w-[2px] rounded-full"
+                                        style={{ backgroundColor: activeTheme.accent }}
+                                      />
+                                    )}
+                                    {st.id === "outro_06" && (
+                                      <>
+                                        <span
+                                          className="absolute left-2 top-2 w-2.5 h-2.5 border-l border-t"
+                                          style={{ borderColor: activeTheme.accent }}
+                                        />
+                                        <span
+                                          className="absolute right-2 bottom-2 w-2.5 h-2.5 border-r border-b"
+                                          style={{ borderColor: activeTheme.accent }}
+                                        />
+                                      </>
+                                    )}
+
+                                    <div
+                                      className={`w-full flex flex-col items-center justify-center gap-1 ${
+                                        st.id === "outro_02"
+                                          ? "rounded-lg border px-1.5 py-2 bg-white/10"
+                                          : st.id === "outro_03"
+                                            ? "rounded border px-1.5 py-2 bg-white"
+                                            : ""
+                                      }`}
+                                      style={{
+                                        borderColor:
+                                          st.id === "outro_02" || st.id === "outro_03"
+                                            ? activeTheme.cardBorder
+                                            : undefined,
+                                      }}
+                                    >
+                                      <div
+                                        className={`flex items-center justify-center ${
+                                          st.id === "outro_05"
+                                            ? "w-10 h-5 rounded bg-white"
+                                            : st.id === "outro_08"
+                                              ? "w-10 h-5 rounded-full bg-white"
+                                              : "w-7 h-3"
+                                        }`}
+                                      >
+                                        <span
+                                          className={`w-4 h-1.5 rounded-sm ${
+                                            st.id === "outro_03" || st.id === "outro_05" || st.id === "outro_08"
+                                              ? "bg-slate-800"
+                                              : activeTheme.isLight
+                                                ? "bg-slate-800"
+                                                : "bg-white/90"
+                                          }`}
+                                        />
+                                      </div>
+
+                                      {st.id === "outro_04" ? (
+                                        <div className="flex flex-col items-center gap-0.5 w-full">
+                                          <span className="w-8 h-1.5 rounded-full border border-white/35" />
+                                          <span className="w-8 h-1.5 rounded-full border border-white/35" />
+                                        </div>
+                                      ) : st.id === "outro_07" ? (
+                                        <div className="w-11 h-4 rounded bg-white flex flex-col items-center justify-center gap-0.5">
+                                          <span className="w-6 h-0.5 rounded-full bg-slate-800" />
+                                          <span className="w-7 h-0.5 rounded-full bg-emerald-600" />
+                                        </div>
+                                      ) : (
+                                        <>
+                                          <span
+                                            className="w-3 h-[1.5px] rounded-full"
+                                            style={{ backgroundColor: activeTheme.accent }}
+                                          />
+                                          <span
+                                            className={`w-7 h-1 rounded-full ${
+                                              st.id === "outro_03"
+                                                ? "bg-slate-700"
+                                                : activeTheme.isLight
+                                                  ? "bg-slate-700/70"
+                                                  : "bg-white/75"
+                                            }`}
+                                          />
+                                          <span
+                                            className={`w-8 h-1 rounded-full ${
+                                              st.id === "outro_03"
+                                                ? "bg-emerald-600/80"
+                                                : activeTheme.isLight
+                                                  ? "bg-emerald-700/80"
+                                                  : "bg-emerald-400/80"
+                                            }`}
+                                          />
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`text-[10px] font-black truncate max-w-full ${
+                                      active ? "text-amber-300" : "text-slate-300"
+                                    }`}
+                                  >
+                                    {st.code} {st.label}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-black text-slate-400 mb-1">مدة النهاية</label>
-                          <div className="grid grid-cols-3 gap-1">
-                            {[2, 3, 4].map((sec) => (
-                              <button
-                                key={sec}
-                                type="button"
-                                onClick={() => setOutroSec(sec)}
-                                className={`py-1.5 rounded-lg text-xs font-black border cursor-pointer ${
-                                  outroSec === sec
-                                    ? "bg-amber-500/25 border-amber-500 text-amber-300"
-                                    : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
-                                }`}
-                              >
-                                {sec}ث
-                              </button>
-                            ))}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                          <div className="sm:col-span-2">
+                            <label className="block text-[11px] font-black text-slate-400 mb-1">
+                              عبارة اختيارية في النهاية
+                            </label>
+                            <input
+                              type="text"
+                              value={outroTitle}
+                              onChange={(e) => setOutroTitle(e.target.value)}
+                              placeholder="اختياري (مثال: تواصل معنا)"
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-black text-slate-400 mb-1">مدة النهاية</label>
+                            <div className="grid grid-cols-3 gap-1">
+                              {[2, 3, 4].map((sec) => (
+                                <button
+                                  key={sec}
+                                  type="button"
+                                  onClick={() => setOutroSec(sec)}
+                                  className={`py-1.5 rounded-lg text-xs font-black border cursor-pointer ${
+                                    outroSec === sec
+                                      ? "bg-amber-500/25 border-amber-500 text-amber-300"
+                                      : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
+                                  }`}
+                                >
+                                  {sec}ث
+                                </button>
+                              ))}
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -4683,18 +7059,34 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                 <span>{isPlaying ? "إيقاف" : "تشغيل"}</span>
               </button>
 
+              {showIntro && (
+                <button
+                  type="button"
+                  disabled={activeItems.length === 0 || isExporting}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setPreviewTime(0);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-black text-xs cursor-pointer disabled:opacity-45"
+                >
+                  المقدمة
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={activeItems.length === 0 || isExporting}
                 onClick={() => {
                   setIsPlaying(false);
                   setPreviewTime((prev) =>
-                    prev >= countdownSec ? 0 : Math.min(totalDuration - 0.1, countdownSec + 0.3)
+                    prev >= introDuration + countdownSec && prev < quizEnd
+                      ? introDuration
+                      : Math.min(totalDuration - 0.1, introDuration + countdownSec + 0.3)
                   );
                 }}
                 className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-black text-xs cursor-pointer disabled:opacity-45"
               >
-                {previewTime >= countdownSec ? "عرض العد" : "عرض الجواب"}
+                {previewTime >= introDuration + countdownSec && previewTime < quizEnd ? "عرض العد" : "عرض الجواب"}
               </button>
 
               {showOutro && (
@@ -4703,7 +7095,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   disabled={activeItems.length === 0 || isExporting}
                   onClick={() => {
                     setIsPlaying(false);
-                    setPreviewTime(quizDuration + 0.35);
+                    setPreviewTime(quizEnd + 0.35);
                   }}
                   className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-black text-xs cursor-pointer disabled:opacity-45"
                 >

@@ -134,6 +134,53 @@ export function registerReelsRoutes(app: express.Express) {
     }
   });
 
+  const transcodeWebmToMp4 = async (inputPath: string, outputPath: string) => {
+    await execFileAsync(
+      "ffmpeg",
+      [
+        "-y",
+        "-fflags",
+        "+genpts",
+        "-i",
+        inputPath,
+        "-vf",
+        "scale=1080:1920:flags=lanczos,fps=30,format=yuv420p",
+        "-vsync",
+        "cfr",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "15",
+        "-profile:v",
+        "high",
+        "-level:v",
+        "4.2",
+        "-g",
+        "60",
+        "-bf",
+        "2",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-max_muxing_queue_size",
+        "1024",
+        "-movflags",
+        "+faststart",
+        outputPath,
+      ],
+      { timeout: 180000 }
+    );
+  };
+
   // Transcode browser-recorded WebM Reel into Instagram/TikTok-ready H.264 + AAC MP4
   app.post("/api/reels/convert-mp4", reelsUpload.single("video"), async (req: any, res: any) => {
     if (!req.user) {
@@ -159,46 +206,7 @@ export function registerReelsRoutes(app: express.Express) {
     };
 
     try {
-      await execFileAsync(
-        "ffmpeg",
-        [
-          "-y",
-          "-fflags",
-          "+genpts",
-          "-i",
-          inputPath,
-          "-vf",
-          "fps=30,format=yuv420p",
-          "-vsync",
-          "cfr",
-          "-map",
-          "0:v:0",
-          "-map",
-          "0:a:0?",
-          "-c:v",
-          "libx264",
-          "-preset",
-          "veryfast",
-          "-crf",
-          "18",
-          "-g",
-          "60",
-          "-bf",
-          "2",
-          "-pix_fmt",
-          "yuv420p",
-          "-c:a",
-          "aac",
-          "-b:a",
-          "128k",
-          "-max_muxing_queue_size",
-          "1024",
-          "-movflags",
-          "+faststart",
-          outputPath,
-        ],
-        { timeout: 180000 }
-      );
+      await transcodeWebmToMp4(inputPath, outputPath);
 
       res.setHeader("Content-Type", "video/mp4");
       res.setHeader("Content-Disposition", 'attachment; filename="german-quiz-reel.mp4"');
@@ -212,6 +220,103 @@ export function registerReelsRoutes(app: express.Express) {
       stream.pipe(res);
     } catch (err: any) {
       console.error("[Reels FFmpeg Error]", err?.message || err);
+      cleanup();
+      if (!res.headersSent) {
+        res.status(500).json({ error: "تعذر تحويل الفيديو إلى MP4 على الخادم." });
+      }
+    }
+  });
+
+  // Chunked upload pipeline for long videos (avoids Cloud Run 32MB single-request payload limits)
+  const CHUNK_DIR = path.join(os.tmpdir(), "studysmarter_reels_chunks");
+  fs.mkdirSync(CHUNK_DIR, { recursive: true });
+
+  app.post("/api/reels/convert-mp4/init", async (req: any, res: any) => {
+    if (!req.user) {
+      return res.status(401).json({ error: "غير مصرح لك." });
+    }
+    const uploadId = crypto.randomBytes(12).toString("hex");
+    const targetPath = path.join(CHUNK_DIR, `${uploadId}.webm`);
+    try {
+      await fs.promises.writeFile(targetPath, Buffer.alloc(0));
+      return res.json({ uploadId });
+    } catch {
+      return res.status(500).json({ error: "تعذر تهيئة رفع الفيديو." });
+    }
+  });
+
+  app.post("/api/reels/convert-mp4/chunk", reelsUpload.single("chunk"), async (req: any, res: any) => {
+    const chunkPath: string | undefined = req.file?.path;
+    const cleanupChunk = () => {
+      if (chunkPath) fs.promises.unlink(chunkPath).catch(() => {});
+    };
+
+    if (!req.user) {
+      cleanupChunk();
+      return res.status(401).json({ error: "غير مصرح لك." });
+    }
+
+    const uploadId = typeof req.body?.uploadId === "string" ? req.body.uploadId.trim() : "";
+    if (!/^[a-f0-9]{24}$/.test(uploadId) || !chunkPath) {
+      cleanupChunk();
+      return res.status(400).json({ error: "بيانات الجزء غير صالحة." });
+    }
+
+    const targetPath = path.join(CHUNK_DIR, `${uploadId}.webm`);
+    if (!fs.existsSync(targetPath)) {
+      cleanupChunk();
+      return res.status(404).json({ error: "جلسة الرفع غير موجودة." });
+    }
+
+    try {
+      const buf = await fs.promises.readFile(chunkPath);
+      await fs.promises.appendFile(targetPath, buf);
+      cleanupChunk();
+      return res.json({ ok: true });
+    } catch {
+      cleanupChunk();
+      return res.status(500).json({ error: "تعذر حفظ جزء الفيديو." });
+    }
+  });
+
+  app.post("/api/reels/convert-mp4/finish", async (req: any, res: any) => {
+    if (!req.user) {
+      return res.status(401).json({ error: "غير مصرح لك." });
+    }
+    const uploadId = typeof req.body?.uploadId === "string" ? req.body.uploadId.trim() : "";
+    if (!/^[a-f0-9]{24}$/.test(uploadId)) {
+      return res.status(400).json({ error: "معرف الرفع غير صالح." });
+    }
+
+    const inputPath = path.join(CHUNK_DIR, `${uploadId}.webm`);
+    if (!fs.existsSync(inputPath)) {
+      return res.status(404).json({ error: "ملف الفيديو المرفوع غير موجود." });
+    }
+
+    const outputPath = path.join(
+      os.tmpdir(),
+      `reel_${Date.now()}_${crypto.randomBytes(4).toString("hex")}.mp4`
+    );
+
+    const cleanup = () => {
+      fs.promises.unlink(inputPath).catch(() => {});
+      fs.promises.unlink(outputPath).catch(() => {});
+    };
+
+    try {
+      await transcodeWebmToMp4(inputPath, outputPath);
+      res.setHeader("Content-Type", "video/mp4");
+      res.setHeader("Content-Disposition", 'attachment; filename="german-quiz-reel.mp4"');
+
+      const stream = fs.createReadStream(outputPath);
+      stream.on("close", cleanup);
+      stream.on("error", () => {
+        cleanup();
+        if (!res.headersSent) res.status(500).end();
+      });
+      stream.pipe(res);
+    } catch (err: any) {
+      console.error("[Reels Chunked FFmpeg Error]", err?.message || err);
       cleanup();
       if (!res.headersSent) {
         res.status(500).json({ error: "تعذر تحويل الفيديو إلى MP4 على الخادم." });
