@@ -36,13 +36,13 @@ const PersonaAvatarDisplay: React.FC<{
       <img
         src={avatar}
         alt={name || "Persona Avatar"}
-        className={`${sizeClass} rounded-full object-cover border border-indigo-400/60 shadow-2xs shrink-0 bg-slate-800`}
+        className={`${sizeClass} rounded-full object-cover border border-slate-200 shadow-2xs shrink-0 bg-slate-100`}
         onError={() => setImgError(true)}
       />
     );
   }
   return (
-    <div className={`${sizeClass} rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center font-black shadow-md shrink-0`}>
+    <div className={`${sizeClass} rounded-full bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center font-bold shrink-0`}>
       {(!isImg && avatar) ? avatar : "👤"}
     </div>
   );
@@ -424,13 +424,13 @@ const PersonaMessageCard: React.FC<{
       {/* Persona Info Header */}
       <div dir="auto" className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
         <div className="flex items-center gap-2.5">
-          <PersonaAvatarDisplay avatar={displayAvatar} name={displayName} sizeClass="w-10 h-10 text-xl" />
+          <PersonaAvatarDisplay avatar={displayAvatar} name={displayName} sizeClass="w-10 h-10 text-lg" />
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-extrabold text-slate-900 text-base">{displayName}</span>
+              <span className="font-bold text-slate-900 text-sm sm:text-base">{displayName}</span>
             </div>
             {displayJob && (
-              <p className="text-xs font-medium text-slate-500 mt-0.5">{displayJob}</p>
+              <p className="text-xs font-normal text-slate-500 mt-0.5">{displayJob}</p>
             )}
           </div>
         </div>
@@ -439,36 +439,40 @@ const PersonaMessageCard: React.FC<{
           {reply.replyTextArabic && (
             <button
               onClick={() => setShowArabicTranslation(!showArabicTranslation)}
-              className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold bg-slate-50 border border-slate-200/60"
+              className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium border ${
+                showArabicTranslation
+                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                  : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+              }`}
               title={showArabicTranslation ? "عرض النص الأصلي باللغة المستهدفة" : "عرض الترجمة والتوضيح بالعربية"}
             >
               <Languages className="w-3.5 h-3.5 text-blue-600" />
-              <span className="hidden sm:inline">{showArabicTranslation ? "النص الأصلي" : "الترجمة"}</span>
+              <span>{showArabicTranslation ? "النص الأصلي" : "الترجمة"}</span>
             </button>
           )}
 
           <button
             onClick={() => onSpeak(reply.replyText, msg.targetLanguage)}
-            className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold bg-slate-50 border border-slate-200/60"
+            className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium bg-slate-50 border border-slate-200"
             title="استماع لنطق الرد"
           >
-            <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+            <Volume2 className="w-3.5 h-3.5 text-blue-600" />
             <span className="hidden sm:inline">استماع</span>
           </button>
 
           <button
             onClick={() => onCopy(reply.replyText, msg.id)}
-            className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold bg-slate-50 border border-slate-200/60"
+            className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium bg-slate-50 border border-slate-200"
             title="نسخ النص"
           >
             {isCopied ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="text-emerald-700 font-bold hidden sm:inline">تم النسخ</span>
+                <span className="text-emerald-700 font-semibold hidden sm:inline">تم النسخ</span>
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5 text-slate-600" />
+                <Copy className="w-3.5 h-3.5 text-slate-500" />
                 <span className="hidden sm:inline">نسخ</span>
               </>
             )}
@@ -476,8 +480,8 @@ const PersonaMessageCard: React.FC<{
         </div>
       </div>
 
-      {/* Main Content Area: Reply Text first on mobile, Image Gallery underneath. Side-by-Side on desktop */}
-      <div className={`flex flex-col ${imageUrls.length > 0 ? "md:flex-row md:items-stretch" : ""} gap-3 sm:gap-4`}>
+      {/* Main Content Area: Reply Text cleanly on card surface, Image Gallery side-by-side without inner scroll trap */}
+      <div className={`flex flex-col ${imageUrls.length > 0 ? "md:flex-row md:items-start" : ""} gap-4`}>
         {/* Reply Text */}
         <div
           ref={textContainerRef}
@@ -485,9 +489,7 @@ const PersonaMessageCard: React.FC<{
           style={{
             minHeight: originalHeight ? `${originalHeight}px` : undefined,
           }}
-          className={`order-1 md:order-2 flex-1 w-full bg-slate-50/70 p-4 sm:p-5 rounded-2xl border border-slate-200/80 text-slate-950 font-medium text-base sm:text-lg leading-relaxed text-start transition-colors duration-200 ${
-            imageUrls.length > 0 ? "md:h-64 lg:h-72 overflow-y-auto custom-scrollbar" : ""
-          }`}
+          className="order-1 md:order-2 flex-1 w-full py-1 text-slate-800 font-normal text-[15px] sm:text-base leading-[1.75] text-start transition-colors duration-200"
         >
           {showArabicTranslation ? (
             <div className="animate-fade-in">
@@ -498,11 +500,11 @@ const PersonaMessageCard: React.FC<{
           )}
         </div>
 
-        {/* Image Gallery Carousel (Compact height on mobile so it doesn't eat screen space) */}
+        {/* Image Gallery Carousel */}
         {imageUrls.length > 0 && (
           <div className="order-2 md:order-1 w-full md:w-64 lg:w-72 shrink-0 flex flex-col justify-center">
             <div 
-              className="relative w-full h-64 sm:h-72 md:h-full md:aspect-square rounded-2xl overflow-hidden bg-slate-950 border border-slate-300 shadow-md group select-none touch-pan-y cursor-pointer"
+              className="relative w-full h-60 sm:h-64 md:h-auto md:aspect-square rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-xs group select-none touch-pan-y cursor-pointer"
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
@@ -777,11 +779,20 @@ const QuotedTextInteractiveSpan: React.FC<{
             isLongPressRef.current = false;
             return;
           }
+          // Single tap/click opens options smoothly if user didn't drag to select text
+          const sel = window.getSelection?.()?.toString();
+          if (!sel) {
+            e.preventDefault();
+            e.stopPropagation();
+            setShowTooltip((prev) => !prev);
+          }
         }}
-        className={`font-semibold cursor-pointer transition-colors duration-150 ${
-          showTooltip ? "text-red-600 font-bold" : "text-slate-900 hover:text-red-600 active:text-red-600"
+        className={`font-medium cursor-pointer transition-colors duration-150 rounded px-0.5 underline decoration-dashed underline-offset-4 ${
+          showTooltip
+            ? "text-blue-700 bg-blue-50 decoration-blue-600 font-semibold"
+            : "text-slate-900 decoration-blue-400/60 hover:text-blue-700 hover:bg-blue-50/70"
         }`}
-        title="اضغط مطولاً أو كليك يمين لإظهار خيارات الاستماع والنسخ وبطاقة التعلم"
+        title="انقر أو اضغط مطولاً للاستماع والنسخ وإضافة بطاقة"
         dir="auto"
       >
         "{quotedText}"
@@ -792,7 +803,7 @@ const QuotedTextInteractiveSpan: React.FC<{
         <>
           {/* Transparent Backdrop to close on click outside */}
           <div
-            className="fixed inset-0 z-50 bg-slate-900/10 backdrop-blur-3xs"
+            className="fixed inset-0 z-50 bg-slate-900/10"
             onClick={(e) => {
               e.stopPropagation();
               setShowTooltip(false);
@@ -801,19 +812,16 @@ const QuotedTextInteractiveSpan: React.FC<{
 
           <div
             dir="rtl"
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 bg-slate-900 text-white p-1.5 rounded-2xl shadow-xl border border-slate-700/80 flex items-center gap-1.5 animate-scale-up whitespace-nowrap text-xs font-sans select-none"
+            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 bg-white text-slate-800 p-1.5 rounded-2xl shadow-xl border border-slate-200 flex items-center flex-wrap justify-center gap-1.5 max-w-[calc(100vw-2rem)] animate-scale-up whitespace-nowrap text-xs font-sans select-none"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Arrow tail pointing down */}
-            <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
-
             {/* Listen / Speak Button */}
             <button
               type="button"
               onClick={handleSpeakAction}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#0056f6] hover:bg-blue-600 text-white rounded-xl font-bold transition-all active:scale-95 cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer"
             >
-              <Volume2 className="w-3.5 h-3.5 text-blue-100" />
+              <Volume2 className="w-3.5 h-3.5" />
               <span>استماع</span>
             </button>
 
@@ -821,18 +829,18 @@ const QuotedTextInteractiveSpan: React.FC<{
             <button
               type="button"
               onClick={handleCopyAction}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold transition-all active:scale-95 cursor-pointer border shadow-xs ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer border ${
                 copied
-                  ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500"
-                  : "bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700"
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
               }`}
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-white stroke-[2.5]" />
               ) : (
-                <Copy className="w-3.5 h-3.5 text-slate-300" />
+                <Copy className="w-3.5 h-3.5 text-slate-500" />
               )}
-              <span>نسخ</span>
+              <span>{copied ? "تم النسخ" : "نسخ"}</span>
             </button>
 
             {/* Make Flashcard Button */}
@@ -841,12 +849,12 @@ const QuotedTextInteractiveSpan: React.FC<{
                 type="button"
                 onClick={handleCreateCardAction}
                 disabled={isCreatingCard}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold transition-all active:scale-95 cursor-pointer shadow-xs border border-amber-500/80 disabled:opacity-50"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-amber-50 text-slate-800 hover:text-amber-800 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer border border-slate-200 hover:border-amber-300 disabled:opacity-50"
               >
                 {isCreatingCard ? (
-                  <Loader2 className="w-3.5 h-3.5 text-amber-100 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin" />
                 ) : (
-                  <Layers className="w-3.5 h-3.5 text-amber-100" />
+                  <Layers className="w-3.5 h-3.5 text-amber-600" />
                 )}
                 <span>بطاقة</span>
               </button>
@@ -862,9 +870,9 @@ const QuotedTextInteractiveSpan: React.FC<{
                   setShowTooltip(false);
                   onOpenChat(quotedText);
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded-xl font-bold transition-all active:scale-95 cursor-pointer shadow-xs border border-purple-500/80"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer"
               >
-                <MessageSquare className="w-3.5 h-3.5 text-purple-200" />
+                <MessageSquare className="w-3.5 h-3.5 text-blue-300" />
                 <span>شات للجملة</span>
               </button>
             )}
@@ -906,19 +914,19 @@ const parseInlineContent = (
     if (fullMatch.startsWith('""') && fullMatch.endsWith('""')) {
       // Excluded: Double double-quotes for tashkeel diacritics - plain text without bubble popup
       parts.push(
-        <span key={match.index} className="font-semibold text-slate-900" dir="ltr">
+        <span key={match.index} className="font-medium text-slate-900" dir="ltr">
           {innerContent}
         </span>
       );
     } else if (fullMatch.startsWith("**") && fullMatch.endsWith("**")) {
       parts.push(
-        <strong key={match.index} className="font-extrabold text-slate-900">
+        <strong key={match.index} className="font-bold text-slate-900">
           {innerContent}
         </strong>
       );
     } else if (fullMatch.startsWith("`") && fullMatch.endsWith("`")) {
       parts.push(
-        <code key={match.index} className="px-1 py-0.5 rounded bg-slate-100 text-slate-900 font-mono text-xs border border-slate-200/80" dir="ltr">
+        <code key={match.index} className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-800 font-mono text-xs sm:text-sm border border-slate-200" dir="ltr">
           {innerContent}
         </code>
       );
@@ -1089,17 +1097,17 @@ const FormattedText: React.FC<{
   const blocks = parseCorrectorMarkdownBlocks(rawLines);
 
   return (
-    <div dir="auto" className={`space-y-1.5 text-slate-950 leading-relaxed text-start ${className}`}>
+    <div dir="auto" className={`space-y-2 text-slate-800 font-normal leading-[1.75] text-start ${className}`}>
       {blocks.map((block, bIdx) => {
         // Render Markdown Table with auto-fitted columns and smooth slim horizontal scroll
         if (block.type === "table") {
           return (
             <div
               key={bIdx}
-              className="w-full my-3 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/90 shadow-sm max-w-full table-scrollbar-light pb-0.5 touch-pan-x"
+              className="w-full my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white max-w-full table-scrollbar-light pb-0.5 touch-pan-x"
             >
               <table className="w-max min-w-full text-xs sm:text-sm text-start border-collapse">
-                <thead className="bg-slate-100 text-blue-900 border-b border-slate-200 font-bold">
+                <thead className="bg-slate-50 text-slate-900 border-b border-slate-200 font-semibold">
                   <tr>
                     {block.headers.map((h, hIdx) => {
                       const align = block.alignments[hIdx] || "auto";
@@ -1123,11 +1131,11 @@ const FormattedText: React.FC<{
                     })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-slate-100">
                   {block.rows.map((row, rIdx) => (
                     <tr
                       key={rIdx}
-                      className={rIdx % 2 === 1 ? "bg-white hover:bg-blue-50/50 transition-colors" : "bg-slate-50/50 hover:bg-blue-50/50 transition-colors"}
+                      className={rIdx % 2 === 1 ? "bg-slate-50/40 hover:bg-blue-50/40 transition-colors" : "bg-white hover:bg-blue-50/40 transition-colors"}
                     >
                       {row.map((cell, cIdx) => {
                         const align = block.alignments[cIdx] || "auto";
@@ -1135,7 +1143,7 @@ const FormattedText: React.FC<{
                           <td
                             key={cIdx}
                             dir="auto"
-                            className={`px-3.5 py-2.5 whitespace-nowrap text-slate-800 border-l border-slate-200 last:border-l-0 ${
+                            className={`px-3.5 py-2.5 whitespace-nowrap text-slate-700 border-l border-slate-100 last:border-l-0 ${
                               align === "center"
                                 ? "text-center"
                                 : align === "left"
@@ -1162,15 +1170,15 @@ const FormattedText: React.FC<{
 
         // 1. Horizontal Rule (---, ***, ___)
         if (trimmed === "---" || trimmed === "***" || trimmed === "___" || trimmed === "–--") {
-          return <hr key={bIdx} className="my-2.5 border-t border-slate-200/80" />;
+          return <hr key={bIdx} className="my-3 border-t border-slate-200" />;
         }
 
         // 2. Bullet lists (- item, * item, • item)
         const bulletMatch = trimmed.match(/^([-*•])\s+(.+)$/);
         if (bulletMatch) {
           return (
-            <div key={bIdx} dir="auto" className="flex items-start gap-2 my-1 pr-4 pl-1 text-slate-950 text-start">
-              <span className="text-[#0056f6] font-bold shrink-0 mt-0.5">•</span>
+            <div key={bIdx} dir="auto" className="flex items-start gap-2.5 my-1 pr-2 pl-1 text-slate-800 text-start">
+              <span className="text-blue-600 font-bold shrink-0 mt-0.5">•</span>
               <div className="flex-1">{parseInlineContent(bulletMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat)}</div>
             </div>
           );
@@ -1180,8 +1188,8 @@ const FormattedText: React.FC<{
         const numMatch = trimmed.match(/^(\d+[\.\)])\s+(.+)$/);
         if (numMatch) {
           return (
-            <div key={bIdx} dir="auto" className="flex items-start gap-2 my-1 pr-4 pl-1 text-slate-950 text-start">
-              <span className="text-[#0056f6] font-extrabold shrink-0 text-xs mt-0.5 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">{numMatch[1]}</span>
+            <div key={bIdx} dir="auto" className="flex items-start gap-2.5 my-1 pr-2 pl-1 text-slate-800 text-start">
+              <span className="text-blue-700 font-semibold shrink-0 text-xs mt-1 bg-blue-50 px-1.5 py-0.5 rounded-md border border-blue-100 tabular-nums">{numMatch[1]}</span>
               <div className="flex-1">{parseInlineContent(numMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat)}</div>
             </div>
           );
@@ -1191,7 +1199,7 @@ const FormattedText: React.FC<{
         const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
         if (headingMatch) {
           return (
-            <div key={bIdx} dir="auto" className="font-extrabold text-slate-950 mt-2 mb-1 text-base sm:text-lg border-r-3 border-[#0056f6] pr-2.5 text-start">
+            <div key={bIdx} dir="auto" className="font-bold text-slate-900 mt-3 mb-1 text-base sm:text-lg text-start">
               {parseInlineContent(headingMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat)}
             </div>
           );
@@ -1199,7 +1207,7 @@ const FormattedText: React.FC<{
 
         // 5. Empty line (paragraph gap)
         if (trimmed === "") {
-          return <div key={bIdx} className="h-0.5" />;
+          return <div key={bIdx} className="h-1" />;
         }
 
         // 6. Regular text line
@@ -1223,19 +1231,19 @@ export interface AIModelOption {
 }
 
 export const ALL_AVAILABLE_MODELS: AIModelOption[] = [
-  // High Quota Models (500 RPD)
-  { key: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite ⚡ (500 RPD)", desc: "سريع مع 500 طلب يومياً", badge: "500 RPD", group: "high_quota" },
-  { key: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash Lite ⚡ (500 RPD)", desc: "خفيف واقتصادي مع 500 طلب يومياً", badge: "500 RPD", group: "high_quota" },
+  // High Quota Models
+  { key: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite", desc: "سريع مع حصة يومية عالية (500 طلب يومياً)", badge: "سعة عالية", group: "high_quota" },
+  { key: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash Lite", desc: "خفيف واقتصادي للاستخدام اليومي المكثف", badge: "سعة عالية", group: "high_quota" },
   // General & Advanced Models
-  { key: "gemini-3.6-flash", name: "Gemini 3.6 Flash ⚡", desc: "أحدث معالجة ذكية ومستقرة (موصى به)", badge: "موصى به", group: "general" },
-  { key: "gemini-3.5-flash", name: "Gemini 3.5 Flash ⚡", desc: "نموذج فلاش فائق الاستقرار", badge: "مستقر", group: "general" },
-  { key: "gemini-3.7-flash", name: "Gemini 3.7 Flash ⚡", desc: "تفكير متقدم واستنتاج تحليلي", badge: "تفكير متقدم", group: "general" },
-  { key: "groq-llama-3.3-70b", name: "Groq Llama 3.3 70B 🚀", desc: "محرك جروك الفائق في السرعة والتصحيح", badge: "فائق السرعة", group: "general" },
-  { key: "grok-2", name: "Grok 2 🤖", desc: "أسلوب تفاعلي وحوار طبيعي", badge: "تفاعلي", group: "general" },
-  { key: "gemini-2.5-flash", name: "Gemini 2.5 Flash ⚡", desc: "نموذج فلاش القياسي السريع", badge: "خفيف وسريع", group: "general" },
-  { key: "gemini-2.5-pro", name: "Gemini 2.5 Pro 💎", desc: "تحليل لغوي وبلاغي عميق جداً", badge: "تحليل عميق", group: "general" },
-  { key: "gemini-1.5-pro", name: "Gemini 1.5 Pro 💎", desc: "سياق واسع وفهم دقيق للجمل", badge: "سياق كبير", group: "general" },
-  { key: "gemini-1.5-flash", name: "Gemini 1.5 Flash ⚡", desc: "نموذج فلاش القياسي الكلاسيكي", badge: "مستقر", group: "general" }
+  { key: "gemini-3.6-flash", name: "Gemini 3.6 Flash", desc: "أحدث معالجة متوازنة ودقيقة", badge: "موصى به", group: "general" },
+  { key: "gemini-3.5-flash", name: "Gemini 3.5 Flash", desc: "نموذج فلاش مستقر وسريع", badge: "مستقر", group: "general" },
+  { key: "gemini-3.7-flash", name: "Gemini 3.7 Flash", desc: "تفكير متقدم واستنتاج تحليلي", badge: "تفكير متقدم", group: "general" },
+  { key: "groq-llama-3.3-70b", name: "Groq Llama 3.3 70B", desc: "استجابة فائقة السرعة للمحادثة والتصحيح", badge: "فائق السرعة", group: "general" },
+  { key: "grok-2", name: "Grok 2", desc: "أسلوب حوار طبيعي وتفاعلي", badge: "تفاعلي", group: "general" },
+  { key: "gemini-2.5-flash", name: "Gemini 2.5 Flash", desc: "سريع وخفيف للاستخدام المباشر", badge: "خفيف", group: "general" },
+  { key: "gemini-2.5-pro", name: "Gemini 2.5 Pro", desc: "تحليل لغوي وبلاغي عميق", badge: "تحليل عميق", group: "general" },
+  { key: "gemini-1.5-pro", name: "Gemini 1.5 Pro", desc: "سياق واسع وفهم دقيق للجمل الطويلة", badge: "سياق كبير", group: "general" },
+  { key: "gemini-1.5-flash", name: "Gemini 1.5 Flash", desc: "نموذج فلاش القياسي الكلاسيكي", badge: "مستقر", group: "general" }
 ];
 
 // Interactive Exercise Checklist Widget Component
@@ -1331,30 +1339,28 @@ const ExerciseChecklistWidget: React.FC<{
   }, [isExpanded, activeStepId]);
 
   return (
-    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-3 font-sans text-right text-slate-100 my-2 animate-fade-in">
+    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3 font-sans text-right text-slate-900 my-2 animate-fade-in">
       {/* Clean Minimalist Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-indigo-950 border border-indigo-700/50 text-indigo-300 flex items-center justify-center text-sm shrink-0">
-            📋
+          <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+            <CheckSquare className="w-4 h-4" />
           </div>
-          <div>
-            <h4 className="font-extrabold text-xs sm:text-sm text-slate-100 flex items-center gap-1.5">
-              <span>خطوات التمرين</span>
-              <span className="text-[11px] font-bold text-indigo-300/80">({completedCount}/{totalCount})</span>
-            </h4>
-          </div>
+          <h4 className="font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-1.5">
+            <span>خطوات التمرين</span>
+            <span className="text-xs font-medium text-slate-500 tabular-nums">({completedCount}/{totalCount})</span>
+          </h4>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="text-[11px] font-bold text-emerald-400 bg-emerald-950/60 border border-emerald-800/40 px-2 py-0.5 rounded-md">
+          <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md tabular-nums">
             {progressPercent}%
           </div>
 
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded-lg transition-colors cursor-pointer"
+            className="p-1 hover:bg-slate-200/70 text-slate-500 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
             title={isExpanded ? "طي اللائحة" : "توسيع اللائحة"}
           >
             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1363,24 +1369,24 @@ const ExerciseChecklistWidget: React.FC<{
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+      <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
         <div
-          className="h-full bg-emerald-500 transition-all duration-500 rounded-full"
+          className="h-full bg-emerald-600 transition-all duration-500 rounded-full"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
 
       {/* All Completed Celebration Banner */}
       {isAllCompleted && (
-        <div className="p-2.5 bg-emerald-950/80 border border-emerald-600/40 rounded-xl flex items-center gap-2 text-emerald-200 text-xs font-bold animate-fade-in">
-          <Award className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>تم إنجاز كافة خطوات التمرين بنجاح 🏆</span>
+        <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 text-xs font-semibold animate-fade-in">
+          <Award className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>تم إنجاز كافة خطوات التمرين بنجاح</span>
         </div>
       )}
 
-      {/* Checklist Items list styled clean like persona reply cards */}
+      {/* Checklist Items list */}
       {isExpanded && (
-        <div className="space-y-2 pt-1 border-t border-slate-800/80">
+        <div className="space-y-2 pt-2 border-t border-slate-200">
           {checklist.map((item, idx) => {
             const isDone = item.isCompleted;
             const isActive = item.id === activeStepId;
@@ -1391,63 +1397,62 @@ const ExerciseChecklistWidget: React.FC<{
                 key={item.id || idx}
                 ref={isActive ? activeStepRef : null}
                 onClick={() => onToggleStep(item.id)}
-                className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 text-xs relative ${
+                className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 text-xs sm:text-sm relative ${
                   isDone
-                    ? "bg-slate-950/40 border-slate-800/60 text-slate-400 opacity-80"
+                    ? "bg-slate-100/70 border-slate-200 text-slate-400"
                     : isActive
-                    ? "bg-slate-800/90 border-blue-500/80 text-white shadow-md border-r-4 border-r-blue-500"
-                    : "bg-slate-900/60 border-slate-800/60 text-slate-300 hover:bg-slate-800/50"
+                    ? "bg-white border-blue-500 ring-1 ring-blue-500/20 text-slate-900 shadow-2xs"
+                    : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
                 }`}
               >
                 {/* Checkbox Icon */}
                 <div className="shrink-0 mt-0.5">
                   {isDone ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   ) : isActive ? (
-                    <div className="w-4 h-4 rounded-md border-2 border-blue-400 bg-blue-500/20 flex items-center justify-center">
-                      <div className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                    <div className="w-4 h-4 rounded-md border-2 border-blue-600 bg-blue-50 flex items-center justify-center">
+                      <div className="w-1.5 h-1.5 rounded-full bg-blue-600" />
                     </div>
                   ) : (
-                    <div className="w-4 h-4 rounded-md border border-slate-700 bg-slate-950/60" />
+                    <div className="w-4 h-4 rounded-md border border-slate-300 bg-white" />
                   )}
                 </div>
 
-                {/* Content formatted like persona replies */}
+                {/* Content */}
                 <div className="flex-1 space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    {/* Step Number */}
-                    <span className={`font-mono text-[11px] font-bold px-1.5 py-0.2 rounded shrink-0 ${
+                    <span className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${
                       isDone
-                        ? "text-slate-500 line-through"
+                        ? "text-slate-400 line-through"
                         : isActive
-                        ? "text-blue-300 font-extrabold"
-                        : "text-slate-400"
+                        ? "text-blue-700"
+                        : "text-slate-500"
                     }`}>
                       #{idx + 1}
                     </span>
 
-                    {/* Speaker info styled like persona header */}
                     {speakerInfo && (
                       <div className="inline-flex items-center gap-1.5 shrink-0">
                         <PersonaAvatarDisplay avatar={speakerInfo.avatar} name={speakerInfo.name} sizeClass="w-4 h-4 text-[10px]" />
-                        <span className={`font-extrabold text-[11px] ${isDone ? "text-slate-500 line-through" : "text-slate-200"}`}>
+                        <span className={`font-semibold text-xs ${isDone ? "text-slate-400 line-through" : "text-slate-700"}`}>
                           {speakerInfo.name}
                         </span>
                       </div>
                     )}
 
-                    {/* Single subtle active indicator */}
                     {isActive && (
-                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-blue-400 mr-auto" />
+                      <span className="text-[11px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md mr-auto">
+                        الخطوة الحالية
+                      </span>
                     )}
                   </div>
 
-                  <p className={`text-xs leading-relaxed ${
+                  <p className={`text-xs sm:text-sm leading-relaxed ${
                     isDone
-                      ? "text-slate-500 line-through font-normal"
+                      ? "text-slate-400 line-through font-normal"
                       : isActive
-                      ? "text-slate-100 font-bold"
-                      : "text-slate-300 font-normal"
+                      ? "text-slate-900 font-medium"
+                      : "text-slate-700 font-normal"
                   }`}>
                     {item.objective}
                   </p>
@@ -1461,7 +1466,7 @@ const ExerciseChecklistWidget: React.FC<{
   );
 };
 
-// Sticky Header Bar for Pinned Step & Exercise Context Visibility (Sleek, Mobile-First, Persona Style)
+// Sticky Header Bar for Pinned Step & Exercise Context Visibility (Unified Clean Light Surface)
 const StickyExerciseHeaderBar: React.FC<{
   session: CorrectorSession;
   onToggleStep: (stepId: string) => void;
@@ -1480,7 +1485,6 @@ const StickyExerciseHeaderBar: React.FC<{
   const activeStep = activeStepIdx >= 0 ? checklist[activeStepIdx] : null;
   const activeStepNum = activeStepIdx >= 0 ? activeStepIdx + 1 : totalCount;
   const isAllDone = totalCount > 0 && completedCount === totalCount;
-  const speakerInfo = activeStep ? resolveSpeakerInfo(activeStep.speakerName, session.exercisePersonas) : null;
 
   const handleCopyText = (text: string, fieldId: string) => {
     navigator.clipboard.writeText(text);
@@ -1490,12 +1494,12 @@ const StickyExerciseHeaderBar: React.FC<{
 
   const handleCopyAll = () => {
     const parts = [
-      `🎯 عنوان التمرين: ${session.exerciseTitle || "تمرين تفاعلي"}`,
-      session.exerciseContext ? `📌 سياق التمرين: ${session.exerciseContext}` : "",
-      session.exerciseVariables ? `📋 الشروط والمتغيرات: ${session.exerciseVariables}` : "",
-      session.userRole ? `👤 دورك: ${session.userRole}` : "",
+      `عنوان التمرين: ${session.exerciseTitle || "تمرين تفاعلي"}`,
+      session.exerciseContext ? `سياق التمرين: ${session.exerciseContext}` : "",
+      session.exerciseVariables ? `الشروط والمتغيرات: ${session.exerciseVariables}` : "",
+      session.userRole ? `دورك: ${session.userRole}` : "",
       session.exercisePersonas && session.exercisePersonas.length > 0
-        ? `👥 الشخصيات المشاركة:\n` + session.exercisePersonas.map((p) => `- ${p.name} (${p.job || "شخصية"}): ${p.promptInstructions || ""}`).join("\n")
+        ? `الشخصيات المشاركة:\n` + session.exercisePersonas.map((p) => `- ${p.name} (${p.job || "شخصية"}): ${p.promptInstructions || ""}`).join("\n")
         : ""
     ].filter(Boolean).join("\n\n");
 
@@ -1506,65 +1510,67 @@ const StickyExerciseHeaderBar: React.FC<{
 
   return (
     <>
-      <div className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-slate-100 shadow-md font-sans text-right animate-fade-in">
+      <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 text-slate-900 font-sans text-right animate-fade-in">
         {/* Header Row */}
         <div className="flex items-stretch select-none">
-          {/* Step Counter Badge - Integrated seamlessly with full height of header */}
+          {/* Step Counter Badge */}
           <button
             type="button"
             onClick={() => {
               setIsExpanded(!isExpanded);
               setIsFullSentenceExpanded(false);
             }}
-            className="flex items-center justify-center gap-1 shrink-0 bg-slate-950 hover:bg-slate-800 px-3.5 py-2.5 text-xs font-mono font-bold text-indigo-300 border-l border-slate-800 transition-colors cursor-pointer active:scale-98"
-            title="اضغط لفتح قائمة الجمل والخطوات والوصول لموقع الجملة الحالية"
+            className="flex items-center justify-center gap-1 shrink-0 bg-blue-50/80 hover:bg-blue-100/80 px-3.5 py-2.5 text-xs font-mono font-semibold text-blue-700 border-l border-slate-200 transition-colors cursor-pointer tabular-nums"
+            title="اضغط لعرض خطوات التمرين"
           >
             <span>#{isAllDone ? totalCount : activeStepNum}</span>
-            <span className="text-slate-600">/</span>
-            <span className="text-slate-400">{totalCount}</span>
+            <span className="text-slate-400">/</span>
+            <span className="text-slate-600">{totalCount}</span>
+            <ChevronDown className={`w-3.5 h-3.5 mr-0.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
           </button>
 
-          {/* Sentence Text Area - Clicking expands/collapses sentence inline */}
+          {/* Sentence Text Area */}
           <div
             onClick={() => {
               setIsFullSentenceExpanded(!isFullSentenceExpanded);
               setIsExpanded(false);
             }}
-            className="min-w-0 flex-1 cursor-pointer hover:bg-slate-800/40 px-3.5 py-2.5 transition-colors flex items-center"
-            title={isFullSentenceExpanded ? "اضغط لتقليص الجملة" : "اضغط لعرض كامل النص للجملة"}
+            className="min-w-0 flex-1 cursor-pointer hover:bg-slate-50 px-3.5 py-2.5 transition-colors flex items-center justify-between gap-2"
+            title={isFullSentenceExpanded ? "اضغط لتقليص النص" : "اضغط لعرض كامل النص"}
           >
             {isAllDone ? (
-              <span className="text-xs font-extrabold text-emerald-400 flex items-center gap-1">
-                🏆 اكتمل التمرين بنجاح
+              <span className="text-xs sm:text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>اكتمل التمرين بنجاح</span>
               </span>
             ) : activeStep ? (
-              <span className={`text-slate-100 font-semibold text-xs sm:text-sm leading-snug transition-all ${
+              <span className={`text-slate-800 font-medium text-xs sm:text-sm leading-snug transition-all ${
                 isFullSentenceExpanded ? "whitespace-normal break-words" : "truncate block"
               }`}>
                 {activeStep.objective}
               </span>
             ) : (
-              <p className="text-xs font-medium text-slate-300 truncate">
+              <p className="text-xs sm:text-sm font-medium text-slate-600 truncate">
                 {session.exerciseContext || "تمرين تفاعلي"}
               </p>
             )}
           </div>
         </div>
 
-        {/* Dropdown Tray: Sentences & Steps + Info Button (when clicking step count badge) */}
+        {/* Dropdown Tray: Sentences & Steps + Info Button */}
         {isExpanded && (
-          <div className="p-3.5 bg-slate-950 border-t border-slate-800 max-h-[70vh] overflow-y-auto space-y-3">
-            <div className="flex items-center justify-between pb-1 border-b border-slate-800/80">
-              <span className="text-xs font-black text-slate-200">📋 قائمة جمل وخطوات التمرين</span>
+          <div className="p-3.5 bg-white border-t border-slate-200 max-h-[70vh] overflow-y-auto space-y-3 shadow-sm">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <span className="text-xs sm:text-sm font-bold text-slate-900">قائمة خطوات التمرين</span>
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   setShowInfoModal(true);
                 }}
-                className="px-2.5 py-1 bg-indigo-950/90 hover:bg-indigo-900 text-indigo-300 border border-indigo-700/60 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
+                className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
               >
-                <Info className="w-3.5 h-3.5 text-indigo-400" />
+                <Info className="w-3.5 h-3.5" />
                 <span>تفاصيل السيناريو والشخصيات</span>
               </button>
             </div>
@@ -1573,21 +1579,21 @@ const StickyExerciseHeaderBar: React.FC<{
         )}
       </div>
 
-      {/* Panoramic Exercise Info Modal */}
+      {/* Exercise Info Modal (Clean Light Surface) */}
       {showInfoModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans text-right" dir="rtl">
-          <div className="relative max-w-2xl w-full bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans text-right" dir="rtl">
+          <div className="relative max-w-2xl w-full bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3">
+            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-950 border border-indigo-700/60 text-indigo-300 flex items-center justify-center text-xl shrink-0">
-                  🎭
+                <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                  <Info className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-extrabold text-white truncate">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                     {session.exerciseTitle || "تفاصيل سيناريو التمرين"}
                   </h3>
-                  <p className="text-xs text-indigo-300/80 font-medium">معلومات التمرين والشخصيات الكاملة</p>
+                  <p className="text-xs text-slate-500 font-normal">معلومات التمرين والشخصيات الكاملة</p>
                 </div>
               </div>
 
@@ -1595,16 +1601,16 @@ const StickyExerciseHeaderBar: React.FC<{
                 <button
                   type="button"
                   onClick={handleCopyAll}
-                  className="px-3 py-1.5 bg-indigo-900/80 hover:bg-indigo-800 text-indigo-100 border border-indigo-700/60 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-xs active:scale-95"
+                  className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
                 >
                   {copiedField === "all" ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-emerald-300">تم نسخ الكل</span>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="text-emerald-700">تم النسخ</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5 text-indigo-300" />
+                      <Copy className="w-3.5 h-3.5 text-slate-500" />
                       <span className="hidden sm:inline">نسخ الكل</span>
                     </>
                   )}
@@ -1613,7 +1619,7 @@ const StickyExerciseHeaderBar: React.FC<{
                 <button
                   type="button"
                   onClick={() => setShowInfoModal(false)}
-                  className="p-1.5 hover:bg-slate-800 text-slate-400 hover:text-white rounded-xl transition-colors cursor-pointer"
+                  className="p-1.5 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-xl transition-colors cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1621,80 +1627,75 @@ const StickyExerciseHeaderBar: React.FC<{
             </div>
 
             {/* Modal Body */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs leading-relaxed">
-              {/* Scenario Context Card */}
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs sm:text-sm leading-relaxed">
+              {/* Scenario Context */}
               {session.exerciseContext && (
-                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-2">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-extrabold text-indigo-300 text-xs flex items-center gap-1.5">
-                      <span>🎯</span>
-                      <span>سياق التمرين والجملة الرئيسية:</span>
+                    <span className="font-semibold text-slate-900 text-xs sm:text-sm">
+                      سياق التمرين والجملة الرئيسية
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyText(session.exerciseContext!, "context")}
-                      className="p-1 text-slate-400 hover:text-indigo-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                      className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
                       title="نسخ السياق"
                     >
-                      {copiedField === "context" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedField === "context" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedField === "context" ? "تم النسخ" : "نسخ"}</span>
                     </button>
                   </div>
-                  <p className="text-slate-200 font-medium leading-relaxed bg-slate-900/90 p-3 rounded-xl border border-slate-800/80">
+                  <p className="text-slate-700 font-normal leading-relaxed">
                     {session.exerciseContext}
                   </p>
                 </div>
               )}
 
-              {/* Variables / Conditions Card */}
+              {/* Variables / Conditions */}
               {session.exerciseVariables && (
-                <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-2">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-extrabold text-amber-300 text-xs flex items-center gap-1.5">
-                      <span>📋</span>
-                      <span>الشروط والمتغيرات المطلوبة:</span>
+                    <span className="font-semibold text-slate-900 text-xs sm:text-sm">
+                      الشروط والمتغيرات المطلوبة
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyText(session.exerciseVariables!, "variables")}
-                      className="p-1 text-slate-400 hover:text-amber-300 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                      className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
                       title="نسخ الشروط"
                     >
-                      {copiedField === "variables" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedField === "variables" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedField === "variables" ? "تم النسخ" : "نسخ"}</span>
                     </button>
                   </div>
-                  <p className="text-slate-200 font-medium leading-relaxed bg-slate-900/90 p-3 rounded-xl border border-slate-800/80">
+                  <p className="text-slate-700 font-normal leading-relaxed">
                     {session.exerciseVariables}
                   </p>
                 </div>
               )}
 
-              {/* Personas Panoramic Grid */}
+              {/* Personas Grid */}
               {session.exercisePersonas && session.exercisePersonas.length > 0 && (
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-extrabold text-slate-200 text-xs flex items-center gap-1.5">
-                      <span>👥</span>
-                      <span>الشخصيات المشاركة في السيناريو ({session.exercisePersonas.length}):</span>
-                    </span>
-                  </div>
+                  <span className="font-semibold text-slate-900 text-xs sm:text-sm block">
+                    الشخصيات المشاركة ({session.exercisePersonas.length})
+                  </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {session.exercisePersonas.map((persona, pIdx) => (
                       <div
                         key={persona.id || pIdx}
-                        className="bg-slate-950/90 border border-slate-800 rounded-2xl p-3 flex items-start justify-between gap-3 shadow-2xs"
+                        className="bg-white border border-slate-200 rounded-xl p-3 flex items-start justify-between gap-3"
                       >
                         <div className="flex items-start gap-2.5 min-w-0">
                           <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-10 h-10 text-lg" />
                           <div className="space-y-0.5 min-w-0">
-                            <h4 className="font-extrabold text-white text-xs truncate">{persona.name}</h4>
+                            <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">{persona.name}</h4>
                             {persona.job && (
-                              <p className="text-[11px] text-indigo-300 font-medium truncate">{persona.job}</p>
+                              <p className="text-xs text-blue-700 font-medium truncate">{persona.job}</p>
                             )}
                             {persona.promptInstructions && (
-                              <p className="text-[10px] text-slate-400 line-clamp-2 leading-snug mt-1">
+                              <p className="text-xs text-slate-500 line-clamp-2 leading-snug mt-1">
                                 {persona.promptInstructions}
                               </p>
                             )}
@@ -1704,10 +1705,10 @@ const StickyExerciseHeaderBar: React.FC<{
                         <button
                           type="button"
                           onClick={() => handleCopyText(`${persona.name} (${persona.job || "شخصية"}): ${persona.promptInstructions || ""}`, `p_${pIdx}`)}
-                          className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer shrink-0"
+                          className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
                           title="نسخ تفاصيل الشخصية"
                         >
-                          {copiedField === `p_${pIdx}` ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedField === `p_${pIdx}` ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     ))}
@@ -1715,19 +1716,19 @@ const StickyExerciseHeaderBar: React.FC<{
                 </div>
               )}
 
-              {/* User Role Card */}
+              {/* User Role */}
               {session.userRole && (
-                <div className="bg-indigo-950/50 border border-indigo-800/60 rounded-2xl p-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-indigo-300 font-extrabold">👤 دورك المقترح:</span>
-                    <span className="text-white font-bold">{session.userRole}</span>
+                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm">
+                    <span className="text-blue-800 font-semibold">دورك المقترح:</span>
+                    <span className="text-slate-900 font-normal">{session.userRole}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopyText(session.userRole!, "userRole")}
-                    className="p-1 text-indigo-300 hover:bg-indigo-900/60 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
+                    className="p-1.5 text-blue-700 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
                   >
-                    {copiedField === "userRole" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedField === "userRole" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedField === "userRole" ? "تم النسخ" : "نسخ"}</span>
                   </button>
                 </div>
@@ -1735,11 +1736,11 @@ const StickyExerciseHeaderBar: React.FC<{
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3 sm:p-4 bg-slate-950 border-t border-slate-800 flex items-center justify-end">
+            <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setShowInfoModal(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 إغلاق
               </button>
@@ -2440,30 +2441,30 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const getFriendlyModelName = (modelKey: string) => {
     switch (modelKey) {
       case "gemini-3.5-flash-lite":
-        return "Gemini 3.5 Flash Lite ⚡";
+        return "Gemini 3.5 Flash Lite";
       case "gemini-3.1-flash-lite":
-        return "Gemini 3.1 Flash Lite ⚡";
+        return "Gemini 3.1 Flash Lite";
       case "gemini-3.7-flash":
-        return "Gemini 3.7 Flash ⚡";
+        return "Gemini 3.7 Flash";
       case "gemini-3.5-flash":
-        return "Gemini 3.5 Flash ⚡";
+        return "Gemini 3.5 Flash";
       case "groq-llama-3.3-70b":
       case "groq":
-        return "Groq Llama 3.3 70B 🚀";
+        return "Groq Llama 3.3 70B";
       case "grok-2":
       case "grok":
-        return "Grok 2 🤖";
+        return "Grok 2";
       case "gemini-2.5-pro":
-        return "Gemini 2.5 Pro 💎";
+        return "Gemini 2.5 Pro";
       case "gemini-2.5-flash":
-        return "Gemini 2.5 Flash ⚡";
+        return "Gemini 2.5 Flash";
       case "gemini-1.5-pro":
-        return "Gemini 1.5 Pro 💎";
+        return "Gemini 1.5 Pro";
       case "gemini-1.5-flash":
-        return "Gemini 1.5 Flash ⚡";
+        return "Gemini 1.5 Flash";
       case "gemini-3.6-flash":
       default:
-        return "Gemini 3.6 Flash ⚡";
+        return "Gemini 3.6 Flash";
     }
   };
 
@@ -3526,16 +3527,16 @@ ${personaInstruction}
   const currentLangObj = LANGUAGES.find((l) => l.code === (activeSession?.targetLanguage || targetLanguage)) || LANGUAGES[0];
 
   return (
-    <div className="flex-1 h-full flex flex-col bg-[#f0f2f5] overflow-hidden select-text relative" dir="rtl">
+    <div className="flex-1 h-full flex flex-col bg-[#f8fafc] overflow-hidden select-text relative" dir="rtl">
       {/* Toast Alert Notification for Card Creation */}
       {cardToastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-amber-500/50 flex items-center gap-2.5 animate-bounce-short text-xs sm:text-sm font-bold backdrop-blur-md">
-          <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2 text-xs sm:text-sm font-semibold">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{cardToastMessage}</span>
         </div>
       )}
-      {/* 1. TOP HEADER BAR - MINIMALIST */}
-      <header className="bg-white/90 backdrop-blur-md border-b border-slate-100 px-3 py-2 flex items-center justify-between gap-2 z-10">
+      {/* 1. TOP HEADER BAR - CLEAN */}
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 z-10">
         <div className="flex items-center gap-1.5 shrink-0">
           {onToggleSidebar && (
             <button
@@ -3547,29 +3548,29 @@ ${personaInstruction}
             </button>
           )}
 
-          {/* Active Conversation Title (Minimalist Click to open sessions list) */}
+          {/* Active Conversation Title */}
           <button
             type="button"
             onClick={() => setShowSessionsModal(true)}
-            className="flex items-center gap-1.5 px-2 py-1 hover:bg-slate-100 text-slate-900 rounded-lg transition-all cursor-pointer group shrink-0 active:scale-95"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 hover:bg-slate-100 text-slate-900 rounded-xl transition-all cursor-pointer group shrink-0 active:scale-95"
             title="انقر لعرض وإدارة المحادثات المخزنة"
           >
-            <MessageSquare className="w-4 h-4 text-[#0056f6] shrink-0" />
-            <h2 className="font-extrabold text-slate-900 text-sm group-hover:text-[#0056f6] transition-colors whitespace-nowrap">
+            <MessageSquare className="w-4 h-4 text-[#2563EB] shrink-0" />
+            <h2 className="font-bold text-slate-900 text-sm sm:text-base group-hover:text-[#2563EB] transition-colors whitespace-nowrap">
               {activeSession?.title || "محادثة جديدة"}
             </h2>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0056f6] shrink-0 transition-colors" />
+            <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] shrink-0 transition-colors" />
           </button>
         </div>
 
-        {/* Left Actions: Settings Button Only (Icon-Only) */}
+        {/* Left Actions: Settings Button */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => setShowMobileSettingsMenu(true)}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors shrink-0"
-            title="إعدادات قسم صحح الشاملة (الموديلات، الصوت، اللغة، والشخصيات)"
+            className="p-2 text-slate-700 hover:text-[#2563EB] hover:bg-slate-100 rounded-xl cursor-pointer transition-colors shrink-0"
+            title="إعدادات المحادثة والنماذج والصوت"
           >
-            <Sliders className="w-5 h-5 text-[#0056f6]" />
+            <Sliders className="w-5 h-5" />
           </button>
         </div>
       </header>
@@ -3590,26 +3591,26 @@ ${personaInstruction}
           <div className="flex justify-center py-2 animate-fade-in">
             <button
               onClick={handleLoadMoreMessages}
-              className="px-4 py-2 bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-[#0056f6] font-extrabold text-xs rounded-full border border-slate-200/90 hover:border-blue-300 transition-all cursor-pointer shadow-2xs flex items-center gap-1.5 active:scale-95"
+              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 hover:text-[#2563EB] font-semibold text-xs rounded-full border border-slate-200 hover:border-blue-300 transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
               title="تحميل 10 رسائل سابقة"
             >
-              <ChevronUp className="w-4 h-4 text-[#0056f6]" />
+              <ChevronUp className="w-4 h-4 text-[#2563EB]" />
               <span>عرض 10 رسائل أقدم ({totalMsgsCount - visibleMessagesCount} متبقية)</span>
             </button>
           </div>
         )}
 
         {visibleMessages.length === 0 && !loading && (
-          <div className="flex flex-col items-center justify-center h-full min-h-[320px] text-center space-y-4 max-w-md mx-auto my-auto p-6 bg-white/80 backdrop-blur-xs rounded-3xl border border-slate-200/80 shadow-xs animate-fade-in">
-            <div className="w-16 h-16 rounded-3xl bg-purple-100 text-purple-600 flex items-center justify-center text-3xl shadow-2xs">
-              <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-10 h-10 text-2xl" />
+          <div className="flex flex-col items-center justify-center h-full min-h-[320px] text-center space-y-4 max-w-md mx-auto my-auto p-6 bg-white rounded-3xl border border-slate-200 shadow-xs animate-fade-in">
+            <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center text-3xl">
+              <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-12 h-12 text-2xl" />
             </div>
             <div className="space-y-1.5">
-              <h3 className="font-extrabold text-slate-900 text-base">محادثة جديدة ✍️</h3>
-              <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                أنت الآن تتحدث مع <span className="font-extrabold text-purple-900">{activePersona.name}</span> ({activePersona.job || "مساعد لغوي"}).
+              <h3 className="font-bold text-slate-900 text-base">محادثة جديدة</h3>
+              <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
+                أنت الآن تتحدث مع <span className="font-bold text-slate-900">{activePersona.name}</span> ({activePersona.job || "مساعد لغوي"}).
                 <br />
-                اكتب أي نص باللغة <span className="font-extrabold text-slate-800">{currentLangObj.label} {currentLangObj.flag}</span> في الخانة بالأسفل للتصحيح أو المحادثة.
+                اكتب أي نص باللغة <span className="font-semibold text-slate-800">{currentLangObj.label}</span> بالأسفل للتصحيح أو المحادثة.
               </p>
             </div>
             <button
@@ -3618,10 +3619,10 @@ ${personaInstruction}
                 setSelectedPersonaForNewChat(activePersonaId || personas[0]?.id || "");
                 setShowNewChatModal(true);
               }}
-              className="mt-1 px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-extrabold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 shadow-md shadow-purple-600/20"
+              className="mt-1 px-5 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95"
             >
-              <Sparkles className="w-4 h-4 text-purple-200" />
-              <span>بدء محادثة جديدة (تحديد النوع والشخصية)</span>
+              <Plus className="w-4 h-4" />
+              <span>بدء محادثة جديدة</span>
             </button>
           </div>
         )}
@@ -3647,23 +3648,29 @@ ${personaInstruction}
               key={msg.id}
               className={`flex flex-col ${isUser ? "items-start" : "items-end"} animate-fade-in`}
             >
-              <div className="flex items-center gap-2 mb-1 px-1 flex-wrap">
-                <span className="text-[10px] font-bold text-slate-400">{msg.timestamp}</span>
-                <span className="text-[11px] font-extrabold text-slate-800">
+              <div className="flex items-center gap-2 mb-1.5 px-1 flex-wrap">
+                <span className="text-xs font-medium text-slate-500 tabular-nums">{msg.timestamp}</span>
+                <span className="text-xs font-bold text-slate-800">
                   {isUser ? "أنت" : (msg.aiModelName || getFriendlyModelName(selectedModel))}
                 </span>
 
-                {/* VISUAL CONTEXT MEMORY BADGE - DOT ONLY */}
+                {/* CONTEXT MEMORY STATUS */}
                 {isInContextMemory ? (
                   <span
-                    className="w-2.5 h-2.5 rounded-full bg-purple-600 border border-purple-300 shadow-2xs inline-block"
-                    title="مشمولة في سجل ذاكرة الذكاء 🟣"
-                  />
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500"
+                    title="مشمولة في سجل ذاكرة الذكاء"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
+                    <span>في الذاكرة</span>
+                  </span>
                 ) : (
                   <span
-                    className="w-2.5 h-2.5 rounded-full bg-white border border-slate-400 shadow-2xs inline-block"
-                    title="غير مشمولة في السجل ⚪"
-                  />
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400"
+                    title="غير مشمولة في سجل الذاكرة"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300 inline-block" />
+                    <span>خارج السجل</span>
+                  </span>
                 )}
               </div>
 
@@ -3679,19 +3686,19 @@ ${personaInstruction}
                   (correctionData.correctedText || correctionData.explanationAr || correctionData.nativeVersion || correctionData.score !== undefined);
 
                 return (
-                  <div className="flex flex-col items-start gap-1.5 max-w-[88%] sm:max-w-[75%]">
+                  <div className="flex flex-col items-start gap-2 max-w-[88%] sm:max-w-[75%]">
                     {/* Message Bubble */}
                     <div 
                       className={`w-full ${
                         msg.sendMode === "correct"
                           ? "bg-emerald-700"
-                          : "bg-[#0056f6]"
-                      } text-white p-4 rounded-3xl rounded-tr-xs shadow-md text-sm font-medium leading-relaxed whitespace-pre-wrap ${
+                          : "bg-[#2563EB]"
+                      } text-white p-4 rounded-3xl rounded-tr-xs shadow-xs text-[15px] font-normal leading-[1.7] whitespace-pre-wrap ${
                         activeSession?.targetLanguage === "Arabic" ? "text-right" : "text-left"
                       }`}
                       dir={activeSession?.targetLanguage === "Arabic" ? "rtl" : "ltr"}
                     >
-                      <div className="flex items-center justify-between gap-1.5 mb-1.5 opacity-90 text-[11px] font-semibold">
+                      <div className="flex items-center justify-between gap-1.5 mb-1.5 text-xs font-medium text-white/90">
                         <div className="flex items-center gap-1.5">
                           {msg.sendMode === "persona" ? (
                             (() => {
@@ -3701,12 +3708,12 @@ ${personaInstruction}
                                   (msg.personaReply?.personaName && p.name.trim().toLowerCase() === msg.personaReply.personaName.trim().toLowerCase())
                               );
                               const pName = matchedPersonaForMsg?.name || msg.personaReply?.personaName || activePersona.name;
-                              const pAvatar = matchedPersonaForMsg?.avatar || msg.personaReply?.personaAvatar || activePersona.avatar || "🎭";
+                              const pAvatar = matchedPersonaForMsg?.avatar || msg.personaReply?.personaAvatar || activePersona.avatar || "🧑‍🏫";
                               return (
                                 <span className="flex items-center gap-1.5 text-white/90">
                                   <UserCheck className="w-3.5 h-3.5 text-white/80" />
                                   <span>موجه إلى {pName}</span>
-                                  <PersonaAvatarDisplay avatar={pAvatar} name={pName} sizeClass="w-3.5 h-3.5 text-[9px]" />
+                                  <PersonaAvatarDisplay avatar={pAvatar} name={pName} sizeClass="w-3.5 h-3.5 text-[10px]" />
                                 </span>
                               );
                             })()
@@ -3716,15 +3723,15 @@ ${personaInstruction}
                             </span>
                           ) : (
                             <span className="flex items-center gap-1 text-white/90">
-                              <MessageSquare className="w-3.5 h-3.5" /> محادثة / سؤال
+                              <MessageSquare className="w-3.5 h-3.5" /> سؤال واستفسار
                             </span>
                           )}
                         </div>
 
                         {!isInContextMemory && !loading && (
                           <span 
-                            className="bg-rose-900/70 text-rose-100 p-1 rounded-full border border-rose-300/40 shadow-2xs inline-flex items-center justify-center"
-                            title="فشل الإرسال (تعذر الحصول على رد)"
+                            className="bg-rose-900/70 text-rose-100 p-1 rounded-full border border-rose-300/40 inline-flex items-center justify-center"
+                            title="تعذر الحصول على رد"
                           >
                             <AlertCircle className="w-3.5 h-3.5 text-rose-200" />
                           </span>
@@ -3733,17 +3740,17 @@ ${personaInstruction}
                       {msg.text}
                     </div>
 
-                    {/* Correction Button Pill (Positioned right under user bubble) */}
+                    {/* Correction Button Pill (Labeled & Readable) */}
                     {hasCorrectionContent && (() => {
                       const score = correctionData.score;
                       const isHigh = score !== undefined ? score >= 85 : !correctionData.hasErrors;
                       const isMedium = score !== undefined ? score >= 65 && score < 85 : false;
 
                       const btnBgClass = isHigh
-                        ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border-emerald-300/80"
+                        ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200"
                         : isMedium
-                        ? "bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-300/80"
-                        : "bg-rose-50 hover:bg-rose-100 text-rose-950 border-rose-300/80";
+                        ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200"
+                        : "bg-rose-50 hover:bg-rose-100 text-rose-900 border-rose-200";
 
                       const iconColorClass = isHigh
                         ? "text-emerald-600"
@@ -3768,17 +3775,15 @@ ${personaInstruction}
                               targetLanguage: activeSession?.targetLanguage || targetLanguage
                             })
                           }
-                          className={`flex items-center gap-1.5 px-2.5 py-1 ${btnBgClass} border rounded-2xl text-xs font-extrabold cursor-pointer transition-all shadow-2xs active:scale-95 group`}
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 ${btnBgClass} border rounded-xl text-xs font-semibold cursor-pointer transition-all active:scale-95`}
                           title="عرض تقرير تحليل وتصحيح هذه الجملة"
                         >
                           <Sparkles className={`w-3.5 h-3.5 ${iconColorClass} shrink-0`} />
+                          <span>عرض التصحيح</span>
                           {score !== undefined && (
-                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] text-white font-black shadow-2xs ${scoreBadgeBg}`}>
+                            <span className={`px-1.5 py-0.5 rounded-full text-[11px] text-white font-bold tabular-nums ${scoreBadgeBg}`}>
                               {score}%
                             </span>
-                          )}
-                          {(correctionData.hasErrors || (score !== undefined && score < 100)) && (
-                            <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="توجد أخطاء" />
                           )}
                         </button>
                       );
@@ -3794,8 +3799,8 @@ ${personaInstruction}
                             const targetSendMode = msg.sendMode || "persona";
                             handleSendMessage(targetSendMode, textToResend, undefined, msg.id);
                           }}
-                          className="p-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95 flex items-center justify-center"
-                          title="إعادة الإرسال الآن 🔄"
+                          className="p-2 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl transition-all cursor-pointer active:scale-95 flex items-center justify-center"
+                          title="إعادة الإرسال الآن"
                         >
                           <RotateCw className="w-4 h-4" />
                         </button>
@@ -3807,8 +3812,8 @@ ${personaInstruction}
                             setEditingMessageId(msg.id);
                             textareaRef.current?.focus();
                           }}
-                          className="p-2 bg-white hover:bg-slate-100 text-blue-600 border border-slate-300 rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95 shadow-2xs"
-                          title="تعديل الرسالة وإعادة إرسالها ✏️"
+                          className="p-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95"
+                          title="تعديل الرسالة وإعادة إرسالها"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -3829,8 +3834,8 @@ ${personaInstruction}
                               })
                             );
                           }}
-                          className="p-2 bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95 shadow-2xs"
-                          title="حذف الرسالة المعلقة 🗑️"
+                          className="p-2 bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95"
+                          title="حذف الرسالة المعلقة"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -3840,9 +3845,9 @@ ${personaInstruction}
                 );
               })()}
 
-              {/* AI MESSAGE CARD (SNAPCHAT CARD STYLE) */}
+              {/* AI MESSAGE CARD */}
               {!isUser && (
-                <div dir="auto" className="w-full max-w-2xl bg-white border border-slate-200/90 rounded-3xl p-5 shadow-sm space-y-4 text-start">
+                <div dir="auto" className="w-full max-w-2xl bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-4 text-start">
                   {/* If Persona Reply */}
                   {msg.personaReply && (
                     <PersonaMessageCard
@@ -3861,21 +3866,21 @@ ${personaInstruction}
                   {msg.chatReply && (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                        <span className="text-xs sm:text-sm font-black text-[#0056f6] flex items-center gap-1.5">
-                          <MessageSquare className="w-4 h-4 text-[#0056f6]" />
-                          {msg.chatReply.title || "رد وتوضيح الذكاء الاصطناعي 💬"}
+                        <span className="text-sm font-bold text-[#2563EB] flex items-center gap-1.5">
+                          <MessageSquare className="w-4 h-4 text-[#2563EB]" />
+                          {msg.chatReply.title || "رد وتوضيح المساعد"}
                         </span>
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => handleSpeakText(msg.chatReply!.replyText, msg.targetLanguage)}
-                            className="p-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer"
+                            className="p-1.5 hover:bg-slate-100 text-slate-600 rounded-lg transition-colors cursor-pointer"
                             title="نطق الإجابة"
                           >
                             <Volume2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleCopyText(msg.chatReply!.replyText, msg.id)}
-                            className="p-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-bold"
+                            className="p-1.5 hover:bg-slate-100 text-slate-600 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-semibold"
                             title="نسخ النص"
                           >
                             {copiedId === msg.id ? (
@@ -3892,7 +3897,7 @@ ${personaInstruction}
                           </button>
                         </div>
                       </div>
-                      <div dir="auto" className="text-slate-950 font-medium text-base sm:text-lg leading-relaxed text-start bg-slate-50/90 p-4 rounded-2xl border border-slate-200/80">
+                      <div dir="auto" className="text-slate-800 font-normal text-[15px] sm:text-base leading-[1.75] text-start">
                         <FormattedText text={msg.chatReply.replyText} onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)} onCopy={(t) => handleCopyText(t, msg.id)} onCreateCard={handleMakeCardFromQuotedText} onOpenChat={handleOpenSentenceChat} />
                       </div>
                     </div>
@@ -3900,19 +3905,19 @@ ${personaInstruction}
 
                   {/* If simple message without analysis, chatReply, or personaReply */}
                   {!hasAnalysis && !msg.chatReply && !msg.personaReply && (
-                    <div dir="auto" className="text-slate-950 text-base sm:text-lg leading-relaxed font-medium text-start">
+                    <div dir="auto" className="text-slate-800 text-[15px] sm:text-base leading-[1.75] font-normal text-start">
                       <FormattedText text={msg.text} onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)} onCopy={(t) => handleCopyText(t, msg.id)} onCreateCard={handleMakeCardFromQuotedText} onOpenChat={handleOpenSentenceChat} />
                     </div>
                   )}
 
-                  {/* RICH ANALYSIS BREAKDOWN CARD */}
+                  {/* RICH ANALYSIS BREAKDOWN CARD (FLATTENED HIERARCHY) */}
                   {hasAnalysis && msg.analysis && (
                     <div className="space-y-4">
-                      {/* Top Header Score Badge & Grade */}
-                      <div className="flex items-center justify-between p-3.5 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-slate-50 border border-amber-200/80 rounded-2xl">
+                      {/* Top Header Score Badge & Actions */}
+                      <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-12 h-12 rounded-xl flex items-center justify-center font-black text-lg text-white shadow-xs ${
+                            className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-base text-white tabular-nums ${
                               msg.analysis.score >= 85
                                 ? "bg-emerald-600"
                                 : msg.analysis.score >= 65
@@ -3923,52 +3928,50 @@ ${personaInstruction}
                             {msg.analysis.score}
                           </div>
                           <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-extrabold text-slate-900 text-base">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-slate-900 text-base">
                                 {msg.analysis.gradeLabel}
                               </span>
-                              <Award className="w-4 h-4 text-amber-600" />
+                              <Award className="w-4 h-4 text-amber-500" />
                             </div>
-                            <p className="text-xs text-slate-500 font-semibold">
-                              تقييم التعبير الكتابي باللغة {currentLangObj.label} {currentLangObj.flag}
+                            <p className="text-xs text-slate-500 font-normal">
+                              تقييم التعبير باللغة {currentLangObj.label}
                             </p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2">
-                          {/* Speech Synth Button */}
                           <button
                             onClick={() => handleSpeakText(msg.analysis!.correctedText, msg.targetLanguage)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200/80 text-slate-700 font-bold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer"
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
                             title="استماع للنص المصحح"
                           >
-                            <Volume2 className="w-4 h-4 text-[#0056f6]" />
+                            <Volume2 className="w-4 h-4 text-[#2563EB]" />
                             <span className="hidden sm:inline">نطق النص</span>
                           </button>
 
-                          {/* Sentence Chat Button */}
                           <button
                             onClick={() => handleOpenSentenceChat(msg.analysis!.correctedText || msg.text, msg.analysis?.explanationAr || msg.analysis?.grammarSummaryAr)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-2xs transition-all active:scale-95 cursor-pointer shadow-xs"
-                            title="فتح شات تفاعلي ومناقشة هذه الجملة مع الذكاء الاصطناعي"
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-blue-700 text-white font-semibold text-xs rounded-xl transition-all active:scale-95 cursor-pointer"
+                            title="مناقشة هذه الجملة بالتفصيل"
                           >
-                            <MessageSquare className="w-4 h-4 text-purple-100" />
-                            <span>💬 شات للجملة</span>
+                            <MessageSquare className="w-4 h-4 text-white/90" />
+                            <span>شات للجملة</span>
                           </button>
                         </div>
                       </div>
 
-                      {/* Clean Corrected Text (النص المصحح الخالي من الأخطاء) */}
-                      <div className="p-4 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl space-y-1.5">
+                      {/* Clean Corrected Text */}
+                      <div className="p-4 bg-emerald-50/50 border border-emerald-200/80 rounded-2xl space-y-1.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-black text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
                             <CheckCheck className="w-4 h-4 text-emerald-600" />
-                            النص الخالي من الأخطاء (التصحيح النهائي):
+                            التصحيح النهائي:
                           </span>
                           <button
                             onClick={() => handleCopyText(msg.analysis!.correctedText, msg.id)}
-                            className="p-1 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-bold"
-                            title="نسخ النص الخالي من الأخطاء"
+                            className="p-1 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-semibold"
+                            title="نسخ النص المصحح"
                           >
                             {copiedId === msg.id ? (
                               <>
@@ -3984,7 +3987,7 @@ ${personaInstruction}
                           </button>
                         </div>
                         <p 
-                          className={`text-slate-900 font-bold text-base leading-relaxed whitespace-pre-wrap ${
+                          className={`text-slate-900 font-medium text-base leading-[1.75] whitespace-pre-wrap ${
                             msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
                           }`}
                           dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
@@ -3994,32 +3997,32 @@ ${personaInstruction}
                         </p>
                       </div>
 
-                      {/* Corrections List Breakdown (الأخطاء والتصويبات) */}
+                      {/* Corrections List Breakdown */}
                       {msg.analysis.hasErrors && msg.analysis.corrections.length > 0 ? (
                         <div className="space-y-2">
-                          <h4 className="text-xs font-black text-slate-700 flex items-center gap-1.5 pr-1">
+                          <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5 pr-1">
                             <AlertCircle className="w-4 h-4 text-rose-500" />
-                            الأخطاء المكتشفة وتوضيح القواعد ({msg.analysis.corrections.length}):
+                            تفاصيل التصحيح ({msg.analysis.corrections.length}):
                           </h4>
 
                           <div className="space-y-2">
                             {msg.analysis.corrections.map((corr, idx) => (
                               <div
                                 key={idx}
-                                className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-2 text-xs"
+                                className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-xs"
                               >
                                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                                  <div className="flex items-center gap-2" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
-                                    <span className="line-through text-rose-600 font-bold bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/50 text-left">
+                                  <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
+                                    <span className={`line-through text-rose-700 font-medium bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/60 ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}>
                                       {corr.originalSegment}
                                     </span>
-                                    <span className="text-slate-400 font-black">➔</span>
-                                    <span className="text-emerald-700 font-black bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/50 text-left">
+                                    <span className="text-slate-400 font-bold">➔</span>
+                                    <span className={`text-emerald-800 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}>
                                       {corr.correctedSegment}
                                     </span>
                                   </div>
 
-                                  <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                                  <span className="text-xs font-medium bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
                                     {corr.type === "grammar"
                                       ? "قواعد"
                                       : corr.type === "spelling"
@@ -4031,61 +4034,58 @@ ${personaInstruction}
                                 </div>
 
                                 {corr.reasonAr && (
-                                  <>
-                                    <div className="w-full border-t border-slate-200/80 my-2" />
-                                    <div className="text-slate-800 font-medium leading-relaxed text-xs sm:text-sm bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                                      <FormattedText text={corr.reasonAr} onCreateCard={handleMakeCardFromQuotedText} />
-                                    </div>
-                                  </>
+                                  <div className="border-t border-slate-200/80 pt-2 text-slate-700 font-normal leading-[1.7] text-xs sm:text-sm">
+                                    <FormattedText text={corr.reasonAr} onCreateCard={handleMakeCardFromQuotedText} />
+                                  </div>
                                 )}
                               </div>
                             ))}
                           </div>
                         </div>
                       ) : (
-                        <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-2xl text-xs font-bold text-blue-900 flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-                          <span>ممتاز جداً! لم يتم العثور على أي أخطاء إملائية أو نحوية في تعبيرك.</span>
+                        <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-2xl text-xs font-semibold text-emerald-900 flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>ممتاز جداً! لم يتم العثور على أخطاء إملائية أو نحوية في تعبيرك.</span>
                         </div>
                       )}
 
-                      {/* Native Speaker Version (صياغة المتحدث الأصلي) */}
+                      {/* Native Speaker Version */}
                       {msg.analysis.nativeVersion && (
-                        <div className="p-3.5 bg-amber-50/80 border border-amber-200/80 rounded-2xl space-y-1">
-                          <span className="text-[11px] font-black text-amber-900 flex items-center gap-1.5">
-                            <Lightbulb className="w-4 h-4 text-amber-600" />
-                            طريقة المتحدث الأصلي (Native Phrasing):
+                        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-1">
+                          <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <Lightbulb className="w-4 h-4 text-amber-500" />
+                            صياغة المتحدث الأصلي:
                           </span>
                           <p 
-                            className={`text-slate-900 font-bold text-sm leading-relaxed whitespace-pre-wrap ${
+                            className={`text-slate-900 font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
                               msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
                             }`}
                             dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
                           >
-                            "{msg.analysis.nativeVersion}"
+                            {msg.analysis.nativeVersion}
                           </p>
                         </div>
                       )}
 
-                      {/* Improved Expression Section (تحسين التعبير للجملة) */}
+                      {/* Improved Expression Section */}
                       {msg.analysis.improvedExpressionText && (
-                        <div className="p-4 bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-purple-50/50 border border-indigo-200/80 rounded-2xl space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-black text-indigo-900 flex items-center gap-1.5 uppercase tracking-wider">
-                              <Sparkles className="w-4 h-4 text-indigo-600 animate-pulse" />
-                              تحسين التعبير للجملة (صياغة بليغة متقدمة) 🚀:
+                        <div className="p-4 bg-blue-50/40 border border-blue-200 rounded-2xl space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                              <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                              تحسين التعبير والصياغة:
                             </span>
                             <div className="flex items-center gap-1">
                               <button
                                 onClick={() => handleSpeakText(msg.analysis!.improvedExpressionText!, msg.targetLanguage)}
-                                className="p-1 hover:bg-indigo-100 text-indigo-700 rounded-lg transition-colors cursor-pointer text-[11px] font-bold flex items-center gap-1"
+                                className="p-1.5 hover:bg-blue-100/70 text-slate-700 rounded-lg transition-colors cursor-pointer"
                                 title="نطق التعبير المحسن"
                               >
                                 <Volume2 className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={() => handleCopyText(msg.analysis!.improvedExpressionText!, `${msg.id}-improved`)}
-                                className="p-1 hover:bg-indigo-100 text-indigo-700 rounded-lg transition-colors cursor-pointer text-[11px] font-bold flex items-center gap-1"
+                                className="p-1.5 hover:bg-blue-100/70 text-slate-700 rounded-lg transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1"
                                 title="نسخ التعبير المحسن"
                               >
                                 {copiedId === `${msg.id}-improved` ? (
@@ -4102,17 +4102,17 @@ ${personaInstruction}
                               </button>
                               <button
                                 onClick={() => handleOpenSentenceChat(msg.analysis!.improvedExpressionText!, msg.analysis?.improvedExpressionExplanationAr)}
-                                className="p-1 px-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors cursor-pointer text-[11px] font-bold flex items-center gap-1 shadow-2xs"
-                                title="فتح شات تفاعلي ومناقشة هذه الجملة المحسنة مع الذكاء الاصطناعي"
+                                className="px-2.5 py-1 bg-[#2563EB] hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1"
+                                title="مناقشة هذه الجملة المحسنة"
                               >
-                                <MessageSquare className="w-3.5 h-3.5 text-indigo-100" />
+                                <MessageSquare className="w-3.5 h-3.5" />
                                 <span>شات للجملة</span>
                               </button>
                             </div>
                           </div>
 
                           <p 
-                            className={`text-indigo-950 font-black text-base leading-relaxed whitespace-pre-wrap ${
+                            className={`text-slate-900 font-semibold text-base leading-[1.7] whitespace-pre-wrap ${
                               msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
                             }`}
                             dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
@@ -4121,28 +4121,29 @@ ${personaInstruction}
                           </p>
 
                           {msg.analysis.improvedExpressionExplanationAr && (
-                            <div className="text-xs text-indigo-900/90 font-medium leading-relaxed pt-1 border-t border-indigo-200/50">
-                              💡 <span className="font-bold">سبب التحسين والألوان البلاغية:</span> <FormattedText text={msg.analysis.improvedExpressionExplanationAr} onCreateCard={handleMakeCardFromQuotedText} />
+                            <div className="text-xs sm:text-sm text-slate-700 font-normal leading-relaxed pt-2 border-t border-blue-200/60">
+                              <span className="font-semibold text-slate-900">سبب التحسين: </span>
+                              <FormattedText text={msg.analysis.improvedExpressionExplanationAr} onCreateCard={handleMakeCardFromQuotedText} />
                             </div>
                           )}
                         </div>
                       )}
 
                       {/* Positive Feedback & Grammar Tip */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                         {msg.analysis.positiveFeedbackAr && (
-                          <div className="p-3 bg-violet-50/70 border border-violet-200/60 rounded-2xl">
-                            <span className="font-bold text-violet-900 block mb-0.5">✨ نقاط القوة:</span>
-                            <div className="text-slate-700 font-medium leading-snug">
+                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                            <span className="font-bold text-slate-900 block mb-1">نقاط القوة:</span>
+                            <div className="text-slate-700 font-normal leading-relaxed">
                               <FormattedText text={msg.analysis.positiveFeedbackAr} onCreateCard={handleMakeCardFromQuotedText} />
                             </div>
                           </div>
                         )}
 
                         {msg.analysis.grammarSummaryAr && (
-                          <div className="p-3 bg-sky-50/70 border border-sky-200/60 rounded-2xl">
-                            <span className="font-bold text-sky-900 block mb-0.5">📚 قاعدة هامة للذكر:</span>
-                            <div className="text-slate-700 font-medium leading-snug">
+                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                            <span className="font-bold text-slate-900 block mb-1">قاعدة هامة:</span>
+                            <div className="text-slate-700 font-normal leading-relaxed">
                               <FormattedText text={msg.analysis.grammarSummaryAr} onCreateCard={handleMakeCardFromQuotedText} />
                             </div>
                           </div>
@@ -4153,33 +4154,33 @@ ${personaInstruction}
                       {onImportCards && (
                         <div className="pt-2 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
                           {importedSessionId === msg.id ? (
-                            <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
+                            <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
                               <CheckCircle2 className="w-4 h-4" />
-                              تمت إضافة البطاقات إلى مكتبتك بنجاح! 🎉
+                              تمت إضافة البطاقات إلى مكتبتك بنجاح
                             </span>
                           ) : showFolderPickerForMsg === msg.id ? (
                             <div className="flex items-center gap-2 w-full flex-wrap">
                               <select
                                 value={selectedTargetFolderId}
                                 onChange={(e) => setSelectedTargetFolderId(e.target.value)}
-                                className="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none"
+                                className="bg-slate-100 text-slate-800 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none"
                               >
                                 <option value="">المجلد الرئيسي (المكتبة)</option>
                                 {folders.map((f) => (
                                   <option key={f.id} value={f.id}>
-                                    📁 {f.name}
+                                    {f.name}
                                   </option>
                                 ))}
                               </select>
                               <button
                                 onClick={() => handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!)}
-                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
                               >
                                 حفظ الآن
                               </button>
                               <button
                                 onClick={() => setShowFolderPickerForMsg(null)}
-                                className="px-2 py-1.5 text-slate-500 hover:text-slate-700 text-xs font-semibold cursor-pointer"
+                                className="px-2 py-1.5 text-slate-500 hover:text-slate-700 text-xs font-medium cursor-pointer"
                               >
                                 إلغاء
                               </button>
@@ -4193,11 +4194,11 @@ ${personaInstruction}
                                   handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!);
                                 }
                               }}
-                              className="w-auto px-3 sm:px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-2xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                              className="w-auto px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
                               title="حفظ الأخطاء كبطاقات استذكار في المكتبة"
                             >
-                              <BookOpen className="w-4 h-4 text-amber-400" />
-                              <span className="hidden sm:inline">حفظ الأخطاء كبطاقات استذكار في المكتبة 📥</span>
+                              <BookOpen className="w-4 h-4 text-slate-200" />
+                              <span>حفظ الأخطاء كبطاقات استذكار</span>
                             </button>
                           )}
                         </div>
@@ -4214,8 +4215,8 @@ ${personaInstruction}
         {loading && (
           <div className="flex flex-col items-end animate-fade-in">
             <div className="bg-white border border-slate-200 rounded-3xl p-4 shadow-2xs flex items-center gap-3">
-              <div className="w-6 h-6 rounded-full border-2 border-[#0056f6] border-t-transparent animate-spin" />
-              <span className="text-xs font-bold text-slate-700">جاري فحص وتصحيح النص بالذكاء الاصطناعي...</span>
+              <div className="w-5 h-5 rounded-full border-2 border-[#2563EB] border-t-transparent animate-spin" />
+              <span className="text-xs font-semibold text-slate-700">جاري المعالجة وإعداد الرد...</span>
             </div>
           </div>
         )}
@@ -4223,8 +4224,8 @@ ${personaInstruction}
         <div ref={chatEndRef} />
       </div>
 
-      {/* 4. SNAPCHAT FLOATING INPUT BAR WITH ACTION BUTTONS ON THE LEFT */}
-      <div className="p-3 sm:p-4 bg-white border-t border-slate-200 shadow-lg">
+      {/* 4. COMPOSER FLOATING INPUT BAR */}
+      <div className="p-3 sm:p-4 bg-white border-t border-slate-200 shadow-sm">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -4233,10 +4234,10 @@ ${personaInstruction}
           className="max-w-5xl mx-auto flex flex-col gap-2"
         >
           {editingMessageId && (
-            <div className="flex items-center justify-between bg-blue-50/90 border border-blue-200 px-3.5 py-2 rounded-xl text-xs font-bold text-blue-900 animate-fade-in">
+            <div className="flex items-center justify-between bg-blue-50 border border-blue-200 px-3.5 py-2 rounded-xl text-xs font-semibold text-blue-900 animate-fade-in">
               <span className="flex items-center gap-1.5">
-                <Edit3 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span>جاري تعديل الرسالة... (عند الإرسال ستُحدّث نفس الرسالة)</span>
+                <Edit3 className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                <span>جاري تعديل الرسالة (سيتم تحديثها عند الإرسال)</span>
               </span>
               <button
                 type="button"
@@ -4244,7 +4245,7 @@ ${personaInstruction}
                   setEditingMessageId(null);
                   setInputText("");
                 }}
-                className="p-1 hover:bg-blue-100 rounded-lg text-blue-600 cursor-pointer transition-colors"
+                className="p-1 hover:bg-blue-100 rounded-lg text-[#2563EB] cursor-pointer transition-colors"
                 title="إلغاء التعديل"
               >
                 <X className="w-3.5 h-3.5" />
@@ -4252,7 +4253,7 @@ ${personaInstruction}
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-4">
+          <div className="flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-3.5">
             <div className="relative flex-1">
               <textarea
                 ref={textareaRef}
@@ -4267,29 +4268,29 @@ ${personaInstruction}
                     handleSendMessage("persona");
                   }
                 }}
-                placeholder={`اكتب أي نص باللغة ${currentLangObj.label} ${currentLangObj.flag} هنا...`}
+                placeholder={`اكتب نصك باللغة ${currentLangObj.label} هنا...`}
                 rows={2}
                 disabled={loading}
                 dir={currentLangObj.code === "Arabic" ? "rtl" : "ltr"}
-                className={`w-full min-h-[72px] sm:min-h-[118px] sm:h-full bg-slate-50 hover:bg-slate-100/80 focus:bg-white text-slate-900 font-extrabold text-base sm:text-lg p-3 sm:p-3.5 rounded-2xl border border-slate-300 focus:border-[#0056f6] focus:outline-none focus:ring-2 focus:ring-[#0056f6]/30 transition-all resize-none placeholder:text-slate-400 placeholder:font-normal placeholder:text-xs sm:placeholder:text-sm leading-relaxed ${
+                className={`w-full min-h-[72px] sm:min-h-[118px] sm:h-full bg-slate-50 focus:bg-white text-slate-900 font-normal text-[15px] sm:text-base p-3 sm:p-3.5 rounded-2xl border border-slate-300 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all resize-none placeholder:text-slate-400 placeholder:font-normal placeholder:text-xs sm:placeholder:text-sm leading-[1.7] ${
                   currentLangObj.code === "Arabic" ? "text-right" : "text-left"
                 }`}
               />
             </div>
 
-            {/* Action Buttons: Horizontal Row-Reverse on Mobile (Persona on Left), Vertical Stack on Desktop */}
+            {/* Action Buttons */}
             <div className="flex flex-row-reverse sm:flex-col gap-1.5 w-full sm:w-36 shrink-0 sm:justify-between">
-              {/* 1. Purple Persona Reply / Exercise Send Button (Left on Mobile, Top on Desktop) */}
+              {/* 1. Persona Reply / Exercise Send Button */}
               {activeSession?.chatType === "exercise" ? (
                 <button
                   type="button"
                   disabled={!inputText.trim() || loading}
                   onClick={(e) => handleButtonClick(e, "persona")}
-                  className="flex-1 sm:w-full h-10 sm:h-9 px-2 sm:px-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:bg-slate-300 text-white font-extrabold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1 sm:gap-1.5 shadow-md shadow-purple-600/20 transition-all active:scale-95 cursor-pointer select-none"
-                  title="إرسال الرسالة ومتابعة سيناريو التمرين مع شخصيات الذكاء الاصطناعي"
+                  className="flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none"
+                  title="إرسال الرسالة ومتابعة سيناريو التمرين"
                 >
-                  <Send className="w-3.5 h-3.5 text-purple-100 shrink-0" />
-                  <span className="truncate">إرسال 🚀</span>
+                  <Send className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">إرسال</span>
                 </button>
               ) : (
                 <button
@@ -4303,15 +4304,15 @@ ${personaInstruction}
                   onMouseLeave={handleButtonTouchEnd}
                   onClick={(e) => handleButtonClick(e, "persona")}
                   onContextMenu={(e) => handleButtonContextMenu(e, "persona")}
-                  className="flex-1 sm:w-full h-10 sm:h-9 px-2 sm:px-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:bg-slate-300 text-white font-extrabold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1 sm:gap-1.5 shadow-md shadow-purple-600/20 transition-all active:scale-95 cursor-pointer select-none"
-                  title={`الرد كمحادثة واقعية بشخصية (${activePersona.name}) - ضغطة مطولة أو كليك يمين للوصول السريع`}
+                  className="flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none"
+                  title={`الرد بشخصية (${activePersona.name}) - اضغط مطولاً لاختيار النموذج`}
                 >
-                  <UserCheck className="w-3.5 h-3.5 text-purple-100 shrink-0" />
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">لـ {activePersona.name}</span>
                 </button>
               )}
 
-              {/* 2. Blue Chat/Question Button (Middle) */}
+              {/* 2. Question Button */}
               <button
                 type="button"
                 disabled={!inputText.trim() || loading}
@@ -4323,14 +4324,14 @@ ${personaInstruction}
                 onMouseLeave={handleButtonTouchEnd}
                 onClick={(e) => handleButtonClick(e, "chat")}
                 onContextMenu={(e) => handleButtonContextMenu(e, "chat")}
-                className="flex-1 sm:w-full h-10 sm:h-9 px-2 sm:px-3 bg-[#0056f6] hover:bg-blue-700 disabled:bg-slate-300 text-white font-extrabold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1 sm:gap-1.5 shadow-md shadow-blue-600/20 transition-all active:scale-95 cursor-pointer select-none"
-                title="اضغط للارسال بالموديل الافتراضي، أو ضغطة مطولة / كليك يمين للوصول السريع للموديلات"
+                className="flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 bg-[#2563EB] hover:bg-blue-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none"
+                title="طرح سؤال أو استفسار لغوي"
               >
-                <MessageSquare className="w-3.5 h-3.5 text-blue-100 shrink-0" />
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
                 <span>سؤال</span>
               </button>
 
-              {/* 3. Green Correct Button (Right on Mobile, Bottom on Desktop) */}
+              {/* 3. Correct Button */}
               <button
                 type="button"
                 disabled={!inputText.trim() || loading}
@@ -4342,17 +4343,17 @@ ${personaInstruction}
                 onMouseLeave={handleButtonTouchEnd}
                 onClick={(e) => handleButtonClick(e, "correct")}
                 onContextMenu={(e) => handleButtonContextMenu(e, "correct")}
-                className="flex-1 sm:w-full h-10 sm:h-9 px-2 sm:px-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-extrabold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1 sm:gap-1.5 shadow-md shadow-emerald-600/20 transition-all active:scale-95 cursor-pointer select-none"
-                title="اضغط للارسال بالموديل الافتراضي، أو ضغطة مطولة / كليك يمين للوصول السريع للموديلات"
+                className="flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none"
+                title="فحص وتصحيح النص"
               >
-                <CheckCheck className="w-3.5 h-3.5 text-emerald-100 shrink-0" />
+                <CheckCheck className="w-3.5 h-3.5 shrink-0" />
                 <span>تصحيح</span>
               </button>
             </div>
           </div>
 
-          {/* GERMAN UMLAUTS & ACCENT KEYBOARD BAR - AT THE BOTTOM, ALIGNED WITH TEXTAREA LEFT EDGE */}
-          <div className="hidden sm:flex flex-row items-center gap-4 pt-1.5">
+          {/* SPECIAL CHARS BAR (VISIBLE ON ALL SCREENS) + QUICK MODEL ACCESS HINT */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
             <div dir="ltr" className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar justify-start">
               {(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).map((char) => (
                 <button
@@ -4360,14 +4361,16 @@ ${personaInstruction}
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleInsertChar(char)}
-                  className="min-w-[34px] h-7 px-1.5 bg-slate-100 hover:bg-blue-50 hover:border-blue-400 border border-slate-300 active:border-blue-600 text-slate-900 font-black text-xs rounded-lg shadow-2xs transition-all active:scale-95 cursor-pointer flex items-center justify-center font-mono select-none shrink-0"
-                  title={`إضافة الحرف '${char}' للجملة بدون فقدان التركيز`}
+                  className="min-w-[32px] h-7 px-2 bg-slate-100 hover:bg-blue-50 hover:border-blue-400 border border-slate-200 text-slate-800 font-semibold text-xs rounded-lg transition-all active:scale-95 cursor-pointer flex items-center justify-center font-mono select-none shrink-0"
+                  title={`إضافة الحرف '${char}'`}
                 >
                   {char}
                 </button>
               ))}
             </div>
-            <div className="w-36 shrink-0" />
+            <span className="hidden sm:inline text-[11px] text-slate-400 font-normal shrink-0">
+              اضغط مطولاً على أي زر إرسال لاختيار نموذج سريع
+            </span>
           </div>
         </form>
       </div>
@@ -4387,12 +4390,12 @@ ${personaInstruction}
             {/* Menu Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#0056f6] flex items-center justify-center font-bold shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
                   <Settings className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">إعدادات قسم صحح</h3>
-                  <p className="text-xs text-slate-500 font-medium">الإعدادات العامة وإعدادات التطبيق والشخصيات</p>
+                  <h3 className="font-bold text-slate-900 text-base">إعدادات المحادثة</h3>
+                  <p className="text-xs text-slate-500 font-normal">النماذج، اللغة، الصوت، والشخصيات</p>
                 </div>
               </div>
               <button
@@ -4404,164 +4407,162 @@ ${personaInstruction}
               </button>
             </div>
 
-            {/* Menu Options List */}
+            {/* Menu Options List (Unified Clean Grouped Surface) */}
             <div className="space-y-4 pt-1 flex-1 overflow-y-auto custom-scrollbar pr-0.5">
-              {/* SECTION 1: الإعدادات العامة */}
+              {/* SECTION 1 */}
               <div className="space-y-2">
-                <div className="text-xs font-black text-slate-500 uppercase tracking-wider flex items-center gap-1.5 px-1">
-                  <Zap className="w-3.5 h-3.5 text-amber-500" />
-                  <span>الإعدادات العامة (General Settings)</span>
+                <div className="text-xs font-semibold text-slate-500 px-1">
+                  الإعدادات العامة
                 </div>
 
-                {/* Option: Quick Model Access */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileSettingsMenu(false);
-                    setShowQuickAccessModal(true);
-                  }}
-                  className="w-full p-3.5 bg-amber-50/80 hover:bg-amber-100/90 border border-amber-200/90 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 shadow-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-amber-200/70 flex items-center justify-center text-amber-800 shrink-0 shadow-2xs">
-                      <Zap className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-sm text-amber-950 flex items-center gap-1.5 flex-wrap">
-                        <span>الوصول للموديلات بسرعة</span>
-                        <span className="text-[10px] font-black bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">
-                          {quickAccessModels.length} / 5 موديلات
-                        </span>
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl divide-y divide-slate-200/80 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileSettingsMenu(false);
+                      setShowQuickAccessModal(true);
+                    }}
+                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-amber-600 shrink-0">
+                        <Zap className="w-5 h-5" />
                       </div>
-                      <div className="text-xs text-amber-800/80 font-medium mt-0.5">
-                        تحديد الموديلات التي تظهر بالقائمة السريعة عند الضغط المطول أو الكليك يمين
+                      <div>
+                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                          <span>الوصول السريع للنماذج</span>
+                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full tabular-nums">
+                            {quickAccessModels.length} / 5
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                          النماذج التي تظهر عند الضغط المطول على أزرار الإرسال
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <ChevronLeft className="w-5 h-5 text-amber-600 shrink-0" />
-                </button>
+                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                </div>
               </div>
 
-              {/* SECTION 2: إعدادات التطبيق والشخصيات */}
-              <div className="space-y-2 pt-1 border-t border-slate-100">
-                <div className="text-xs font-black text-slate-500 uppercase tracking-wider flex items-center gap-1.5 px-1 pt-1">
-                  <Sliders className="w-3.5 h-3.5 text-[#0056f6]" />
-                  <span>إعدادات التطبيق والشخصيات</span>
+              {/* SECTION 2 */}
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-500 px-1">
+                  إعدادات المحادثة والشخصيات
                 </div>
 
-                {/* Option 0: Button Models Assignment Modal Trigger */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileSettingsMenu(false);
-                    setShowButtonModelsModal(true);
-                  }}
-                  className="w-full p-3.5 bg-indigo-50/80 hover:bg-indigo-100/90 border border-indigo-200/90 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 shadow-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-indigo-200/70 flex items-center justify-center text-indigo-800 shrink-0 shadow-2xs">
-                      <Sliders className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-sm text-indigo-950 flex items-center gap-1.5 flex-wrap">
-                        <span>تحديد موديلات الأزرار</span>
-                        <span className="text-[10px] font-black bg-indigo-200 text-indigo-900 px-2 py-0.5 rounded-full">
-                          مُخصص لكل زر
-                        </span>
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl divide-y divide-slate-200/80 overflow-hidden">
+                  {/* Button Models */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileSettingsMenu(false);
+                      setShowButtonModelsModal(true);
+                    }}
+                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#2563EB] shrink-0">
+                        <Sliders className="w-5 h-5" />
                       </div>
-                      <div className="text-xs text-indigo-800/80 font-medium mt-0.5">
-                        تعيين موديل ذكاء اصطناعي خاص لكل زر (تصحيح، سؤال، شخصية، وتحليل السيناريو)
+                      <div>
+                        <div className="font-bold text-sm text-slate-900">
+                          نماذج الأزرار
+                        </div>
+                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                          تحديد نموذج لكل زر (تصحيح، سؤال، شخصية، تحليل)
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <ChevronLeft className="w-5 h-5 text-indigo-600 shrink-0" />
-                </button>
+                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
 
-                {/* Option 1: Language & Level Modal Trigger */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileSettingsMenu(false);
-                    setShowLangLevelModal(true);
-                  }}
-                  className="w-full p-3.5 bg-blue-50/80 hover:bg-blue-100/90 border border-blue-200/90 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 shadow-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-blue-200/70 flex items-center justify-center text-[#0056f6] shrink-0 shadow-2xs">
-                      <Languages className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-sm text-blue-950 flex items-center gap-1.5 flex-wrap">
-                        <span>لغة ومستوى المحادثة</span>
-                        <span className="text-[10px] font-black bg-blue-200 text-blue-900 px-2 py-0.5 rounded-full">
-                          {currentLangObj.flag} {currentLangObj.label} ({targetLevel})
-                        </span>
+                  {/* Language & Level */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileSettingsMenu(false);
+                      setShowLangLevelModal(true);
+                    }}
+                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#2563EB] shrink-0">
+                        <Languages className="w-5 h-5" />
                       </div>
-                      <div className="text-xs text-blue-800/80 font-medium mt-0.5">
-                        تعديل اللغة المستهدفة والتصحيح ومستوى (CEFR)
+                      <div>
+                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                          <span>لغة ومستوى المحادثة</span>
+                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                            {currentLangObj.label} ({targetLevel})
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                          اختيار اللغة المستهدفة ومستوى الصعوبة
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <ChevronLeft className="w-5 h-5 text-blue-600 shrink-0" />
-                </button>
+                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
 
-                {/* Option 2: Current Conversation Persona Selection */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileSettingsMenu(false);
-                    setShowSimplePersonaModal(true);
-                  }}
-                  className="w-full p-3.5 bg-purple-50/80 hover:bg-purple-100/90 border border-purple-200/90 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 shadow-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-11 h-11 text-2xl" />
-                    <div>
-                      <div className="font-extrabold text-sm text-purple-950 flex items-center gap-1.5 flex-wrap">
-                        <span>شخصية المحادثة الحالية</span>
-                        <span className="text-[10px] font-black bg-purple-200 text-purple-900 px-2 py-0.5 rounded-full">
-                          {activePersona.name}
-                        </span>
-                      </div>
-                      <div className="text-xs text-purple-800/80 font-medium mt-0.5">
-                        اختر المتحدث الحالي للمحادثة ({activePersona.job || "شخصية تفاعلية"})
+                  {/* Current Persona */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileSettingsMenu(false);
+                      setShowSimplePersonaModal(true);
+                    }}
+                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-10 h-10 text-xl" />
+                      <div>
+                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                          <span>شخصية المحادثة الحالية</span>
+                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                            {activePersona.name}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                          تبديل أو إدارة الشخصيات ({activePersona.job || "شخصية تفاعلية"})
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <ChevronLeft className="w-5 h-5 text-purple-600 shrink-0" />
-                </button>
+                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
 
-                {/* Option 3: Chat & Voice Settings */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileSettingsMenu(false);
-                    setShowSettingsModal(true);
-                  }}
-                  className="w-full p-3.5 bg-emerald-50/80 hover:bg-emerald-100/90 border border-emerald-200/90 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 shadow-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-emerald-200/70 flex items-center justify-center text-emerald-800 shrink-0 shadow-2xs">
-                      <Volume2 className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-sm text-emerald-950">
-                        إعدادات الصوت وموديل الذكاء
+                  {/* Voice & Default Model */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileSettingsMenu(false);
+                      setShowSettingsModal(true);
+                    }}
+                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shrink-0">
+                        <Volume2 className="w-5 h-5" />
                       </div>
-                      <div className="text-xs text-emerald-800/80 font-medium mt-0.5">
-                        تعديل سرعة الصوت، اختيار الصوت، وموديل الذكاء الاصطناعي
+                      <div>
+                        <div className="font-bold text-sm text-slate-900">
+                          الصوت والنموذج الافتراضي
+                        </div>
+                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                          سرعة النطق، اختيار الصوت، والنموذج الافتراضي
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <ChevronLeft className="w-5 h-5 text-emerald-600 shrink-0" />
-                </button>
+                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                  </button>
+                </div>
               </div>
             </div>
 
             <button
               type="button"
               onClick={() => setShowMobileSettingsMenu(false)}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs rounded-xl transition-colors cursor-pointer shrink-0"
+              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer shrink-0"
             >
               إغلاق
             </button>
@@ -4584,12 +4585,12 @@ ${personaInstruction}
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold shadow-xs shrink-0">
-                  <Zap className="w-5 h-5 text-amber-600" />
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                  <Zap className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">الوصول للموديلات بسرعة</h3>
-                  <p className="text-xs text-slate-500 font-medium">اختر حتى 5 موديلات تظهر بضغطة مطولة أو كليك يمين</p>
+                  <h3 className="font-bold text-slate-900 text-base">الوصول السريع للنماذج</h3>
+                  <p className="text-xs text-slate-500 font-normal">اختر حتى 5 نماذج تظهر بضغطة مطولة أو زر الفأرة الأيمن</p>
                 </div>
               </div>
               <button
@@ -4601,24 +4602,18 @@ ${personaInstruction}
               </button>
             </div>
 
-            {/* Quick Access Info & Counter Badge */}
-            <div className="bg-amber-50/80 p-3.5 rounded-2xl border border-amber-200/80 flex items-center justify-between gap-3 text-xs shrink-0">
-              <div className="space-y-0.5">
-                <div className="font-extrabold text-amber-950 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-amber-600" />
-                  <span>كيف تعمل الموديلات السريعة؟</span>
-                </div>
-                <div className="text-[11px] text-amber-800 font-medium">
-                  عند الضغط المطول (على الموبايل) أو الكليك يمين (على الكمبيوتر) على أزرار التنفيذ، تظهر هذه القائمة لتشغيل الموديل لهذه المرة فقط.
-                </div>
-              </div>
-              <div className="bg-amber-200 text-amber-950 font-black px-3 py-1.5 rounded-xl shrink-0 text-center text-xs shadow-2xs">
+            {/* Quick Access Info */}
+            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 text-xs shrink-0">
+              <p className="text-xs text-slate-600 font-normal leading-relaxed">
+                عند الضغط المطول (على الجوال) أو الزر الأيمن (على الحاسوب) على أي زر إرسال، تظهر هذه القائمة لاختيار النموذج لهذه المرة فقط.
+              </p>
+              <div className="bg-white border border-slate-200 text-slate-900 font-bold px-3 py-1.5 rounded-xl shrink-0 text-center text-xs tabular-nums">
                 {quickAccessModels.length} / 5
               </div>
             </div>
 
             {/* Models Selection List */}
-            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
               {ALL_AVAILABLE_MODELS.map((m) => {
                 const isSelected = quickAccessModels.includes(m.key);
                 return (
@@ -4636,33 +4631,33 @@ ${personaInstruction}
                     }}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
                       isSelected
-                        ? "bg-amber-50/90 border-amber-400 ring-2 ring-amber-400/30 shadow-2xs"
-                        : "bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/80"
+                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                        : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected ? "bg-amber-600 text-white" : "bg-slate-200 text-slate-400"
+                        isSelected ? "bg-[#2563EB] text-white" : "bg-white border border-slate-300 text-slate-400"
                       }`}>
-                        {isSelected ? <Check className="w-4 h-4 stroke-[3]" /> : <div className="w-2 h-2 rounded-full bg-slate-400" />}
+                        {isSelected ? <Check className="w-4 h-4 stroke-[2.5]" /> : null}
                       </div>
                       <div>
-                        <div className="font-extrabold text-xs text-slate-900 flex items-center gap-2">
+                        <div className="font-bold text-xs text-slate-900 flex items-center gap-2">
                           <span>{m.name}</span>
-                          <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md">
+                          <span className="text-xs font-medium bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-md">
                             {m.badge}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                        <div className="text-xs text-slate-500 font-normal mt-0.5">
                           {m.desc}
                         </div>
                       </div>
                     </div>
 
-                    <span className={`text-xs font-black px-2.5 py-1 rounded-xl shrink-0 ${
-                      isSelected ? "bg-amber-200 text-amber-900" : "text-slate-400 bg-slate-100"
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-xl shrink-0 ${
+                      isSelected ? "bg-white text-[#2563EB] border border-blue-200" : "text-slate-500 bg-white border border-slate-200"
                     }`}>
-                      {isSelected ? "مضاف بالسريعة" : "+ إضافة"}
+                      {isSelected ? "مضاف" : "+ إضافة"}
                     </span>
                   </button>
                 );
@@ -4674,9 +4669,9 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowQuickAccessModal(false)}
-                className="w-full py-3 bg-[#0056f6] hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-98 cursor-pointer"
+                className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer"
               >
-                حفظ الموديلات السريعة ✨
+                حفظ الاختيارات
               </button>
             </div>
           </div>
@@ -4698,24 +4693,18 @@ ${personaInstruction}
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold shadow-xs shrink-0 ${
-                  quickMenuAction === "correct"
-                    ? "bg-emerald-100 text-emerald-800"
-                    : quickMenuAction === "chat"
-                    ? "bg-blue-100 text-blue-800"
-                    : "bg-purple-100 text-purple-800"
-                }`}>
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
                   <Zap className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">
+                  <h3 className="font-bold text-slate-900 text-base">
                     {quickMenuAction === "correct"
-                      ? "قائمة التنفيذ السريع: زر تصحيح 🟢"
+                      ? "التنفيذ السريع: تصحيح"
                       : quickMenuAction === "chat"
-                      ? "قائمة التنفيذ السريع: زر سؤال 🔵"
-                      : `قائمة التنفيذ السريع: زر لـ ${activePersona.name} 🟣`}
+                      ? "التنفيذ السريع: سؤال"
+                      : `التنفيذ السريع: لـ ${activePersona.name}`}
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">اختر الموديل للتنفيذ به لهذه المرة فقط</p>
+                  <p className="text-xs text-slate-500 font-normal">اختر النموذج للتنفيذ به لهذه المرة فقط</p>
                 </div>
               </div>
               <button
@@ -4727,21 +4716,20 @@ ${personaInstruction}
               </button>
             </div>
 
-            {/* TOP SECTION: Primary Default Model for this Button */}
+            {/* Primary Default Model */}
             {(() => {
               const defaultModelKey = buttonModels[quickMenuAction] || selectedModel;
               const defaultModelObj = ALL_AVAILABLE_MODELS.find((m) => m.key === defaultModelKey);
               const defaultName = defaultModelObj ? defaultModelObj.name : getFriendlyModelName(defaultModelKey);
 
               return (
-                <div className="p-3.5 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50/50 border-2 border-amber-300 rounded-2xl space-y-2 shadow-2xs">
+                <div className="p-3.5 bg-blue-50/50 border border-blue-200 rounded-2xl space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-black text-amber-900 flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-amber-600" />
-                      الموديل الأساسي الافتراضي للزر:
+                    <span className="text-xs font-bold text-slate-800">
+                      النموذج الافتراضي للزر:
                     </span>
-                    <span className="text-[10px] font-black bg-amber-200 text-amber-950 px-2 py-0.5 rounded-md">
-                      الأساسي 📌
+                    <span className="text-xs font-semibold bg-white border border-blue-200 text-[#2563EB] px-2 py-0.5 rounded-md">
+                      أساسي
                     </span>
                   </div>
 
@@ -4751,18 +4739,18 @@ ${personaInstruction}
                       setShowQuickModelMenu(false);
                       handleSendMessage(quickMenuAction, undefined, defaultModelKey);
                     }}
-                    className="w-full p-3 bg-white hover:bg-amber-100/80 border border-amber-300 rounded-xl flex items-center justify-between gap-2 transition-all cursor-pointer shadow-xs active:scale-98 text-right"
+                    className="w-full p-3 bg-white hover:bg-blue-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2 transition-all cursor-pointer active:scale-98 text-right"
                   >
                     <div>
-                      <div className="font-extrabold text-xs text-slate-900">
+                      <div className="font-bold text-xs text-slate-900">
                         {defaultName}
                       </div>
-                      <div className="text-[10px] text-slate-500 font-medium mt-0.5">
-                        إرسال بالموديل المعين مسبقاً لهذا الزر
+                      <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        إرسال بالنموذج الافتراضي لهذا الزر
                       </div>
                     </div>
-                    <span className="text-xs font-black text-amber-800 bg-amber-100 px-2.5 py-1 rounded-lg shrink-0">
-                      تنفيذ بالأساسي 📌
+                    <span className="text-xs font-semibold text-white bg-[#2563EB] px-2.5 py-1 rounded-lg shrink-0">
+                      إرسال
                     </span>
                   </button>
                 </div>
@@ -4771,8 +4759,8 @@ ${personaInstruction}
 
             {/* Quick Access Models List */}
             <div className="space-y-2 pt-1">
-              <label className="text-xs font-black text-slate-700 block">
-                ⚡ موديلات الوصول السريع المحددة (تنفيذ لمرة واحدة):
+              <label className="text-xs font-bold text-slate-700 block">
+                النماذج السريعة المحددة:
               </label>
 
               {quickAccessModels.map((mKey) => {
@@ -4788,21 +4776,21 @@ ${personaInstruction}
                       setShowQuickModelMenu(false);
                       handleSendMessage(quickMenuAction, undefined, mKey);
                     }}
-                    className="w-full p-3 bg-slate-50 hover:bg-blue-50/80 border border-slate-200/90 hover:border-blue-300 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 shadow-xs group"
+                    className="w-full p-3 bg-slate-50 hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 group"
                   >
                     <div>
-                      <div className="font-extrabold text-xs text-slate-900 group-hover:text-[#0056f6] transition-colors flex items-center gap-1.5">
-                        <span>{mName}</span>
+                      <div className="font-bold text-xs text-slate-900 group-hover:text-[#2563EB] transition-colors">
+                        {mName}
                       </div>
                       {mDesc && (
-                        <div className="text-[10px] text-slate-500 font-medium mt-0.5">
+                        <div className="text-xs text-slate-500 font-normal mt-0.5">
                           {mDesc}
                         </div>
                       )}
                     </div>
 
-                    <span className="text-[11px] font-bold bg-white group-hover:bg-[#0056f6] text-slate-700 group-hover:text-white px-2.5 py-1 rounded-xl border border-slate-200/80 group-hover:border-blue-600 shrink-0 transition-all shadow-2xs">
-                      تنفيذ الآن ⚡
+                    <span className="text-xs font-semibold bg-white group-hover:bg-[#2563EB] text-slate-700 group-hover:text-white px-2.5 py-1 rounded-xl border border-slate-200 group-hover:border-[#2563EB] shrink-0 transition-all">
+                      إرسال
                     </span>
                   </button>
                 );
@@ -4812,7 +4800,7 @@ ${personaInstruction}
             <button
               type="button"
               onClick={() => setShowQuickModelMenu(false)}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs rounded-xl transition-colors cursor-pointer mt-2"
+              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer mt-2"
             >
               إلغاء
             </button>
@@ -4835,12 +4823,12 @@ ${personaInstruction}
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-purple-100 text-purple-900 flex items-center justify-center font-bold shadow-xs shrink-0">
-                  <UserCheck className="w-5 h-5 text-purple-600" />
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                  <UserCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">شخصية المحادثة الحالية 🎭</h3>
-                  <p className="text-xs text-slate-500 font-medium">اختر المتحدث الحالي للمحادثة بضغطة واحدة</p>
+                  <h3 className="font-bold text-slate-900 text-base">شخصية المحادثة الحالية</h3>
+                  <p className="text-xs text-slate-500 font-normal">اختر المتحدث الحالي للمحادثة بضغطة واحدة</p>
                 </div>
               </div>
               <button
@@ -4853,7 +4841,7 @@ ${personaInstruction}
             </div>
 
             {/* Simple Persona List */}
-            <div className="flex-1 overflow-y-auto space-y-2.5 pr-0.5 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 custom-scrollbar">
               {personas.map((p) => {
                 const isActive = p.id === activePersonaId;
                 return (
@@ -4866,22 +4854,22 @@ ${personaInstruction}
                     }}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
                       isActive
-                        ? "bg-purple-50/90 border-purple-400 ring-2 ring-purple-500/30 shadow-xs"
-                        : "bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/80"
+                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                        : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-12 h-12 text-2xl" />
+                      <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-11 h-11 text-xl" />
                       <div className="min-w-0">
-                        <div className="font-extrabold text-sm text-slate-900 truncate flex items-center gap-1.5">
+                        <div className="font-bold text-sm text-slate-900 truncate flex items-center gap-2">
                           <span>{p.name}</span>
                           {isActive && (
-                            <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full shrink-0">
+                            <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full shrink-0">
                               النشط الآن
                             </span>
                           )}
                         </div>
-                        <div className="text-xs font-bold text-purple-700 truncate mt-0.5">
+                        <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
                           {p.job || "شخصية محادثة"}
                         </div>
                       </div>
@@ -4889,11 +4877,11 @@ ${personaInstruction}
 
                     <div className="shrink-0">
                       {isActive ? (
-                        <div className="w-7 h-7 rounded-full bg-purple-600 text-white flex items-center justify-center shadow-xs">
-                          <Check className="w-4 h-4 stroke-[3]" />
+                        <div className="w-7 h-7 rounded-full bg-[#2563EB] text-white flex items-center justify-center">
+                          <Check className="w-4 h-4 stroke-[2.5]" />
                         </div>
                       ) : (
-                        <div className="w-7 h-7 rounded-full border-2 border-slate-300 hover:border-purple-400" />
+                        <div className="w-7 h-7 rounded-full border-2 border-slate-300" />
                       )}
                     </div>
                   </button>
@@ -4909,16 +4897,16 @@ ${personaInstruction}
                   setShowSimplePersonaModal(false);
                   setShowPersonaModal(true);
                 }}
-                className="text-xs font-bold text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 px-3.5 py-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                className="text-xs font-bold text-[#2563EB] hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <Sliders className="w-4 h-4" />
-                <span>إدارة الشخصيات وإضافة جديدة...</span>
+                <span>إدارة الشخصيات وإضافة جديدة</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowSimplePersonaModal(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 إغلاق
               </button>
@@ -4942,12 +4930,12 @@ ${personaInstruction}
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-9.5 h-9.5 rounded-2xl bg-amber-50 text-amber-800 flex items-center justify-center font-bold shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
                   <Languages className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">لغة ومستوى المحادثة</h3>
-                  <p className="text-xs text-slate-500 font-medium">تخصيص اللغة المستهدفة ومستوى التصحيح (CEFR)</p>
+                  <h3 className="font-bold text-slate-900 text-base">لغة ومستوى المحادثة</h3>
+                  <p className="text-xs text-slate-500 font-normal">تخصيص اللغة المستهدفة ومستوى الصعوبة (CEFR)</p>
                 </div>
               </div>
               <button
@@ -4962,9 +4950,9 @@ ${personaInstruction}
             <div className="space-y-4">
               {/* Target Language Selection */}
               <div className="space-y-2">
-                <label className="text-xs font-black text-slate-800 flex items-center gap-1.5">
-                  <Languages className="w-4 h-4 text-amber-600" />
-                  <span>اختر اللغة المستهدفة لممارسة المحادثة</span>
+                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Languages className="w-4 h-4 text-[#2563EB]" />
+                  <span>اللغة المستهدفة لممارسة المحادثة</span>
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {LANGUAGES.map((lang) => {
@@ -4976,17 +4964,17 @@ ${personaInstruction}
                           setTargetLanguage(lang.code);
                           handleCreateNewSession(lang.code);
                         }}
-                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 ${
+                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 ${
                           isSelected
-                            ? "bg-[#0056f6] text-white shadow-md ring-2 ring-blue-300"
-                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/80"
+                            ? "bg-[#2563EB] text-white ring-2 ring-blue-500/20"
+                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200"
                         }`}
                       >
                         <div className="flex items-center gap-2">
                           <span className="text-base">{lang.flag}</span>
                           <span>{lang.label}</span>
                         </div>
-                        {isSelected && <Check className="w-4 h-4 stroke-[3]" />}
+                        {isSelected && <Check className="w-4 h-4 stroke-[2.5]" />}
                       </button>
                     );
                   })}
@@ -4995,9 +4983,9 @@ ${personaInstruction}
 
               {/* CEFR Level Selection */}
               <div className="space-y-2 pt-3 border-t border-slate-100">
-                <label className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                   <Award className="w-4 h-4 text-emerald-600" />
-                  <span>اختر مستوى الصعوبة والقواعد (CEFR)</span>
+                  <span>مستوى الصعوبة والقواعد (CEFR)</span>
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {CEFR_LEVELS.map((lvl) => {
@@ -5013,12 +5001,12 @@ ${personaInstruction}
                         }}
                         className={`flex flex-col items-center justify-center p-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-95 ${
                           isSelected
-                            ? "bg-emerald-600 text-white shadow-md ring-2 ring-emerald-300"
-                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200/80"
+                            ? "bg-emerald-600 text-white ring-2 ring-emerald-500/20"
+                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200"
                         }`}
                       >
-                        <span className="font-black text-xs">{lvl.code}</span>
-                        <span className={`text-[10px] mt-0.5 truncate max-w-full ${isSelected ? "text-emerald-100 font-extrabold" : "text-slate-500 font-medium"}`}>
+                        <span className="font-bold text-xs">{lvl.code}</span>
+                        <span className={`text-xs mt-0.5 truncate max-w-full ${isSelected ? "text-emerald-50 font-semibold" : "text-slate-500 font-normal"}`}>
                           {lvl.label}
                         </span>
                       </button>
@@ -5031,7 +5019,7 @@ ${personaInstruction}
             {/* Save / Close Button */}
             <button
               onClick={() => setShowLangLevelModal(false)}
-              className="w-full py-3 bg-[#0056f6] hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-98 cursor-pointer mt-3"
+              className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3"
             >
               حفظ وإغلاق
             </button>
@@ -5054,12 +5042,12 @@ ${personaInstruction}
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-9.5 h-9.5 rounded-2xl bg-indigo-50 text-indigo-800 flex items-center justify-center font-bold shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
                   <Sliders className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">تحديد موديلات الأزرار</h3>
-                  <p className="text-xs text-slate-500 font-medium">اختر لكل زر الموديل الأنسب لأداء مهمته</p>
+                  <h3 className="font-bold text-slate-900 text-base">تحديد موديلات الأزرار</h3>
+                  <p className="text-xs text-slate-500 font-normal">تعيين النموذج الأنسب لكل إجراء</p>
                 </div>
               </div>
               <button
@@ -5071,182 +5059,76 @@ ${personaInstruction}
             </div>
 
             {/* Modal Body */}
-            <div className="space-y-3.5">
-              {/* Button 1: Correct Button */}
-              <div className="p-3.5 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
-                      <CheckCheck className="w-4 h-4" />
+            <div className="space-y-3">
+              {[
+                {
+                  key: "correct" as const,
+                  title: 'زر "تصحيح"',
+                  desc: "مخصص لفحص النص، القواعد، واكتشاف الأخطاء.",
+                  icon: <CheckCheck className="w-4 h-4 text-emerald-600" />,
+                  val: buttonModels.correct,
+                },
+                {
+                  key: "chat" as const,
+                  title: 'زر "سؤال"',
+                  desc: "مخصص للأسئلة الشارحة والاستفسارات اللغوية.",
+                  icon: <MessageSquare className="w-4 h-4 text-[#2563EB]" />,
+                  val: buttonModels.chat,
+                },
+                {
+                  key: "persona" as const,
+                  title: 'زر "الشخصية"',
+                  desc: "مخصص للحوار التفاعلي بشخصية المحادثة.",
+                  icon: <UserCheck className="w-4 h-4 text-indigo-600" />,
+                  val: buttonModels.persona,
+                },
+                {
+                  key: "exerciseAnalysis" as const,
+                  title: "تحليل السيناريو وتوليد الشخصيات",
+                  desc: "مخصص لإنشاء شخصيات وخطوات تمارين المحاكاة.",
+                  icon: <Sparkles className="w-4 h-4 text-amber-600" />,
+                  val: buttonModels.exerciseAnalysis || "gemini-3.6-flash",
+                },
+                {
+                  key: "makeCard" as const,
+                  title: "إنشاء بطاقة من النص المقتبس",
+                  desc: "مخصص لتحويل العبارات المقتبسة إلى بطاقات استذكار.",
+                  icon: <Layers className="w-4 h-4 text-rose-600" />,
+                  val: buttonModels.makeCard || "gemini-2.5-flash",
+                },
+              ].map((item) => (
+                <div key={item.key} className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                        {item.icon}
+                      </div>
+                      <span className="font-bold text-xs text-slate-900">{item.title}</span>
                     </div>
-                    <span className="font-extrabold text-xs text-slate-900">زر "تصحيح" 🟢</span>
+                    <span className="text-xs font-medium bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-md">
+                      {getFriendlyModelName(item.val)}
+                    </span>
                   </div>
-                  <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md">
-                    {getFriendlyModelName(buttonModels.correct)}
-                  </span>
+                  <p className="text-xs text-slate-500 font-normal">{item.desc}</p>
+                  <select
+                    value={item.val}
+                    onChange={(e) => setButtonModels((prev) => ({ ...prev, [item.key]: e.target.value }))}
+                    className="w-full bg-white text-slate-900 font-semibold text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
+                  >
+                    {ALL_AVAILABLE_MODELS.map((m) => (
+                      <option key={m.key} value={m.key}>
+                        {m.name} — {m.badge}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <p className="text-[11px] text-slate-500 font-medium">مخصص لفحص النص، القواعد، إعطاء التقييمات واكتشاف الأخطاء.</p>
-                <select
-                  value={buttonModels.correct}
-                  onChange={(e) => setButtonModels((prev) => ({ ...prev, correct: e.target.value }))}
-                  className="w-full bg-white text-slate-900 font-extrabold text-xs px-3 py-2 rounded-xl border border-emerald-300 focus:outline-none cursor-pointer"
-                >
-                  <optgroup label="🔥 الموديلات ذات الطلبات الكثيرة (500 RPD)">
-                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite ⚡ (500 RPD)</option>
-                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite ⚡ (500 RPD)</option>
-                  </optgroup>
-                  <optgroup label="✨ النماذج العامة والمتقدمة">
-                    <option value="gemini-3.6-flash">Gemini 3.6 Flash ⚡ (أحدث معالجة - موصى به)</option>
-                    <option value="gemini-3.5-flash">Gemini 3.5 Flash ⚡ (مستقر)</option>
-                    <option value="groq-llama-3.3-70b">Groq Llama 3.3 70B 🚀 (فائق السرعة)</option>
-                    <option value="grok-2">Grok 2 🤖 (تفاعلي)</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash ⚡ (خفيف)</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro 💎 (تحليل عميق)</option>
-                  </optgroup>
-                </select>
-              </div>
-
-              {/* Button 2: Question / Chat Button */}
-              <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-[#0056f6] text-white flex items-center justify-center">
-                      <MessageSquare className="w-4 h-4" />
-                    </div>
-                    <span className="font-extrabold text-xs text-slate-900">زر "سؤال" 🔵</span>
-                  </div>
-                  <span className="text-[10px] font-black bg-blue-100 text-blue-800 px-2 py-0.5 rounded-md">
-                    {getFriendlyModelName(buttonModels.chat)}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 font-medium">مخصص للأسئلة الشارحة المباشرة، الاستفسارات والتوضيحات.</p>
-                <select
-                  value={buttonModels.chat}
-                  onChange={(e) => setButtonModels((prev) => ({ ...prev, chat: e.target.value }))}
-                  className="w-full bg-white text-slate-900 font-extrabold text-xs px-3 py-2 rounded-xl border border-blue-300 focus:outline-none cursor-pointer"
-                >
-                  <optgroup label="🔥 الموديلات ذات الطلبات الكثيرة (500 RPD)">
-                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite ⚡ (500 RPD)</option>
-                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite ⚡ (500 RPD)</option>
-                  </optgroup>
-                  <optgroup label="✨ النماذج العامة والمتقدمة">
-                    <option value="gemini-3.6-flash">Gemini 3.6 Flash ⚡ (أحدث معالجة - موصى به)</option>
-                    <option value="gemini-3.5-flash">Gemini 3.5 Flash ⚡ (مستقر)</option>
-                    <option value="groq-llama-3.3-70b">Groq Llama 3.3 70B 🚀 (فائق السرعة)</option>
-                    <option value="grok-2">Grok 2 🤖 (تفاعلي)</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash ⚡ (خفيف)</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro 💎 (تحليل عميق)</option>
-                  </optgroup>
-                </select>
-              </div>
-
-              {/* Button 3: Persona Reply Button */}
-              <div className="p-3.5 bg-purple-50/70 border border-purple-200/80 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 text-white flex items-center justify-center">
-                      <UserCheck className="w-4 h-4" />
-                    </div>
-                    <span className="font-extrabold text-xs text-slate-900">زر "الشخصية" 🟣</span>
-                  </div>
-                  <span className="text-[10px] font-black bg-purple-100 text-purple-800 px-2 py-0.5 rounded-md">
-                    {getFriendlyModelName(buttonModels.persona)}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 font-medium">مخصص للحوار البلاغي والتفاعلي الواقعي بشخصية الذكاء الاصطناعي.</p>
-                <select
-                  value={buttonModels.persona}
-                  onChange={(e) => setButtonModels((prev) => ({ ...prev, persona: e.target.value }))}
-                  className="w-full bg-white text-slate-900 font-extrabold text-xs px-3 py-2 rounded-xl border border-purple-300 focus:outline-none cursor-pointer"
-                >
-                  <optgroup label="🔥 الموديلات ذات الطلبات الكثيرة (500 RPD)">
-                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite ⚡ (500 RPD)</option>
-                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite ⚡ (500 RPD)</option>
-                  </optgroup>
-                  <optgroup label="✨ النماذج العامة والمتقدمة">
-                    <option value="gemini-3.6-flash">Gemini 3.6 Flash ⚡ (أحدث معالجة - موصى به)</option>
-                    <option value="gemini-3.5-flash">Gemini 3.5 Flash ⚡ (مستقر)</option>
-                    <option value="groq-llama-3.3-70b">Groq Llama 3.3 70B 🚀 (فائق السرعة)</option>
-                    <option value="grok-2">Grok 2 🤖 (تفاعلي)</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash ⚡ (خفيف)</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro 💎 (تحليل عميق)</option>
-                  </optgroup>
-                </select>
-              </div>
-
-              {/* Button 4: Analyze Scenario & Display Personas Button */}
-              <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 text-white flex items-center justify-center font-extrabold text-xs">
-                      <Sparkles className="w-4 h-4" />
-                    </div>
-                    <span className="font-extrabold text-xs text-slate-900">زر "تحليل السيناريو وعرض الشخصيات" 🎭</span>
-                  </div>
-                  <span className="text-[10px] font-black bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
-                    {getFriendlyModelName(buttonModels.exerciseAnalysis || "gemini-3.6-flash")}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 font-medium">مخصص لتحليل سيناريو التمرين وتوليد الشخصيات عند إنشاء محادثة تمرين جديدة.</p>
-                <select
-                  value={buttonModels.exerciseAnalysis || "gemini-3.6-flash"}
-                  onChange={(e) => setButtonModels((prev) => ({ ...prev, exerciseAnalysis: e.target.value }))}
-                  className="w-full bg-white text-slate-900 font-extrabold text-xs px-3 py-2 rounded-xl border border-amber-300 focus:outline-none cursor-pointer"
-                >
-                  <optgroup label="🔥 الموديلات ذات الطلبات الكثيرة (500 RPD)">
-                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite ⚡ (500 RPD)</option>
-                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite ⚡ (500 RPD)</option>
-                  </optgroup>
-                  <optgroup label="✨ النماذج العامة والمتقدمة">
-                    <option value="gemini-3.6-flash">Gemini 3.6 Flash ⚡ (أحدث معالجة - موصى به)</option>
-                    <option value="gemini-3.5-flash">Gemini 3.5 Flash ⚡ (مستقر)</option>
-                    <option value="groq-llama-3.3-70b">Groq Llama 3.3 70B 🚀 (فائق السرعة)</option>
-                    <option value="grok-2">Grok 2 🤖 (تفاعلي)</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash ⚡ (خفيف)</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro 💎 (تحليل عميق)</option>
-                  </optgroup>
-                </select>
-              </div>
-
-              {/* Button 5: Make Flashcard from Quoted Text Button */}
-              <div className="p-3.5 bg-rose-50/70 border border-rose-200/80 rounded-2xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-rose-600 text-white flex items-center justify-center font-extrabold text-xs">
-                      <Layers className="w-4 h-4" />
-                    </div>
-                    <span className="font-extrabold text-xs text-slate-900">زر "إنشاء بطاقة استذكار من النص المنصص" 🎴</span>
-                  </div>
-                  <span className="text-[10px] font-black bg-rose-100 text-rose-900 px-2 py-0.5 rounded-md">
-                    {getFriendlyModelName(buttonModels.makeCard || "gemini-2.5-flash")}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 font-medium">مخصص لتحليل النص المنصص عند الضغط على زر "بطاقة" وتوليد بطاقة استذكار مخصصة تلقائياً.</p>
-                <select
-                  value={buttonModels.makeCard || "gemini-2.5-flash"}
-                  onChange={(e) => setButtonModels((prev) => ({ ...prev, makeCard: e.target.value }))}
-                  className="w-full bg-white text-slate-900 font-extrabold text-xs px-3 py-2 rounded-xl border border-rose-300 focus:outline-none cursor-pointer"
-                >
-                  <optgroup label="🔥 الموديلات ذات الطلبات الكثيرة (500 RPD)">
-                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite ⚡ (500 RPD)</option>
-                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite ⚡ (500 RPD)</option>
-                  </optgroup>
-                  <optgroup label="✨ النماذج العامة والمتقدمة">
-                    <option value="gemini-3.6-flash">Gemini 3.6 Flash ⚡ (أحدث معالجة - موصى به)</option>
-                    <option value="gemini-3.5-flash">Gemini 3.5 Flash ⚡ (مستقر)</option>
-                    <option value="groq-llama-3.3-70b">Groq Llama 3.3 70B 🚀 (فائق السرعة)</option>
-                    <option value="grok-2">Grok 2 🤖 (تفاعلي)</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash ⚡ (خفيف - سريع)</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro 💎 (تحليل عميق)</option>
-                  </optgroup>
-                </select>
-              </div>
+              ))}
             </div>
 
             {/* Save / Close Button */}
             <button
               onClick={() => setShowButtonModelsModal(false)}
-              className="w-full py-3 bg-[#0056f6] hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-98 cursor-pointer mt-3"
+              className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3"
             >
               حفظ وتطبيق الموديلات
             </button>
@@ -5269,12 +5151,12 @@ ${personaInstruction}
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-9.5 h-9.5 rounded-2xl bg-blue-50 text-[#0056f6] flex items-center justify-center font-bold shadow-xs">
+                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">المحادثات المخزنة</h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <h3 className="font-bold text-slate-900 text-base">المحادثات المخزنة</h3>
+                  <p className="text-xs text-slate-500 font-normal">
                     تنقل بين محادثاتك السابقة أو أنشئ محادثة جديدة
                   </p>
                 </div>
@@ -5295,17 +5177,17 @@ ${personaInstruction}
                   setSelectedPersonaForNewChat(activePersonaId || personas[0]?.id || "");
                   setShowNewChatModal(true);
                 }}
-                className="w-full py-3 px-4 bg-[#0056f6] hover:bg-blue-700 text-white font-extrabold text-sm rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs active:scale-98"
+                className="w-full py-3 px-4 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
               >
                 <Plus className="w-4 h-4" />
-                <span>بدء محادثة جديدة (تحديد النوع والشخصية)</span>
+                <span>بدء محادثة جديدة</span>
               </button>
             </div>
 
             {/* Sessions Scrollable List */}
-            <div className="flex-1 overflow-y-auto space-y-2.5 py-3 pr-1 min-h-[180px]">
+            <div className="flex-1 overflow-y-auto space-y-2 py-3 pr-1 min-h-[180px]">
               {sessions.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 font-medium text-xs">
+                <div className="text-center py-8 text-slate-400 font-normal text-xs">
                   لا توجد محادثات مخزنة حالياً
                 </div>
               ) : (
@@ -5331,8 +5213,8 @@ ${personaInstruction}
                       key={session.id}
                       className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
                         isActive
-                          ? "bg-purple-50/90 border-purple-400 ring-2 ring-purple-300/50 shadow-xs"
-                          : "bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/80"
+                          ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                          : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                       }`}
                     >
                       <div
@@ -5366,7 +5248,7 @@ ${personaInstruction}
                                     handleRenameSession(session.id, editingSessionTitle);
                                   }
                                 }}
-                                className="flex-1 bg-white border border-purple-400 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                className="flex-1 bg-white border border-[#2563EB] rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                                 autoFocus
                               />
                               <button
@@ -5386,10 +5268,10 @@ ${personaInstruction}
                             </div>
                           ) : (
                             <div>
-                              <div className="font-extrabold text-sm text-slate-900 truncate">
+                              <div className="font-bold text-sm text-slate-900 truncate">
                                 {session.title}
                               </div>
-                              <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
+                              <div className="text-xs text-slate-500 font-normal truncate mt-0.5">
                                 {lastMsgText}
                               </div>
                             </div>
@@ -5400,14 +5282,13 @@ ${personaInstruction}
                       {/* Action Buttons */}
                       {!isEditing && (
                         <div className="flex items-center gap-1 shrink-0">
-                          {/* Message Count (Numerical Only) */}
                           <div
-                            className={`h-8 min-w-[32px] px-2 text-xs font-black rounded-xl border flex items-center justify-center select-none shadow-2xs transition-colors ${
+                            className={`h-7 min-w-[30px] px-2 text-xs font-bold rounded-lg border flex items-center justify-center select-none tabular-nums ${
                               isActive
-                                ? "bg-purple-100/90 text-purple-950 border-purple-300/80"
-                                : "bg-slate-100/90 text-slate-700 border-slate-200/80"
+                                ? "bg-white text-[#2563EB] border-blue-200"
+                                : "bg-white text-slate-600 border-slate-200"
                             }`}
-                            title={`عدد الرسائل في هذه المحادثة: ${session.messages?.length || 0}`}
+                            title={`عدد الرسائل: ${session.messages?.length || 0}`}
                           >
                             {session.messages?.length || 0}
                           </div>
@@ -5418,7 +5299,7 @@ ${personaInstruction}
                               setEditingSessionId(session.id);
                               setEditingSessionTitle(session.title);
                             }}
-                            className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors cursor-pointer"
+                            className="p-2 text-slate-400 hover:text-[#2563EB] hover:bg-blue-50 rounded-xl transition-colors cursor-pointer"
                             title="تعديل اسم المحادثة"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -5445,7 +5326,7 @@ ${personaInstruction}
             <div className="pt-3 border-t border-slate-100 shrink-0">
               <button
                 onClick={() => setShowSessionsModal(false)}
-                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs rounded-xl transition-colors cursor-pointer"
+                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 إغلاق
               </button>
@@ -5454,7 +5335,7 @@ ${personaInstruction}
         </div>
       )}
 
-      {/* 4.6.5. START NEW CONVERSATION MODAL (اختيار نوع المحادثة والتمرين) */}
+      {/* 4.6.5. START NEW CONVERSATION MODAL */}
       {showNewChatModal && (
         <div 
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
@@ -5469,12 +5350,12 @@ ${personaInstruction}
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-purple-100 text-purple-900 flex items-center justify-center font-bold shadow-xs shrink-0">
-                  <MessageSquare className="w-5 h-5 text-purple-600" />
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                  <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">بدء محادثة جديدة 💬</h3>
-                  <p className="text-xs text-slate-500 font-medium">اختر نوع المحادثة للبدء في ممارسة اللغة</p>
+                  <h3 className="font-bold text-slate-900 text-base">بدء محادثة جديدة</h3>
+                  <p className="text-xs text-slate-500 font-normal">اختر نوع المحادثة للبدء في ممارسة اللغة</p>
                 </div>
               </div>
               <button
@@ -5487,89 +5368,81 @@ ${personaInstruction}
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-4 pr-0.5 custom-scrollbar">
-              {/* STEP 1: اختر نوع المحادثة */}
+              {/* STEP 1 */}
               <div className="space-y-2">
-                <label className="text-xs font-black text-slate-700 block flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-purple-600" />
-                  <span>1. اختر نوع المحادثة:</span>
+                <label className="text-xs font-bold text-slate-700 block">
+                  1. نوع المحادثة:
                 </label>
                 
                 <div className="space-y-2.5">
-                  {/* Option 1: المحادثة حرة */}
                   <button
                     type="button"
                     onClick={() => setSelectedChatType("free")}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-start justify-between gap-3 cursor-pointer ${
                       selectedChatType === "free"
-                        ? "bg-purple-50/90 border-purple-500 ring-2 ring-purple-500/20 shadow-xs"
-                        : "bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/80"
+                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                        : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <div className="font-extrabold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
-                        <span>المحادثة حرة</span>
-                        <span className="text-[10px] font-black bg-purple-200 text-purple-900 px-2 py-0.5 rounded-full">
-                          المحادثة الطبيعية
+                      <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                        <span>محادثة حرة</span>
+                        <span className="text-xs font-medium bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-full">
+                          حوار مفتوح
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                        حوار طليق وتلقائي مع الشخصية المختارة دون قيود محددة (النمط الاعتيادي للمحادثة).
+                      <p className="text-xs text-slate-600 font-normal leading-relaxed">
+                        حوار تلقائي ومفتوح مع الشخصية المختارة دون قيود محددة.
                       </p>
                     </div>
 
                     <div className="shrink-0 mt-0.5">
                       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                        selectedChatType === "free" ? "border-purple-600 bg-purple-600 text-white" : "border-slate-300"
+                        selectedChatType === "free" ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
                       }`}>
-                        {selectedChatType === "free" && <Check className="w-3 h-3 stroke-[3]" />}
+                        {selectedChatType === "free" && <Check className="w-3 h-3 stroke-[2.5]" />}
                       </div>
                     </div>
                   </button>
 
-                  {/* Option 2 (جديد): محادثة التمارين والسيناريوهات */}
                   <button
                     type="button"
                     onClick={() => setSelectedChatType("exercise")}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-start justify-between gap-3 cursor-pointer ${
                       selectedChatType === "exercise"
-                        ? "bg-indigo-50/90 border-indigo-500 ring-2 ring-indigo-500/20 shadow-xs"
-                        : "bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/80"
+                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                        : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <div className="font-extrabold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
-                        <span>محادثة تمرين (Scenario/Roleplay)</span>
-                        <span className="text-[10px] font-black bg-indigo-600 text-white px-2 py-0.5 rounded-full shadow-2xs">
-                          تمرّن على سيناريوهات ومحادثات محددة مع توليد تلقائي للشخصيات
+                      <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                        <span>محادثة تمرين وسيناريو</span>
+                        <span className="text-xs font-medium bg-white border border-slate-200 text-[#2563EB] px-2 py-0.5 rounded-full">
+                          توليد شخصيات تلقائي
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                        أدخل نص التمرين أو السيناريو والشروط المطلوبة، وسيقوم الذكاء الاصطناعي بإنشاء وتولي الشخصية المناسبة وتوجيه الحوار تغطيةً لكافة الأهداف.
+                      <p className="text-xs text-slate-600 font-normal leading-relaxed">
+                        أدخل وصف التمرين والشروط، وسيتم توليد الشخصيات وخطوات الحوار تلقائياً.
                       </p>
                     </div>
 
                     <div className="shrink-0 mt-0.5">
                       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                        selectedChatType === "exercise" ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300"
+                        selectedChatType === "exercise" ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
                       }`}>
-                        {selectedChatType === "exercise" && <Check className="w-3 h-3 stroke-[3]" />}
+                        {selectedChatType === "exercise" && <Check className="w-3 h-3 stroke-[2.5]" />}
                       </div>
                     </div>
                   </button>
                 </div>
               </div>
 
-              {/* STEP 2: DYNAMIC CONTENT BASED ON CHAT TYPE */}
+              {/* STEP 2 */}
               {selectedChatType === "free" ? (
-                /* OPTION 1 DYNAMIC CONTENT: SELECT PERSONA */
                 <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <label className="text-xs font-black text-slate-700 block flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4 text-purple-600" />
-                    <span>2. اختر الشخصية الأولية للمحادثة:</span>
+                  <label className="text-xs font-bold text-slate-700 block">
+                    2. الشخصية الأولية للمحادثة:
                   </label>
-                  <p className="text-[11px] text-slate-500 font-medium">
-                    اختر إحدى الشخصيات المخزنة لتكون المتحدث الرئيسي في هذه المحادثة:
-                  </p>
 
                   <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
                     {personas.map((p) => {
@@ -5581,22 +5454,22 @@ ${personaInstruction}
                           onClick={() => setSelectedPersonaForNewChat(p.id)}
                           className={`w-full p-3 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
                             isSelected
-                              ? "bg-purple-50/90 border-purple-500 ring-2 ring-purple-500/20 shadow-xs"
-                              : "bg-slate-50/80 hover:bg-slate-100/90 border-slate-200/80"
+                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                              : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-10 h-10 text-xl" />
                             <div className="min-w-0">
-                              <div className="font-extrabold text-xs text-slate-900 truncate flex items-center gap-1.5">
+                              <div className="font-bold text-xs text-slate-900 truncate flex items-center gap-1.5">
                                 <span>{p.name}</span>
                                 {isSelected && (
-                                  <span className="text-[9px] font-black bg-purple-200 text-purple-900 px-2 py-0.5 rounded-full">
-                                    الشخصية المختارة
+                                  <span className="text-xs font-semibold bg-white text-[#2563EB] border border-blue-200 px-2 py-0.5 rounded-full">
+                                    مختارة
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] font-bold text-purple-700 truncate mt-0.5">
+                              <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
                                 {p.job || "شخصية محادثة"}
                               </div>
                             </div>
@@ -5604,9 +5477,9 @@ ${personaInstruction}
 
                           <div className="shrink-0">
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                              isSelected ? "border-purple-600 bg-purple-600 text-white" : "border-slate-300"
+                              isSelected ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
                             }`}>
-                              {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                              {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
                             </div>
                           </div>
                         </button>
@@ -5615,42 +5488,30 @@ ${personaInstruction}
                   </div>
                 </div>
               ) : (
-                /* OPTION 2 DYNAMIC CONTENT: EXERCISE CONTEXT & VARIABLES INPUTS */
                 <div className="space-y-3.5 pt-2 border-t border-slate-100 animate-fade-in">
-                  <div className="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-3 flex items-start gap-2.5">
-                    <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
-                    <p className="text-[11px] text-indigo-950 font-medium leading-relaxed">
-                      الذكاء الاصطناعي سيحلل سياق التمرين والمتغيرات تلقائياً، ليولد الشخصيات المناسبة، ويدير الحوار مع إتاحة نظام التصحيح كاملاً.
-                    </p>
-                  </div>
-
-                  {/* Context Input Field */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-extrabold text-slate-800 block flex items-center gap-1.5">
-                      <FileText className="w-4 h-4 text-indigo-600" />
-                      <span>سياق التمرين / النص الأصلي (Context Input): <span className="text-rose-500">*</span></span>
+                    <label className="text-xs font-bold text-slate-800 block">
+                      سياق التمرين أو الموقف <span className="text-rose-500">*</span>
                     </label>
                     <textarea
                       value={exerciseContext}
                       onChange={(e) => setExerciseContext(e.target.value)}
-                      placeholder="أدخل سياق التمرين أو السيناريو المطلوب للتدرب عليه (مثال: حوار عند حجز غرفة في فندق، أو إجراء مقابلة عمل في شركة، أو طلب طعام في مطعم...)"
+                      placeholder="مثال: حجز غرفة في فندق، مقابلة عمل، أو طلب طعام في مطعم..."
                       rows={3}
-                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all resize-none"
+                      className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-300 rounded-2xl text-xs sm:text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] transition-all resize-none"
                     />
                   </div>
 
-                  {/* Variables Input Field */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-extrabold text-slate-800 block flex items-center gap-1.5">
-                      <Sliders className="w-4 h-4 text-indigo-600" />
-                      <span>المتغيرات / الشروط (Variables Input) - اختياري:</span>
+                    <label className="text-xs font-bold text-slate-800 block">
+                      شروط أو تفاصيل إضافية (اختياري)
                     </label>
                     <textarea
                       value={exerciseVariables}
                       onChange={(e) => setExerciseVariables(e.target.value)}
-                      placeholder="أدخل أي شروط أو متغيرات إضافية للتمرين (مثال: استخدام اسم السيد مولر، التركيز على أفعال الماضي البسيط، التحدث بلغة رسمية، إلخ)"
+                      placeholder="مثال: التحدث بصيغة رسمية، التركيز على أفعال الماضي..."
                       rows={2.5}
-                      className="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all resize-none"
+                      className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-300 rounded-2xl text-xs sm:text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] transition-all resize-none"
                     />
                   </div>
                 </div>
@@ -5673,24 +5534,18 @@ ${personaInstruction}
                     setShowNewChatModal(false);
                   }
                 }}
-                className={`flex-1 py-3 text-white font-extrabold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 ${
-                  selectedChatType === "exercise" && !exerciseContext.trim()
-                    ? "bg-slate-300 text-slate-500 cursor-not-allowed shadow-none"
-                    : selectedChatType === "exercise"
-                    ? "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-md shadow-indigo-600/20"
-                    : "bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 shadow-md shadow-purple-600/20"
-                }`}
+                className="flex-1 py-3 bg-[#2563EB] hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>
-                  {selectedChatType === "exercise" ? "تحليل السيناريو وعرض الشخصيات 🎭" : "تأكيد وبدء المحادثة الآن 🚀"}
+                  {selectedChatType === "exercise" ? "تحليل السيناريو وعرض الشخصيات" : "بدء المحادثة الآن"}
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowNewChatModal(false)}
-                className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 إلغاء
               </button>
@@ -5699,7 +5554,7 @@ ${personaInstruction}
         </div>
       )}
 
-      {/* 4.6.6. EXERCISE PERSONAS PREVIEW & CONFIRMATION MODAL (شخصيات سيناريو التمرين) */}
+      {/* 4.6.6. EXERCISE PERSONAS PREVIEW & CONFIRMATION MODAL */}
       {showExercisePersonasPreviewModal && (
         <div 
           className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
@@ -5707,21 +5562,18 @@ ${personaInstruction}
         >
           <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-100 animate-slide-up sm:animate-scale-up">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-gradient-to-r from-indigo-900 via-purple-900 to-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 flex items-center justify-center text-xl shadow-inner">
-                  🎭
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                  <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-white text-base flex items-center gap-2">
+                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
                     <span>شخصيات سيناريو التمرين</span>
-                    <span className="text-[10px] font-black bg-indigo-500/40 text-indigo-100 px-2 py-0.5 rounded-full border border-indigo-400/30">
-                      مولدة بالذكاء الاصطناعي ✨
-                    </span>
                   </h3>
-                  <p className="text-xs text-indigo-200/90 font-medium">
+                  <p className="text-xs text-slate-500 font-normal">
                     {isGeneratingExercisePersonas
-                      ? "جاري تحليل السيناريو وتوليد شخصيات الموقف المناسبة..."
+                      ? "جاري تحليل السيناريو وتوليد الشخصيات المناسبة..."
                       : generatedExerciseData?.exerciseTitle || "شخصيات المحاكاة الخاصة بهذا التمرين"}
                   </p>
                 </div>
@@ -5730,7 +5582,7 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowExercisePersonasPreviewModal(false)}
-                className="p-2 text-indigo-200 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -5740,15 +5592,13 @@ ${personaInstruction}
             <div className="p-4 sm:p-6 flex-1 overflow-y-auto space-y-4 custom-scrollbar">
               {/* Warnings / Error Banner & Model Switcher Suggestion */}
               {!isGeneratingExercisePersonas && (personaGenWarnings.length > 0 || personaGenError) && (
-                <div className="bg-amber-50/95 border-2 border-amber-300 rounded-2xl p-3.5 sm:p-4 space-y-3 text-xs animate-fade-in shadow-2xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 font-extrabold text-amber-950 text-xs sm:text-sm">
-                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>تنبيه أداء نموذج التحليل ({getFriendlyModelName(personaGenUsedModel || buttonModels.exerciseAnalysis || "gemini-3.6-flash")}):</span>
-                    </div>
+                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 sm:p-4 space-y-3 text-xs animate-fade-in">
+                  <div className="flex items-center gap-2 font-bold text-amber-950 text-xs sm:text-sm">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>تنبيه من نموذج التحليل ({getFriendlyModelName(personaGenUsedModel || buttonModels.exerciseAnalysis || "gemini-3.6-flash")}):</span>
                   </div>
 
-                  <div className="space-y-1 bg-white/90 p-2.5 rounded-xl border border-amber-200 text-amber-900 font-semibold leading-relaxed">
+                  <div className="space-y-1 bg-white p-2.5 rounded-xl border border-amber-200 text-amber-900 font-normal leading-relaxed">
                     {personaGenWarnings.map((w, idx) => (
                       <p key={idx} className="flex items-start gap-1.5">
                         <span className="text-amber-500 font-bold">•</span>
@@ -5759,8 +5609,8 @@ ${personaInstruction}
 
                   {/* Model Switch Suggestion Dropdown */}
                   <div className="pt-2 border-t border-amber-200/80 space-y-2">
-                    <div className="flex items-center justify-between text-amber-950 font-black text-xs">
-                      <span>💡 اقتراح الموقع: قم بالتحليل باستخدام نموذج آخر من القائمة:</span>
+                    <div className="text-amber-950 font-bold text-xs">
+                      جرّب إعادة التحليل باستخدام نموذج آخر:
                     </div>
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                       <select
@@ -5770,29 +5620,22 @@ ${personaInstruction}
                           setButtonModels((prev) => ({ ...prev, exerciseAnalysis: newM }));
                           handleGenerateExercisePersonas(exerciseContext, exerciseVariables, newM);
                         }}
-                        className="flex-1 bg-white text-slate-900 font-extrabold text-xs px-3 py-2 rounded-xl border-2 border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer shadow-2xs"
+                        className="flex-1 bg-white text-slate-900 font-semibold text-xs px-3 py-2 rounded-xl border border-amber-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
                       >
-                        <optgroup label="🔥 الموديلات ذات الطلبات الكثيرة (500 RPD)">
-                          <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite ⚡ (500 RPD)</option>
-                          <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite ⚡ (500 RPD)</option>
-                        </optgroup>
-                        <optgroup label="✨ النماذج العامة والمتقدمة">
-                          <option value="gemini-3.5-flash">Gemini 3.5 Flash ⚡ (مستقر - موصى به)</option>
-                          <option value="groq-llama-3.3-70b">Groq Llama 3.3 70B 🚀 (فائق السرعة)</option>
-                          <option value="grok-2">Grok 2 🤖 (تفاعلي)</option>
-                          <option value="gemini-2.5-flash">Gemini 2.5 Flash ⚡ (خفيف)</option>
-                          <option value="gemini-1.5-pro">Gemini 1.5 Pro 💎 (تحليل متقدم)</option>
-                          <option value="gemini-3.6-flash">Gemini 3.6 Flash ⚡</option>
-                        </optgroup>
+                        {ALL_AVAILABLE_MODELS.map((m) => (
+                          <option key={m.key} value={m.key}>
+                            {m.name} — {m.badge}
+                          </option>
+                        ))}
                       </select>
 
                       <button
                         type="button"
                         onClick={() => handleGenerateExercisePersonas(exerciseContext, exerciseVariables, buttonModels.exerciseAnalysis)}
-                        className="px-4 py-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
+                        className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>إعادة التحليل بهذا النموذج</span>
+                        <span>إعادة التحليل</span>
                       </button>
                     </div>
                   </div>
@@ -5803,13 +5646,13 @@ ${personaInstruction}
                 /* Loading Skeleton */
                 <div className="py-12 flex flex-col items-center justify-center text-center space-y-4">
                   <div className="relative">
-                    <div className="w-16 h-16 rounded-full border-4 border-indigo-100 border-t-indigo-600 animate-spin flex items-center justify-center"></div>
-                    <Sparkles className="w-6 h-6 text-indigo-600 absolute inset-0 m-auto animate-pulse" />
+                    <div className="w-16 h-16 rounded-full border-4 border-blue-100 border-t-[#2563EB] animate-spin flex items-center justify-center"></div>
+                    <Sparkles className="w-6 h-6 text-[#2563EB] absolute inset-0 m-auto animate-pulse" />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="font-extrabold text-slate-800 text-sm">جاري إنشاء الشخصيات والسيناريو بالذكاء الاصطناعي...</h4>
-                    <p className="text-xs text-slate-500 font-medium max-w-xs">
-                      يتم تحليل سياق التمرين وتوليد الشخصيات التفاعلية مع صياغة أدوارهم بدقة
+                    <h4 className="font-bold text-slate-800 text-sm">جاري إنشاء الشخصيات والسيناريو...</h4>
+                    <p className="text-xs text-slate-500 font-normal max-w-xs">
+                      يتم تحليل سياق التمرين وصياغة الأدوار والخطوات
                     </p>
                   </div>
                 </div>
@@ -5817,12 +5660,12 @@ ${personaInstruction}
                 /* Personas Preview Content */
                 <div className="space-y-4 animate-fade-in">
                   {/* User Role Banner */}
-                  <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200/80 rounded-2xl p-4 space-y-1">
-                    <div className="flex items-center gap-2 text-purple-900 font-extrabold text-xs">
-                      <UserCheck className="w-4 h-4 text-purple-600" />
-                      <span>دورك أنت في التمرين (User Role):</span>
+                  <div className="bg-blue-50/50 border border-blue-200 rounded-2xl p-4 space-y-1">
+                    <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
+                      <UserCheck className="w-4 h-4 text-[#2563EB]" />
+                      <span>دورك في التمرين:</span>
                     </div>
-                    <p className="text-xs text-slate-700 font-semibold leading-relaxed">
+                    <p className="text-xs text-slate-700 font-normal leading-relaxed">
                       {generatedExerciseData.userRole}
                     </p>
                   </div>
@@ -5830,12 +5673,12 @@ ${personaInstruction}
                   {/* Generated Personas Section */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                        <Users className="w-4 h-4 text-indigo-600" />
-                        <span>الشخصيات التي ستتحدث معك في هذا التمرين ({generatedExerciseData.personas.length}):</span>
+                      <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-[#2563EB]" />
+                        <span>الشخصيات المشاركة ({generatedExerciseData.personas.length})</span>
                       </label>
-                      <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                        مربوطة بهذه المحادثة فقط
+                      <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                        خاصة بهذا التمرين
                       </span>
                     </div>
 
@@ -5843,35 +5686,32 @@ ${personaInstruction}
                       {generatedExerciseData.personas.map((persona, index) => (
                         <div 
                           key={persona.id || index}
-                          className="bg-white border-2 border-indigo-100 hover:border-indigo-300 rounded-2xl p-4 shadow-xs space-y-3 transition-all"
+                          className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5"
                         >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-center gap-3">
-                              <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-12 h-12 text-2xl" />
-                              <div>
-                                <h4 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                                  <span>{persona.name}</span>
-                                  <span className="text-[10px] font-black bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full">
-                                    الشخصية الرئيسية #{index + 1}
-                                  </span>
-                                </h4>
-                                <div className="text-xs font-extrabold text-indigo-600 mt-0.5">
-                                  {persona.job}
-                                </div>
+                          <div className="flex items-center gap-3">
+                            <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-12 h-12 text-2xl" />
+                            <div>
+                              <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                                <span>{persona.name}</span>
+                                <span className="text-xs font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full tabular-nums">
+                                  #{index + 1}
+                                </span>
+                              </h4>
+                              <div className="text-xs font-medium text-slate-600 mt-0.5">
+                                {persona.job}
                               </div>
                             </div>
                           </div>
 
-                          {/* Persona Details */}
-                          <div className="bg-slate-50/80 rounded-xl p-3 space-y-1.5 text-xs">
+                          <div className="pt-2 border-t border-slate-100 space-y-1 text-xs">
                             {persona.roleDescriptionAr && (
-                              <p className="text-slate-700 font-medium leading-relaxed">
-                                <span className="font-bold text-slate-900">طريقة التفاعل:</span> {persona.roleDescriptionAr}
+                              <p className="text-slate-700 font-normal leading-relaxed">
+                                <span className="font-semibold text-slate-900">طريقة التفاعل:</span> {persona.roleDescriptionAr}
                               </p>
                             )}
                             {persona.toneStyle && (
-                              <p className="text-slate-500 font-medium text-[11px]">
-                                <span className="font-bold text-slate-700">النبرة والأسلوب:</span> {persona.toneStyle}
+                              <p className="text-slate-500 font-normal text-xs">
+                                <span className="font-semibold text-slate-700">النبرة والأسلوب:</span> {persona.toneStyle}
                               </p>
                             )}
                           </div>
@@ -5884,33 +5724,30 @@ ${personaInstruction}
                   {generatedExerciseData.checklist && generatedExerciseData.checklist.length > 0 && (
                     <div className="space-y-2 pt-2 border-t border-slate-100">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                          <CheckSquare className="w-4 h-4 text-indigo-600" />
-                          <span>خطوات وأهداف التمرين المسرودة ({generatedExerciseData.checklist.length} خطوات):</span>
+                        <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                          <CheckSquare className="w-4 h-4 text-[#2563EB]" />
+                          <span>خطوات وأهداف التمرين ({generatedExerciseData.checklist.length})</span>
                         </label>
-                        <span className="text-[10px] font-bold text-slate-500 bg-indigo-50 text-indigo-900 px-2 py-0.5 rounded-md border border-indigo-100">
-                          تُتتبع تلقائياً أثناء الحوار
-                        </span>
                       </div>
 
                       <div className="space-y-1.5">
                         {generatedExerciseData.checklist.map((step, sIdx) => (
-                          <div key={step.id || sIdx} className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl flex items-start gap-2.5 text-xs">
-                            <span className="w-5 h-5 rounded-lg bg-indigo-100 text-indigo-800 font-black text-[11px] flex items-center justify-center shrink-0">
+                          <div key={step.id || sIdx} className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-start gap-2.5 text-xs">
+                            <span className="w-5 h-5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 tabular-nums">
                               {sIdx + 1}
                             </span>
                             <div className="space-y-0.5 min-w-0">
                               {step.speakerName && (() => {
                                 const info = resolveSpeakerInfo(step.speakerName, generatedExerciseData.personas);
-                                if (!info) return <span className="font-extrabold text-slate-900 block">{step.speakerName}:</span>;
+                                if (!info) return <span className="font-bold text-slate-900 block">{step.speakerName}:</span>;
                                 return (
-                                  <div className="inline-flex items-center gap-1.5 bg-slate-200/90 border border-slate-300 px-2 py-0.5 rounded-lg text-[11px] font-extrabold text-slate-800 mb-1">
-                                    <PersonaAvatarDisplay avatar={info.avatar} name={info.name} sizeClass="w-4 h-4 text-[10px]" />
+                                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 px-2 py-0.5 rounded-lg text-xs font-semibold text-slate-800 mb-1">
+                                    <PersonaAvatarDisplay avatar={info.avatar} name={info.name} sizeClass="w-4 h-4 text-xs" />
                                     <span>{info.name}</span>
                                   </div>
                                 );
                               })()}
-                              <span className="text-slate-600 font-medium leading-relaxed">{step.objective}</span>
+                              <span className="text-slate-600 font-normal leading-relaxed block">{step.objective}</span>
                             </div>
                           </div>
                         ))}
@@ -5941,16 +5778,16 @@ ${personaInstruction}
                     );
                     setShowExercisePersonasPreviewModal(false);
                   }}
-                  className="flex-1 py-3 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700 hover:from-indigo-700 hover:to-purple-700 text-white font-extrabold text-xs rounded-xl shadow-md shadow-indigo-600/20 transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
+                  className="flex-1 py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>بدء التفاعل والسيناريو الآن 🚀</span>
+                  <span>بدء التفاعل والسيناريو</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleGenerateExercisePersonas(exerciseContext, exerciseVariables)}
-                  className="px-3.5 py-3 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-extrabold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="px-3.5 py-3 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
                   title="إعادة توليد شخصيات وسيناريو تمرين جديد"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
@@ -5967,19 +5804,19 @@ ${personaInstruction}
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" dir="rtl">
           <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden space-y-0 flex flex-col max-h-[90vh]">
             {/* Modal Header */}
-            <div className="px-6 py-4 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between shrink-0">
+            <div className="px-6 py-4 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-[#0056f6] flex items-center justify-center text-white shadow-sm">
+                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
                   <Sliders className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-base tracking-tight">إعدادات المحادثة والصوت ⚙️</h3>
-                  <p className="text-[11px] text-slate-300 font-medium">خصّص موديل الذكاء الاصطناعي وصوت ونطق النصوص</p>
+                  <h3 className="font-bold text-base tracking-tight text-slate-900">إعدادات المحادثة والصوت</h3>
+                  <p className="text-xs text-slate-500 font-medium">تخصيص نموذج الذكاء الاصطناعي وصوت النطق</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowSettingsModal(false)}
-                className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -5989,78 +5826,45 @@ ${personaInstruction}
             <div className="p-6 overflow-y-auto space-y-6 flex-1">
               {/* Section 1: AI Model Selection */}
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Bot className="w-4 h-4 text-[#0056f6]" />
-                    <h4 className="font-extrabold text-xs text-slate-900 uppercase tracking-wider">اختيار نموذج الذكاء الاصطناعي</h4>
-                  </div>
+                <div className="flex items-center gap-2">
+                  <Bot className="w-4 h-4 text-[#2563EB]" />
+                  <h4 className="font-bold text-sm text-slate-900">اختيار نموذج الذكاء الاصطناعي الافتراضي</h4>
                 </div>
 
-                {/* Dropdown Select List */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block">اختر من القائمة المنسدلة (Model Select List):</label>
-                  <select
-                    value={selectedModel}
-                    onChange={(e) => setSelectedModel(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-300 font-extrabold text-xs text-slate-900 p-3 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0056f6]/30 cursor-pointer shadow-xs"
-                  >
-                    <optgroup label="🔥 الموديلات ذات الطلبات الكثيرة (500 RPD)">
-                      <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite ⚡ (500 RPD)</option>
-                      <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite ⚡ (500 RPD)</option>
-                    </optgroup>
-                    <optgroup label="✨ النماذج العامة والمتقدمة">
-                      <option value="gemini-3.6-flash">Gemini 3.6 Flash ⚡ (أحدث معالجة - موصى به)</option>
-                      <option value="gemini-3.5-flash">Gemini 3.5 Flash ⚡ (مستقر)</option>
-                      <option value="gemini-3.7-flash">Gemini 3.7 Flash ⚡ (تفكير متقدم)</option>
-                      <option value="groq-llama-3.3-70b">Groq Llama 3.3 70B 🚀 (فائق السرعة)</option>
-                      <option value="grok-2">Grok 2 🤖 (تفاعلي)</option>
-                      <option value="gemini-2.5-flash">Gemini 2.5 Flash ⚡ (خفيف وسريع)</option>
-                      <option value="gemini-2.5-pro">Gemini 2.5 Pro 💎 (تحليل عميق)</option>
-                      <option value="gemini-1.5-pro">Gemini 1.5 Pro 💎 (تحليل أكاديمي)</option>
-                    </optgroup>
-                  </select>
-                </div>
-
-                {/* Group A: الموديلات ذات الطلبات الكثيرة */}
+                {/* Group A: High Capacity Models */}
                 <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 px-1">
-                    <span className="text-xs">🔥</span>
-                    <span className="font-black text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
-                      الموديلات ذات الطلبات الكثيرة (أعلى سعة للطلبات 500 RPD)
-                    </span>
-                  </div>
+                  <span className="font-semibold text-xs text-slate-600 block px-1">
+                    نماذج بسعة استخدام عالية
+                  </span>
                   
                   <div className="grid grid-cols-1 gap-2">
-                    {[
-                      { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash Lite ⚡", desc: "500 طلب/يومياً (500 RPD) و 15/دقيقة - أقصى سعة للعمل المكثف المستمر", tag: "500 RPD" },
-                      { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash Lite ⚡", desc: "500 طلب/يومياً (500 RPD) و 15/دقيقة - نموذج خفيف مستقر دون انقطاع", tag: "500 RPD" },
-                    ].map((m) => {
-                      const isSelected = selectedModel === m.id;
+                    {ALL_AVAILABLE_MODELS.filter((m) => m.key === "gemini-3.5-flash-lite" || m.key === "gemini-3.1-flash-lite").map((m) => {
+                      const isSelected = selectedModel === m.key;
                       return (
                         <div
-                          key={m.id}
-                          onClick={() => setSelectedModel(m.id)}
-                          className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between ${
+                          key={m.key}
+                          onClick={() => setSelectedModel(m.key)}
+                          className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             isSelected
-                              ? "bg-amber-50/80 border-amber-500 text-slate-900 shadow-sm"
-                              : "bg-slate-50 hover:bg-slate-100/80 border-slate-200/80 text-slate-700"
+                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20 text-slate-900"
+                              : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              isSelected ? "border-amber-500 bg-amber-500" : "border-slate-300"
+                              isSelected ? "border-[#2563EB] bg-[#2563EB]" : "border-slate-300 bg-white"
                             }`}>
                               {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
                             </div>
                             <div>
-                              <div className="font-extrabold text-sm text-slate-900">{m.name}</div>
-                              <div className="text-[11px] text-slate-500 font-medium">{m.desc}</div>
+                              <div className="font-bold text-sm text-slate-900">{m.name}</div>
+                              <div className="text-xs text-slate-500 font-normal mt-0.5">{m.desc}</div>
                             </div>
                           </div>
-                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-                            isSelected ? "bg-amber-500 text-white border-amber-600" : "bg-amber-100/60 text-amber-800 border-amber-200/60"
+                          <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
+                            isSelected ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-white text-slate-600 border-slate-200"
                           }`}>
-                            {m.tag}
+                            {m.badge}
                           </span>
                         </div>
                       );
@@ -6068,50 +5872,40 @@ ${personaInstruction}
                   </div>
                 </div>
 
-                {/* Group B: النماذج العامة والمتقدمة */}
+                {/* Group B: General & Advanced Models */}
                 <div className="space-y-2 pt-1">
-                  <div className="flex items-center gap-1.5 px-1">
-                    <span className="text-xs">✨</span>
-                    <span className="font-black text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
-                      النماذج العامة والمتقدمة
-                    </span>
-                  </div>
+                  <span className="font-semibold text-xs text-slate-600 block px-1">
+                    النماذج العامة والمتقدمة
+                  </span>
 
                   <div className="grid grid-cols-1 gap-2">
-                    {[
-                      { id: "gemini-3.6-flash", name: "Gemini 3.6 Flash ⚡", desc: "النموذج الأساسي - أسرع وأحدث معالجة ذكية من جوجل (250K TPM)", tag: "موصى به" },
-                      { id: "gemini-3.5-flash", name: "Gemini 3.5 Flash ⚡", desc: "نموذج توليد البطاقات المستقر والسريع بمرونة عالية (250K TPM)", tag: "مستقر" },
-                      { id: "groq-llama-3.3-70b", name: "Groq Llama 3.3 70B 🚀", desc: "خوادم Groq الفائقة (أداء عالي وسريع جداً بدون قيود شحن مجاني)", tag: "فائق السرعة" },
-                      { id: "grok-2", name: "Grok 2 🤖", desc: "نموذج جروك التفاعلي للمحادثة والبلاغة اللغوية", tag: "تفاعلي" },
-                      { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash ⚡", desc: "نموذج تصحيح سريع ومباشر", tag: "خفيف" },
-                      { id: "gemini-1.5-pro", name: "Gemini 1.5 Pro 💎", desc: "تحليل أكاديمي عميق للنصوص المعقدة والإنشاء", tag: "احترافي" },
-                    ].map((m) => {
-                      const isSelected = selectedModel === m.id;
+                    {ALL_AVAILABLE_MODELS.filter((m) => m.key !== "gemini-3.5-flash-lite" && m.key !== "gemini-3.1-flash-lite").map((m) => {
+                      const isSelected = selectedModel === m.key;
                       return (
                         <div
-                          key={m.id}
-                          onClick={() => setSelectedModel(m.id)}
-                          className={`p-3.5 rounded-2xl border-2 transition-all cursor-pointer flex items-center justify-between ${
+                          key={m.key}
+                          onClick={() => setSelectedModel(m.key)}
+                          className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             isSelected
-                              ? "bg-blue-50/70 border-[#0056f6] text-slate-900 shadow-sm"
-                              : "bg-slate-50 hover:bg-slate-100/80 border-slate-200/80 text-slate-700"
+                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20 text-slate-900"
+                              : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              isSelected ? "border-[#0056f6] bg-[#0056f6]" : "border-slate-300"
+                              isSelected ? "border-[#2563EB] bg-[#2563EB]" : "border-slate-300 bg-white"
                             }`}>
                               {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
                             </div>
                             <div>
-                              <div className="font-extrabold text-sm text-slate-900">{m.name}</div>
-                              <div className="text-[11px] text-slate-500 font-medium">{m.desc}</div>
+                              <div className="font-bold text-sm text-slate-900">{m.name}</div>
+                              <div className="text-xs text-slate-500 font-normal mt-0.5">{m.desc}</div>
                             </div>
                           </div>
-                          <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-                            isSelected ? "bg-[#0056f6] text-white border-blue-600" : "bg-slate-200/60 text-slate-600 border-slate-300/60"
+                          <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
+                            isSelected ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-white text-slate-600 border-slate-200"
                           }`}>
-                            {m.tag}
+                            {m.badge}
                           </span>
                         </div>
                       );
@@ -6179,20 +5973,20 @@ ${personaInstruction}
 
                 {/* Speech Speed Rate */}
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-700 block">سرعة النطق (Speech Speed):</label>
+                  <label className="text-xs font-bold text-slate-700 block">سرعة النطق:</label>
                   <div className="grid grid-cols-3 gap-2">
                     {[
-                      { rate: 0.8, label: "بطيء (0.8x) 🐢" },
-                      { rate: 1.0, label: "عادي (1.0x) 🗣️" },
-                      { rate: 1.2, label: "سريع (1.2x) 🚀" },
+                      { rate: 0.8, label: "بطيء (0.8x)" },
+                      { rate: 1.0, label: "عادي (1.0x)" },
+                      { rate: 1.2, label: "سريع (1.2x)" },
                     ].map((item) => (
                       <button
                         key={item.rate}
                         type="button"
                         onClick={() => setSpeechRate(item.rate)}
-                        className={`py-2 px-3 rounded-xl font-extrabold text-xs transition-all border cursor-pointer ${
+                        className={`py-2 px-3 rounded-xl font-bold text-xs transition-all border cursor-pointer tabular-nums ${
                           speechRate === item.rate
-                            ? "bg-[#0056f6] text-white border-[#0056f6] shadow-sm"
+                            ? "bg-[#2563EB] text-white border-[#2563EB] shadow-2xs"
                             : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200"
                         }`}
                       >
@@ -6203,14 +5997,14 @@ ${personaInstruction}
                 </div>
 
                 {/* Auto-read Toggle (Persona Replies Only) */}
-                <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80">
+                <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-200 gap-3">
                   <div>
-                    <div className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
+                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
                       <Volume2 className="w-4 h-4 text-emerald-600" />
                       <span>نطق رد الشخصية تلقائياً</span>
                     </div>
-                    <div className="text-[10px] text-slate-500 font-medium mt-0.5">
-                      عند التفعيل، يتم نطق ردود الشخصيات فقط فور وصولها (تجاهل رد السؤال والتصحيح)
+                    <div className="text-xs text-slate-500 font-normal mt-0.5">
+                      عند التفعيل، يتم نطق ردود الشخصيات تلقائياً فور وصولها
                     </div>
                   </div>
                   <button
@@ -6227,36 +6021,34 @@ ${personaInstruction}
                 </div>
 
                 {/* Auto-Slide Carousel Images Setting */}
-                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
-                        <Image className="w-4 h-4 text-purple-600" />
-                        <span>تقليب الصور التلقائي (Auto-Slide Images) 🖼️</span>
-                      </div>
-                      <div className="text-[10px] text-slate-500 font-medium mt-0.5">
-                        التبديل التلقائي بين صور معارض ردود الشخصيات بفترة زمنية محددة
-                      </div>
+                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                  <div>
+                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+                      <Image className="w-4 h-4 text-[#2563EB]" />
+                      <span>تقليب الصور التلقائي</span>
+                    </div>
+                    <div className="text-xs text-slate-500 font-normal mt-0.5">
+                      التبديل التلقائي بين صور معارض ردود الشخصيات
                     </div>
                   </div>
 
                   <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 pt-1">
                     {[
                       { val: 0, label: "إيقاف" },
-                      { val: 500, label: "0.5 ثانية" },
-                      { val: 1000, label: "1 ثانية" },
-                      { val: 2000, label: "2 ثانية" },
-                      { val: 3000, label: "3 ثواني" },
-                      { val: 4000, label: "4 ثواني" },
-                      { val: 5000, label: "5 ثواني" },
+                      { val: 500, label: "0.5 ث" },
+                      { val: 1000, label: "1 ث" },
+                      { val: 2000, label: "2 ث" },
+                      { val: 3000, label: "3 ث" },
+                      { val: 4000, label: "4 ث" },
+                      { val: 5000, label: "5 ث" },
                     ].map((opt) => (
                       <button
                         key={opt.val}
                         type="button"
                         onClick={() => setAutoSlideInterval(opt.val)}
-                        className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold transition-all border cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-xl text-xs font-semibold transition-all border cursor-pointer tabular-nums ${
                           autoSlideInterval === opt.val
-                            ? "bg-purple-600 text-white border-purple-600 shadow-2xs"
+                            ? "bg-[#2563EB] text-white border-[#2563EB]"
                             : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
                         }`}
                       >
@@ -6267,21 +6059,21 @@ ${personaInstruction}
                 </div>
 
                 {/* Enable Persona Text Correction Toggle */}
-                <div className="flex items-center justify-between p-3.5 bg-purple-50/80 rounded-2xl border border-purple-200/80">
+                <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-200 gap-3">
                   <div>
-                    <div className="font-extrabold text-xs text-purple-950 flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-purple-600" />
-                      <span>تصحيح وتقييم النص في الرد كشخصية</span>
+                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                      <span>تصحيح النص ضمن رد الشخصية</span>
                     </div>
-                    <div className="text-[10px] text-purple-800/80 font-medium mt-0.5">
-                      إظهار بطاقة التحليل والتصحيح اللغوي مدمجة ومخفية تحت رد الشخصية
+                    <div className="text-xs text-slate-500 font-normal mt-0.5">
+                      إظهار زر عرض التصحيح اللغوي أسفل رسائلك أثناء الحوار
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setEnablePersonaCorrection(!enablePersonaCorrection)}
                     className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                      enablePersonaCorrection ? "bg-purple-700" : "bg-slate-300"
+                      enablePersonaCorrection ? "bg-[#2563EB]" : "bg-slate-300"
                     }`}
                   >
                     <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
@@ -6304,10 +6096,10 @@ ${personaInstruction}
                     const sample = sampleTexts[currentLangObj.code] || "Hallo! Das ist ein Test.";
                     handleSpeakText(sample, currentLangObj.code);
                   }}
-                  className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 border border-slate-200 transition-all cursor-pointer"
+                  className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl flex items-center justify-center gap-2 border border-slate-200 transition-all cursor-pointer"
                 >
-                  <Volume2 className="w-4 h-4 text-[#0056f6]" />
-                  <span>تجربة الصوت الآن 🔊 ({currentLangObj.flag} {currentLangObj.label})</span>
+                  <Volume2 className="w-4 h-4 text-[#2563EB]" />
+                  <span>تجربة الصوت الآن ({currentLangObj.label})</span>
                 </button>
               </div>
             </div>
@@ -6317,9 +6109,9 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="px-6 py-2.5 bg-[#0056f6] hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-md cursor-pointer"
+                className="px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
               >
-                حفظ وإغلاق ✨
+                حفظ وإغلاق
               </button>
             </div>
           </div>
@@ -6331,14 +6123,14 @@ ${personaInstruction}
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in" dir="rtl">
           <div className="bg-white max-w-2xl w-full rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[88vh] border border-slate-100">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-gradient-to-r from-purple-700 via-purple-600 to-indigo-700 text-white flex items-center justify-between shrink-0 shadow-sm">
+            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-2xl shadow-inner shrink-0">
-                  🎭
+                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                  <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-base sm:text-lg tracking-tight leading-tight">إعداد واختيار شخصيات المحادثة</h3>
-                  <p className="text-[11px] sm:text-xs text-purple-100/90 font-medium mt-0.5">اختر شخصية تفاعلية للتحاور معها أو أنشئ شخصيتك المخصصة</p>
+                  <h3 className="font-bold text-base sm:text-lg tracking-tight leading-tight text-slate-900">إعداد واختيار شخصيات المحادثة</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">اختر شخصية تفاعلية للتحاور معها أو أنشئ شخصية مخصصة</p>
                 </div>
               </div>
               <button
@@ -6347,7 +6139,7 @@ ${personaInstruction}
                   setEditingPersona(null);
                   setIsNewPersona(false);
                 }}
-                className="p-2 hover:bg-white/20 text-white rounded-xl transition-colors cursor-pointer shrink-0"
+                className="p-2 hover:bg-slate-100 text-slate-400 hover:text-slate-600 rounded-xl transition-colors cursor-pointer shrink-0"
                 title="إغلاق"
               >
                 <X className="w-5 h-5" />
@@ -6362,14 +6154,14 @@ ${personaInstruction}
                   setEditingPersona(null);
                   setIsNewPersona(false);
                 }}
-                className={`flex-1 py-2.5 px-3 text-xs sm:text-sm font-extrabold rounded-t-xl transition-all border-b-2 flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 py-2.5 px-3 text-xs sm:text-sm font-bold rounded-t-xl transition-all border-b-2 flex items-center justify-center gap-1.5 cursor-pointer ${
                   !editingPersona
-                    ? "bg-white text-purple-900 border-purple-600 shadow-2xs"
+                    ? "bg-white text-[#2563EB] border-[#2563EB]"
                     : "text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-100/80"
                 }`}
               >
-                <span>🎭 قائمة الشخصيات المتاحة</span>
-                <span className="bg-purple-100 text-purple-900 text-[10px] font-black px-2 py-0.5 rounded-full border border-purple-200">
+                <span>قائمة الشخصيات المتاحة</span>
+                <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-2 py-0.5 rounded-full border border-slate-200 tabular-nums">
                   {personas.length}
                 </span>
               </button>
@@ -6380,7 +6172,7 @@ ${personaInstruction}
                   if (!editingPersona) {
                     setEditingPersona({
                       name: "",
-                      avatar: "🎭",
+                      avatar: "🧑‍🏫",
                       job: "",
                       age: "25 سنة",
                       origin: "",
@@ -6390,13 +6182,13 @@ ${personaInstruction}
                     setIsNewPersona(true);
                   }
                 }}
-                className={`flex-1 py-2.5 px-3 text-xs sm:text-sm font-extrabold rounded-t-xl transition-all border-b-2 flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`flex-1 py-2.5 px-3 text-xs sm:text-sm font-bold rounded-t-xl transition-all border-b-2 flex items-center justify-center gap-1.5 cursor-pointer ${
                   editingPersona
-                    ? "bg-white text-purple-900 border-purple-600 shadow-2xs"
+                    ? "bg-white text-[#2563EB] border-[#2563EB]"
                     : "text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-100/80"
                 }`}
               >
-                <Plus className="w-4 h-4 text-purple-600 shrink-0" />
+                <Plus className="w-4 h-4 text-[#2563EB] shrink-0" />
                 <span>{editingPersona ? (isNewPersona ? "إضافة شخصية جديدة" : "تعديل الشخصية") : "إضافة شخصية جديدة"}</span>
               </button>
             </div>
@@ -6405,10 +6197,10 @@ ${personaInstruction}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar bg-slate-50/50">
               {/* VIEW 1: PERSONA EDITOR FORM */}
               {editingPersona ? (
-                <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-4">
+                <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <h4 className="font-extrabold text-sm sm:text-base text-purple-950 flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-purple-600" />
+                    <h4 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#2563EB]" />
                       <span>{isNewPersona ? "إنشاء وتخصيص شخصية جديدة" : `تعديل مواصفات: ${editingPersona.name}`}</span>
                     </h4>
                     <button
@@ -6417,32 +6209,30 @@ ${personaInstruction}
                         setEditingPersona(null);
                         setIsNewPersona(false);
                       }}
-                      className="text-xs font-bold text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+                      className="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
                     >
-                      ← العودة للقائمة
+                      العودة للقائمة
                     </button>
                   </div>
 
                   {/* AI PERSONA GENERATOR WIDGET */}
-                  <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-purple-950 text-white p-4 rounded-2xl shadow-md border border-purple-400/30 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-purple-500/30 flex items-center justify-center border border-purple-400/40">
-                          <Bot className="w-5 h-5 text-purple-200" />
+                  <div className="bg-blue-50/60 text-slate-900 p-4 rounded-2xl border border-blue-200 space-y-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center border border-blue-200 text-[#2563EB] shrink-0">
+                        <Bot className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h5 className="font-bold text-sm text-slate-900">
+                            مساعد توليد الشخصيات بالذكاء الاصطناعي
+                          </h5>
+                          <span className="text-xs font-medium bg-white text-slate-600 border border-slate-200 px-2 py-0.5 rounded-full">
+                            {getFriendlyModelName(buttonModels?.persona || selectedModel)}
+                          </span>
                         </div>
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h5 className="font-black text-sm text-purple-100 flex items-center gap-1.5">
-                              <span>مساعد الذكاء الاصطناعي لتوليد الشخصيات 🪄</span>
-                            </h5>
-                            <span className="text-[10px] font-black bg-purple-800/80 text-purple-200 border border-purple-400/40 px-2 py-0.5 rounded-full">
-                              الموديل: {getFriendlyModelName(buttonModels?.persona || selectedModel)}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-purple-200/80 font-medium mt-0.5">
-                            اكتب أي وصف (مثال: "طفلة عمرها 15" أو "رئيس شركة") وسيتم استخراج وتوليد جميع التفاصيل والصورة المناسبة تلقائياً!
-                          </p>
-                        </div>
+                        <p className="text-xs text-slate-600 font-normal mt-0.5">
+                          اكتب وصفاً مختصراً ليتم توليد التفاصيل والصورة المناسبة تلقائياً
+                        </p>
                       </div>
                     </div>
 
@@ -6457,14 +6247,14 @@ ${personaInstruction}
                             handleGeneratePersonaAI();
                           }
                         }}
-                        placeholder="اكتب وصف الشخصية (مثال: طفلة عمرها 15، رئيس شركة، دكتورة أسنان...)"
-                        className="flex-1 bg-purple-950/80 text-white placeholder-purple-300/60 font-bold text-xs p-3 rounded-xl border border-purple-400/40 focus:outline-none focus:ring-2 focus:ring-purple-300"
+                        placeholder="مثال: طبيبة أسنان مرحة في برلين، مدير شركة..."
+                        className="flex-1 bg-white text-slate-900 placeholder:text-slate-400 font-normal text-xs sm:text-sm p-3 rounded-xl border border-slate-300 focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-500/20"
                       />
                       <button
                         type="button"
                         onClick={handleGeneratePersonaAI}
                         disabled={isGeneratingAiPersona || !aiPersonaPrompt.trim()}
-                        className="px-4 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-50 text-slate-950 font-black text-xs rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                        className="px-4 py-3 bg-[#2563EB] hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
                       >
                         {isGeneratingAiPersona ? (
                           <>
@@ -6473,8 +6263,8 @@ ${personaInstruction}
                           </>
                         ) : (
                           <>
-                            <Zap className="w-4 h-4 fill-current" />
-                            <span>توليد تلقائي ✨</span>
+                            <Sparkles className="w-4 h-4" />
+                            <span>توليد تلقائي</span>
                           </>
                         )}
                       </button>
@@ -6482,7 +6272,7 @@ ${personaInstruction}
 
                     {/* Quick Preset Prompts */}
                     <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                      <span className="text-[10px] font-bold text-purple-300">أمثلة سريعة للتوليد بنقرة واحدة:</span>
+                      <span className="text-xs font-semibold text-slate-500">أمثلة سريعة:</span>
                       {[
                         "طفلة عمرها 15 طالبة مدرسة",
                         "رئيس شركة تقنية كبرى",
@@ -6496,7 +6286,7 @@ ${personaInstruction}
                           onClick={() => {
                             setAiPersonaPrompt(promptEx);
                           }}
-                          className="text-[10px] font-extrabold bg-purple-800/60 hover:bg-purple-700/80 text-purple-100 px-2.5 py-1 rounded-lg border border-purple-400/30 transition-colors cursor-pointer"
+                          className="text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 transition-colors cursor-pointer"
                         >
                           + {promptEx}
                         </button>
@@ -6504,36 +6294,34 @@ ${personaInstruction}
                     </div>
 
                     {aiPersonaError && (
-                      <div className="p-2.5 bg-red-950/80 border border-red-500/50 rounded-xl text-red-200 text-xs font-bold">
-                        ⚠️ {aiPersonaError}
+                      <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-semibold">
+                        {aiPersonaError}
                       </div>
                     )}
 
                     {aiPersonaSuccess && (
-                      <div className="p-3 bg-emerald-950/90 border border-emerald-400/60 rounded-xl text-emerald-100 text-xs font-bold flex items-center justify-between gap-2 flex-wrap animate-fade-in">
-                        <span className="flex items-center gap-1.5">
-                          <span>✨ {aiPersonaSuccess}</span>
-                        </span>
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 flex-wrap animate-fade-in">
+                        <span>{aiPersonaSuccess}</span>
                         <button
                           type="button"
                           onClick={() => {
                             if (editingPersona) handleSavePersona(editingPersona);
                           }}
-                          className="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-black px-3.5 py-1.5 rounded-lg transition-all cursor-pointer text-xs shrink-0 shadow-sm flex items-center gap-1"
+                          className="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold px-3.5 py-1.5 rounded-lg transition-all cursor-pointer text-xs shrink-0"
                         >
-                          <span>حفظ وإعتماد الشخصية فوراً 💾</span>
+                          حفظ الشخصية فوراً
                         </button>
                       </div>
                     )}
                   </div>
 
                   {/* Multi-source Avatar Selector (DuckDuckGo, Image Link, Emojis) */}
-                  <div className="space-y-2.5 bg-gradient-to-br from-purple-50/80 to-indigo-50/50 p-3.5 sm:p-4 rounded-2xl border border-purple-200/80 shadow-2xs">
+                  <div className="space-y-2.5 bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200">
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <label className="text-xs font-black text-purple-950 flex items-center gap-1.5">
-                        <span>صورة أو رمز الشخصية (Avatar):</span>
+                      <label className="text-xs font-bold text-slate-800">
+                        صورة أو رمز الشخصية:
                       </label>
-                      <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-purple-200/80 text-[11px] font-bold shadow-2xs">
+                      <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold">
                         <button
                           type="button"
                           onClick={() => {
@@ -6546,12 +6334,12 @@ ${personaInstruction}
                           }}
                           className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                             avatarTab === "duckduckgo"
-                              ? "bg-purple-700 text-white shadow-2xs"
+                              ? "bg-[#2563EB] text-white"
                               : "text-slate-600 hover:text-slate-900"
                           }`}
                         >
                           <Search className="w-3 h-3" />
-                          <span>بحث DuckDuckGo 🔍</span>
+                          <span>بحث صور</span>
                         </button>
 
                         <button
@@ -6883,24 +6671,24 @@ ${personaInstruction}
                       type="button"
                       onClick={() => handleSavePersona(editingPersona)}
                       disabled={!safeStr(editingPersona.name)}
-                      className="px-6 py-2.5 bg-purple-700 hover:bg-purple-800 active:scale-95 disabled:bg-slate-300 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                      className="px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 active:scale-95 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
                     >
-                      <span>حفظ وإعتماد الشخصية 💾</span>
+                      <span>حفظ واعتماد الشخصية</span>
                     </button>
                   </div>
                 </div>
               ) : (
                 /* VIEW 2: PERSONAS GALLERY GRID */
                 <div className="space-y-3">
-                  <div className="flex justify-between items-center bg-purple-50/80 p-3 rounded-2xl border border-purple-200/60 flex-wrap gap-2">
-                    <span className="text-xs font-extrabold text-purple-950">اختر إحدى الشخصيات أو ولد شخصية جيدة بالـ AI:</span>
+                  <div className="flex justify-between items-center bg-slate-100 p-3 rounded-2xl border border-slate-200 flex-wrap gap-2">
+                    <span className="text-xs font-bold text-slate-700">اختر إحدى الشخصيات أو أنشئ شخصية جديدة:</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setEditingPersona({
                             name: "",
-                            avatar: "🎭",
+                            avatar: "🧑‍🏫",
                             job: "",
                             age: "",
                             origin: "",
@@ -6910,10 +6698,10 @@ ${personaInstruction}
                           });
                           setIsNewPersona(true);
                         }}
-                        className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs rounded-xl shadow-xs flex items-center gap-1 cursor-pointer transition-all"
+                        className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-all"
                       >
-                        <Zap className="w-3.5 h-3.5 fill-current" />
-                        <span>توليد بالـ AI 🪄</span>
+                        <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <span>توليد بالذكاء</span>
                       </button>
 
                       <button
@@ -6921,7 +6709,7 @@ ${personaInstruction}
                         onClick={() => {
                           setEditingPersona({
                             name: "",
-                            avatar: "🎭",
+                            avatar: "🧑‍🏫",
                             job: "",
                             age: "25 سنة",
                             origin: "",
@@ -6931,7 +6719,7 @@ ${personaInstruction}
                           });
                           setIsNewPersona(true);
                         }}
-                        className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white font-extrabold text-xs rounded-xl shadow-xs flex items-center gap-1 cursor-pointer transition-colors"
+                        className="px-3 py-1.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-colors"
                       >
                         <Plus className="w-4 h-4" />
                         <span>شخصية جديدة</span>
@@ -6948,8 +6736,8 @@ ${personaInstruction}
                           key={p.id}
                           className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 relative ${
                             isActive
-                              ? "bg-purple-50/90 border-purple-400 ring-2 ring-purple-500/30 shadow-md"
-                              : "bg-white hover:bg-slate-50/90 border-slate-200/90 shadow-2xs"
+                              ? "bg-blue-50/50 border-[#2563EB] ring-1 ring-blue-500/20"
+                              : "bg-white hover:bg-slate-50 border-slate-200"
                           }`}
                         >
                           <div className="space-y-2.5">
@@ -6957,11 +6745,11 @@ ${personaInstruction}
                               <div className="flex items-center gap-3">
                                 <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-12 h-12 text-2xl" />
                                 <div>
-                                  <h4 className="font-black text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+                                  <h4 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
                                     <span>{p.name}</span>
-                                    {isActive && <span className="text-emerald-600 text-xs font-black bg-emerald-100 px-1.5 py-0.5 rounded-md">النشط</span>}
+                                    {isActive && <span className="text-emerald-700 text-xs font-semibold bg-emerald-100 px-2 py-0.5 rounded-md">النشط</span>}
                                   </h4>
-                                  <p className="text-xs font-bold text-purple-700 mt-0.5">{p.job}</p>
+                                  <p className="text-xs font-medium text-slate-600 mt-0.5">{p.job}</p>
                                 </div>
                               </div>
 
@@ -6972,7 +6760,7 @@ ${personaInstruction}
                                     setEditingPersona(p);
                                     setIsNewPersona(false);
                                   }}
-                                  className="p-2 hover:bg-purple-100 text-purple-800 rounded-xl cursor-pointer transition-colors"
+                                  className="p-2 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-xl cursor-pointer transition-colors"
                                   title="تعديل الشخصية"
                                 >
                                   <Edit3 className="w-4 h-4" />
@@ -6981,7 +6769,7 @@ ${personaInstruction}
                                   <button
                                     type="button"
                                     onClick={() => handleDeletePersona(p.id)}
-                                    className="p-2 hover:bg-rose-100 text-rose-600 rounded-xl cursor-pointer transition-colors"
+                                    className="p-2 hover:bg-rose-50 text-rose-600 rounded-xl cursor-pointer transition-colors"
                                     title="حذف الشخصية"
                                   >
                                     <Trash2 className="w-4 h-4" />
@@ -6990,23 +6778,23 @@ ${personaInstruction}
                               </div>
                             </div>
 
-                            <div className="text-xs text-slate-700 font-medium space-y-1.5 bg-slate-50/90 p-3 rounded-xl border border-slate-200/80">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="bg-white px-2 py-0.5 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-800">
-                                  📍 {p.origin || "غير محدد"} • {p.age || "25 سنة"}
+                            <div className="text-xs text-slate-600 font-normal space-y-1.5 pt-2 border-t border-slate-100">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-700">
+                                  {p.origin || "غير محدد"} • {p.age || "25 سنة"}
                                 </span>
                                 {p.relationship && (
-                                  <span className="bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200/90 text-[11px] font-bold text-amber-900 flex items-center gap-1">
-                                    🤝 {p.relationship}
+                                  <span className="bg-amber-50 px-2 py-0.5 rounded-lg text-xs font-medium text-amber-900">
+                                    {p.relationship}
                                   </span>
                                 )}
-                                <span className="bg-white px-2 py-0.5 rounded-lg border border-slate-200 text-[11px] font-bold text-purple-900">
-                                  💬 {p.toneStyle || "ودود"}
+                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-700">
+                                  {p.toneStyle || "ودود"}
                                 </span>
                               </div>
                               {p.backgroundTopics && (
-                                <div className="text-[11px] text-slate-600 leading-relaxed pt-0.5">
-                                  🎯 <strong className="text-slate-800">المواضيع:</strong> {p.backgroundTopics}
+                                <div className="text-xs text-slate-600 leading-relaxed pt-0.5">
+                                  <strong className="text-slate-800 font-semibold">المواضيع:</strong> {p.backgroundTopics}
                                 </div>
                               )}
                             </div>
@@ -7018,19 +6806,19 @@ ${personaInstruction}
                               handleSelectPersonaForSession(p.id);
                               setShowPersonaModal(false);
                             }}
-                            className={`w-full py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-98 ${
+                            className={`w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-98 ${
                               isActive
-                                ? "bg-purple-700 text-white shadow-sm"
-                                : "bg-slate-100 hover:bg-purple-100 hover:text-purple-900 text-slate-800 border border-slate-200"
+                                ? "bg-[#2563EB] text-white"
+                                : "bg-slate-100 hover:bg-slate-200 text-slate-800"
                             }`}
                           >
                             {isActive ? (
                               <>
-                                <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                                <CheckCircle2 className="w-4 h-4 text-white" />
                                 <span>الشخصية النشطة حالياً</span>
                               </>
                             ) : (
-                              <span>تحديد كـ شخصية المحادثة ✨</span>
+                              <span>اختيار للمحادثة</span>
                             )}
                           </button>
                         </div>
@@ -7042,27 +6830,26 @@ ${personaInstruction}
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3.5 sm:p-4 bg-slate-100 border-t border-slate-200 flex justify-between items-center shrink-0 flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.confirm("هل تريد استعادة جميع الشخصيات الافتراضية الأصلية؟")) {
-                      setPersonas(DEFAULT_PERSONAS);
-                      setActivePersonaId(DEFAULT_PERSONAS[0].id);
-                    }
-                  }}
-                  className="text-xs font-bold text-purple-700 hover:text-purple-900 hover:underline cursor-pointer flex items-center gap-1 bg-white px-3 py-1.5 rounded-xl border border-purple-200 shadow-2xs"
-                >
-                  <span>🔄 استعادة الشخصيات الافتراضية</span>
-                </button>
-              </div>
+            <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0 flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm("هل تريد استعادة جميع الشخصيات الافتراضية الأصلية؟")) {
+                    setPersonas(DEFAULT_PERSONAS);
+                    setActivePersonaId(DEFAULT_PERSONAS[0].id);
+                  }
+                }}
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-200"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>استعادة الشخصيات الافتراضية</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowPersonaModal(false)}
-                className="px-5 sm:px-6 py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-md cursor-pointer active:scale-95 transition-all"
+                className="px-5 sm:px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl cursor-pointer active:scale-95 transition-all"
               >
-                إغلاق وفتح المحادثة 🚀
+                إغلاق
               </button>
             </div>
           </div>
@@ -7074,6 +6861,7 @@ ${personaInstruction}
         const { corr, msgId, userText: modalUserText, targetLanguage: modalLang } = activeCorrectionModalData;
         const messageInSession = activeSession?.messages.find((m) => m.id === msgId);
         const originalUserText = modalUserText || messageInSession?.text || "";
+        const isModalArabic = modalLang === "Arabic";
 
         return (
           <div 
@@ -7089,19 +6877,19 @@ ${personaInstruction}
               {/* Modal Header */}
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center font-bold shadow-xs shrink-0">
-                    <Sparkles className="w-5 h-5 text-amber-600 animate-pulse" />
+                  <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                    <CheckCheck className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-extrabold text-slate-900 text-base sm:text-lg flex items-center gap-1.5">
+                    <h3 className="font-bold text-slate-900 text-base sm:text-lg flex items-center gap-2">
                       <span>تحليل وتصحيح الجملة</span>
                       {corr.hasErrors && (
-                        <span className="text-[10px] font-black bg-rose-500 text-white px-2 py-0.5 rounded-full">
-                          توجد أخطاء
+                        <span className="text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">
+                          توجد ملاحظات
                         </span>
                       )}
                     </h3>
-                    <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    <p className="text-xs text-slate-500 font-normal mt-0.5">
                       تقرير التقييم والتصحيح اللغوي لرسالتك
                     </p>
                   </div>
@@ -7117,13 +6905,13 @@ ${personaInstruction}
               </div>
 
               {/* Modal Body */}
-              <div className="flex-1 overflow-y-auto space-y-3.5 py-3.5 pr-1 text-slate-900 text-sm custom-scrollbar">
+              <div className="flex-1 overflow-y-auto space-y-4 py-4 pr-1 text-slate-900 text-sm custom-scrollbar">
                 {/* 1. Score & Grade Badge */}
                 {corr.score !== undefined && corr.gradeLabel && (
-                  <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200/90 rounded-2xl">
+                  <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
                     <div className="flex items-center gap-3">
                       <div
-                        className={`w-12 h-12 rounded-xl flex items-center justify-center font-black text-lg text-white shadow-xs ${
+                        className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg text-white tabular-nums ${
                           corr.score >= 85
                             ? "bg-emerald-600"
                             : corr.score >= 65
@@ -7135,12 +6923,12 @@ ${personaInstruction}
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-extrabold text-slate-900 text-base">
+                          <span className="font-bold text-slate-900 text-base">
                             {corr.gradeLabel}
                           </span>
-                          <Award className="w-4 h-4 text-amber-600" />
+                          <Award className="w-4 h-4 text-amber-500" />
                         </div>
-                        <p className="text-xs text-slate-500 font-semibold mt-0.5">
+                        <p className="text-xs text-slate-500 font-normal mt-0.5">
                           نتيجة التقييم اللغوي
                         </p>
                       </div>
@@ -7150,10 +6938,10 @@ ${personaInstruction}
                       <button
                         type="button"
                         onClick={() => handleSpeakText(corr.correctedText, modalLang)}
-                        className="p-2 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-xl transition-colors cursor-pointer"
+                        className="p-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer"
                         title="استماع لنطق التصحيح"
                       >
-                        <Volume2 className="w-4 h-4" />
+                        <Volume2 className="w-4 h-4 text-[#2563EB]" />
                       </button>
                     )}
                   </div>
@@ -7161,17 +6949,17 @@ ${personaInstruction}
 
                 {/* 1.5. Original User Message */}
                 {originalUserText && (
-                  <div className="p-3.5 bg-blue-50/90 border border-blue-200 rounded-2xl space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-black text-blue-900">
+                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-700">
                       <span className="flex items-center gap-1.5">
-                        <MessageSquare className="w-4 h-4 text-[#0056f6]" />
-                        رسالتك التي كتبتها:
+                        <MessageSquare className="w-4 h-4 text-[#2563EB]" />
+                        رسالتك الأصلية:
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(originalUserText, modalLang)}
-                          className="p-1.5 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                           title="استماع لنطق الرسالة الأصلية"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -7179,35 +6967,35 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(originalUserText, msgId + "_orig_text")}
-                          className="p-1.5 bg-blue-100 hover:bg-blue-200 text-blue-900 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                           title="نسخ النص الأصلي"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                    <div
-                      className="p-3 bg-[#0056f6] text-white rounded-xl border border-blue-400 font-bold text-base sm:text-lg text-left select-text shadow-2xs leading-relaxed"
-                      dir={modalLang === "Arabic" ? "rtl" : "ltr"}
+                    <p
+                      className={`text-slate-900 font-medium text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {originalUserText}
-                    </div>
+                    </p>
                   </div>
                 )}
 
                 {/* 2. Corrected phrasing */}
                 {corr.correctedText && (
-                  <div className="p-3.5 bg-emerald-50/90 border border-emerald-200 rounded-2xl space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-black text-emerald-900">
+                  <div className="p-3.5 bg-emerald-50/50 border border-emerald-200 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
                       <span className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        الصياغة الأصح والخالية تماماً من الأخطاء:
+                        الصياغة الصحيحة:
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.correctedText, modalLang)}
-                          className="p-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
                           title="استماع لنطق التصحيح"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -7215,63 +7003,69 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.correctedText, msgId + "_corr_text")}
-                          className="p-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
                           title="نسخ النص التصحيحي"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                    <div className="p-3 bg-white rounded-xl border border-emerald-200/80 text-slate-950 font-bold text-base sm:text-lg text-left select-text shadow-2xs leading-relaxed" dir="ltr">
+                    <p
+                      className={`text-slate-900 font-semibold text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      dir={isModalArabic ? "rtl" : "ltr"}
+                    >
                       {corr.correctedText}
-                    </div>
+                    </p>
                   </div>
                 )}
 
                 {/* 3. Discovered Errors Breakdown */}
                 {corr.hasErrors && corr.corrections && corr.corrections.length > 0 ? (
                   <div className="space-y-2.5">
-                    <h5 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                    <h5 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                       <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                      <span>الأخطاء المكتشفة وتفاصيل تصحيحها ({corr.corrections.length}):</span>
+                      <span>تفاصيل التصحيح ({corr.corrections.length}):</span>
                     </h5>
                     <div className="space-y-2">
                       {corr.corrections.map((item, idx) => {
-                        const typeBadge =
+                        const typeLabel =
                           item.type === "grammar"
-                            ? { label: "قواعد", bg: "bg-purple-100 text-purple-900 border-purple-200" }
+                            ? "قواعد"
                             : item.type === "spelling"
-                            ? { label: "إملاء", bg: "bg-rose-100 text-rose-900 border-rose-200" }
+                            ? "إملاء"
                             : item.type === "vocabulary"
-                            ? { label: "مفردات", bg: "bg-amber-100 text-amber-900 border-amber-200" }
-                            : { label: "أسلوب", bg: "bg-blue-100 text-blue-900 border-blue-200" };
+                            ? "مفردات"
+                            : "أسلوب";
 
                         return (
                           <div
                             key={idx}
-                            className="p-3 bg-slate-50/90 rounded-2xl border border-slate-200/80 space-y-1.5 text-xs shadow-2xs"
+                            className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2 text-xs"
                           >
                             <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <div className="flex items-center gap-2 flex-wrap" dir="ltr">
-                                <span className="line-through text-rose-700 font-bold bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200/80 text-left select-text" dir="ltr">
+                              <div className="flex items-center gap-2 flex-wrap" dir={isModalArabic ? "rtl" : "ltr"}>
+                                <span
+                                  className={`line-through text-rose-700 font-medium bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 select-text ${isModalArabic ? "text-right" : "text-left"}`}
+                                  dir={isModalArabic ? "rtl" : "ltr"}
+                                >
                                   {item.originalSegment}
                                 </span>
-                                <span className="text-emerald-600 font-black text-sm">➔</span>
-                                <span className="text-emerald-800 font-extrabold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200/80 text-left select-text" dir="ltr">
+                                <span className="text-slate-400 font-bold text-sm">➔</span>
+                                <span
+                                  className={`text-emerald-800 font-semibold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 select-text ${isModalArabic ? "text-right" : "text-left"}`}
+                                  dir={isModalArabic ? "rtl" : "ltr"}
+                                >
                                   {item.correctedSegment}
                                 </span>
                               </div>
-                              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${typeBadge.bg}`}>
-                                {typeBadge.label}
+                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full border bg-white text-slate-700 border-slate-200">
+                                {typeLabel}
                               </span>
                             </div>
                             {item.reasonAr && (
-                              <>
-                                <div className="w-full border-t border-slate-200/80 my-2" />
-                                <div className="text-slate-800 font-medium leading-relaxed text-xs sm:text-sm bg-white p-2.5 rounded-xl border border-slate-200/70 shadow-2xs">
-                                  <FormattedText text={item.reasonAr} onCreateCard={handleMakeCardFromQuotedText} />
-                                </div>
-                              </>
+                              <div className="border-t border-slate-200/80 pt-2 text-slate-700 font-normal leading-relaxed text-xs sm:text-sm">
+                                <FormattedText text={item.reasonAr} onCreateCard={handleMakeCardFromQuotedText} />
+                              </div>
                             )}
                           </div>
                         );
@@ -7279,25 +7073,25 @@ ${personaInstruction}
                     </div>
                   </div>
                 ) : (
-                  <div className="p-3 bg-emerald-100/60 border border-emerald-200 rounded-2xl text-xs sm:text-sm font-extrabold text-emerald-900 flex items-center gap-2">
+                  <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-xs sm:text-sm font-semibold text-emerald-900 flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>ممتاز جداً! رسالتك سليمة لغوياً وخالية من أي أخطاء.</span>
+                    <span>ممتاز جداً! رسالتك سليمة لغوياً وخالية من الأخطاء.</span>
                   </div>
                 )}
 
                 {/* 4. Native Speaker Version */}
                 {corr.nativeVersion && (
-                  <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-black text-amber-900">
+                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                       <span className="flex items-center gap-1.5">
-                        <Lightbulb className="w-4 h-4 text-amber-600" />
-                        طريقة المتحدث الأصلي في هذا السياق (Native Phrasing):
+                        <Lightbulb className="w-4 h-4 text-amber-500" />
+                        صياغة المتحدث الأصلي:
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.nativeVersion!, modalLang)}
-                          className="p-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                           title="استماع"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -7305,14 +7099,17 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.nativeVersion!, msgId + "_nat_text")}
-                          className="p-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                           title="نسخ"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                    <p className="p-3 bg-white rounded-xl border border-amber-200/80 text-slate-950 font-bold text-base sm:text-lg text-left select-text leading-relaxed" dir="ltr">
+                    <p
+                      className={`text-slate-900 font-medium text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      dir={isModalArabic ? "rtl" : "ltr"}
+                    >
                       {corr.nativeVersion}
                     </p>
                   </div>
@@ -7320,17 +7117,17 @@ ${personaInstruction}
 
                 {/* 5. Improved Expression */}
                 {corr.improvedExpressionText && (
-                  <div className="p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-indigo-200 rounded-2xl space-y-2">
+                  <div className="p-3.5 bg-blue-50/40 border border-blue-200 rounded-2xl space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-indigo-900 flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-indigo-600" />
-                        تحسين التعبير والصياغة المتقدمة:
+                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                        تحسين التعبير والصياغة:
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.improvedExpressionText!, modalLang)}
-                          className="p-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-900 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                           title="استماع لنطق التعبير المحسن"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -7338,39 +7135,42 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.improvedExpressionText!, msgId + "_imp_text")}
-                          className="p-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-900 rounded-lg transition-colors cursor-pointer"
+                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                           title="نسخ"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                    <p className="p-3 bg-white rounded-xl border border-indigo-200 text-indigo-950 font-black text-base sm:text-lg text-left select-text leading-relaxed" dir="ltr">
+                    <p
+                      className={`text-slate-900 font-semibold text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      dir={isModalArabic ? "rtl" : "ltr"}
+                    >
                       {corr.improvedExpressionText}
                     </p>
                     {corr.improvedExpressionExplanationAr && (
-                      <div className="text-xs text-slate-700 font-medium leading-relaxed pr-0.5" dir="rtl">
-                        💡 <FormattedText text={corr.improvedExpressionExplanationAr} onCreateCard={handleMakeCardFromQuotedText} />
+                      <div className="text-xs text-slate-700 font-normal leading-relaxed pt-1 border-t border-blue-200/60" dir="rtl">
+                        <FormattedText text={corr.improvedExpressionExplanationAr} onCreateCard={handleMakeCardFromQuotedText} />
                       </div>
                     )}
                   </div>
                 )}
 
                 {/* 6. Positive Feedback & Grammar Summary */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   {corr.positiveFeedbackAr && (
-                    <div className="p-3 bg-violet-50 border border-violet-200 rounded-2xl">
-                      <span className="font-bold text-violet-900 block mb-0.5">✨ نقاط القوة الممتازة:</span>
-                      <div className="text-slate-700 font-medium leading-snug">
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                      <span className="font-bold text-slate-900 block mb-1">نقاط القوة:</span>
+                      <div className="text-slate-700 font-normal leading-relaxed">
                         <FormattedText text={corr.positiveFeedbackAr} onCreateCard={handleMakeCardFromQuotedText} />
                       </div>
                     </div>
                   )}
 
                   {corr.grammarSummaryAr && (
-                    <div className="p-3 bg-sky-50 border border-sky-200 rounded-2xl">
-                      <span className="font-bold text-sky-900 block mb-0.5">📚 قاعدة هامة للتذكر:</span>
-                      <div className="text-slate-700 font-medium leading-snug">
+                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
+                      <span className="font-bold text-slate-900 block mb-1">قاعدة هامة:</span>
+                      <div className="text-slate-700 font-normal leading-relaxed">
                         <FormattedText text={corr.grammarSummaryAr} onCreateCard={handleMakeCardFromQuotedText} />
                       </div>
                     </div>
@@ -7379,24 +7179,24 @@ ${personaInstruction}
 
                 {/* Legacy Explanation if present */}
                 {corr.explanationAr && !corr.grammarSummaryAr && (
-                  <div className="p-3 bg-amber-100/60 rounded-2xl border border-amber-200 text-amber-950 text-xs sm:text-sm font-medium leading-relaxed">
-                    <span className="font-extrabold text-amber-900 block mb-1">💡 ملحوظة ونقاط تعليمية:</span>
+                  <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-slate-800 text-xs sm:text-sm font-normal leading-relaxed">
+                    <span className="font-bold text-slate-900 block mb-1">ملحوظة تعليمية:</span>
                     {corr.explanationAr}
                   </div>
                 )}
 
                 {/* 7. Flashcard Action Button */}
-                <div className="pt-2 flex items-center justify-end">
+                <div className="pt-1 flex items-center justify-end">
                   <button
                     type="button"
                     onClick={() => {
                       handleCreateFlashcardsFromAnalysis(msgId + "_user_corr", corr);
                       setActiveCorrectionModalData(null);
                     }}
-                    className="w-full sm:w-auto px-4 py-2.5 bg-amber-900 hover:bg-amber-950 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full sm:w-auto px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
                   >
-                    <BookOpen className="w-4 h-4 text-amber-300" />
-                    <span>حفظ أخطاء الجملة كبطاقات استذكار 📥</span>
+                    <BookOpen className="w-4 h-4 text-slate-200" />
+                    <span>حفظ الأخطاء كبطاقات استذكار</span>
                   </button>
                 </div>
               </div>
@@ -7406,7 +7206,7 @@ ${personaInstruction}
                 <button
                   type="button"
                   onClick={() => setActiveCorrectionModalData(null)}
-                  className="w-full py-3 bg-[#0056f6] hover:bg-blue-700 text-white font-extrabold text-sm rounded-2xl transition-all cursor-pointer shadow-xs active:scale-98"
+                  className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm rounded-2xl transition-all cursor-pointer active:scale-98"
                 >
                   إغلاق والعودة للمحادثة
                 </button>
@@ -7422,6 +7222,7 @@ ${personaInstruction}
           isOpen={!!activeChatSentenceCard}
           onClose={() => setActiveChatSentenceCard(null)}
           card={activeChatSentenceCard}
+          theme="light"
         />
       )}
     </div>

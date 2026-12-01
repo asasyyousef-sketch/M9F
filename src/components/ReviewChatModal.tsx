@@ -95,6 +95,7 @@ export interface ReviewChatModalProps {
   onPlayPronunciation?: (text: string, lang?: string, voice?: string) => void;
   mediaContext?: ReviewChatModalMediaContext;
   challengeContext?: ReviewChatModalChallengeContext;
+  theme?: string;
 }
 
 const AVAILABLE_MODELS = [
@@ -250,10 +251,10 @@ const QuotedTextInteractiveSpan: React.FC<{
         onMouseLeave={handleTouchEnd}
         onContextMenu={handleContextMenu}
         onClick={handleClick}
-        className={`transition-all duration-150 cursor-pointer select-text font-semibold ${
+        className={`transition-all duration-150 cursor-pointer select-text font-medium ${
           showTooltip
-            ? "text-amber-400 font-bold underline decoration-amber-400 decoration-2 underline-offset-2"
-            : "text-amber-300 hover:text-amber-200 active:text-amber-400 underline decoration-amber-400/40 decoration-1 underline-offset-2"
+            ? "text-sky-300 underline decoration-sky-400 decoration-2 underline-offset-4"
+            : "text-sky-300/95 hover:text-sky-200 underline decoration-sky-400/35 decoration-1 underline-offset-4"
         }`}
         title="انقر لإظهار خيارات: استماع، نسخ، أو إضافة كبطاقة فلاش كارد"
         dir="auto"
@@ -369,14 +370,14 @@ const parseInlineChatContent = (
     if (isDoubleDoubleQuote) {
       const inner = match[2] || "";
       parts.push(
-        <span key={match.index} className="font-semibold text-slate-200" dir="ltr">
+        <span key={match.index} className="font-medium text-slate-100" dir="ltr">
           {inner}
         </span>
       );
     } else if (isBold) {
       const inner = match[7] || "";
       parts.push(
-        <strong key={match.index} className="font-extrabold text-white">
+        <strong key={match.index} className="font-semibold text-white">
           {parseInlineChatContent(inner, onSpeak, onCopy, onCreateCard)}
         </strong>
       );
@@ -385,7 +386,7 @@ const parseInlineChatContent = (
       parts.push(
         <code
           key={match.index}
-          className="px-1.5 py-0.5 rounded text-indigo-300 font-mono text-xs sm:text-sm mx-0.5 inline-block"
+          className="px-1.5 py-0.5 rounded bg-slate-900/75 text-sky-200 font-mono text-[12px] mx-0.5 inline-block"
           dir="ltr"
         >
           {parseInlineChatContent(inner, onSpeak, onCopy, onCreateCard)}
@@ -783,21 +784,13 @@ const ChatImageCard: React.FC<{
   // Loading Skeleton State
   if (isLoading) {
     return (
-      <div
-        className={`w-full rounded-2xl bg-slate-900/90 border border-slate-800/80 p-3 my-2.5 flex items-center gap-3 animate-pulse ${
-          size === "large" ? "min-h-[140px]" : size === "medium" ? "min-h-[110px]" : "min-h-[72px]"
-        }`}
-      >
-        <div className="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center text-emerald-400/70 shrink-0">
-          <ImageIcon className="w-6 h-6 animate-spin" />
+      <div className="w-full max-w-[300px] rounded-xl bg-slate-900/80 border border-slate-700/60 p-2.5 my-2 flex items-center gap-2.5 animate-pulse">
+        <div className="w-10 h-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 shrink-0">
+          <ImageIcon className="w-4 h-4 animate-spin" />
         </div>
-        <div className="flex-1 space-y-2">
-          <div className="h-3 bg-slate-700/70 rounded w-2/3"></div>
-          <div className="h-2.5 bg-slate-800/80 rounded w-1/3"></div>
-          <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            جاري تحميل الصورة التوضيحية...
-          </span>
+        <div className="flex-1 space-y-1.5">
+          <div className="h-2.5 bg-slate-700/70 rounded w-2/3"></div>
+          <div className="h-2 bg-slate-800/80 rounded w-1/3"></div>
         </div>
       </div>
     );
@@ -813,7 +806,7 @@ const ChatImageCard: React.FC<{
     const speakTargetText = item.keyword || item.caption || item.query;
     return (
       <div
-        className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-700/70 bg-slate-900/90 hover:border-emerald-500/60 hover:bg-slate-900 transition-all group cursor-grab active:cursor-grabbing shadow-sm select-none"
+        className="flex items-center gap-2.5 p-2 rounded-xl border border-slate-700/60 bg-slate-900/85 hover:border-blue-500/50 transition-all group cursor-grab active:cursor-grabbing select-none"
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => {
           e.stopPropagation();
@@ -827,8 +820,8 @@ const ChatImageCard: React.FC<{
         onMouseLeave={handleMouseLeave}
         title="اسحب يميناً ويساراً للتنقل بين الصور • انقر نقراً مزدوجاً للتكبير"
       >
-        {/* Thumbnail Image Stack with instant 0ms flipping and error skipping */}
-        <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-slate-950 shrink-0 border border-slate-800">
+        {/* Thumbnail Image Stack */}
+        <div className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden bg-slate-950 shrink-0 border border-slate-800">
           {images.map((imgUrl, idx) => (
             <img
               key={imgUrl + idx}
@@ -850,21 +843,21 @@ const ChatImageCard: React.FC<{
           ))}
         </div>
 
-        {/* Text Content - Left Aligned */}
+        {/* Text Content */}
         <div className="flex-1 min-w-0 text-left" dir="ltr">
           {item.keyword && (
-            <div className="font-bold text-indigo-300 font-sans text-xs sm:text-sm truncate text-left mb-0.5">
+            <div className="font-semibold text-slate-100 text-xs truncate text-left mb-0.5">
               {item.keyword}
             </div>
           )}
           {item.caption && (
-            <p className="text-xs text-slate-200 line-clamp-2 leading-relaxed font-medium text-left" dir="auto">
+            <p className="text-[11.5px] text-slate-300 line-clamp-2 leading-snug font-normal text-left" dir="auto">
               {item.caption}
             </p>
           )}
         </div>
 
-        {/* Full-Height Audio Listen Button */}
+        {/* Audio Listen Button */}
         {onSpeak && speakTargetText && (
           <button
             type="button"
@@ -872,105 +865,28 @@ const ChatImageCard: React.FC<{
               e.stopPropagation();
               onSpeak(speakTargetText);
             }}
-            className="self-stretch w-10 sm:w-11 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 active:scale-95 text-indigo-300 hover:text-white border border-indigo-500/40 hover:border-indigo-400/80 flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-sm"
+            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-blue-600/25 text-slate-300 hover:text-white border border-slate-700/70 flex items-center justify-center transition-all cursor-pointer shrink-0"
             title={`استماع للنطق: ${speakTargetText}`}
           >
-            <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
+            <Volume2 className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
     );
   }
 
-  // 2. Medium Layout (Aspect 4:3 balanced contextual illustration)
-  if (size === "medium") {
-    const speakTargetText = item.keyword || item.caption || item.query;
-    return (
-      <div
-        className="w-full max-w-md mx-auto my-2.5 rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-900/90 shadow-md group transition-all select-none"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          className="relative w-full aspect-[4/3] max-h-[280px] bg-slate-950/90 flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing select-none"
-          onClick={(e) => e.stopPropagation()}
-          onDoubleClick={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            onOpenLightbox?.(currentImg, item.caption, item.keyword, item.query, images, currentIndex);
-          }}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-          onMouseDown={handleMouseDown}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseLeave}
-          title="اسحب يميناً ويساراً للتنقل بين الصور • انقر نقراً مزدوجاً للتكبير"
-        >
-          {images.map((imgUrl, idx) => (
-            <img
-              key={imgUrl + idx}
-              src={imgUrl}
-              alt={item.caption || item.keyword || "الصورة"}
-              loading="eager"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={() => handleImageError(imgUrl)}
-              onLoad={(e) => {
-                if (e.currentTarget.naturalWidth === 0) {
-                  handleImageError(imgUrl);
-                }
-              }}
-              className={`absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-opacity duration-150 pointer-events-none ${
-                idx === currentIndex ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
-              }`}
-            />
-          ))}
-        </div>
-
-        {(item.caption || item.keyword) && (
-          <div className="p-2.5 border-t border-slate-800 bg-slate-900/95 flex items-stretch justify-between gap-2.5 text-xs">
-            {/* Text Content - Left Aligned */}
-            <div className="flex-1 min-w-0 text-left" dir="ltr">
-              {item.keyword && (
-                <div className="font-bold text-indigo-300 font-sans text-xs truncate text-left mb-0.5">
-                  {item.keyword}
-                </div>
-              )}
-              {item.caption && (
-                <p className="text-xs text-slate-200 leading-snug font-medium text-left" dir="auto">
-                  {item.caption}
-                </p>
-              )}
-            </div>
-
-            {/* Full-Height Audio Listen Button */}
-            {onSpeak && speakTargetText && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSpeak(speakTargetText);
-                }}
-                className="self-stretch px-2.5 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 active:scale-95 text-indigo-300 hover:text-white border border-indigo-500/40 hover:border-indigo-400/80 flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-sm"
-                title={`استماع للنطق: ${speakTargetText}`}
-              >
-                <Volume2 className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // 3. Large Layout (Balanced 4:3 Proportion Hero Image with rich caption and audio)
+  // 2 & 3. Medium / Large Inline Image Card (Compact, consistent margins aligned with text)
   const speakTargetText = item.keyword || item.caption || item.query;
+  const maxWidthClass = size === "medium" ? "max-w-[260px] sm:max-w-[290px]" : "max-w-[280px] sm:max-w-[330px]";
+  const heightClass = size === "medium" ? "h-[140px] sm:h-[160px]" : "h-[155px] sm:h-[180px]";
+
   return (
     <div
-      className="w-full max-w-lg mx-auto my-3 rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-900/90 shadow-xl group transition-all select-none"
+      className={`w-full ${maxWidthClass} my-2 rounded-xl overflow-hidden border border-slate-700/60 bg-slate-900/85 shadow-sm group transition-all select-none`}
       onClick={(e) => e.stopPropagation()}
     >
       <div
-        className="relative w-full aspect-[4/3] max-h-[380px] bg-slate-950/90 flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing select-none"
+        className={`relative w-full ${heightClass} bg-slate-950/90 flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing select-none`}
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => {
           e.stopPropagation();
@@ -1006,22 +922,20 @@ const ChatImageCard: React.FC<{
       </div>
 
       {(item.caption || item.keyword) && (
-        <div className="p-3 sm:p-3.5 border-t border-slate-800 bg-slate-900/95 flex items-stretch justify-between gap-3 text-xs sm:text-sm">
-          {/* Text Content - Left Aligned */}
+        <div className="p-2 border-t border-slate-800/80 bg-slate-900/95 flex items-center justify-between gap-2 text-xs">
           <div className="flex-1 min-w-0 text-left" dir="ltr">
             {item.keyword && (
-              <div className="font-bold text-indigo-300 font-sans text-xs sm:text-sm truncate text-left mb-0.5">
+              <div className="font-semibold text-slate-100 text-xs truncate text-left">
                 {item.keyword}
               </div>
             )}
             {item.caption && (
-              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium text-left" dir="auto">
+              <p className="text-[11.5px] text-slate-300 leading-snug font-normal line-clamp-2 text-left" dir="auto">
                 {item.caption}
               </p>
             )}
           </div>
 
-          {/* Full-Height Audio Listen Button */}
           {onSpeak && speakTargetText && (
             <button
               type="button"
@@ -1029,10 +943,10 @@ const ChatImageCard: React.FC<{
                 e.stopPropagation();
                 onSpeak(speakTargetText);
               }}
-              className="self-stretch px-3 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 active:scale-95 text-indigo-300 hover:text-white border border-indigo-500/40 hover:border-indigo-400/80 flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-sm"
+              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-blue-600/25 text-slate-300 hover:text-white border border-slate-700/70 flex items-center justify-center transition-all cursor-pointer shrink-0"
               title={`استماع للنطق: ${speakTargetText}`}
             >
-              <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
+              <Volume2 className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -1062,8 +976,8 @@ const ChatImageGallery: React.FC<{
 
   // Multiple Items Gallery Grid
   return (
-    <div className="my-3 space-y-2">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+    <div className="my-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {items.map((item, idx) => (
           <ChatImageCard
             key={idx}
@@ -1257,7 +1171,7 @@ const FormattedChatMessage: React.FC<{
   const blocks = parseMarkdownBlocks(rawLines);
 
   return (
-    <div dir="auto" className={`space-y-1.5 text-slate-100 text-base leading-relaxed text-start select-text ${className}`}>
+    <div dir="auto" className={`space-y-1.5 text-slate-200 text-[13px] sm:text-[13.5px] leading-[1.65] font-normal text-start select-text ${className}`}>
       {blocks.map((block, bIdx) => {
         // Render Embedded Images Gallery Block
         if (block.type === "image") {
@@ -1277,10 +1191,10 @@ const FormattedChatMessage: React.FC<{
             <div
               key={bIdx}
               dir="rtl"
-              className="w-full my-3 overflow-x-auto rounded-xl border border-slate-700/80 bg-slate-900/90 shadow-sm max-w-full table-scrollbar-thin pb-0.5 touch-pan-x"
+              className="w-full my-2 overflow-x-auto rounded-xl border border-slate-700/60 bg-[#162032] max-w-full table-scrollbar-thin pb-0.5 touch-pan-x"
             >
-              <table dir="rtl" className="w-max min-w-full text-sm sm:text-base text-right border-collapse">
-                <thead className="bg-slate-800/95 text-indigo-300 border-b border-slate-700 font-bold">
+              <table dir="rtl" className="w-max min-w-full text-[12px] sm:text-[12.5px] text-right border-collapse">
+                <thead className="bg-[#1e293b] text-slate-200 border-b border-slate-700/80 font-semibold">
                   <tr>
                     {block.headers.map((h, hIdx) => {
                       const align = block.alignments[hIdx] || "auto";
@@ -1288,7 +1202,7 @@ const FormattedChatMessage: React.FC<{
                         <th
                           key={hIdx}
                           dir="rtl"
-                          className={`px-3.5 py-2.5 whitespace-nowrap border-l border-slate-700/60 last:border-l-0 ${
+                          className={`px-2.5 py-1.5 whitespace-nowrap border-l border-slate-700/60 last:border-l-0 ${
                             align === "center"
                               ? "text-center"
                               : align === "left"
@@ -1304,11 +1218,11 @@ const FormattedChatMessage: React.FC<{
                     })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-slate-800/70">
                   {block.rows.map((row, rIdx) => (
                     <tr
                       key={rIdx}
-                      className={rIdx % 2 === 1 ? "bg-slate-800/35 hover:bg-slate-800/70 transition-colors" : "hover:bg-slate-800/50 transition-colors"}
+                      className={rIdx % 2 === 1 ? "bg-slate-800/30 hover:bg-slate-800/55 transition-colors" : "hover:bg-slate-800/40 transition-colors"}
                     >
                       {row.map((cell, cIdx) => {
                         const align = block.alignments[cIdx] || "auto";
@@ -1316,7 +1230,7 @@ const FormattedChatMessage: React.FC<{
                           <td
                             key={cIdx}
                             dir="rtl"
-                            className={`px-3.5 py-2.5 whitespace-nowrap text-slate-200 border-l border-slate-800/60 last:border-l-0 ${
+                            className={`px-2.5 py-1.5 whitespace-nowrap text-slate-200 border-l border-slate-800/60 last:border-l-0 ${
                               align === "center"
                                 ? "text-center"
                                 : align === "left"
@@ -1343,7 +1257,7 @@ const FormattedChatMessage: React.FC<{
 
         // 1. Horizontal Rule (---, ***, ___, –--)
         if (trimmed === "---" || trimmed === "***" || trimmed === "___" || trimmed === "–--" || trimmed === "- - -") {
-          return <hr key={bIdx} className="my-3 border-t border-slate-700/80" />;
+          return <hr key={bIdx} className="my-2 border-t border-slate-700/60" />;
         }
 
         // 2. Heading lines (# title, ## title, ### title, #### title)
@@ -1356,7 +1270,7 @@ const FormattedChatMessage: React.FC<{
               <h1
                 key={bIdx}
                 dir="auto"
-                className="font-black text-white text-lg sm:text-xl mt-3 mb-1.5 border-r-3 border-blue-500 pr-2.5 text-start"
+                className="font-bold text-white text-[14.5px] sm:text-[15.5px] mt-2.5 mb-1 pb-1 border-b border-slate-700/60 text-start"
               >
                 {parseInlineChatContent(title, onSpeak, onCopy, onCreateCard)}
               </h1>
@@ -1367,7 +1281,7 @@ const FormattedChatMessage: React.FC<{
               <h2
                 key={bIdx}
                 dir="auto"
-                className="font-extrabold text-white text-base sm:text-lg mt-2.5 mb-1.5 border-r-3 border-blue-500 pr-2.5 text-start"
+                className="font-bold text-slate-100 text-[13.5px] sm:text-[14.5px] mt-2 mb-0.5 text-start"
               >
                 {parseInlineChatContent(title, onSpeak, onCopy, onCreateCard)}
               </h2>
@@ -1377,7 +1291,7 @@ const FormattedChatMessage: React.FC<{
             <h3
               key={bIdx}
               dir="auto"
-              className="font-bold text-blue-300 text-sm sm:text-base mt-2 mb-1 border-r-3 border-blue-500/80 pr-2.5 text-start"
+              className="font-semibold text-sky-300/90 text-[13px] sm:text-[14px] mt-1.5 mb-0.5 text-start"
             >
               {parseInlineChatContent(title, onSpeak, onCopy, onCreateCard)}
             </h3>
@@ -1393,14 +1307,14 @@ const FormattedChatMessage: React.FC<{
             <div
               key={bIdx}
               dir="auto"
-              className={`flex items-start gap-2 my-1 text-start ${
-                isSub ? "mr-4 sm:mr-6 text-slate-300" : "pr-1 text-slate-200"
+              className={`flex items-start gap-2 my-0.5 text-start ${
+                isSub ? "mr-4 sm:mr-5 text-slate-300" : "pr-0.5 text-slate-200"
               }`}
             >
-              <span className={`shrink-0 mt-0.5 font-bold ${isSub ? "text-blue-300 text-sm" : "text-blue-400 text-base"}`}>
+              <span className={`shrink-0 mt-0.5 font-semibold ${isSub ? "text-slate-400 text-xs" : "text-sky-400/80 text-xs"}`}>
                 {isSub ? "◦" : "•"}
               </span>
-              <div className="flex-1 leading-relaxed text-base">
+              <div className="flex-1 leading-[1.65] text-[13px] sm:text-[13.5px]">
                 {parseInlineChatContent(bulletMatch[3], onSpeak, onCopy, onCreateCard)}
               </div>
             </div>
@@ -1416,14 +1330,14 @@ const FormattedChatMessage: React.FC<{
             <div
               key={bIdx}
               dir="auto"
-              className={`flex items-start gap-2 my-1 text-start ${
-                isSub ? "mr-4 sm:mr-6 text-slate-300" : "pr-1 text-slate-200"
+              className={`flex items-start gap-2 my-0.5 text-start ${
+                isSub ? "mr-4 sm:mr-5 text-slate-300" : "pr-0.5 text-slate-200"
               }`}
             >
-              <span className="text-blue-300 font-extrabold shrink-0 text-xs sm:text-sm mt-0.5 bg-blue-950/80 px-1.5 py-0.5 rounded border border-blue-800/80 font-mono">
+              <span className="text-slate-300 font-semibold shrink-0 text-[11px] mt-0.5 bg-slate-900/80 px-1.5 py-0.5 rounded border border-slate-700/70 font-mono tabular-nums">
                 {numMatch[2]}
               </span>
-              <div className="flex-1 leading-relaxed text-base">
+              <div className="flex-1 leading-[1.65] text-[13px] sm:text-[13.5px]">
                 {parseInlineChatContent(numMatch[3], onSpeak, onCopy, onCreateCard)}
               </div>
             </div>
@@ -1432,12 +1346,12 @@ const FormattedChatMessage: React.FC<{
 
         // 5. Empty line (paragraph gap)
         if (trimmed === "") {
-          return <div key={bIdx} className="h-1.5" />;
+          return <div key={bIdx} className="h-1" />;
         }
 
         // 6. Regular text line
         return (
-          <div key={bIdx} dir="auto" className="min-h-[1.25em] text-start text-slate-200 leading-relaxed text-base">
+          <div key={bIdx} dir="auto" className="min-h-[1.2em] text-start text-slate-200 leading-[1.65] text-[13px] sm:text-[13.5px]">
             {parseInlineChatContent(line, onSpeak, onCopy, onCreateCard)}
           </div>
         );
@@ -2346,62 +2260,36 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={enableChatAnimations ? { opacity: 0, scale: 0.95, y: 15 } : undefined}
         transition={enableChatAnimations ? { duration: 0.22, ease: "easeOut" } : { duration: 0 }}
-        className="w-full max-w-3xl h-[92vh] max-h-[850px] bg-slate-900 border border-slate-800 text-slate-100 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative"
+        className="w-full max-w-3xl h-[94dvh] sm:h-[90vh] max-h-[860px] bg-[#0f172a] border border-slate-800 text-slate-100 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* TOP HEADER */}
-        <div className="px-4 sm:px-6 py-3 bg-slate-950/90 border-b border-slate-800/80 flex items-center justify-between gap-3 shrink-0">
-          {/* Right: AI Title & Active Word/Sentence */}
+        <div className="px-3.5 sm:px-5 py-2.5 bg-[#111827] border-b border-slate-800/90 flex items-center justify-between gap-2.5 shrink-0">
+          {/* Right: AI Title */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-400 shrink-0">
               {mediaContext ? (
-                mediaContext.mediaType === "audio" ? <Music className="w-4 h-4 text-emerald-400" /> : <Film className="w-4 h-4 text-blue-400" />
+                mediaContext.mediaType === "audio" ? <Music className="w-4 h-4 text-blue-400" /> : <Film className="w-4 h-4 text-blue-400" />
               ) : (
                 <Bot className="w-4 h-4" />
               )}
             </div>
-            <div className="flex items-center gap-2 min-w-0 overflow-hidden">
-              <h3 className="font-bold text-xs sm:text-sm text-white shrink-0">
-                {mediaContext ? "مساعد المشهد والسكربت" : "المساعد اللغوي"}
-              </h3>
-            </div>
+            <h3 className="font-bold text-xs sm:text-[13.5px] text-white truncate">
+              {mediaContext ? "مساعد المشهد والسكربت" : "المساعد اللغوي"}
+            </h3>
           </div>
 
-          {/* Left: Actions (Play clip, Pronounce, Settings, Context, Clear, Close) */}
+          {/* Left: Context, Settings, Clear, Divider, Close */}
           <div className="flex items-center gap-1.5 shrink-0">
-            {/* Play Media Segment / Audio Clip Button */}
-            {mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined && (
-              <button
-                type="button"
-                onClick={() => mediaContext.onPlayMediaSegment!(mediaContext.cueStartTime!, mediaContext.cueEndTime)}
-                title="سماع المقطع الصوتي/الفيديو الحقيقي من المشهد"
-                className="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition-all cursor-pointer flex items-center gap-1 active:scale-95 shadow-xs"
-              >
-                <Play className="w-3.5 h-3.5 fill-emerald-400 text-emerald-400" />
-                <span className="hidden sm:inline">سماع المقطع</span>
-              </button>
-            )}
-
-            {/* TTS Pronunciation Button */}
-            <button
-              type="button"
-              onClick={() => handlePlayChatVoice(card.frontText, card.frontLang || "de")}
-              title="نطق الجملة بصوت الذكاء الاصطناعي"
-              className="p-1.5 sm:px-2 sm:py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/60 text-xs font-medium transition-all cursor-pointer flex items-center gap-1"
-            >
-              <Volume2 className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden md:inline">نطق</span>
-            </button>
-
             {/* Context Drawer Button */}
             <button
               type="button"
               onClick={() => setIsContextDrawerOpen(!isContextDrawerOpen)}
               title={mediaContext ? "عرض سياق السكربت والجمل السابقة والتالية" : "عرض سياق البطاقات السابقة والتالية"}
-              className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl text-xs transition-all cursor-pointer flex items-center gap-1 border ${
+              className={`h-8 px-2 sm:px-2.5 rounded-lg text-xs transition-all cursor-pointer flex items-center gap-1.5 border whitespace-nowrap shrink-0 ${
                 isContextDrawerOpen
-                  ? "bg-indigo-600/25 text-indigo-300 border-indigo-500/50"
-                  : "bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700/60"
+                  ? "bg-blue-600/20 text-blue-300 border-blue-500/45"
+                  : "bg-[#1e293b] hover:bg-slate-700/80 text-slate-300 border-slate-700/70"
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -2410,19 +2298,19 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               </span>
             </button>
 
-            {/* Model & Settings Button */}
+            {/* Settings Button */}
             <button
               type="button"
               onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-              title="اختيار الموديل والإعدادات"
-              className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl text-xs transition-all cursor-pointer flex items-center gap-1 border ${
+              title="الإعدادات"
+              className={`h-8 px-2 sm:px-2.5 rounded-lg text-xs transition-all cursor-pointer flex items-center gap-1.5 border whitespace-nowrap shrink-0 ${
                 isSettingsOpen
-                  ? "bg-indigo-600/20 text-indigo-300 border-indigo-500/40"
-                  : "bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700/60"
+                  ? "bg-blue-600/20 text-blue-300 border-blue-500/45"
+                  : "bg-[#1e293b] hover:bg-slate-700/80 text-slate-300 border-slate-700/70"
               }`}
             >
               <Sliders className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline text-xs font-medium">الموديل</span>
+              <span className="hidden sm:inline text-xs font-medium">الإعدادات</span>
             </button>
 
             {/* Clear History */}
@@ -2431,42 +2319,68 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 type="button"
                 onClick={handleClearHistory}
                 title="مسح المحادثة"
-                className="p-1.5 rounded-xl bg-slate-800/80 hover:bg-rose-950/40 hover:text-rose-400 text-slate-400 border border-slate-700/60 transition-all cursor-pointer"
+                className="h-8 w-8 rounded-lg bg-[#1e293b] hover:bg-rose-950/50 hover:text-rose-400 text-slate-400 border border-slate-700/70 transition-all cursor-pointer flex items-center justify-center shrink-0"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             )}
+
+            <div className="w-px h-5 bg-slate-800 mx-0.5 shrink-0" />
 
             {/* Exit Button */}
             <button
               type="button"
               onClick={onClose}
               title="إغلاق"
-              className="p-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/60 transition-all cursor-pointer"
+              className="h-8 w-8 rounded-lg bg-[#1e293b] hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/70 transition-all cursor-pointer flex items-center justify-center shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* COMPACT SENTENCE REFERENCE (Simple text box, zero clutter, minimal vertical height) */}
+        {/* ACTIVE SENTENCE / CARD BAR WITH DIRECT AUDIO CONTROLS */}
         {card.frontText && (
-          <div className="px-3.5 py-1.5 sm:py-1 bg-slate-950/70 border-b border-slate-800/60 flex items-center justify-between gap-2 text-sm sm:text-xs shrink-0 select-text">
-            <div className="text-slate-100 text-sm sm:text-xs font-semibold truncate min-w-0 flex-1 flex items-center gap-2" title={card.frontText}>
-              <span dir="ltr" className="text-left truncate font-sans text-purple-200">
-                {card.correctArticle ? `${card.correctArticle} ` : ''}{card.frontText}
+          <div className="px-3.5 sm:px-5 py-2 bg-[#0b1220] border-b border-slate-800/80 flex items-center justify-between gap-2.5 shrink-0 select-text">
+            <div className="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5" title={card.frontText}>
+              <span dir="ltr" className="text-left text-[13px] sm:text-[13.5px] font-semibold text-slate-100 truncate max-w-full">
+                {card.correctArticle ? `${card.correctArticle} ` : ""}{card.frontText}
               </span>
               {card.backText && (
-                <span className="text-slate-400 text-xs font-normal truncate shrink-0">
-                  ({card.backText})
+                <span className="text-slate-400 text-xs font-normal truncate max-w-full">
+                  {card.backText}
+                </span>
+              )}
+              {isChallenge && (
+                <span className="text-[11px] font-medium text-blue-300 shrink-0">
+                  · جملة التحدي
                 </span>
               )}
             </div>
-            {isChallenge && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-950/80 text-purple-300 border border-purple-800/60 shrink-0">
-                جملة التحدث
-              </span>
-            )}
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => mediaContext.onPlayMediaSegment!(mediaContext.cueStartTime!, mediaContext.cueEndTime)}
+                  title="سماع المقطع الصوتي/الفيديو الحقيقي من المشهد"
+                  className="h-7 px-2.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 whitespace-nowrap"
+                >
+                  <Play className="w-3 h-3 fill-blue-400 text-blue-400" />
+                  <span className="hidden sm:inline">سماع المقطع</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handlePlayChatVoice(card.frontText, card.frontLang || "de")}
+                title="نطق الكلمة أو الجملة"
+                className="h-7 px-2 sm:px-2.5 rounded-lg bg-[#1e293b] hover:bg-slate-700/80 text-slate-200 border border-slate-700/70 text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 whitespace-nowrap"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-blue-400" />
+                <span className="hidden sm:inline">نطق</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -2477,14 +2391,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className="bg-slate-950/95 border-b border-slate-800 p-4 shrink-0 overflow-y-auto max-h-64 z-20 text-xs"
+              className="bg-[#0b1220] border-b border-slate-800 p-4 shrink-0 overflow-y-auto max-h-64 z-20 text-xs"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-slate-400 border-b border-slate-800/80 pb-1.5">
-                  <span className="font-bold text-indigo-400 flex items-center gap-1.5">
+                  <span className="font-semibold text-blue-400 flex items-center gap-1.5">
                     {isChallenge ? (
                       <>
-                        <Mic className="w-3.5 h-3.5 text-purple-400" />
+                        <Mic className="w-3.5 h-3.5 text-sky-400" />
                         <span>سياق جمل وتحديات التحدث (Spoken Sentences Context):</span>
                       </>
                     ) : mediaContext ? (
@@ -2494,7 +2408,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       </>
                     ) : (
                       <>
-                        <Layers className="w-3.5 h-3.5 text-indigo-400" />
+                        <Layers className="w-3.5 h-3.5 text-blue-400" />
                         <span>سياق البيئة والبطاقات (Context Awareness):</span>
                       </>
                     )}
@@ -2542,9 +2456,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </div>
 
                 {/* Current Active Item */}
-                <div className="p-2.5 bg-indigo-950/40 border border-indigo-600/40 rounded-xl">
+                <div className="p-2.5 bg-[#162032] border border-blue-500/35 rounded-xl">
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-[11px] font-bold text-indigo-300 flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-blue-300 flex items-center gap-1.5">
                       {isChallenge
                         ? "🎯 الجملة الحالية المستهدفة:"
                         : mediaContext
@@ -2555,16 +2469,16 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       <button
                         type="button"
                         onClick={() => mediaContext.onPlayMediaSegment!(mediaContext.cueStartTime!, mediaContext.cueEndTime)}
-                        className="px-2 py-0.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-0.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/40 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
                       >
-                        <Play className="w-2.5 h-2.5 fill-emerald-400" />
+                        <Play className="w-2.5 h-2.5 fill-blue-400" />
                         <span>تشغيل المقطع</span>
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between text-white font-bold font-sans gap-1">
-                    <span dir="ltr" className="text-xs sm:text-sm text-left text-purple-200">{card.correctArticle ? `${card.correctArticle} ` : ''}{card.frontText} {card.pluralText ? `(جمع: ${card.pluralText})` : ''}</span>
-                    <span className="text-indigo-200 font-normal text-xs">{card.backText}</span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between text-white font-semibold gap-1">
+                    <span dir="ltr" className="text-xs sm:text-[13px] text-left text-slate-100">{card.correctArticle ? `${card.correctArticle} ` : ''}{card.frontText} {card.pluralText ? `(جمع: ${card.pluralText})` : ''}</span>
+                    <span className="text-slate-300 font-normal text-xs">{card.backText}</span>
                   </div>
                   {card.translationHint && (
                     <p className="text-[10px] text-slate-400 mt-1">تلميح/سياق: {card.translationHint}</p>
@@ -2611,20 +2525,51 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {/* CHAT MESSAGES BODY */}
         <div
           ref={chatScrollContainerRef}
-          className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 select-text"
+          className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3 select-text bg-[#0f172a]"
         >
-          {messages.length === 0 ? null : (
-            <div className="space-y-4">
+          {messages.length === 0 ? (
+            <div className="min-h-full flex flex-col items-center justify-center py-4 px-2">
+              <div className="w-full max-w-xl space-y-3.5 text-center">
+                <div className="space-y-1">
+                  <p className="text-[13px] sm:text-sm font-semibold text-slate-200">
+                    {mediaContext
+                      ? "اسأل عن معنى الجملة، القواعد، أو التعبير المستخدم في المشهد"
+                      : "اسأل عن المعنى، القواعد، أو أمثلة استخدام لهذه البطاقة"}
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    اختر سؤالاً سريعاً للبدء أو اكتب سؤالك بالأسفل
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-right">
+                  {quickPrompts.slice(0, 4).map((qp, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSendMessage(qp.prompt)}
+                      className="p-2.5 rounded-xl bg-[#1e293b]/70 hover:bg-[#1e293b] border border-slate-700/60 hover:border-blue-500/45 transition-all flex items-center gap-2.5 text-right cursor-pointer group"
+                    >
+                      <span className="text-sm shrink-0">{qp.icon}</span>
+                      <span className="text-xs font-medium text-slate-200 group-hover:text-white truncate">
+                        {qp.label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
               {/* LOAD MORE MESSAGES BUTTON (PAGINATION) */}
               {messages.length > visibleCount && (
-                <div className="flex justify-center pb-2">
+                <div className="flex justify-center pb-1">
                   <button
                     type="button"
                     onClick={() => setVisibleCount((prev) => prev + 10)}
-                    className="px-3.5 py-1.5 bg-slate-800/90 hover:bg-indigo-600/20 text-slate-300 hover:text-indigo-300 font-bold text-xs rounded-full border border-slate-700 hover:border-indigo-500/50 transition-all cursor-pointer shadow-sm flex items-center gap-1.5 active:scale-95"
+                    className="px-3.5 py-1.5 bg-[#1e293b] hover:bg-slate-700 text-slate-300 hover:text-white font-semibold text-xs rounded-full border border-slate-700 transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
                     title="تحميل 10 رسائل سابقة"
                   >
-                    <ChevronUp className="w-3.5 h-3.5 text-indigo-400" />
+                    <ChevronUp className="w-3.5 h-3.5 text-blue-400" />
                     <span>عرض 10 رسائل أقدم ({messages.length - visibleCount} متبقية)</span>
                   </button>
                 </div>
@@ -2636,19 +2581,19 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   className={`flex flex-col ${msg.role === "user" ? "items-start" : "items-end"}`}
                 >
                   <div
-                    className={`max-w-[95%] sm:max-w-[85%] rounded-2xl px-4 py-3 text-base leading-relaxed shadow-md ${
+                    className={`rounded-2xl ${
                       msg.role === "user"
-                        ? "bg-indigo-600 text-white rounded-br-xs font-medium"
-                        : "bg-slate-800/90 border border-slate-700/70 text-slate-100 rounded-bl-xs"
+                        ? "max-w-[85%] sm:max-w-[74%] px-3.5 py-2 bg-[#2563eb] text-white rounded-br-xs font-normal text-[13px] sm:text-[13.5px] leading-relaxed"
+                        : "max-w-[96%] sm:max-w-[88%] px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#1e293b]/85 border border-slate-700/60 text-slate-100 rounded-bl-xs"
                     }`}
                   >
                     {/* Render message with clean layout */}
                     {msg.role === "user" ? (
-                      <div className="whitespace-pre-wrap font-sans text-base leading-relaxed">
+                      <div className="whitespace-pre-wrap leading-relaxed">
                         {msg.content}
                       </div>
                     ) : (
-                      <div className="pt-0.5">
+                      <div className="space-y-1.5">
                         <FormattedChatMessage
                           text={msg.content}
                           onSpeak={(txt) => {
@@ -2670,11 +2615,20 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           }}
                         />
 
-                        {/* Model name indicator matching message background */}
-                        <div className="mt-2 pt-1 flex items-center justify-between select-none bg-transparent">
-                          <span className="text-[9.5px] sm:text-[8.5px] text-slate-400/70 font-normal tracking-wide">
-                            {AVAILABLE_MODELS.find((m) => m.id === (msg.modelUsed || selectedModel))?.name || msg.modelUsed || selectedModel}
-                          </span>
+                        {/* Minimal copy action without showing model name */}
+                        <div className="pt-1 flex items-center justify-end select-none">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyText(msg.id, msg.content)}
+                            title="نسخ الرد"
+                            className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/60 transition-colors cursor-pointer shrink-0"
+                          >
+                            {copiedId === msg.id ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
                         </div>
                       </div>
                     )}
@@ -2683,9 +2637,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               ))}
 
               {isLoading && (
-                <div className="flex items-center gap-2 text-indigo-400 bg-slate-800/60 border border-slate-700/50 px-4 py-2.5 rounded-2xl w-fit animate-pulse">
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span className="text-sm font-semibold">جارٍ صياغة الرد...</span>
+                <div className="flex items-center gap-2 text-blue-300 bg-[#1e293b]/80 border border-slate-700/60 px-3.5 py-2 rounded-2xl w-fit animate-pulse">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span className="text-xs sm:text-[13px] font-medium">جارٍ صياغة الرد...</span>
                 </div>
               )}
               <div ref={messagesEndRef} />
@@ -2694,7 +2648,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         </div>
 
         {/* INPUT FOOTER WITH TELEGRAM/WHATSAPP STYLE PROMPT MENU & IMAGES MENU */}
-        <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-1 bg-slate-950/90 border-t border-slate-800/80 shrink-0 relative">
+        <div className="px-3 sm:px-4 pb-3 pt-2 bg-[#111827] border-t border-slate-800/90 shrink-0 relative">
           {/* Telegram-style Quick Prompts Popup Window */}
           <AnimatePresence>
             {isPromptsMenuOpen && (
@@ -2703,10 +2657,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.96 }}
                 transition={{ duration: 0.16 }}
-                className="absolute bottom-full mb-3 right-3 left-3 sm:right-4 sm:left-auto sm:w-[420px] bg-slate-900/98 backdrop-blur-xl border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1.5"
+                className="absolute bottom-full mb-3 right-3 left-3 sm:right-4 sm:left-auto sm:w-[400px] bg-[#162032]/98 backdrop-blur-xl border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1.5"
               >
-                <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-800 text-xs font-bold text-slate-300">
-                  <div className="flex items-center gap-1.5 text-indigo-400">
+                <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-800 text-xs font-bold text-slate-200">
+                  <div className="flex items-center gap-1.5 text-blue-400">
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>اقتراحات وأسئلة سريعة</span>
                   </div>
@@ -2728,14 +2682,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         setIsPromptsMenuOpen(false);
                         handleSendMessage(qp.prompt);
                       }}
-                      className="w-full text-right p-2.5 rounded-xl hover:bg-indigo-600/15 hover:border-indigo-500/40 border border-transparent transition-all flex items-start gap-2.5 group cursor-pointer"
+                      className="w-full text-right p-2 rounded-xl hover:bg-blue-600/15 hover:border-blue-500/40 border border-transparent transition-all flex items-start gap-2.5 group cursor-pointer"
                     >
-                      <span className="text-base shrink-0 mt-0.5">{qp.icon}</span>
+                      <span className="text-sm shrink-0 mt-0.5">{qp.icon}</span>
                       <div className="flex-1">
-                        <div className="text-xs font-extrabold text-slate-200 group-hover:text-indigo-300 transition-colors">
+                        <div className="text-xs font-semibold text-slate-200 group-hover:text-white transition-colors">
                           {qp.label}
                         </div>
-                        <div className="text-[10.5px] text-slate-400 font-normal line-clamp-1 mt-0.5">
+                        <div className="text-[11px] text-slate-400 font-normal line-clamp-1 mt-0.5">
                           {qp.prompt}
                         </div>
                       </div>
@@ -2754,10 +2708,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.96 }}
                 transition={{ duration: 0.16 }}
-                className="absolute bottom-full mb-3 right-3 left-3 sm:right-28 sm:left-auto sm:w-[420px] bg-slate-900/98 backdrop-blur-xl border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1.5"
+                className="absolute bottom-full mb-3 right-3 left-3 sm:right-28 sm:left-auto sm:w-[400px] bg-[#162032]/98 backdrop-blur-xl border border-slate-700/90 rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1.5"
               >
-                <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-800 text-xs font-bold text-slate-300">
-                  <div className="flex items-center gap-1.5 text-emerald-400">
+                <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-slate-800 text-xs font-bold text-slate-200">
+                  <div className="flex items-center gap-1.5 text-sky-400">
                     <ImageIcon className="w-3.5 h-3.5" />
                     <span>طلب صور توضيحية</span>
                   </div>
@@ -2771,17 +2725,17 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </div>
 
                 {/* Toggle Mode Option */}
-                <div className="p-2 bg-slate-950/60 rounded-xl border border-slate-800 flex items-center justify-between gap-2">
+                <div className="p-2 bg-slate-900/70 rounded-xl border border-slate-800 flex items-center justify-between gap-2">
                   <div className="text-start">
-                    <div className="text-xs font-bold text-slate-200">تضمين صور مع كل رسالة</div>
-                    <div className="text-[10px] text-slate-400">يجلب الذكاء صوراً بصرية داعمة تلقائياً</div>
+                    <div className="text-xs font-semibold text-slate-200">تضمين صور مع كل رسالة</div>
+                    <div className="text-[10.5px] text-slate-400">يجلب الذكاء صوراً بصرية داعمة تلقائياً</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setIsImageMode(!isImageMode)}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
                       isImageMode
-                        ? "bg-emerald-600 border-emerald-400 text-white"
+                        ? "bg-[#2563eb] border-blue-400 text-white"
                         : "bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200"
                     }`}
                   >
@@ -2798,14 +2752,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         setIsImageMenuOpen(false);
                         handleSendMessage(iqp.prompt, true);
                       }}
-                      className="w-full text-right p-2.5 rounded-xl hover:bg-emerald-600/15 hover:border-emerald-500/40 border border-transparent transition-all flex items-start gap-2.5 group cursor-pointer"
+                      className="w-full text-right p-2 rounded-xl hover:bg-blue-600/15 hover:border-blue-500/40 border border-transparent transition-all flex items-start gap-2.5 group cursor-pointer"
                     >
-                      <span className="text-base shrink-0 mt-0.5">{iqp.icon}</span>
+                      <span className="text-sm shrink-0 mt-0.5">{iqp.icon}</span>
                       <div className="flex-1">
-                        <div className="text-xs font-extrabold text-slate-200 group-hover:text-emerald-300 transition-colors">
+                        <div className="text-xs font-semibold text-slate-200 group-hover:text-white transition-colors">
                           {iqp.label}
                         </div>
-                        <div className="text-[10.5px] text-slate-400 font-normal line-clamp-1 mt-0.5">
+                        <div className="text-[11px] text-slate-400 font-normal line-clamp-1 mt-0.5">
                           {iqp.prompt}
                         </div>
                       </div>
@@ -2816,9 +2770,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             )}
           </AnimatePresence>
 
-          {/* Small borderless/transparent quick prompts and images trigger above textarea */}
-          <div className="flex items-center justify-between px-1 mb-1.5">
-            <div className="flex items-center gap-3">
+          {/* Compact Action Strip Above Composer */}
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -2826,9 +2780,13 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   setIsImageMenuOpen(false);
                 }}
                 title="فتح قائمة الاقتراحات السريعة"
-                className="flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-indigo-300 transition-colors bg-transparent border-0 p-0 cursor-pointer select-none"
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer select-none border whitespace-nowrap ${
+                  isPromptsMenuOpen
+                    ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
+                    : "bg-[#1e293b] border-slate-700/70 text-slate-300 hover:text-white hover:border-slate-600"
+                }`}
               >
-                <Sparkles className="w-3 h-3 text-indigo-400" />
+                <Sparkles className="w-3 h-3 text-blue-400" />
                 <span>اقتراحات سريعة</span>
               </button>
 
@@ -2839,43 +2797,60 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   setIsPromptsMenuOpen(false);
                 }}
                 title="فتح قائمة طلب الصور"
-                className={`flex items-center gap-1 text-[11px] font-bold transition-colors bg-transparent border-0 p-0 cursor-pointer select-none ${
-                  isImageMode ? "text-emerald-400 font-extrabold" : "text-slate-400 hover:text-emerald-300"
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer select-none border whitespace-nowrap ${
+                  isImageMenuOpen || isImageMode
+                    ? "bg-blue-600/20 border-blue-500/45 text-blue-200"
+                    : "bg-[#1e293b] border-slate-700/70 text-slate-300 hover:text-white hover:border-slate-600"
                 }`}
               >
-                <ImageIcon className="w-3 h-3 text-emerald-400" />
+                <ImageIcon className="w-3 h-3 text-sky-400" />
                 <span>صور {isImageMode && "✓"}</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              className="text-[11px] font-medium text-slate-400 hover:text-slate-200 transition-colors cursor-pointer px-1.5 py-0.5 rounded-md hover:bg-slate-800 whitespace-nowrap"
+              title="تغيير طول الرد"
+            >
+              {responseLength === "concise"
+                ? "مختصر"
+                : responseLength === "balanced"
+                ? "متوازن"
+                : responseLength === "detailed"
+                ? "مفصل"
+                : "تلقائي"}
+            </button>
           </div>
 
-          <div className="flex items-end gap-2 bg-slate-900/90 border border-slate-700/60 focus-within:border-indigo-500/60 focus-within:ring-2 focus-within:ring-indigo-500/20 rounded-2xl p-2 sm:p-2.5 transition-all shadow-inner">
+          <div className="flex items-end gap-2 bg-[#0f172a] border border-slate-700/70 focus-within:border-blue-500/60 focus-within:ring-2 focus-within:ring-blue-500/20 rounded-xl p-1.5 sm:p-2 transition-all">
             <textarea
               ref={inputRef}
               value={inputMessage}
               onChange={(e) => setInputMessage(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder=""
+              placeholder="اكتب سؤالك هنا..."
               rows={2}
-              className="flex-1 min-h-[64px] sm:min-h-[76px] bg-transparent border-0 outline-none resize-none text-sm sm:text-base font-semibold text-slate-100 p-1.5 leading-relaxed"
+              className="flex-1 min-h-[44px] sm:min-h-[48px] max-h-28 bg-transparent border-0 outline-none resize-none text-[13px] sm:text-[13.5px] font-normal text-slate-100 placeholder:text-slate-500 p-1 leading-relaxed"
             />
 
             <button
               type="button"
               disabled={!inputMessage.trim() || isLoading}
               onClick={() => handleSendMessage()}
-              className={`h-11 sm:h-12 px-3.5 sm:px-4 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 ${
+              className={`h-9 sm:h-10 px-3 sm:px-3.5 rounded-lg font-semibold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 ${
                 inputMessage.trim() && !isLoading
-                  ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/30 active:scale-95"
-                  : "bg-slate-800 text-slate-500 cursor-not-allowed opacity-50"
+                  ? "bg-[#2563eb] hover:bg-blue-500 text-white active:scale-95"
+                  : "bg-[#1e293b] text-slate-500 cursor-not-allowed opacity-60"
               }`}
               title="إرسال"
             >
               {isLoading ? (
-                <RefreshCw className="w-4 h-4 animate-spin" />
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <>
-                  <Send className="w-4 h-4 rtl:rotate-180" />
+                  <Send className="w-3.5 h-3.5 rtl:rotate-180" />
                   <span className="hidden sm:inline">إرسال</span>
                 </>
               )}
@@ -2892,12 +2867,12 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ scale: 1, opacity: 1, y: 0 }}
                 exit={enableChatAnimations ? { scale: 0.95, opacity: 0, y: 10 } : undefined}
                 transition={enableChatAnimations ? undefined : { duration: 0 }}
-                className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+                className="bg-[#0f172a] border border-slate-700/80 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
               >
                 {/* Modal Header */}
-                <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-950/50">
+                <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-[#111827]">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                    <div className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/25">
                       <Sliders className="w-4 h-4" />
                     </div>
                     <div>
@@ -2918,9 +2893,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 <div className="p-5 space-y-4 overflow-y-auto flex-1 text-right">
                   {/* 1. AI Model Dropdown */}
                   <div>
-                    <label className="text-xs font-bold text-slate-200 block mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-200 block mb-1.5 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
-                        <Bot className="w-4 h-4 text-indigo-400" />
+                        <Bot className="w-4 h-4 text-blue-400" />
                         <span>نموذج الذكاء الاصطناعي (AI Model):</span>
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono bg-slate-800 px-2 py-0.5 rounded">
@@ -2931,7 +2906,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       <select
                         value={selectedModel}
                         onChange={(e) => setSelectedModel(e.target.value)}
-                        className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-slate-100 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none font-semibold cursor-pointer appearance-none pl-8"
+                        className="w-full text-xs sm:text-[13px] px-3.5 py-2.5 rounded-xl border border-slate-700 bg-[#0b1220] text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none font-medium cursor-pointer appearance-none pl-8"
                       >
                         {AVAILABLE_MODELS.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -2948,9 +2923,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
                   {/* 2. Voice Model Dropdown (اختيار صوت الموديل المحدد) */}
                   <div className="pt-2 border-t border-slate-800/80">
-                    <label className="text-xs font-bold text-slate-200 block mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-200 block mb-1.5 flex items-center justify-between">
                       <span className="flex items-center gap-1.5">
-                        <Volume2 className="w-4 h-4 text-emerald-400" />
+                        <Volume2 className="w-4 h-4 text-sky-400" />
                         <span>صوت محرك النطق (Voice Model):</span>
                       </span>
                       <button
@@ -2963,7 +2938,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                               : "Hallo! Das ist ein Hörtest für die Chat-Stimme");
                           handlePlayChatVoice(sample, card.frontLang || folderInfo?.targetLanguage || "de");
                         }}
-                        className="text-[11px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-950/60 border border-emerald-800/50 cursor-pointer active:scale-95 transition-all shadow-xs"
+                        className="text-[11px] text-sky-300 hover:text-sky-200 flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-600/15 border border-blue-500/35 cursor-pointer active:scale-95 transition-all"
                         title="استمع لتجربة الصوت المحدد حالياً"
                       >
                         <Volume2 className="w-3 h-3" />
@@ -2978,7 +2953,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                             setSelectedVoice(e.target.value);
                             localStorage.setItem("settings_review_chat_voice", e.target.value);
                           }}
-                          className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-950 text-slate-100 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none font-semibold cursor-pointer appearance-none pl-8"
+                          className="w-full text-xs sm:text-[13px] px-3.5 py-2.5 rounded-xl border border-slate-700 bg-[#0b1220] text-slate-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none font-medium cursor-pointer appearance-none pl-8"
                         >
                           {AVAILABLE_VOICES.map((v) => (
                             <option key={v.id} value={v.id}>
@@ -2998,7 +2973,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                               : "Hallo! Sprachtest");
                           handlePlayChatVoice(sample, card.frontLang || folderInfo?.targetLanguage || "de");
                         }}
-                        className="p-2.5 rounded-xl bg-slate-800 hover:bg-emerald-600/30 text-slate-200 hover:text-emerald-300 border border-slate-700 hover:border-emerald-500/50 cursor-pointer transition-all active:scale-95 shrink-0"
+                        className="p-2.5 rounded-xl bg-slate-800 hover:bg-blue-600/25 text-slate-200 hover:text-blue-300 border border-slate-700 hover:border-blue-500/45 cursor-pointer transition-all active:scale-95 shrink-0"
                         title="استمع لتجربة الصوت"
                       >
                         <Volume2 className="w-4 h-4" />
@@ -3011,7 +2986,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
                   {/* 3. Response Length Selector */}
                   <div className="pt-2 border-t border-slate-800/80">
-                    <label className="text-xs font-bold text-slate-200 block mb-1.5">
+                    <label className="text-xs font-semibold text-slate-200 block mb-1.5">
                       📏 حجم وطبيعة الإجابة:
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -3030,12 +3005,12 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           }}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center ${
                             responseLength === item.id
-                              ? "bg-indigo-600/25 border-indigo-500 text-indigo-300 font-bold ring-1 ring-indigo-500/50"
-                              : "bg-slate-950 hover:bg-slate-800 border-slate-700/60 text-slate-400"
+                              ? "bg-blue-600/20 border-blue-500 text-blue-200 font-semibold ring-1 ring-blue-500/40"
+                              : "bg-[#0b1220] hover:bg-slate-800 border-slate-700/60 text-slate-400"
                           }`}
                         >
-                          <span className="text-xs font-bold">{item.label}</span>
-                          <span className="text-[9px] text-slate-400 mt-0.5">{item.desc}</span>
+                          <span className="text-xs font-semibold">{item.label}</span>
+                          <span className="text-[9.5px] text-slate-400 mt-0.5">{item.desc}</span>
                         </button>
                       ))}
                     </div>
@@ -3043,9 +3018,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
                   {/* 4. Structured Template Toggle (تفعيل/إلغاء القالب الهيكلي الإلزامي) */}
                   <div className="pt-2 border-t border-slate-800/80">
-                    <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800/80">
+                    <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#0b1220] border border-slate-800/80">
                       <div className="flex-1 text-right">
-                        <span className="text-xs font-bold text-slate-200 block flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-slate-200 block flex items-center gap-1.5">
                           <span>📋 القالب الهيكلي والتفاصيل الإلزامية</span>
                         </span>
                         <p className="text-[10.5px] text-slate-400 mt-0.5 leading-relaxed">
@@ -3058,7 +3033,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         type="button"
                         onClick={() => setUseStructuredTemplate(!useStructuredTemplate)}
                         className={`w-11 h-6 shrink-0 rounded-full transition-colors relative cursor-pointer ${
-                          useStructuredTemplate ? "bg-indigo-600" : "bg-slate-700"
+                          useStructuredTemplate ? "bg-[#2563eb]" : "bg-slate-700"
                         }`}
                         title={useStructuredTemplate ? "إلغاء القالب الهيكلي" : "تفعيل القالب الهيكلي"}
                       >
@@ -3073,10 +3048,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
                   {/* 5. AI Chat Open Animation Toggle (أنيميشن فتح ورفع المحادثة) */}
                   <div className="pt-2 border-t border-slate-800/80">
-                    <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800/80">
+                    <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#0b1220] border border-slate-800/80">
                       <div className="flex-1 text-right">
-                        <span className="text-xs font-bold text-slate-200 block flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        <span className="text-xs font-semibold text-slate-200 block flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-sky-400" />
                           <span>أنيميشن فتح ورفع المحادثة</span>
                         </span>
                         <p className="text-[10.5px] text-slate-400 mt-0.5 leading-relaxed">
@@ -3094,7 +3069,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           window.dispatchEvent(new Event("app_settings_changed"));
                         }}
                         className={`w-11 h-6 shrink-0 rounded-full transition-colors relative cursor-pointer ${
-                          enableChatAnimations ? "bg-indigo-600" : "bg-slate-700"
+                          enableChatAnimations ? "bg-[#2563eb]" : "bg-slate-700"
                         }`}
                         title={enableChatAnimations ? "تعطيل أنيميشن الفتح (حركة صفرية)" : "تفعيل أنيميشن الفتح"}
                       >
@@ -3109,11 +3084,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </div>
 
                 {/* Modal Footer */}
-                <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-950/60 flex items-center justify-end">
+                <div className="px-5 py-3.5 border-t border-slate-800 bg-[#111827] flex items-center justify-end">
                   <button
                     type="button"
                     onClick={() => setIsSettingsOpen(false)}
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
+                    className="px-4 py-2 bg-[#2563eb] hover:bg-blue-500 text-white font-semibold text-xs rounded-xl transition-all cursor-pointer"
                   >
                     حفظ وإغلاق
                   </button>
