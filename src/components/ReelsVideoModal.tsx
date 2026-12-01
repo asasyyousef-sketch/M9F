@@ -35,6 +35,8 @@ import {
   Search,
   Share2,
   Copy,
+  Scan,
+  MessageCircle,
 } from "lucide-react";
 import { Flashcard } from "../types";
 import { useAuth } from "../context/AuthContext";
@@ -71,8 +73,9 @@ type ReelOutroStyleId =
   | "outro_05"
   | "outro_06"
   | "outro_07"
-  | "outro_08";
-type ReelTemplateId = "quiz_de_to_ar" | "quiz_ar_to_de";
+  | "outro_08"
+  | "outro_09";
+type ReelTemplateId = "quiz_de_to_ar" | "quiz_ar_to_de" | "quiz_article";
 type ReelFontId = "alexandria" | "cairo" | "tajawal" | "ibm_plex" | "readex";
 type ReelVoiceTiming = "question" | "answer" | "both";
 type ReelPartKey =
@@ -189,6 +192,18 @@ const DEFAULT_LAYOUT_AR_TO_DE: ReelsLayoutConfig = {
   footer: { x: 0, y: 1844, scale: 1, widthScale: 1, heightScale: 1 },
 };
 
+const DEFAULT_LAYOUT_ARTICLE: ReelsLayoutConfig = {
+  header: { x: 0, y: 238, scale: 1, widthScale: 1, heightScale: 1 },
+  wordImage: { x: 0, y: 386, scale: 1, widthScale: 1, heightScale: 1 },
+  wordCard: { x: 0, y: 990, scale: 1, widthScale: 1, heightScale: 1 },
+  timer: { x: -372, y: 52, scale: 1, widthScale: 1, heightScale: 1 },
+  options: { x: 0, y: 1180, scale: 1, widthScale: 1, heightScale: 1 },
+  handle: { x: 0, y: 1852, scale: 1, widthScale: 1, heightScale: 1 },
+  logo: { x: 400, y: 215, scale: 1, widthScale: 1, heightScale: 1 },
+  contact: { x: 0, y: 1834, scale: 1, widthScale: 1, heightScale: 1 },
+  footer: { x: 0, y: 1844, scale: 1, widthScale: 1, heightScale: 1 },
+};
+
 const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
   { key: "header", label: "العنوان" },
   { key: "wordImage", label: "الصورة" },
@@ -203,6 +218,7 @@ const PART_LABELS: Array<{ key: ReelPartKey; label: string }> = [
 
 const LAYOUT_STORAGE_KEY = "reels_custom_layout_v3";
 const LAYOUT_STORAGE_KEY_AR_TO_DE = "reels_custom_layout_ar_de_v3";
+const LAYOUT_STORAGE_KEY_ARTICLE = "reels_custom_layout_article_v3";
 const PRESETS_STORAGE_KEY = "reels_layout_presets_v1";
 const REELS_AUDIO_CACHE_NAME = "tts-audio-cache-v1";
 const BRAND_LOGO_STORAGE_KEY = "reels_brand_logo_v1";
@@ -213,6 +229,7 @@ const SHOW_CONTACT_VIDEO_KEY = "reels_show_contact_video_v1";
 const SHOW_FOOTER_STORAGE_KEY = "reels_show_footer_v1";
 const TRANSPARENT_IMAGE_BG_KEY = "reels_transparent_image_bg_v1";
 const IMAGE_FIT_MODE_KEY = "reels_image_fit_mode_v1";
+const SHOW_SAFE_ZONE_KEY = "reels_show_safe_zone_v1";
 const SMART_IMAGE_RULE_PRESETS_KEY = "reels_smart_image_rule_presets_v1";
 const SMART_IMAGE_RULES_TEXT_KEY = "reels_smart_image_rules_text_v1";
 const SMART_IMAGE_MODIFIERS_KEY = "reels_smart_image_modifiers_v1";
@@ -223,6 +240,8 @@ const SHOW_OUTRO_STORAGE_KEY = "reels_show_outro_v1";
 const OUTRO_SEC_STORAGE_KEY = "reels_outro_sec_v1";
 const OUTRO_TITLE_STORAGE_KEY = "reels_outro_title_v2";
 const OUTRO_STYLE_STORAGE_KEY = "reels_outro_style_v1";
+const OUTRO_CTA_ENABLED_KEY = "reels_outro_cta_enabled_v1";
+const OUTRO_CTA_TEXT_KEY = "reels_outro_cta_text_v1";
 const SHOW_INTRO_STORAGE_KEY = "reels_show_intro_v1";
 const INTRO_SEC_STORAGE_KEY = "reels_intro_sec_v1";
 const INTRO_SERIES_STORAGE_KEY = "reels_intro_series_v1";
@@ -294,6 +313,7 @@ interface ReelPresetStyleConfig {
   introTransparentBg?: boolean;
   showOutro?: boolean;
   outroSec?: number;
+  outroCtaEnabled?: boolean;
   customHeaders?: Record<ReelTemplateId, string>;
 }
 
@@ -377,10 +397,12 @@ function sanitizePresetStyleConfig(raw: unknown): ReelPresetStyleConfig | undefi
   if (typeof s.outroSec === "number" && [2, 3, 4].includes(s.outroSec)) {
     clean.outroSec = s.outroSec;
   }
+  if (typeof s.outroCtaEnabled === "boolean") clean.outroCtaEnabled = s.outroCtaEnabled;
   if (s.customHeaders && typeof s.customHeaders === "object") {
     clean.customHeaders = {
       quiz_de_to_ar: typeof s.customHeaders.quiz_de_to_ar === "string" ? s.customHeaders.quiz_de_to_ar : "",
       quiz_ar_to_de: typeof s.customHeaders.quiz_ar_to_de === "string" ? s.customHeaders.quiz_ar_to_de : "",
+      quiz_article: typeof s.customHeaders.quiz_article === "string" ? s.customHeaders.quiz_article : "",
     };
   }
   return Object.keys(clean).length > 0 ? clean : undefined;
@@ -423,7 +445,12 @@ function decodePresetInput(rawInput: string): ReelLayoutPreset | null {
       parsed = JSON.parse(trimmed);
     }
     if (!parsed || typeof parsed !== "object" || !parsed.layout) return null;
-    const tpl: ReelTemplateId = parsed.templateId === "quiz_ar_to_de" ? "quiz_ar_to_de" : "quiz_de_to_ar";
+    const tpl: ReelTemplateId =
+      parsed.templateId === "quiz_ar_to_de"
+        ? "quiz_ar_to_de"
+        : parsed.templateId === "quiz_article"
+          ? "quiz_article"
+          : "quiz_de_to_ar";
     const cleanName =
       typeof parsed.name === "string" && parsed.name.trim()
         ? parsed.name.trim().slice(0, 60)
@@ -450,7 +477,12 @@ function loadLayoutPresets(): ReelLayoutPreset[] {
     return parsed
       .filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && p.layout)
       .map((p) => {
-        const tpl: ReelTemplateId = p.templateId === "quiz_ar_to_de" ? "quiz_ar_to_de" : "quiz_de_to_ar";
+        const tpl: ReelTemplateId =
+          p.templateId === "quiz_ar_to_de"
+            ? "quiz_ar_to_de"
+            : p.templateId === "quiz_article"
+              ? "quiz_article"
+              : "quiz_de_to_ar";
         return {
           id: p.id,
           name: p.name,
@@ -466,13 +498,15 @@ function loadLayoutPresets(): ReelLayoutPreset[] {
 }
 
 function getDefaultLayoutForTemplate(tpl: ReelTemplateId): ReelsLayoutConfig {
-  return tpl === "quiz_ar_to_de"
-    ? structuredClone(DEFAULT_LAYOUT_AR_TO_DE)
-    : structuredClone(DEFAULT_LAYOUT);
+  if (tpl === "quiz_ar_to_de") return structuredClone(DEFAULT_LAYOUT_AR_TO_DE);
+  if (tpl === "quiz_article") return structuredClone(DEFAULT_LAYOUT_ARTICLE);
+  return structuredClone(DEFAULT_LAYOUT);
 }
 
 function getLayoutStorageKey(tpl: ReelTemplateId): string {
-  return tpl === "quiz_ar_to_de" ? LAYOUT_STORAGE_KEY_AR_TO_DE : LAYOUT_STORAGE_KEY;
+  if (tpl === "quiz_ar_to_de") return LAYOUT_STORAGE_KEY_AR_TO_DE;
+  if (tpl === "quiz_article") return LAYOUT_STORAGE_KEY_ARTICLE;
+  return LAYOUT_STORAGE_KEY;
 }
 
 function stripWordEmojis(str: string): string {
@@ -486,6 +520,34 @@ function getVoiceCacheKey(text: string, lang: string): string {
   const clean = stripWordEmojis(text);
   const langShort = (lang || "de").toLowerCase().split(/[-_]/)[0] || "de";
   return `${clean}::${langShort}`;
+}
+
+function extractGermanArticleAndNoun(card: Flashcard): {
+  article: "der" | "die" | "das" | null;
+  noun: string;
+} {
+  const rawFront = stripWordEmojis(card.frontText || "");
+  const artRaw = (card.correctArticle || "").trim().toLowerCase();
+  const mappedArt: "der" | "die" | "das" | null =
+    artRaw === "die-plural" || artRaw === "die"
+      ? "die"
+      : artRaw === "der"
+        ? "der"
+        : artRaw === "das"
+          ? "das"
+          : null;
+  const match = rawFront.match(/^(der|die|das)\s+(.+)$/i);
+  if (match) {
+    const prefixArt = match[1].toLowerCase() as "der" | "die" | "das";
+    return {
+      article: mappedArt || prefixArt,
+      noun: match[2].trim() || rawFront,
+    };
+  }
+  return {
+    article: mappedArt,
+    noun: rawFront,
+  };
 }
 
 function getCardSpokenText(card: Flashcard, includeArticle: boolean): string {
@@ -796,6 +858,13 @@ const REEL_OUTRO_STYLES: Array<{
   { id: "outro_06", code: "06", label: "زوايا هندسية" },
   { id: "outro_07", code: "07", label: "كبسولة تواصل" },
   { id: "outro_08", code: "08", label: "بيضاوي للشعار" },
+  { id: "outro_09", code: "09", label: "تحفيزي للتعليقات" },
+];
+
+const OUTRO_CTA_PRESETS = [
+  "كم كلمة عرفت من أصل {N}؟ اكتب رقمك بالتعليقات 👇",
+  "كم نقطة جمعت في التحدي؟ شاركنا بالتعليقات 🔥",
+  "احفظ الفيديو للمراجعة واكتب أصعب كلمة بالتعليقات 💬",
 ];
 
 function shuffleArray<T>(arr: T[]): T[] {
@@ -812,6 +881,9 @@ function getCardCorrectAnswer(
   templateId: ReelTemplateId,
   includeArticle: boolean
 ): string {
+  if (templateId === "quiz_article") {
+    return extractGermanArticleAndNoun(card).article || "der";
+  }
   if (templateId === "quiz_ar_to_de") {
     return getCardSpokenText(card, includeArticle) || (card.frontText || "").trim() || "Antwort";
   }
@@ -827,6 +899,14 @@ function buildOptionsForCard(
   aiWords: string[] = [],
   optionCount: number = 4
 ): { options: string[]; correctIndex: number } {
+  if (templateId === "quiz_article") {
+    const art = extractGermanArticleAndNoun(card).article || "der";
+    const articleOptions = ["der", "die", "das"];
+    return {
+      options: articleOptions,
+      correctIndex: Math.max(0, articleOptions.indexOf(art)),
+    };
+  }
   const totalOpts = Math.max(2, Math.min(4, Math.round(optionCount)));
   const neededDistractors = totalOpts - 1;
   const correct = getCardCorrectAnswer(card, templateId, includeArticle);
@@ -885,6 +965,17 @@ function assignOptionsBatch(
   aiWords: string[],
   optionCount: number = 4
 ): ReelQuestionItem[] {
+  if (templateId === "quiz_article") {
+    return items.map((q) => {
+      const art = extractGermanArticleAndNoun(q.card).article || "der";
+      const opts = ["der", "die", "das"];
+      return {
+        ...q,
+        options: opts,
+        correctIndex: Math.max(0, opts.indexOf(art)),
+      };
+    });
+  }
   const totalOpts = Math.max(2, Math.min(4, Math.round(optionCount)));
   const neededDistractors = totalOpts - 1;
 
@@ -1182,6 +1273,8 @@ function drawOutroFrame(
     totalSlides: number;
     transparentImageBg?: boolean;
     showTopHud?: boolean;
+    outroCtaEnabled?: boolean;
+    outroCtaText?: string;
   }
 ) {
   const {
@@ -1196,6 +1289,8 @@ function drawOutroFrame(
     outroTitle,
     totalSlides,
     showTopHud = true,
+    outroCtaEnabled = true,
+    outroCtaText = "",
   } = params;
   const fontStack = (REEL_FONTS[fontId] || REEL_FONTS.alexandria).stack;
   const theme = REEL_THEMES[themeId];
@@ -1239,6 +1334,39 @@ function drawOutroFrame(
   const cleanPhone = whatsappNumber.trim();
   const cleanHandle = pageHandle.trim();
   const cleanTitle = outroTitle.trim();
+  const resolvedCtaText = outroCtaEnabled
+    ? (outroCtaText.trim() || `كم كلمة عرفت من أصل ${totalSlides}؟ اكتب رقمك بالتعليقات 👇`).replace(
+        /\{N\}/gi,
+        String(totalSlides)
+      )
+    : "";
+
+  const drawCtaBanner = (cy: number, maxW = 840) => {
+    if (!resolvedCtaText) return;
+    ctx.save();
+    let fSize = 32;
+    while (fSize > 22) {
+      ctx.font = `800 ${fSize}px ${fontStack}`;
+      if (ctx.measureText(resolvedCtaText).width <= maxW - 88) break;
+      fSize -= 2;
+    }
+    const textW = Math.min(maxW - 84, ctx.measureText(resolvedCtaText).width);
+    const pillW = Math.min(maxW, Math.max(460, textW + 96));
+    const pillH = 74;
+    const pillX = W / 2 - pillW / 2;
+    const pillY = cy - pillH / 2;
+
+    ctx.fillStyle = theme.accent;
+    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+    ctx.fill();
+
+    ctx.fillStyle = theme.badgeText || "#0F172A";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    ctx.fillText(resolvedCtaText, W / 2, getCenteredTextY(ctx, resolvedCtaText, cy), pillW - 56);
+    ctx.restore();
+  };
 
   const drawLogoCentered = (cyCenter: number, maxW: number, maxH: number, fallbackInk: string) => {
     if (hasLogo && loadedLogo) {
@@ -1307,14 +1435,93 @@ function drawOutroFrame(
   const dividerH = cleanHandle || cleanPhone || cleanTitle ? 48 : 0;
   const centerOffset = showTopHud ? 26 : 0;
 
-  if (outroStyle === "outro_02" || outroStyle === "outro_03") {
+  if (outroStyle === "outro_09") {
+    // 09: Motivational Comment Challenge Card + Brand Info
+    const ctaMainText =
+      resolvedCtaText || `كم كلمة عرفت من أصل ${totalSlides}؟ اكتب رقمك بالتعليقات 👇`;
+    const cardW = 840;
+    const cardH = 440;
+    const brandHeight = (hasLogo ? 190 : 0) + (cleanHandle ? 52 : 0) + (cleanPhone ? 52 : 0);
+    const totalH = cardH + (brandHeight > 0 ? 54 + brandHeight : 0);
+    const startTop = H / 2 + centerOffset - totalH / 2;
+
+    // Glowing motivational challenge card
+    const cardX = W / 2 - cardW / 2;
+    const cardY = startTop;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.16)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
+    ctx.fillStyle = theme.isLight ? "#FFFFFF" : "rgba(255,255,255,0.10)";
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 42);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = theme.accent;
+    ctx.stroke();
+    ctx.restore();
+
+    // Challenge score pill inside top of card
+    const pillLabel = `تحدي ${totalSlides} أسئلة`;
+    ctx.font = `800 30px ${fontStack}`;
+    const pillW = Math.max(250, ctx.measureText(pillLabel).width + 68);
+    ctx.fillStyle = theme.accent;
+    drawRoundedRect(ctx, W / 2 - pillW / 2, cardY + 42, pillW, 56, 28);
+    ctx.fill();
+    ctx.fillStyle = theme.badgeText || "#0F172A";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    ctx.fillText(pillLabel, W / 2, getCenteredTextY(ctx, pillLabel, cardY + 70));
+
+    // Main motivational prompt wrapped inside card
+    ctx.fillStyle = theme.isLight ? "#0F172A" : theme.textPrimary;
+    let promptSize = 50;
+    while (promptSize > 32) {
+      ctx.font = `800 ${promptSize}px ${fontStack}`;
+      if (ctx.measureText(ctaMainText).width <= cardW - 96) break;
+      promptSize -= 4;
+    }
+    const promptLines = wrapCanvasText(ctx, ctaMainText, cardW - 90, 3);
+    const lineH = promptSize * 1.24;
+    const textMidY = cardY + 225;
+    const firstLineY = textMidY - ((promptLines.length - 1) * lineH) / 2;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    promptLines.forEach((ln, idx) => {
+      ctx.fillText(ln, W / 2, firstLineY + idx * lineH, cardW - 76);
+    });
+
+    // Bottom comment prompt strip inside card
+    const subPrompt = cleanTitle || "💬 ننتظر إجابتك بالتعليقات!";
+    ctx.fillStyle = theme.accent;
+    ctx.font = `800 32px ${fontStack}`;
+    ctx.fillText(subPrompt, W / 2, cardY + cardH - 54, cardW - 80);
+
+    // Brand Logo / Handle / Phone neatly underneath
+    if (brandHeight > 0) {
+      let curY = cardY + cardH + 54;
+      if (hasLogo && loadedLogo) {
+        drawLogoCentered(curY + 88, 340, 165, theme.textPrimary);
+        curY += 190;
+      }
+      if (cleanHandle) {
+        drawHandleInline(curY + 26, theme.textPrimary, 36, 720);
+        curY += 52;
+      }
+      if (cleanPhone) {
+        drawPhoneInline(curY + 26, theme.textPrimary, 34, 720);
+      }
+    }
+  } else if (outroStyle === "outro_02" || outroStyle === "outro_03") {
     // 02: Glassmorphic card | 03: Crisp white classic card wrapping Logo + Divider + Contact
     const isWhiteCard = outroStyle === "outro_03";
     const cardW = 780;
     const innerH = logoBlockH + dividerH + titleBlockH + handleBlockH + phoneBlockH;
     const cardH = Math.max(460, innerH + 170);
     const cardX = W / 2 - cardW / 2;
-    const cardY = H / 2 + centerOffset - cardH / 2;
+    const cardY = H / 2 + centerOffset - cardH / 2 - (resolvedCtaText ? 54 : 0);
 
     ctx.save();
     if (isWhiteCard) {
@@ -1358,6 +1565,9 @@ function drawOutroFrame(
     if (cleanPhone) {
       drawPhoneInline(curY + phoneBlockH / 2, ink, 36, cardW - 80);
     }
+    if (resolvedCtaText) {
+      drawCtaBanner(cardY + cardH + 74);
+    }
   } else if (outroStyle === "outro_04") {
     // 04: Left vertical accent line + Logo + Outlined capsule pills for handle & WhatsApp
     const pillH = 74;
@@ -1365,12 +1575,12 @@ function drawOutroFrame(
     const pillsCount = (cleanHandle ? 1 : 0) + (cleanPhone ? 1 : 0);
     const pillsTotalH = pillsCount > 0 ? pillsCount * pillH + (pillsCount - 1) * pillGap : 0;
     const totalH = logoBlockH + (cleanTitle ? 62 : 0) + (pillsTotalH > 0 ? 44 + pillsTotalH : 0);
-    const topY = H / 2 + centerOffset - totalH / 2;
+    const topY = H / 2 + centerOffset - totalH / 2 - (resolvedCtaText ? 54 : 0);
 
     // Vertical left accent line
     const barH = Math.max(460, totalH + 110);
     ctx.fillStyle = theme.accent;
-    drawRoundedRect(ctx, 118, H / 2 + centerOffset - barH / 2, 7, barH, 3.5);
+    drawRoundedRect(ctx, 118, H / 2 + centerOffset - barH / 2 - (resolvedCtaText ? 54 : 0), 7, barH, 3.5);
     ctx.fill();
 
     let curY = topY;
@@ -1409,6 +1619,9 @@ function drawOutroFrame(
         drawPhoneInline(curY + pillH / 2, theme.textPrimary, 33, pillW - 56);
       }
     }
+    if (resolvedCtaText) {
+      drawCtaBanner(topY + totalH + 92);
+    }
   } else if (outroStyle === "outro_05" || outroStyle === "outro_08") {
     // 05: White rounded rectangle behind logo | 08: White full-pill oval behind logo
     const isOval = outroStyle === "outro_08";
@@ -1417,7 +1630,7 @@ function drawOutroFrame(
     const contactH = (cleanTitle ? 56 : 0) + (cleanHandle ? 56 : 0) + (cleanPhone ? 56 : 0);
     const midGap = contactH > 0 ? (isOval ? 68 : 54) : 0;
     const totalH = boxH + midGap + contactH;
-    const topY = H / 2 + centerOffset - totalH / 2;
+    const topY = H / 2 + centerOffset - totalH / 2 - (resolvedCtaText ? 54 : 0);
 
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.08)";
@@ -1447,6 +1660,9 @@ function drawOutroFrame(
     if (cleanPhone) {
       drawPhoneInline(curY + 28, theme.textPrimary, 36, 720);
     }
+    if (resolvedCtaText) {
+      drawCtaBanner(topY + totalH + 86);
+    }
   } else if (outroStyle === "outro_07") {
     // 07: Floating Logo + White rounded bottom card holding handle & phone
     const cardContentH = (cleanTitle ? 54 : 0) + (cleanHandle ? 56 : 0) + (cleanPhone ? 56 : 0);
@@ -1455,7 +1671,7 @@ function drawOutroFrame(
     const cardH = Math.max(176, cardContentH + 84);
     const gap = hasContactCard ? 54 : 0;
     const totalH = logoBlockH + gap + (hasContactCard ? cardH : 0);
-    const topY = H / 2 + centerOffset - totalH / 2;
+    const topY = H / 2 + centerOffset - totalH / 2 - (resolvedCtaText ? 54 : 0);
 
     drawLogoCentered(topY + logoBlockH / 2, 460, 290, theme.textPrimary);
 
@@ -1484,10 +1700,13 @@ function drawOutroFrame(
         drawPhoneInline(curY + 28, "#0F172A", 36, cardW - 80);
       }
     }
+    if (resolvedCtaText) {
+      drawCtaBanner(topY + totalH + 86);
+    }
   } else {
     // 01: Minimal floating | 06: Geometric diagonal L-brackets framing minimal floating
     const innerH = logoBlockH + dividerH + titleBlockH + handleBlockH + phoneBlockH;
-    const topY = H / 2 + centerOffset - innerH / 2;
+    const topY = H / 2 + centerOffset - innerH / 2 - (resolvedCtaText ? 54 : 0);
 
     if (outroStyle === "outro_06") {
       const frameLeft = 148;
@@ -1534,7 +1753,76 @@ function drawOutroFrame(
     if (cleanPhone) {
       drawPhoneInline(curY + phoneBlockH / 2, theme.textPrimary, 36, 720);
     }
+    if (resolvedCtaText) {
+      drawCtaBanner(topY + innerH + 90);
+    }
   }
+
+  ctx.restore();
+}
+
+// Preview-only Safe Zone HUD Guide for Instagram Reels & TikTok (never exported in MP4)
+function drawSafeZoneOverlay(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  ctx.save();
+
+  // Top blocked HUD zone (camera notch, status bar, back/audio UI)
+  const topLimit = 220;
+  ctx.fillStyle = "rgba(244, 63, 94, 0.16)";
+  ctx.fillRect(0, 0, W, topLimit);
+
+  // Bottom blocked HUD zone (username, captions, hashtags, progress bar)
+  const bottomStart = 1480;
+  ctx.fillStyle = "rgba(244, 63, 94, 0.16)";
+  ctx.fillRect(0, bottomStart, W, H - bottomStart);
+
+  // Right-side social buttons zone (Like, Comment, Bookmark, Share)
+  const rightDangerX = 910;
+  const rightDangerTop = 940;
+  ctx.fillStyle = "rgba(244, 63, 94, 0.14)";
+  ctx.fillRect(rightDangerX, rightDangerTop, W - rightDangerX, bottomStart - rightDangerTop);
+
+  // Left margin strip
+  const leftSafeX = 52;
+  ctx.fillStyle = "rgba(244, 63, 94, 0.10)";
+  ctx.fillRect(0, topLimit, leftSafeX, bottomStart - topLimit);
+
+  // Ghost social icons along right side so creator sees button overlap clearly
+  [1040, 1165, 1290, 1410].forEach((iy) => {
+    ctx.beginPath();
+    ctx.arc(995, iy, 32, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(244, 63, 94, 0.65)";
+    ctx.stroke();
+  });
+
+  // Safe interior dashed green frame
+  ctx.setLineDash([16, 10]);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = "rgba(52, 211, 153, 0.90)";
+  ctx.strokeRect(leftSafeX, topLimit, rightDangerX - leftSafeX, bottomStart - topLimit);
+  ctx.setLineDash([]);
+
+  // Clean RTL Arabic guide labels
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.direction = "rtl";
+  ctx.font = "800 26px 'Cairo', 'Alexandria', sans-serif";
+
+  ctx.fillStyle = "rgba(255, 228, 230, 0.95)";
+  ctx.fillText("منطقة الواجهة العلوية (تجنّب وضع نصوص هنا)", W / 2, 110);
+  ctx.fillText("منطقة الوصف والهاشتاغات — Reels / TikTok", (W - 140) / 2, 1710);
+
+  // Top-left safe badge
+  const badgeW = 280;
+  const badgeH = 44;
+  ctx.fillStyle = "rgba(16, 185, 129, 0.90)";
+  drawRoundedRect(ctx, leftSafeX + 14, topLimit + 14, badgeW, badgeH, 12);
+  ctx.fill();
+  ctx.fillStyle = "#042F2E";
+  ctx.font = "800 22px 'Cairo', 'Alexandria', sans-serif";
+  ctx.fillText("المنطقة الآمنة 100%", leftSafeX + 14 + badgeW / 2, topLimit + 36);
 
   ctx.restore();
 }
@@ -1787,6 +2075,7 @@ function drawReelFrame(
 
   const fontStack = (REEL_FONTS[fontId] || REEL_FONTS.alexandria).stack;
   const theme = REEL_THEMES[themeId];
+  const isArticleQuiz = templateId === "quiz_article";
   const isReveal = slideElapsed >= countdownSec;
   const countdownRemaining = Math.max(0, Math.ceil(countdownSec - slideElapsed));
   const countdownProgress = Math.min(1, Math.max(0, slideElapsed / countdownSec));
@@ -1864,7 +2153,11 @@ function drawReelFrame(
     ctx.scale(t.scale, t.scale);
 
     ctx.fillStyle = theme.textPrimary;
-    const defaultHeadline = templateId === "quiz_ar_to_de" ? "شنو اسمها بالألمانية؟" : "ما معنى هذه الكلمة؟";
+    const defaultHeadline = isArticleQuiz
+      ? "ما أداة التعريف الصحيحة؟"
+      : templateId === "quiz_ar_to_de"
+        ? "شنو اسمها بالألمانية؟"
+        : "ما معنى هذه الكلمة؟";
     const headlineText = (customHeaderText || "").trim() || defaultHeadline;
     let headlineSize = Math.round(66 * Math.min(1.4, Math.max(0.68, hScale)));
     ctx.textAlign = "center";
@@ -2020,9 +2313,16 @@ function drawReelFrame(
     ctx.scale(t.scale, t.scale);
 
     const wordCenterY = cardH / 2;
-    const promptWord = isArToDe
-      ? (item.card.backText || "").trim()
-      : (item.card.frontText || "").trim();
+    const { article: cardArticle, noun: bareNoun } = extractGermanArticleAndNoun(item.card);
+    const promptWord = isArticleQuiz
+      ? isReveal && cardArticle
+        ? `${cardArticle} ${bareNoun}`
+        : bareNoun || (item.card.frontText || "").trim()
+      : isArToDe
+        ? (item.card.backText || "").trim()
+        : (item.card.frontText || "").trim();
+    const articleSubMeaning = isArticleQuiz ? (item.card.backText || "").trim() : "";
+
     let fontSize = Math.round(
       (promptWord.length > 22 ? 50 : promptWord.length > 14 ? 62 : 72) *
         Math.min(1.4, Math.max(0.7, hScale))
@@ -2044,10 +2344,35 @@ function drawReelFrame(
     }
     const frontLines = wrapCanvasText(ctx, promptWord, cardW - 40, 2);
     const lineH = fontSize * 1.15;
-    const startY = wordCenterY - ((frontLines.length - 1) * lineH) / 2;
+    const primaryShiftY = articleSubMeaning ? -18 : 0;
+    const startY = wordCenterY + primaryShiftY - ((frontLines.length - 1) * lineH) / 2;
     frontLines.forEach((line, idx) => {
-      ctx.fillText(line, 0, startY + idx * lineH, cardW - 32);
+      if (isArticleQuiz && isReveal && cardArticle && idx === 0 && line.startsWith(`${cardArticle} `)) {
+        // Highlight revealed article cleanly in accent/correct color
+        const artPart = `${cardArticle} `;
+        const restPart = line.slice(artPart.length);
+        ctx.font = `800 ${fontSize}px ${fontStack}`;
+        const fullW = ctx.measureText(line).width;
+        const artW = ctx.measureText(artPart).width;
+        const leftX = -fullW / 2;
+        ctx.textAlign = "left";
+        ctx.fillStyle = theme.correctBg;
+        ctx.fillText(artPart, leftX, startY);
+        ctx.fillStyle = theme.textPrimary;
+        ctx.fillText(restPart, leftX + artW, startY);
+        ctx.textAlign = "center";
+      } else {
+        ctx.fillText(line, 0, startY + idx * lineH, cardW - 32);
+      }
     });
+
+    if (articleSubMeaning) {
+      ctx.fillStyle = theme.accent;
+      ctx.font = `700 ${Math.round(30 * Math.min(1.25, Math.max(0.8, hScale)))}px ${fontStack}`;
+      ctx.direction = "rtl";
+      ctx.textAlign = "center";
+      ctx.fillText(articleSubMeaning, 0, wordCenterY + 34, cardW - 60);
+    }
     ctx.restore();
 
     boxes.push({
@@ -2173,7 +2498,7 @@ function drawReelFrame(
       }
 
       ctx.globalAlpha = alpha;
-      const isArToDeOptions = templateId === "quiz_ar_to_de";
+      const isArToDeOptions = templateId === "quiz_ar_to_de" || templateId === "quiz_article";
       const badgeSize = Math.min(76, Math.max(42, Math.round(optH * 0.51)));
       const badgeX = isArToDeOptions ? -optW / 2 + 32 : optW / 2 - badgeSize - 32;
       const badgeY = oy + (optH - badgeSize) / 2;
@@ -2335,7 +2660,9 @@ function drawReelFrame(
       ctx.fillStyle = txtColor;
       ctx.direction = isArToDeOptions ? "ltr" : "rtl";
       ctx.textAlign = isArToDeOptions ? "left" : "right";
-      let optFontSize = Math.min(44, Math.max(22, Math.round(optH * 0.295)));
+      let optFontSize = isArticleQuiz
+        ? Math.min(54, Math.max(28, Math.round(optH * 0.36)))
+        : Math.min(44, Math.max(22, Math.round(optH * 0.295)));
       const textOffset = optionCardStyle === "card_02" ? 36 : 28;
       const maxOptTextW = Math.max(120, optW - badgeSize - 104);
       while (optFontSize > 20) {
@@ -2725,7 +3052,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const [templateId, setTemplateId] = useState<ReelTemplateId>(() => {
     try {
       const saved = localStorage.getItem("reels_template_id");
-      if (saved === "quiz_ar_to_de" || saved === "quiz_de_to_ar") return saved;
+      if (saved === "quiz_ar_to_de" || saved === "quiz_de_to_ar" || saved === "quiz_article") return saved;
     } catch {}
     return "quiz_de_to_ar";
   });
@@ -2839,6 +3166,13 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     } catch {}
     return "contain";
   });
+  const [showSafeZone, setShowSafeZone] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SHOW_SAFE_ZONE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
   const [showOutro, setShowOutro] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SHOW_OUTRO_STORAGE_KEY) === "true";
@@ -2867,6 +3201,21 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       if (saved && REEL_OUTRO_STYLES.some((s) => s.id === saved)) return saved;
     } catch {}
     return "outro_01";
+  });
+  const [outroCtaEnabled, setOutroCtaEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(OUTRO_CTA_ENABLED_KEY);
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  });
+  const [outroCtaText, setOutroCtaText] = useState<string>(() => {
+    try {
+      return localStorage.getItem(OUTRO_CTA_TEXT_KEY) || "";
+    } catch {
+      return "";
+    }
   });
   const [showIntro, setShowIntro] = useState<boolean>(() => {
     try {
@@ -3011,10 +3360,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         return {
           quiz_de_to_ar: typeof parsed?.quiz_de_to_ar === "string" ? parsed.quiz_de_to_ar : "",
           quiz_ar_to_de: typeof parsed?.quiz_ar_to_de === "string" ? parsed.quiz_ar_to_de : "",
+          quiz_article: typeof parsed?.quiz_article === "string" ? parsed.quiz_article : "",
         };
       }
     } catch {}
-    return { quiz_de_to_ar: "", quiz_ar_to_de: "" };
+    return { quiz_de_to_ar: "", quiz_ar_to_de: "", quiz_article: "" };
   });
 
   const [layout, setLayout] = useState<ReelsLayoutConfig>(() => loadSavedLayout(templateId));
@@ -3334,9 +3684,27 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   useEffect(() => {
     try {
+      localStorage.setItem(SHOW_SAFE_ZONE_KEY, String(showSafeZone));
+    } catch {}
+  }, [showSafeZone]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(OUTRO_STYLE_STORAGE_KEY, outroStyle);
     } catch {}
   }, [outroStyle]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OUTRO_CTA_ENABLED_KEY, String(outroCtaEnabled));
+    } catch {}
+  }, [outroCtaEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OUTRO_CTA_TEXT_KEY, outroCtaText);
+    } catch {}
+  }, [outroCtaText]);
 
   useEffect(() => {
     try {
@@ -3548,6 +3916,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       introTransparentBg,
       showOutro,
       outroSec,
+      outroCtaEnabled,
       customHeaders: structuredClone(customHeaders),
     }),
     [
@@ -3570,6 +3939,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       introTransparentBg,
       showOutro,
       outroSec,
+      outroCtaEnabled,
       customHeaders,
     ]
   );
@@ -3625,6 +3995,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         if (typeof sc.introTransparentBg === "boolean") setIntroTransparentBg(sc.introTransparentBg);
         if (typeof sc.showOutro === "boolean") setShowOutro(sc.showOutro);
         if (typeof sc.outroSec === "number") setOutroSec(sc.outroSec);
+        if (typeof sc.outroCtaEnabled === "boolean") setOutroCtaEnabled(sc.outroCtaEnabled);
         if (sc.customHeaders) setCustomHeaders(structuredClone(sc.customHeaders));
       }
       const nextCount = sc?.optionCount && sc.optionCount >= 2 && sc.optionCount <= 4 ? sc.optionCount : optionCount;
@@ -3824,15 +4195,37 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       setLayout(loadSavedLayout(nextTpl));
       setLayoutUndoStack([]);
       setActivePresetId(null);
-      setVoiceTiming(nextTpl === "quiz_ar_to_de" ? "answer" : "question");
+      setVoiceTiming(nextTpl === "quiz_ar_to_de" || nextTpl === "quiz_article" ? "answer" : "question");
       setPreviewTime(0);
       setIsPlaying(false);
       const nextKey = `${nextTpl}::${nextTpl === "quiz_ar_to_de" ? voiceWithArticle : "ar"}`;
       const nextBank = aiBankByKey[nextKey] || [];
-      setQuestions((prev) =>
-        assignOptionsBatch(prev, sourceCards, nextTpl, voiceWithArticle, distractorSource, nextBank, optionCount)
-      );
-      if (distractorSource === "ai_bank" && nextBank.length === 0) {
+      setQuestions((prev) => {
+        let baseList = prev;
+        if (nextTpl === "quiz_article") {
+          const hasAnyArticle = prev.some((q) => Boolean(extractGermanArticleAndNoun(q.card).article));
+          if (hasAnyArticle) {
+            let includedCounter = 0;
+            baseList = prev.map((q) => {
+              const hasArt = Boolean(extractGermanArticleAndNoun(q.card).article);
+              if (!hasArt) return { ...q, included: false };
+              const shouldInclude = q.included || includedCounter < 8;
+              if (shouldInclude) includedCounter++;
+              return { ...q, included: shouldInclude && includedCounter <= 8 };
+            });
+          }
+        }
+        return assignOptionsBatch(
+          baseList,
+          sourceCards,
+          nextTpl,
+          voiceWithArticle,
+          distractorSource,
+          nextBank,
+          optionCount
+        );
+      });
+      if (nextTpl !== "quiz_article" && distractorSource === "ai_bank" && nextBank.length === 0) {
         handleGenerateAiBank(nextTpl, voiceWithArticle);
       }
     },
@@ -4624,6 +5017,9 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         pageHandle,
         introTransparentBg,
       });
+      if (showSafeZone && !isExporting) {
+        drawSafeZoneOverlay(ctx, 1080, 1920);
+      }
       return;
     }
 
@@ -4643,7 +5039,12 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         totalSlides: activeItems.length,
         transparentImageBg,
         showTopHud,
+        outroCtaEnabled,
+        outroCtaText,
       });
+      if (showSafeZone && !isExporting) {
+        drawSafeZoneOverlay(ctx, 1080, 1920);
+      }
       return;
     }
 
@@ -4685,6 +5086,9 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       showTopHud,
       customHeaderText: customHeaders[templateId] || "",
     });
+    if (showSafeZone && !isExporting) {
+      drawSafeZoneOverlay(ctx, 1080, 1920);
+    }
   }, [
     previewTime,
     activeItems,
@@ -4708,6 +5112,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     showFooter,
     transparentImageBg,
     imageFitMode,
+    showSafeZone,
     whatsappNumber,
     showIntro,
     introSeriesTitle,
@@ -4719,6 +5124,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     showOutro,
     outroSec,
     outroTitle,
+    outroCtaEnabled,
+    outroCtaText,
     layout,
     selectedParts,
     hiddenParts,
@@ -4989,11 +5396,13 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   }, []);
 
   const playSlideVoiceNow = useCallback(
-    (item: ReelQuestionItem) => {
+    (item: ReelQuestionItem, isAnswerPhase: boolean = false) => {
       if (!enableVoice) return;
       const ctx = ensurePreviewAudioCtx();
       if (!ctx) return;
-      const word = getCardSpokenText(item.card, voiceWithArticle);
+      // In article challenge, speak bare noun before reveal so answer isn't spoiled, and full noun+article on reveal!
+      const useArticle = templateId === "quiz_article" ? isAnswerPhase : voiceWithArticle;
+      const word = getCardSpokenText(item.card, useArticle);
       const lang = item.card.frontLang || "de";
       const playBuffer = (buf: AudioBuffer) => {
         stopActivePreviewVoice();
@@ -5019,7 +5428,15 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         if (buf) playBuffer(buf);
       });
     },
-    [enableVoice, voiceWithArticle, ensurePreviewAudioCtx, stopActivePreviewVoice, getCachedDecodedVoice, decodeVoiceBuffer]
+    [
+      enableVoice,
+      templateId,
+      voiceWithArticle,
+      ensurePreviewAudioCtx,
+      stopActivePreviewVoice,
+      getCachedDecodedVoice,
+      decodeVoiceBuffer,
+    ]
   );
 
   useEffect(() => {
@@ -5052,10 +5469,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         if (activeItems[initialSlideIdx]) {
           if (wantQuestion && initialElapsed < countdownSec) {
             lastQuestionSpokenSlide = initialSlideIdx;
-            playSlideVoiceNow(activeItems[initialSlideIdx]);
+            playSlideVoiceNow(activeItems[initialSlideIdx], false);
           } else if (wantAnswer && initialElapsed >= countdownSec) {
             lastAnswerSpokenSlide = initialSlideIdx;
-            playSlideVoiceNow(activeItems[initialSlideIdx]);
+            playSlideVoiceNow(activeItems[initialSlideIdx], true);
           }
         }
       }
@@ -5094,11 +5511,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           if (activeItems[slideIdx]) {
             if (wantQuestion && slideIdx !== lastQuestionSpokenSlide && sElapsed < countdownSec) {
               lastQuestionSpokenSlide = slideIdx;
-              playSlideVoiceNow(activeItems[slideIdx]);
+              playSlideVoiceNow(activeItems[slideIdx], false);
             }
             if (wantAnswer && slideIdx !== lastAnswerSpokenSlide && sElapsed >= countdownSec) {
               lastAnswerSpokenSlide = slideIdx;
-              playSlideVoiceNow(activeItems[slideIdx]);
+              playSlideVoiceNow(activeItems[slideIdx], true);
             }
           }
 
@@ -5204,10 +5621,21 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       const loadedAssets = await Promise.all(
         activeItems.map(async (item) => {
           const img = showImages ? await loadCardImage(getEffectiveReelCard(item)) : null;
-          const spoken = getCardSpokenText(item.card, voiceWithArticle);
           const lang = item.card.frontLang || "de";
-          const voiceBytes = enableVoice ? await ensureVoiceArrayBuffer(spoken, lang) : null;
-          return { img, spoken, lang, voiceBytes };
+          const qSpoken = getCardSpokenText(
+            item.card,
+            templateId === "quiz_article" ? false : voiceWithArticle
+          );
+          const aSpoken = getCardSpokenText(
+            item.card,
+            templateId === "quiz_article" ? true : voiceWithArticle
+          );
+          const qBytes = enableVoice ? await ensureVoiceArrayBuffer(qSpoken, lang) : null;
+          const aBytes =
+            enableVoice && aSpoken !== qSpoken
+              ? await ensureVoiceArrayBuffer(aSpoken, lang)
+              : qBytes;
+          return { img, qSpoken, aSpoken, lang, qBytes, aBytes };
         })
       );
 
@@ -5260,6 +5688,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             totalSlides: activeItems.length,
             transparentImageBg,
             showTopHud,
+            outroCtaEnabled,
+            outroCtaText,
           });
         } else {
           const quizTime = Math.max(0, clamped - introDuration);
@@ -5299,8 +5729,15 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       const scheduleTimelineAudioOnContext = async (targetCtx: BaseAudioContext, dest: AudioNode, audioStart: number) => {
         const decodedList = await Promise.all(
           loadedAssets.map(async (asset) => {
-            if (!enableVoice || !asset.voiceBytes) return null;
-            return await decodeVoiceBuffer(targetCtx, asset.spoken, asset.lang);
+            if (!enableVoice) return { qBuf: null, aBuf: null };
+            const qBuf = asset.qBytes ? await decodeVoiceBuffer(targetCtx, asset.qSpoken, asset.lang) : null;
+            const aBuf =
+              asset.aSpoken === asset.qSpoken
+                ? qBuf
+                : asset.aBytes
+                  ? await decodeVoiceBuffer(targetCtx, asset.aSpoken, asset.lang)
+                  : null;
+            return { qBuf, aBuf };
           })
         );
         activeItems.forEach((_, sIdx) => {
@@ -5311,24 +5748,24 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             }
             scheduleAudioTone(targetCtx, dest, audioStart + slideOffset + countdownSec, true);
           }
-          const vBuf = decodedList[sIdx];
-          if (enableVoice && vBuf) {
-            if (voiceTiming === "question" || voiceTiming === "both") {
+          const { qBuf, aBuf } = decodedList[sIdx] || { qBuf: null, aBuf: null };
+          if (enableVoice) {
+            if ((voiceTiming === "question" || voiceTiming === "both") && qBuf) {
               const srcQ = targetCtx.createBufferSource();
-              srcQ.buffer = vBuf;
+              srcQ.buffer = qBuf;
               srcQ.connect(dest);
               const startQ = audioStart + slideOffset + 0.03;
               const maxWindowQ = voiceTiming === "both" ? countdownSec - 0.08 : slideDuration - 0.08;
               srcQ.start(startQ);
-              srcQ.stop(startQ + Math.min(vBuf.duration + 0.05, Math.max(0.25, maxWindowQ)));
+              srcQ.stop(startQ + Math.min(qBuf.duration + 0.05, Math.max(0.25, maxWindowQ)));
             }
-            if (voiceTiming === "answer" || voiceTiming === "both") {
+            if ((voiceTiming === "answer" || voiceTiming === "both") && aBuf) {
               const srcA = targetCtx.createBufferSource();
-              srcA.buffer = vBuf;
+              srcA.buffer = aBuf;
               srcA.connect(dest);
               const startA = audioStart + slideOffset + countdownSec + 0.03;
               srcA.start(startA);
-              srcA.stop(startA + Math.min(vBuf.duration + 0.05, Math.max(0.25, revealSec - 0.08)));
+              srcA.stop(startA + Math.min(aBuf.duration + 0.05, Math.max(0.25, revealSec - 0.08)));
             }
           }
         });
@@ -5851,7 +6288,20 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                           : "اختر عنصراً أو اسحبه مباشرة على الفيديو"}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setShowSafeZone((s) => !s)}
+                        title="إظهار حدود المنطقة الآمنة لإنستغرام وتيك توك في المعاينة فقط"
+                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black flex items-center gap-1 transition-colors cursor-pointer ${
+                          showSafeZone
+                            ? "bg-emerald-500/20 border-emerald-400 text-emerald-300"
+                            : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                        }`}
+                      >
+                        <Scan className="w-3.5 h-3.5" />
+                        <span>المنطقة الآمنة</span>
+                      </button>
                       <button
                         type="button"
                         onClick={handleUndoLayout}
@@ -6081,7 +6531,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                               setCustomHeaders((prev) => ({ ...prev, [templateId]: e.target.value }))
                             }
                             placeholder={
-                              templateId === "quiz_ar_to_de" ? "شنو اسمها بالألمانية؟" : "ما معنى هذه الكلمة؟"
+                              templateId === "quiz_article"
+                                ? "ما أداة التعريف الصحيحة؟"
+                                : templateId === "quiz_ar_to_de"
+                                  ? "شنو اسمها بالألمانية؟"
+                                  : "ما معنى هذه الكلمة؟"
                             }
                             className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
                           />
@@ -6725,9 +7179,11 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                       <span className="text-xs font-black text-slate-200 truncate">
                         القوالب:{" "}
                         <span className="text-indigo-400">
-                          {templateId === "quiz_ar_to_de"
-                            ? "سؤال عربي + صورة كبيرة ← خيارات ألمانية"
-                            : "ألماني ← خيارات عربية (الأساسي)"}
+                          {templateId === "quiz_article"
+                            ? "تحدي أداة التعريف (der / die / das)"
+                            : templateId === "quiz_ar_to_de"
+                              ? "سؤال عربي + صورة كبيرة ← خيارات ألمانية"
+                              : "ألماني ← خيارات عربية (الأساسي)"}
                         </span>
                       </span>
                     </div>
@@ -6740,7 +7196,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   </button>
 
                   {showTemplatesDrawer && (
-                    <div className="p-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-900/60">
+                    <div className="p-3 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-900/60">
                       <button
                         type="button"
                         onClick={() => handleSelectTemplate("quiz_de_to_ar")}
@@ -6774,6 +7230,24 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                         </div>
                         <p className="text-[11px] font-bold text-slate-400">
                           يعرض صورة مربعة كبيرة والاسم بالعربي، ويختار المشاهد الكلمة بالألمانية.
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTemplate("quiz_article")}
+                        className={`text-right p-3 rounded-xl border transition-all cursor-pointer ${
+                          templateId === "quiz_article"
+                            ? "border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500"
+                            : "border-slate-800 bg-slate-900 hover:bg-slate-800"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-xs font-black text-white">تحدي أداة التعريف (der/die/das)</span>
+                          {templateId === "quiz_article" && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                        </div>
+                        <p className="text-[11px] font-bold text-slate-400">
+                          يُخفي الأداة ويختبر المشاهد بين der و die و das مع نطق الأداة عند كشف الحل.
                         </p>
                       </button>
                     </div>
@@ -7476,18 +7950,41 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   {/* Optional Ending Outro Slide */}
                   <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 space-y-3">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => setShowOutro((v) => !v)}
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-black flex items-center gap-2 cursor-pointer ${
-                          showOutro
-                            ? "bg-amber-500/20 border-amber-500 text-amber-300"
-                            : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
-                        }`}
-                      >
-                        <Flag className="w-3.5 h-3.5" />
-                        <span>{showOutro ? "شريحة النهاية الاختيارية مفعّلة" : "تفعيل شريحة النهاية الاختيارية"}</span>
-                      </button>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setShowOutro((v) => !v)}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-black flex items-center gap-2 cursor-pointer ${
+                            showOutro
+                              ? "bg-amber-500/20 border-amber-500 text-amber-300"
+                              : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-800"
+                          }`}
+                        >
+                          <Flag className="w-3.5 h-3.5" />
+                          <span>{showOutro ? "شريحة النهاية الاختيارية مفعّلة" : "تفعيل شريحة النهاية الاختيارية"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowOutro(true);
+                            setOutroStyle("outro_09");
+                            setOutroCtaEnabled(true);
+                            if (activeItems.length > 0) {
+                              setIsPlaying(false);
+                              setPreviewTime(quizEnd + 0.35);
+                            }
+                          }}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-black flex items-center gap-1.5 cursor-pointer ${
+                            showOutro && outroStyle === "outro_09"
+                              ? "bg-emerald-500/20 border-emerald-400 text-emerald-300"
+                              : "bg-slate-950 border-slate-700 text-slate-200 hover:bg-slate-800"
+                          }`}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>شريحة تحفيزية للتعليقات</span>
+                        </button>
+                      </div>
 
                       {showOutro && activeItems.length > 0 && (
                         <button
@@ -7508,14 +8005,14 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                         <div>
                           <div className="flex items-center justify-between mb-2">
                             <label className="block text-[11px] font-black text-slate-300">
-                              أشكال شريحة النهاية (8 ستايلات)
+                              أشكال شريحة النهاية (9 ستايلات)
                             </label>
                             <span className="text-[11px] font-bold text-amber-300">
                               {REEL_OUTRO_STYLES.find((s) => s.id === outroStyle)?.code}{" "}
                               {REEL_OUTRO_STYLES.find((s) => s.id === outroStyle)?.label}
                             </span>
                           </div>
-                          <div className="grid grid-cols-4 gap-2">
+                          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                             {REEL_OUTRO_STYLES.map((st) => {
                               const active = outroStyle === st.id;
                               const activeTheme = REEL_THEMES[themeId];
@@ -7645,6 +8142,51 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                               );
                             })}
                           </div>
+                        </div>
+
+                        {/* Motivational Comment CTA Section */}
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-[11px] font-black text-emerald-200 flex items-center gap-1.5">
+                              <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+                              <span>سؤال تحفيزي للتعليقات في النهاية</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setOutroCtaEnabled((v) => !v)}
+                              className={`px-2.5 py-1 rounded-lg border text-[10px] font-black cursor-pointer ${
+                                outroCtaEnabled
+                                  ? "bg-emerald-500/25 border-emerald-400 text-emerald-200"
+                                  : "bg-slate-900 border-slate-700 text-slate-400"
+                              }`}
+                            >
+                              {outroCtaEnabled ? "مفعّل في النهاية" : "مخفي"}
+                            </button>
+                          </div>
+
+                          {outroCtaEnabled && (
+                            <>
+                              <input
+                                type="text"
+                                value={outroCtaText}
+                                onChange={(e) => setOutroCtaText(e.target.value)}
+                                placeholder={`كم كلمة عرفت من أصل ${activeItems.length}؟ اكتب رقمك بالتعليقات 👇`}
+                                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                              />
+                              <div className="flex flex-wrap gap-1.5">
+                                {OUTRO_CTA_PRESETS.map((presetStr, idx) => (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    onClick={() => setOutroCtaText(presetStr)}
+                                    className="px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 cursor-pointer"
+                                  >
+                                    {presetStr.replace(/\{N\}/g, String(activeItems.length))}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
@@ -7806,11 +8348,20 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                                 >
                                   {templateId === "quiz_ar_to_de"
                                     ? item.card.backText
-                                    : getCardSpokenText(item.card, voiceWithArticle)}
+                                    : templateId === "quiz_article"
+                                      ? extractGermanArticleAndNoun(item.card).noun
+                                      : getCardSpokenText(item.card, voiceWithArticle)}
                                 </span>
-                                {templateId === "quiz_ar_to_de" && (
-                                  <span className="text-[11px] font-bold text-slate-400 truncate" dir="ltr">
-                                    ({getCardSpokenText(item.card, voiceWithArticle)})
+                                {(templateId === "quiz_ar_to_de" || templateId === "quiz_article") && (
+                                  <span
+                                    className="text-[11px] font-bold text-slate-400 truncate"
+                                    dir={templateId === "quiz_article" ? "rtl" : "ltr"}
+                                  >
+                                    (
+                                    {templateId === "quiz_article"
+                                      ? item.card.backText
+                                      : getCardSpokenText(item.card, voiceWithArticle)}
+                                    )
                                   </span>
                                 )}
                               </div>
@@ -7845,26 +8396,32 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                                   أصلية
                                 </button>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => handleRerollDistractors(item.card.id)}
-                                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                              >
-                                <Dices className="w-3.5 h-3.5" />
-                                <span>تبديل</span>
-                              </button>
+                              {templateId !== "quiz_article" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRerollDistractors(item.card.id)}
+                                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Dices className="w-3.5 h-3.5" />
+                                  <span>تبديل</span>
+                                </button>
+                              )}
                             </div>
                           </div>
 
                           {item.included && (
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                            <div
+                              className={`grid gap-1.5 ${
+                                templateId === "quiz_article" ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"
+                              }`}
+                            >
                               {item.options.map((opt, oIdx) => {
                                 const isCorrect = oIdx === item.correctIndex;
                                 return (
                                   <input
                                     key={oIdx}
                                     type="text"
-                                    dir={templateId === "quiz_ar_to_de" ? "ltr" : "rtl"}
+                                    dir={templateId === "quiz_ar_to_de" || templateId === "quiz_article" ? "ltr" : "rtl"}
                                     value={opt}
                                     onChange={(e) => handleOptionEdit(item.card.id, oIdx, e.target.value)}
                                     className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold focus:outline-none ${
