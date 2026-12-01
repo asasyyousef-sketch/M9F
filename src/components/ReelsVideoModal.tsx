@@ -87,6 +87,7 @@ type ReelPartKey =
   | "footer";
 type DistractorSourceMode = "folder_only" | "ai_bank";
 type StudioTabId = "layout" | "options" | "style" | "cards";
+type ReelImageFitMode = "contain" | "cover";
 
 const REEL_FONTS: Record<ReelFontId, { label: string; family: string; stack: string }> = {
   alexandria: {
@@ -152,6 +153,8 @@ interface ReelQuestionItem {
   options: string[];
   correctIndex: number;
   included: boolean;
+  customImageUrl?: string;
+  customImagePosition?: string;
 }
 
 interface ReelsVideoModalProps {
@@ -209,6 +212,11 @@ const SHOW_LOGO_VIDEO_KEY = "reels_show_logo_video_v1";
 const SHOW_CONTACT_VIDEO_KEY = "reels_show_contact_video_v1";
 const SHOW_FOOTER_STORAGE_KEY = "reels_show_footer_v1";
 const TRANSPARENT_IMAGE_BG_KEY = "reels_transparent_image_bg_v1";
+const IMAGE_FIT_MODE_KEY = "reels_image_fit_mode_v1";
+const SMART_IMAGE_RULE_PRESETS_KEY = "reels_smart_image_rule_presets_v1";
+const SMART_IMAGE_RULES_TEXT_KEY = "reels_smart_image_rules_text_v1";
+const SMART_IMAGE_MODIFIERS_KEY = "reels_smart_image_modifiers_v1";
+const SMART_IMAGE_USE_MODIFIERS_KEY = "reels_smart_image_use_modifiers_v1";
 const THEME_STORAGE_KEY = "reels_theme_id_v2";
 const OPTION_CARD_STYLE_KEY = "reels_option_card_style_v1";
 const SHOW_OUTRO_STORAGE_KEY = "reels_show_outro_v1";
@@ -226,6 +234,27 @@ const HIDDEN_PARTS_STORAGE_KEY = "reels_hidden_parts_v1";
 const SHOW_TOP_HUD_STORAGE_KEY = "reels_show_top_hud_v1";
 const OPTION_COUNT_STORAGE_KEY = "reels_option_count_v1";
 const CUSTOM_HEADERS_STORAGE_KEY = "reels_custom_headers_v1";
+
+const SMART_IMAGE_RULE_OPTIONS: Array<{ id: string; label: string }> = [
+  { id: "white_bg", label: "خلفية بيضاء نقية" },
+  { id: "single_full", label: "عنصر واحد كامل بدون قص" },
+  { id: "no_text", label: "بدون نصوص أو علامات مائية" },
+  { id: "studio", label: "تصوير استوديو واضح" },
+];
+
+function getEffectiveReelCard(item: ReelQuestionItem): Flashcard {
+  if (item.customImageUrl && item.customImageUrl.trim()) {
+    return {
+      ...item.card,
+      frontImage: item.customImageUrl.trim(),
+      frontImagePosition: item.customImagePosition ?? "50 50 1",
+      backImage: undefined,
+      backImagePosition: undefined,
+      autoImageCandidates: undefined,
+    };
+  }
+  return item.card;
+}
 
 function getCardImageCandidates(card: Flashcard): string[] {
   const list = [
@@ -254,6 +283,7 @@ interface ReelPresetStyleConfig {
   showTopHud?: boolean;
   hiddenParts?: Partial<Record<ReelPartKey, boolean>>;
   transparentImageBg?: boolean;
+  imageFitMode?: ReelImageFitMode;
   showImages?: boolean;
   showLogoInVideo?: boolean;
   showContactInVideo?: boolean;
@@ -330,6 +360,7 @@ function sanitizePresetStyleConfig(raw: unknown): ReelPresetStyleConfig | undefi
     clean.hiddenParts = hp;
   }
   if (typeof s.transparentImageBg === "boolean") clean.transparentImageBg = s.transparentImageBg;
+  if (s.imageFitMode === "contain" || s.imageFitMode === "cover") clean.imageFitMode = s.imageFitMode;
   if (typeof s.showImages === "boolean") clean.showImages = s.showImages;
   if (typeof s.showLogoInVideo === "boolean") clean.showLogoInVideo = s.showLogoInVideo;
   if (typeof s.showContactInVideo === "boolean") clean.showContactInVideo = s.showContactInVideo;
@@ -1715,6 +1746,7 @@ function drawReelFrame(
     showContactInVideo?: boolean;
     showFooter?: boolean;
     transparentImageBg?: boolean;
+    imageFitMode?: ReelImageFitMode;
     whatsappNumber?: string;
     layout: ReelsLayoutConfig;
     selectedParts?: ReelPartKey[];
@@ -1743,6 +1775,7 @@ function drawReelFrame(
     showContactInVideo = false,
     showFooter = false,
     transparentImageBg = true,
+    imageFitMode = "contain",
     whatsappNumber = "",
     layout,
     selectedParts = [],
@@ -1873,11 +1906,12 @@ function drawReelFrame(
     const imgBoxW = Math.max(150, Math.min(960, Math.round(baseSquare * wScale)));
     const imgBoxH = Math.max(150, Math.min(820, Math.round(baseSquare * hScale)));
 
+    const effectiveCard = getEffectiveReelCard(item);
     const activePosStr =
-      item.card.frontImage && item.card.frontImage.trim()
-        ? item.card.frontImagePosition
-        : item.card.backImage && item.card.backImage.trim()
-          ? item.card.backImagePosition
+      effectiveCard.frontImage && effectiveCard.frontImage.trim()
+        ? effectiveCard.frontImagePosition
+        : effectiveCard.backImage && effectiveCard.backImage.trim()
+          ? effectiveCard.backImagePosition
           : undefined;
     const posParts = (activePosStr || "").trim().split(/\s+/);
     const rawX = parseFloat(posParts[0] || "50");
@@ -1900,11 +1934,14 @@ function drawReelFrame(
       ctx.save();
       drawRoundedRect(ctx, bx, by, bw, bh, radius);
       ctx.clip();
-      const coverScale = Math.max(bw / loadedImage.naturalWidth, bh / loadedImage.naturalHeight);
-      const baseW = loadedImage.naturalWidth * coverScale;
-      const baseH = loadedImage.naturalHeight * coverScale;
-      const offsetX = (bw - baseW) * (posX / 100);
-      const offsetY = (bh - baseH) * (posY / 100);
+      const useContain = imageFitMode === "contain";
+      const fitScale = useContain
+        ? Math.min(bw / loadedImage.naturalWidth, bh / loadedImage.naturalHeight)
+        : Math.max(bw / loadedImage.naturalWidth, bh / loadedImage.naturalHeight);
+      const baseW = loadedImage.naturalWidth * fitScale;
+      const baseH = loadedImage.naturalHeight * fitScale;
+      const offsetX = useContain ? (bw - baseW) / 2 : (bw - baseW) * (posX / 100);
+      const offsetY = useContain ? (bh - baseH) / 2 : (bh - baseH) * (posY / 100);
       if (Math.abs(imgZoom - 1) > 0.005) {
         const txPx = (((50 - posX) * (imgZoom - 1)) / 100) * bw;
         const tyPx = (((50 - posY) * (imgZoom - 1)) / 100) * bh;
@@ -1922,15 +1959,15 @@ function drawReelFrame(
     ctx.scale(t.scale, t.scale);
 
     if (transparentImageBg) {
-      if (hasCustomCrop) {
-        // Apply exact front/back editor zoom & pan crop even without white frame
+      if (hasCustomCrop || imageFitMode === "cover") {
+        // Apply positioned framing when custom crop is present or cover mode is chosen
         ctx.shadowColor = theme.isLight ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.16)";
         ctx.shadowBlur = 12;
         ctx.shadowOffsetY = 4;
         drawFramedPositionedImage(-imgBoxW / 2, 0, imgBoxW, imgBoxH, 28);
         ctx.shadowColor = "transparent";
       } else {
-        // Transparent PNG mode: clean floating image with subtle light elevation
+        // Transparent PNG / uncropped mode: clean floating image with subtle light elevation
         const containScale = Math.min(imgBoxW / loadedImage.naturalWidth, imgBoxH / loadedImage.naturalHeight);
         const dw = loadedImage.naturalWidth * containScale;
         const dh = loadedImage.naturalHeight * containScale;
@@ -2666,6 +2703,8 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   const whatsappLogoFileInputRef = useRef<HTMLInputElement | null>(null);
   const introImgRef = useRef<HTMLImageElement | null>(null);
   const introFileInputRef = useRef<HTMLInputElement | null>(null);
+  const cardImageFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingCardUploadIdRef = useRef<string | null>(null);
   const presetFileInputRef = useRef<HTMLInputElement | null>(null);
   const dragStateRef = useRef<{
     primaryPart: ReelPartKey;
@@ -2793,6 +2832,13 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       return true;
     }
   });
+  const [imageFitMode, setImageFitMode] = useState<ReelImageFitMode>(() => {
+    try {
+      const saved = localStorage.getItem(IMAGE_FIT_MODE_KEY);
+      if (saved === "contain" || saved === "cover") return saved;
+    } catch {}
+    return "contain";
+  });
   const [showOutro, setShowOutro] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SHOW_OUTRO_STORAGE_KEY) === "true";
@@ -2880,6 +2926,57 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
   >([]);
   const [isSearchingIntroImages, setIsSearchingIntroImages] = useState<boolean>(false);
   const [introSearchError, setIntroSearchError] = useState<string | null>(null);
+  const [imageSearchModalTarget, setImageSearchModalTarget] = useState<
+    { type: "intro" } | { type: "card"; cardId: string } | null
+  >(null);
+  const [smartSearchQuery, setSmartSearchQuery] = useState<string>("");
+  const [smartSearchAutoTranslate, setSmartSearchAutoTranslate] = useState<boolean>(true);
+  const [smartSearchResults, setSmartSearchResults] = useState<
+    Array<{ id: string; thumb: string; full: string; source?: string }>
+  >([]);
+  const [smartSearchMeta, setSmartSearchMeta] = useState<{
+    translatedQuery: string;
+    finalQuery: string;
+    total: number;
+  } | null>(null);
+  const [isSmartSearching, setIsSmartSearching] = useState<boolean>(false);
+  const [smartSearchError, setSmartSearchError] = useState<string | null>(null);
+  const [selectingSearchImageId, setSelectingSearchImageId] = useState<string | null>(null);
+  const [smartRulePresets, setSmartRulePresets] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(SMART_IMAGE_RULE_PRESETS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.filter((x) => typeof x === "string");
+      }
+    } catch {}
+    return ["white_bg", "single_full", "no_text"];
+  });
+  const [smartRulesText, setSmartRulesText] = useState<string>(() => {
+    try {
+      return localStorage.getItem(SMART_IMAGE_RULES_TEXT_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [smartAiModifiers, setSmartAiModifiers] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(SMART_IMAGE_MODIFIERS_KEY);
+      return saved === null ? "isolated pure white background full" : saved;
+    } catch {
+      return "isolated pure white background full";
+    }
+  });
+  const [smartUseModifiers, setSmartUseModifiers] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(SMART_IMAGE_USE_MODIFIERS_KEY);
+      return saved === null ? true : saved === "true";
+    } catch {
+      return true;
+    }
+  });
+  const [isOptimizingRules, setIsOptimizingRules] = useState<boolean>(false);
+  const [rulesOptimizeError, setRulesOptimizeError] = useState<string | null>(null);
   const [hiddenParts, setHiddenParts] = useState<Partial<Record<ReelPartKey, boolean>>>(() => {
     try {
       const raw = localStorage.getItem(HIDDEN_PARTS_STORAGE_KEY);
@@ -3189,6 +3286,36 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   useEffect(() => {
     try {
+      localStorage.setItem(IMAGE_FIT_MODE_KEY, imageFitMode);
+    } catch {}
+  }, [imageFitMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SMART_IMAGE_RULE_PRESETS_KEY, JSON.stringify(smartRulePresets));
+    } catch {}
+  }, [smartRulePresets]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SMART_IMAGE_RULES_TEXT_KEY, smartRulesText);
+    } catch {}
+  }, [smartRulesText]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SMART_IMAGE_MODIFIERS_KEY, smartAiModifiers);
+    } catch {}
+  }, [smartAiModifiers]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SMART_IMAGE_USE_MODIFIERS_KEY, String(smartUseModifiers));
+    } catch {}
+  }, [smartUseModifiers]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(SHOW_OUTRO_STORAGE_KEY, String(showOutro));
     } catch {}
   }, [showOutro]);
@@ -3410,6 +3537,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       showTopHud,
       hiddenParts: structuredClone(hiddenParts),
       transparentImageBg,
+      imageFitMode,
       showImages,
       showLogoInVideo,
       showContactInVideo,
@@ -3431,6 +3559,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       showTopHud,
       hiddenParts,
       transparentImageBg,
+      imageFitMode,
       showImages,
       showLogoInVideo,
       showContactInVideo,
@@ -3485,6 +3614,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
         if (typeof sc.showTopHud === "boolean") setShowTopHud(sc.showTopHud);
         if (sc.hiddenParts) setHiddenParts(structuredClone(sc.hiddenParts));
         if (typeof sc.transparentImageBg === "boolean") setTransparentImageBg(sc.transparentImageBg);
+        if (sc.imageFitMode === "contain" || sc.imageFitMode === "cover") setImageFitMode(sc.imageFitMode);
         if (typeof sc.showImages === "boolean") setShowImages(sc.showImages);
         if (typeof sc.showLogoInVideo === "boolean") setShowLogoInVideo(sc.showLogoInVideo);
         if (typeof sc.showContactInVideo === "boolean") setShowContactInVideo(sc.showContactInVideo);
@@ -3788,14 +3918,18 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             }
           } catch {}
         } else {
-          // 3. External URL -> try authenticated Reels proxy, then public proxy, then direct CORS image
+          // 3. External URL -> try fast authenticated Reels proxy, then public proxy, then direct CORS image
           const proxyCandidates = [
-            { url: `/api/reels/image-proxy?url=${encodeURIComponent(cleanUrl)}`, auth: true },
+            { url: `/api/reels/image-proxy?url=${encodeURIComponent(cleanUrl)}&timeout=5000`, auth: true },
             { url: `/api/proxy-image?url=${encodeURIComponent(cleanUrl)}`, auth: false },
           ];
           for (const candidate of proxyCandidates) {
+            const controller = new AbortController();
+            const timer = window.setTimeout(() => controller.abort(), 5500);
             try {
-              const res = candidate.auth ? await authFetch(candidate.url) : await fetch(candidate.url);
+              const res = candidate.auth
+                ? await authFetch(candidate.url, { signal: controller.signal })
+                : await fetch(candidate.url, { signal: controller.signal });
               if (!res.ok) continue;
               const blob = await res.blob();
               if (blob.size === 0) continue;
@@ -3805,7 +3939,9 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                 loadedImagesRef.current.set(cleanUrl, img);
                 return img;
               }
-            } catch {}
+            } catch {} finally {
+              window.clearTimeout(timer);
+            }
           }
 
           // Final fallback: direct CORS load if host allows Access-Control-Allow-Origin: *
@@ -3890,7 +4026,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     let cancelled = false;
     Promise.all(
       activeItems.map(async (item) => {
-        const img = await loadCardImage(item.card);
+        const img = await loadCardImage(getEffectiveReelCard(item));
         if (img && !cancelled) {
           setImageRevision((r) => r + 1);
         }
@@ -3919,33 +4055,310 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     };
   }, [introImageUrl, loadSafeImage]);
 
-  const handleSearchIntroImages = useCallback(async (queryOverride?: string) => {
-    const q = (queryOverride ?? introSearchQuery).trim();
-    if (!q) return;
-    setIsSearchingIntroImages(true);
-    setIntroSearchError(null);
+  // Fast, never-stalling image resolver when clicking a search result (full 3.5s -> instant thumb fallback)
+  const resolveSearchHitFast = useCallback(
+    async (hit: { full: string; thumb: string }): Promise<{ url: string; img: HTMLImageElement } | null> => {
+      const tryProxy = async (targetUrl: string, timeoutMs: number): Promise<{ url: string; img: HTMLImageElement } | null> => {
+        const clean = (targetUrl || "").trim();
+        if (!clean) return null;
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), timeoutMs + 500);
+        try {
+          const res = await authFetch(
+            `/api/reels/image-proxy?url=${encodeURIComponent(clean)}&timeout=${timeoutMs}`,
+            { signal: controller.signal }
+          );
+          if (!res.ok) return null;
+          const blob = await res.blob();
+          if (blob.size === 0) return null;
+          const objUrl = URL.createObjectURL(blob);
+          const img = await decodeImageFromSrc(objUrl);
+          if (img) {
+            loadedImagesRef.current.set(objUrl, img);
+            return { url: objUrl, img };
+          }
+          URL.revokeObjectURL(objUrl);
+        } catch {} finally {
+          window.clearTimeout(timer);
+        }
+        return null;
+      };
+
+      // 1. Try full image quickly (3.5s cap so slow hosts never freeze UI)
+      const fullHit = await tryProxy(hit.full, 3500);
+      if (fullHit) return fullHit;
+
+      // 2. Fallback immediately to CDN thumbnail (fast & reliable)
+      if (hit.thumb && hit.thumb !== hit.full) {
+        const thumbHit = await tryProxy(hit.thumb, 4000);
+        if (thumbHit) return thumbHit;
+      }
+
+      // 3. Final fallback via public proxy
+      for (const fallbackUrl of [hit.full, hit.thumb].filter(Boolean)) {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 3500);
+        try {
+          const res = await fetch(`/api/proxy-image?url=${encodeURIComponent(fallbackUrl)}`, {
+            signal: controller.signal,
+          });
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          if (blob.size === 0) continue;
+          const objUrl = URL.createObjectURL(blob);
+          const img = await decodeImageFromSrc(objUrl);
+          if (img) {
+            loadedImagesRef.current.set(objUrl, img);
+            return { url: objUrl, img };
+          }
+          URL.revokeObjectURL(objUrl);
+        } catch {} finally {
+          window.clearTimeout(timer);
+        }
+      }
+
+      return null;
+    },
+    [authFetch]
+  );
+
+  const handleSearchIntroImages = useCallback(
+    async (queryOverride?: string) => {
+      const q = (queryOverride ?? introSearchQuery).trim();
+      if (!q) return;
+      setIsSearchingIntroImages(true);
+      setIntroSearchError(null);
+      try {
+        const res = await authFetch("/api/reels/search-images", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: q,
+            modifiers: smartUseModifiers ? smartAiModifiers : "",
+            autoTranslate: true,
+            targetCount: 120,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || "تعذر البحث عن الصور حالياً.");
+        const hits: any[] = Array.isArray(data?.hits) ? data.hits : [];
+        const mapped = hits
+          .map((h, idx) => ({
+            id: String(h.id || `${idx}_${h.full || h.thumb || ""}`),
+            thumb: String(h.thumb || h.full || "").trim(),
+            full: String(h.full || h.thumb || "").trim(),
+          }))
+          .filter((item) => item.thumb && item.full);
+        setIntroSearchResults(mapped);
+        if (mapped.length === 0) {
+          setIntroSearchError("لم يتم العثور على صور مطابقة. جرّب كلمة أخرى.");
+        }
+      } catch (err: any) {
+        setIntroSearchError(err?.message || "حدث خطأ أثناء البحث عن الصور.");
+      } finally {
+        setIsSearchingIntroImages(false);
+      }
+    },
+    [introSearchQuery, authFetch, smartUseModifiers, smartAiModifiers]
+  );
+
+  const handleOptimizeImageRules = useCallback(async () => {
+    setIsOptimizingRules(true);
+    setRulesOptimizeError(null);
     try {
-      const res = await fetch(`/api/images?q=${encodeURIComponent(q)}&page=1&provider=duckduckgo`);
-      if (!res.ok) throw new Error("تعذر البحث عن الصور حالياً.");
-      const data = await res.json();
-      const hits: any[] = Array.isArray(data?.hits) ? data.hits : [];
-      const mapped = hits
-        .map((h, idx) => ({
-          id: String(h.id || `${idx}_${h.webformatURL || h.largeImageURL || ""}`),
-          thumb: String(h.previewURL || h.webformatURL || h.largeImageURL || "").trim(),
-          full: String(h.largeImageURL || h.webformatURL || h.previewURL || "").trim(),
-        }))
-        .filter((item) => item.thumb && item.full);
-      setIntroSearchResults(mapped.slice(0, 15));
-      if (mapped.length === 0) {
-        setIntroSearchError("لم يتم العثور على صور مطابقة. جرّب كلمة أخرى باللغة الإنجليزية أو العربية.");
+      let savedGeminiKey = "";
+      try {
+        savedGeminiKey = (localStorage.getItem("settings_gemini_api_key") || "").trim();
+      } catch {}
+
+      const res = await authFetch("/api/reels/optimize-image-rules", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(savedGeminiKey ? { "x-gemini-key": savedGeminiKey } : {}),
+        },
+        body: JSON.stringify({
+          presets: smartRulePresets,
+          rulesText: smartRulesText,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "تعذر توليد كلمات الضوابط من الذكاء.");
+      }
+      if (typeof data?.keywords === "string" && data.keywords.trim()) {
+        setSmartAiModifiers(data.keywords.trim());
+        setSmartUseModifiers(true);
       }
     } catch (err: any) {
-      setIntroSearchError(err?.message || "حدث خطأ أثناء البحث عن الصور.");
+      setRulesOptimizeError(err?.message || "حدث خطأ أثناء توليد الكلمات.");
     } finally {
-      setIsSearchingIntroImages(false);
+      setIsOptimizingRules(false);
     }
-  }, [introSearchQuery]);
+  }, [authFetch, smartRulePresets, smartRulesText]);
+
+  const handleRunSmartImageSearch = useCallback(
+    async (queryOverride?: string) => {
+      const q = (queryOverride ?? smartSearchQuery).trim();
+      if (!q) return;
+      setIsSmartSearching(true);
+      setSmartSearchError(null);
+      try {
+        const res = await authFetch("/api/reels/search-images", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: q,
+            modifiers: smartUseModifiers ? smartAiModifiers : "",
+            autoTranslate: smartSearchAutoTranslate,
+            targetCount: 120,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.error || "تعذر البحث عن الصور حالياً.");
+        const hits: Array<{ id: string; thumb: string; full: string; source?: string }> = Array.isArray(data?.hits)
+          ? data.hits
+          : [];
+        setSmartSearchResults(hits);
+        setSmartSearchMeta({
+          translatedQuery: String(data?.translatedQuery || q),
+          finalQuery: String(data?.finalQuery || q),
+          total: hits.length,
+        });
+        if (hits.length === 0) {
+          setSmartSearchError("لم يتم العثور على صور مطابقة. جرّب تخفيف الضوابط أو كتابة كلمة أبسط.");
+        }
+      } catch (err: any) {
+        setSmartSearchError(err?.message || "حدث خطأ أثناء البحث عن الصور.");
+      } finally {
+        setIsSmartSearching(false);
+      }
+    },
+    [smartSearchQuery, authFetch, smartUseModifiers, smartAiModifiers, smartSearchAutoTranslate]
+  );
+
+  const openSmartImageSearchForIntro = useCallback(() => {
+    const seed = (introSearchQuery || introTitle || folderName || "").trim();
+    setSmartSearchQuery(seed);
+    setSmartSearchError(null);
+    setImageSearchModalTarget({ type: "intro" });
+  }, [introSearchQuery, introTitle, folderName]);
+
+  const openSmartImageSearchForCard = useCallback(
+    (cardId: string) => {
+      const found = questions.find((q) => q.card.id === cardId);
+      const seed = found
+        ? stripWordEmojis(found.card.backText || "") ||
+          getCardSpokenText(found.card, false) ||
+          stripWordEmojis(found.card.frontText || "")
+        : "";
+      setSmartSearchQuery(seed);
+      setSmartSearchError(null);
+      setImageSearchModalTarget({ type: "card", cardId });
+    },
+    [questions]
+  );
+
+  const applyTemporaryCardImage = useCallback(
+    (cardId: string, imageUrl: string, decodedImg?: HTMLImageElement | null) => {
+      const target = questions.find((q) => q.card.id === cardId);
+      if (target && decodedImg) {
+        const effectiveCard: Flashcard = {
+          ...target.card,
+          frontImage: imageUrl,
+          frontImagePosition: "50 50 1",
+          backImage: undefined,
+          backImagePosition: undefined,
+          autoImageCandidates: undefined,
+        };
+        cardImagesRef.current.set(getCardImageMapKey(effectiveCard), decodedImg);
+      }
+      setQuestions((prev) =>
+        prev.map((q) =>
+          q.card.id === cardId
+            ? { ...q, customImageUrl: imageUrl, customImagePosition: "50 50 1" }
+            : q
+        )
+      );
+      setImageRevision((r) => r + 1);
+      const slideIdx = activeItems.findIndex((item) => item.card.id === cardId);
+      if (slideIdx >= 0) {
+        setIsPlaying(false);
+        setPreviewTime(introDuration + slideIdx * slideDuration + 0.05);
+      }
+    },
+    [questions, activeItems, introDuration, slideDuration, setPreviewTime]
+  );
+
+  const handleResetTemporaryCardImage = useCallback((cardId: string) => {
+    setQuestions((prev) =>
+      prev.map((q) =>
+        q.card.id === cardId
+          ? { ...q, customImageUrl: undefined, customImagePosition: undefined }
+          : q
+      )
+    );
+    setImageRevision((r) => r + 1);
+  }, []);
+
+  const handleSelectSmartSearchHit = useCallback(
+    async (hit: { id: string; thumb: string; full: string }) => {
+      if (!imageSearchModalTarget || selectingSearchImageId) return;
+      setSelectingSearchImageId(hit.id);
+      setSmartSearchError(null);
+      try {
+        const resolved = await resolveSearchHitFast(hit);
+        if (!resolved) {
+          setSmartSearchError("تعذر تحميل هذه الصورة، جرّب اختيار صورة أخرى.");
+          return;
+        }
+        if (imageSearchModalTarget.type === "intro") {
+          introImgRef.current = resolved.img;
+          setIntroImageUrl(resolved.url);
+          setImageRevision((r) => r + 1);
+          if (activeItems.length > 0) {
+            setIsPlaying(false);
+            setPreviewTime(0);
+          }
+        } else {
+          applyTemporaryCardImage(imageSearchModalTarget.cardId, resolved.url, resolved.img);
+        }
+        setImageSearchModalTarget(null);
+      } finally {
+        setSelectingSearchImageId(null);
+      }
+    },
+    [
+      imageSearchModalTarget,
+      selectingSearchImageId,
+      resolveSearchHitFast,
+      activeItems.length,
+      setPreviewTime,
+      applyTemporaryCardImage,
+    ]
+  );
+
+  const handleCardTempFileUpload = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      const targetCardId = pendingCardUploadIdRef.current;
+      e.target.value = "";
+      pendingCardUploadIdRef.current = null;
+      if (!file || !targetCardId) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const rawUrl = typeof reader.result === "string" ? reader.result : "";
+        if (!rawUrl) return;
+        const img = await decodeImageFromSrc(rawUrl);
+        if (img) {
+          loadedImagesRef.current.set(rawUrl, img);
+        }
+        applyTemporaryCardImage(targetCardId, rawUrl, img);
+      };
+      reader.readAsDataURL(file);
+    },
+    [applyTemporaryCardImage]
+  );
 
   const handleIntroFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -4238,9 +4651,10 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     const slideIndex = Math.min(activeItems.length - 1, Math.floor(quizTime / slideDuration));
     const slideElapsed = quizTime - slideIndex * slideDuration;
     const item = activeItems[slideIndex];
+    const effectiveCard = getEffectiveReelCard(item);
     const img = showImages
-      ? cardImagesRef.current.get(getCardImageMapKey(item.card)) ||
-        (item.card.frontImage ? loadedImagesRef.current.get(item.card.frontImage) || null : null)
+      ? cardImagesRef.current.get(getCardImageMapKey(effectiveCard)) ||
+        (effectiveCard.frontImage ? loadedImagesRef.current.get(effectiveCard.frontImage) || null : null)
       : null;
 
     partBoxesRef.current = drawReelFrame(ctx, 1080, 1920, {
@@ -4262,6 +4676,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
       showContactInVideo,
       showFooter,
       transparentImageBg,
+      imageFitMode,
       whatsappNumber,
       layout,
       selectedParts: !isPlaying && !isExporting ? selectedParts : [],
@@ -4292,6 +4707,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
     showContactInVideo,
     showFooter,
     transparentImageBg,
+    imageFitMode,
     whatsappNumber,
     showIntro,
     introSeriesTitle,
@@ -4787,7 +5203,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
       const loadedAssets = await Promise.all(
         activeItems.map(async (item) => {
-          const img = showImages ? await loadCardImage(item.card) : null;
+          const img = showImages ? await loadCardImage(getEffectiveReelCard(item)) : null;
           const spoken = getCardSpokenText(item.card, voiceWithArticle);
           const lang = item.card.frontLang || "de";
           const voiceBytes = enableVoice ? await ensureVoiceArrayBuffer(spoken, lang) : null;
@@ -4868,6 +5284,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
             showContactInVideo,
             showFooter,
             transparentImageBg,
+            imageFitMode,
             whatsappNumber,
             layout,
             selectedParts: [],
@@ -5582,17 +5999,66 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                             </div>
                           )}
                           {primarySelectedPart === "wordImage" && (
-                            <button
-                              type="button"
-                              onClick={() => setTransparentImageBg((v) => !v)}
-                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer transition-colors ${
-                                !transparentImageBg
-                                  ? "bg-sky-500/20 border-sky-400 text-sky-300"
-                                  : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
-                              }`}
-                            >
-                              {transparentImageBg ? "ستروك أبيض: ملغي" : "ستروك أبيض: مفعّل"}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setTransparentImageBg((v) => !v)}
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer transition-colors ${
+                                  !transparentImageBg
+                                    ? "bg-sky-500/20 border-sky-400 text-sky-300"
+                                    : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                                }`}
+                              >
+                                {transparentImageBg ? "ستروك أبيض: ملغي" : "ستروك أبيض: مفعّل"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setImageFitMode((m) => (m === "contain" ? "cover" : "contain"))
+                                }
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer transition-colors ${
+                                  imageFitMode === "contain"
+                                    ? "bg-emerald-500/20 border-emerald-400 text-emerald-300"
+                                    : "bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700"
+                                }`}
+                              >
+                                {imageFitMode === "contain" ? "بدون قص (كامل)" : "ملء الإطار (قص)"}
+                              </button>
+                              {(() => {
+                                const isQuizSlide =
+                                  activeItems.length > 0 &&
+                                  previewTime >= introDuration &&
+                                  (!showOutro || previewTime < quizEnd);
+                                if (!isQuizSlide) return null;
+                                const sIdx = Math.min(
+                                  activeItems.length - 1,
+                                  Math.floor(Math.max(0, previewTime - introDuration) / slideDuration)
+                                );
+                                const activeCardItem = activeItems[sIdx];
+                                if (!activeCardItem) return null;
+                                return (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openSmartImageSearchForCard(activeCardItem.card.id)}
+                                      className="px-2.5 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/60 text-indigo-200 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Search className="w-3 h-3" />
+                                      <span>تغيير صورة السؤال (مؤقت)</span>
+                                    </button>
+                                    {activeCardItem.customImageUrl && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleResetTemporaryCardImage(activeCardItem.card.id)}
+                                        className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-[11px] font-black cursor-pointer"
+                                      >
+                                        الأصلية
+                                      </button>
+                                    )}
+                                  </>
+                                );
+                              })()}
+                            </>
                           )}
                           <button
                             type="button"
@@ -6556,6 +7022,23 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                         {transparentImageBg && <Check className="w-3.5 h-3.5" />}
                         <span>{transparentImageBg ? "بدون ستروك / إطار أبيض حول الصور" : "ستروك / إطار أبيض حول الصور (مفعّل)"}</span>
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setImageFitMode((m) => (m === "contain" ? "cover" : "contain"))}
+                        className={`w-full px-3 py-1.5 rounded-xl border text-[11px] font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                          imageFitMode === "contain"
+                            ? "bg-emerald-500/20 border-emerald-500 text-emerald-300"
+                            : "bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800"
+                        }`}
+                      >
+                        {imageFitMode === "contain" && <Check className="w-3.5 h-3.5" />}
+                        <span>
+                          {imageFitMode === "contain"
+                            ? "كامل الصورة بدون قص أطراف (مفعّل)"
+                            : "ملء المربع مع قص الأطراف (Cover)"}
+                        </span>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -6852,8 +7335,16 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                         {/* Intro Image Picker via Search or Upload */}
                         <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 space-y-2.5">
                           <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className="text-[11px] font-black text-slate-300">صورة المقدمة (من البحث)</span>
-                            <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] font-black text-slate-300">صورة المقدمة (بحث ذكي 100+ أو رفع)</span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={openSmartImageSearchForIntro}
+                                className="px-2.5 py-1 rounded-md bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/60 text-[10px] font-black text-indigo-200 flex items-center gap-1 cursor-pointer"
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                <span>بحث ذكي بالضوابط (100+)</span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => setIntroTransparentBg((v) => !v)}
@@ -6890,7 +7381,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                               <img
                                 src={introImageUrl}
                                 alt="صورة المقدمة"
-                                className="w-10 h-10 rounded-lg object-cover bg-white border border-slate-700 shrink-0"
+                                className="w-10 h-10 rounded-lg object-contain bg-white border border-slate-700 shrink-0"
                               />
                             )}
                             <input
@@ -6903,7 +7394,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                                   handleSearchIntroImages();
                                 }
                               }}
-                              placeholder="ابحث عن صورة (مثال: Avocado, Obst, فواكه)..."
+                              placeholder="ابحث بالعربي أو الألماني أو الإنجليزي (مثال: زيت، فواكه)..."
                               className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
                             />
                             <button
@@ -6926,18 +7417,28 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                           )}
 
                           {introSearchResults.length > 0 && (
-                            <div className="grid grid-cols-5 gap-1.5 max-h-40 overflow-y-auto pt-1">
+                            <div className="grid grid-cols-5 sm:grid-cols-6 gap-1.5 max-h-56 overflow-y-auto pt-1">
                               {introSearchResults.map((imgItem) => {
                                 const selected = introImageUrl === imgItem.full;
+                                const isSelecting = selectingSearchImageId === imgItem.id;
                                 return (
                                   <button
                                     key={imgItem.id}
                                     type="button"
-                                    onClick={() => {
-                                      setIntroImageUrl(imgItem.full);
-                                      if (activeItems.length > 0) {
-                                        setIsPlaying(false);
-                                        setPreviewTime(0);
+                                    onClick={async () => {
+                                      setSelectingSearchImageId(imgItem.id);
+                                      const resolved = await resolveSearchHitFast(imgItem);
+                                      setSelectingSearchImageId(null);
+                                      if (resolved) {
+                                        introImgRef.current = resolved.img;
+                                        setIntroImageUrl(resolved.url);
+                                        setImageRevision((r) => r + 1);
+                                        if (activeItems.length > 0) {
+                                          setIsPlaying(false);
+                                          setPreviewTime(0);
+                                        }
+                                      } else {
+                                        setIntroSearchError("تعذر تحميل هذه الصورة، جرّب صورة أخرى.");
                                       }
                                     }}
                                     className={`relative aspect-square rounded-lg overflow-hidden border transition-all cursor-pointer bg-white ${
@@ -6950,9 +7451,14 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                                       src={imgItem.thumb}
                                       alt=""
                                       loading="lazy"
-                                      className="w-full h-full object-cover"
+                                      className="w-full h-full object-contain"
                                     />
-                                    {selected && (
+                                    {isSelecting && (
+                                      <span className="absolute inset-0 bg-slate-950/60 flex items-center justify-center">
+                                        <Loader2 className="w-4 h-4 text-sky-400 animate-spin" />
+                                      </span>
+                                    )}
+                                    {selected && !isSelecting && (
                                       <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-sky-500 text-white flex items-center justify-center">
                                         <Check className="w-2.5 h-2.5" />
                                       </span>
@@ -7182,13 +7688,25 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
               </div>
             )}
 
-            {/* TAB 4: CARDS & EDITABLE OPTIONS */}
+            {/* TAB 4: CARDS, TEMPORARY IMAGES & EDITABLE OPTIONS */}
             {activeTab === "cards" && (
               <div className="space-y-3 max-w-3xl">
+                <input
+                  ref={cardImageFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleCardTempFileUpload}
+                  className="hidden"
+                />
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h3 className="text-xs font-black text-slate-200">
-                    البطاقات المختارة ({activeItems.length} من {questions.length})
-                  </h3>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-xs font-black text-slate-200">
+                      البطاقات المختارة ({activeItems.length} من {questions.length})
+                    </h3>
+                    <span className="text-[10px] font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 rounded-md px-2 py-0.5">
+                      تغييرات الصور هنا مؤقتة لهذا الفيديو فقط
+                    </span>
+                  </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <button
                       type="button"
@@ -7229,78 +7747,139 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    {questions.map((item) => (
-                      <div
-                        key={item.card.id}
-                        className={`rounded-xl border p-3 transition-colors ${
-                          item.included
-                            ? "border-slate-700 bg-slate-950/60"
-                            : "border-slate-800 bg-slate-950/30 opacity-55"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <label className="flex items-center gap-2.5 cursor-pointer min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleInclude(item.card.id)}
-                              className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer ${
-                                item.included
-                                  ? "bg-sky-500 border-sky-400 text-white"
-                                  : "bg-slate-900 border-slate-700"
-                              }`}
-                            >
-                              {item.included && <Check className="w-3.5 h-3.5" />}
-                            </button>
-                            <div className="min-w-0 flex items-center gap-2">
-                              <span
-                                className="font-black text-sm text-white truncate"
-                                dir={templateId === "quiz_ar_to_de" ? "rtl" : "ltr"}
+                    {questions.map((item) => {
+                      const effectiveCard = getEffectiveReelCard(item);
+                      const thumbUrl = effectiveCard.frontImage || effectiveCard.backImage || "";
+                      const hasTempOverride = Boolean(item.customImageUrl && item.customImageUrl.trim());
+                      return (
+                        <div
+                          key={item.card.id}
+                          className={`rounded-xl border p-3 transition-colors ${
+                            item.included
+                              ? "border-slate-700 bg-slate-950/60"
+                              : "border-slate-800 bg-slate-950/30 opacity-55"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleInclude(item.card.id)}
+                                className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 cursor-pointer ${
+                                  item.included
+                                    ? "bg-sky-500 border-sky-400 text-white"
+                                    : "bg-slate-900 border-slate-700"
+                                }`}
                               >
-                                {templateId === "quiz_ar_to_de"
-                                  ? item.card.backText
-                                  : getCardSpokenText(item.card, voiceWithArticle)}
-                              </span>
-                              {templateId === "quiz_ar_to_de" && (
-                                <span className="text-[11px] font-bold text-slate-400 truncate" dir="ltr">
-                                  ({getCardSpokenText(item.card, voiceWithArticle)})
+                                {item.included && <Check className="w-3.5 h-3.5" />}
+                              </button>
+
+                              {/* Card Thumbnail Preview */}
+                              <button
+                                type="button"
+                                onClick={() => openSmartImageSearchForCard(item.card.id)}
+                                title="تغيير الصورة مؤقتاً لهذا الريلز"
+                                className={`relative w-11 h-11 rounded-lg overflow-hidden border shrink-0 bg-white flex items-center justify-center cursor-pointer ${
+                                  hasTempOverride ? "border-amber-400 ring-1 ring-amber-400/60" : "border-slate-700 hover:border-sky-400"
+                                }`}
+                              >
+                                {thumbUrl ? (
+                                  <img
+                                    src={thumbUrl}
+                                    alt=""
+                                    className="w-full h-full object-contain"
+                                  />
+                                ) : (
+                                  <ImageIcon className="w-4 h-4 text-slate-400" />
+                                )}
+                                {hasTempOverride && (
+                                  <span className="absolute bottom-0 inset-x-0 bg-amber-500/90 text-[8px] font-black text-slate-950 text-center leading-tight">
+                                    مؤقت
+                                  </span>
+                                )}
+                              </button>
+
+                              <div className="min-w-0 flex items-center gap-2">
+                                <span
+                                  className="font-black text-sm text-white truncate"
+                                  dir={templateId === "quiz_ar_to_de" ? "rtl" : "ltr"}
+                                >
+                                  {templateId === "quiz_ar_to_de"
+                                    ? item.card.backText
+                                    : getCardSpokenText(item.card, voiceWithArticle)}
                                 </span>
-                              )}
+                                {templateId === "quiz_ar_to_de" && (
+                                  <span className="text-[11px] font-bold text-slate-400 truncate" dir="ltr">
+                                    ({getCardSpokenText(item.card, voiceWithArticle)})
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </label>
 
-                          <button
-                            type="button"
-                            onClick={() => handleRerollDistractors(item.card.id)}
-                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
-                          >
-                            <Dices className="w-3.5 h-3.5" />
-                            <span>تبديل</span>
-                          </button>
-                        </div>
-
-                        {item.included && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                            {item.options.map((opt, oIdx) => {
-                              const isCorrect = oIdx === item.correctIndex;
-                              return (
-                                <input
-                                  key={oIdx}
-                                  type="text"
-                                  dir={templateId === "quiz_ar_to_de" ? "ltr" : "rtl"}
-                                  value={opt}
-                                  onChange={(e) => handleOptionEdit(item.card.id, oIdx, e.target.value)}
-                                  className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold focus:outline-none ${
-                                    isCorrect
-                                      ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-200"
-                                      : "border-slate-700 bg-slate-900 text-slate-200"
-                                  }`}
-                                />
-                              );
-                            })}
+                            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => openSmartImageSearchForCard(item.card.id)}
+                                className="px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+                              >
+                                <Search className="w-3 h-3" />
+                                <span>تغيير الصورة</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  pendingCardUploadIdRef.current = item.card.id;
+                                  cardImageFileInputRef.current?.click();
+                                }}
+                                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Upload className="w-3 h-3 text-sky-400" />
+                                <span>رفع</span>
+                              </button>
+                              {hasTempOverride && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleResetTemporaryCardImage(item.card.id)}
+                                  className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-black cursor-pointer"
+                                >
+                                  أصلية
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRerollDistractors(item.card.id)}
+                                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Dices className="w-3.5 h-3.5" />
+                                <span>تبديل</span>
+                              </button>
+                            </div>
                           </div>
-                        )}
-                      </div>
-                    ))}
+
+                          {item.included && (
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                              {item.options.map((opt, oIdx) => {
+                                const isCorrect = oIdx === item.correctIndex;
+                                return (
+                                  <input
+                                    key={oIdx}
+                                    type="text"
+                                    dir={templateId === "quiz_ar_to_de" ? "ltr" : "rtl"}
+                                    value={opt}
+                                    onChange={(e) => handleOptionEdit(item.card.id, oIdx, e.target.value)}
+                                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold focus:outline-none ${
+                                      isCorrect
+                                        ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-200"
+                                        : "border-slate-700 bg-slate-900 text-slate-200"
+                                    }`}
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -7457,6 +8036,240 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Unified Smart AI-Rules + Translator + 100+ Image Search Modal */}
+      {imageSearchModalTarget && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+          dir="rtl"
+          onClick={() => {
+            if (!selectingSearchImageId) setImageSearchModalTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-slate-950/80 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-white truncate flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <span>
+                    {imageSearchModalTarget.type === "intro"
+                      ? "البحث الذكي عن صورة المقدمة (100+ صورة)"
+                      : `تغيير صورة السؤال مؤقتاً: ${
+                          questions.find((q) => q.card.id === imageSearchModalTarget.cardId)?.card.backText ||
+                          questions.find((q) => q.card.id === imageSearchModalTarget.cardId)?.card.frontText ||
+                          ""
+                        }`}
+                  </span>
+                </h3>
+                {imageSearchModalTarget.type === "card" && (
+                  <p className="text-[11px] font-bold text-amber-300 mt-0.5">
+                    هذا التغيير مؤقت داخل استوديو الريلز فقط ولن يعدّل بطاقة المكتبة الأصلية.
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(selectingSearchImageId)}
+                onClick={() => setImageSearchModalTarget(null)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-4 space-y-3 overflow-y-auto flex-1">
+              {/* AI Search Rules & Lightweight Keywords */}
+              <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-black text-indigo-200 flex items-center gap-1.5">
+                    <Wand2 className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>ضوابط الصورة (يكتب لها الذكاء كلمات بحثية خفيفة)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSmartUseModifiers((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-black cursor-pointer ${
+                      smartUseModifiers
+                        ? "bg-emerald-500/20 border-emerald-500 text-emerald-300"
+                        : "bg-slate-900 border-slate-700 text-slate-400"
+                    }`}
+                  >
+                    {smartUseModifiers ? "دمج الضوابط مع البحث: مفعّل" : "دمج الضوابط: متوقف"}
+                  </button>
+                </div>
+
+                {/* Preset Constraint Chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {SMART_IMAGE_RULE_OPTIONS.map((rule) => {
+                    const active = smartRulePresets.includes(rule.id);
+                    return (
+                      <button
+                        key={rule.id}
+                        type="button"
+                        onClick={() =>
+                          setSmartRulePresets((prev) =>
+                            prev.includes(rule.id) ? prev.filter((x) => x !== rule.id) : [...prev, rule.id]
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                          active
+                            ? "bg-indigo-500/25 border-indigo-400 text-indigo-100"
+                            : "bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        {active ? "✓ " : ""}
+                        {rule.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={smartRulesText}
+                    onChange={(e) => setSmartRulesText(e.target.value)}
+                    placeholder="اكتب أي ضابط إضافي (مثال: زيت مفرد واضح كامل من الأمام بخلفية بيضاء)..."
+                    className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={isOptimizingRules}
+                    onClick={handleOptimizeImageRules}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {isOptimizingRules ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>توليد كلمات الضوابط بالذكاء</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-black text-slate-400 shrink-0">كلمات الضوابط المدمجة:</span>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={smartAiModifiers}
+                    onChange={(e) => setSmartAiModifiers(e.target.value)}
+                    placeholder="isolated pure white background full"
+                    className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs font-mono text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                {rulesOptimizeError && (
+                  <p className="text-[11px] font-bold text-rose-300">{rulesOptimizeError}</p>
+                )}
+              </div>
+
+              {/* Word Input (Arabic -> Translator -> Merge -> Search) */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input
+                  type="text"
+                  value={smartSearchQuery}
+                  onChange={(e) => setSmartSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleRunSmartImageSearch();
+                    }
+                  }}
+                  placeholder="اكتب الكلمة بالعربي (مثال: زيت، قنينة ماء، تفاحة)..."
+                  className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs sm:text-sm font-bold text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSmartSearchAutoTranslate((v) => !v)}
+                  className={`px-3 py-2 rounded-xl border text-xs font-black cursor-pointer shrink-0 ${
+                    smartSearchAutoTranslate
+                      ? "bg-sky-500/20 border-sky-500 text-sky-300"
+                      : "bg-slate-950 border-slate-700 text-slate-400"
+                  }`}
+                >
+                  {smartSearchAutoTranslate ? "مترجم تلقائي: مفعّل" : "مترجم: معطل"}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSmartSearching || !smartSearchQuery.trim()}
+                  onClick={() => handleRunSmartImageSearch()}
+                  className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {isSmartSearching ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Search className="w-4 h-4" />
+                  )}
+                  <span>بحث (100+ صورة)</span>
+                </button>
+              </div>
+
+              {smartSearchMeta && (
+                <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] font-bold text-slate-300 bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-1.5">
+                  <span>
+                    النتائج: <strong className="text-emerald-300">{smartSearchMeta.total}</strong> صورة
+                  </span>
+                  <span dir="ltr" className="text-sky-300 font-mono truncate max-w-full">
+                    {smartSearchMeta.finalQuery}
+                  </span>
+                </div>
+              )}
+
+              {smartSearchError && (
+                <p className="text-xs font-bold text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">
+                  {smartSearchError}
+                </p>
+              )}
+
+              {/* 100+ Results Grid */}
+              {isSmartSearching && smartSearchResults.length === 0 ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400 text-xs font-bold">
+                  <Loader2 className="w-7 h-7 animate-spin text-sky-400" />
+                  <span>جاري الترجمة والبحث عن أكثر من 100 صورة مطابقة للضوابط...</span>
+                </div>
+              ) : smartSearchResults.length > 0 ? (
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-[52vh] overflow-y-auto pr-1">
+                  {smartSearchResults.map((hit) => {
+                    const isLoadingThis = selectingSearchImageId === hit.id;
+                    return (
+                      <button
+                        key={hit.id}
+                        type="button"
+                        disabled={Boolean(selectingSearchImageId)}
+                        onClick={() => handleSelectSmartSearchHit(hit)}
+                        className="relative aspect-square rounded-xl overflow-hidden border border-slate-700 hover:border-sky-400 hover:ring-2 hover:ring-sky-400/60 bg-white transition-all cursor-pointer disabled:cursor-wait"
+                      >
+                        <img
+                          src={hit.thumb}
+                          alt=""
+                          loading="lazy"
+                          className="w-full h-full object-contain p-1 bg-white"
+                        />
+                        {isLoadingThis && (
+                          <span className="absolute inset-0 bg-slate-950/70 flex flex-col items-center justify-center gap-1 text-white text-[10px] font-black">
+                            <Loader2 className="w-5 h-5 animate-spin text-sky-400" />
+                            <span>جاري التثبيت...</span>
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-10 text-center text-xs font-bold text-slate-500 border border-dashed border-slate-800 rounded-xl">
+                  اكتب الكلمة واضغط بحث لعرض أكثر من 100 صورة وفق ضوابطك المحددة.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -5189,6 +5189,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       ? "flex-1 relative bg-black overflow-hidden flex items-center justify-center min-h-0 w-full h-full cursor-pointer select-none touch-none"
                       : isImmersiveMode
                       ? "flex-1 relative rounded-lg bg-black overflow-hidden flex items-center justify-center min-h-0 group border border-slate-800/80 shadow-2xl cursor-pointer select-none touch-none"
+                      : currentFile.type === "audio"
+                      ? "relative rounded-lg bg-black overflow-hidden flex items-center justify-center aspect-video w-full max-h-[440px] group border border-slate-800 shadow-inner cursor-pointer select-none touch-none"
                       : "relative rounded-lg bg-black overflow-hidden flex items-center justify-center min-h-[260px] sm:min-h-[380px] group border border-slate-800 shadow-inner cursor-pointer select-none touch-none"
                   }
                 >
@@ -5441,7 +5443,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     className="w-full px-3 py-2 hover:bg-slate-800 text-slate-200 hover:text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0"
                                   >
                                     <ImageIcon className="w-4 h-4 text-emerald-400" />
-                                    <span>{currentAudioBgUrl ? "تغيير صورة الخلفية (50%)" : "رفع صورة خلفية للموقف (50%)"}</span>
+                                    <span>{currentAudioBgUrl ? "تغيير صورة الخلفية" : "رفع صورة خلفية للموقف"}</span>
                                   </button>
                                   {currentAudioBgUrl && (
                                     <button
@@ -5849,8 +5851,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     /* Audio Aesthetic Stage */
                     <div
                       className={`w-full ${
-                        isImmersiveMode ? "h-full" : "min-h-[260px] sm:min-h-[380px]"
-                      } flex flex-col items-center justify-center relative overflow-hidden bg-linear-to-b from-slate-900 via-slate-900/90 to-slate-950 pointer-events-none`}
+                        isImmersiveMode ? "h-full" : "aspect-video max-h-[440px]"
+                      } flex flex-col items-center justify-center relative overflow-hidden ${
+                        currentAudioBgUrl
+                          ? "bg-black"
+                          : "bg-linear-to-b from-slate-900 via-slate-900/90 to-slate-950"
+                      } pointer-events-none`}
                     >
                       <audio
                         ref={audioRef}
@@ -5863,21 +5869,29 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <img
                           src={currentAudioBgUrl}
                           alt=""
-                          className="absolute inset-0 w-full h-full object-cover object-center opacity-50 pointer-events-none select-none"
+                          className="absolute inset-0 w-full h-full object-contain object-center opacity-100 pointer-events-none select-none"
                         />
                       )}
 
                       {/* Compact Rotating Music Disc */}
                       <div
-                        className={`relative z-10 ${
-                          isImmersiveMode ? "w-16 h-16" : "w-14 h-14"
-                        } rounded-full border-2 border-slate-700/80 bg-linear-to-tr from-purple-600/85 via-indigo-600/85 to-blue-600/85 flex items-center justify-center shadow-lg shadow-purple-500/20 transition-transform ${
+                        className={`${
+                          currentAudioBgUrl
+                            ? "absolute bottom-3 right-3 z-10 w-8 h-8 border"
+                            : `relative z-10 ${
+                                isImmersiveMode ? "w-16 h-16" : "w-14 h-14"
+                              } border-2 shadow-lg shadow-purple-500/20`
+                        } rounded-full border-slate-700/80 bg-linear-to-tr from-purple-600/85 via-indigo-600/85 to-blue-600/85 flex items-center justify-center transition-transform ${
                           isPlaying ? "animate-spin" : ""
                         }`}
                         style={{ animationDuration: "8s" }}
                       >
-                        <div className="w-7 h-7 rounded-full bg-slate-900/90 border border-slate-700/80 flex items-center justify-center text-purple-300">
-                          <Music className="w-3.5 h-3.5" />
+                        <div
+                          className={`${
+                            currentAudioBgUrl ? "w-4 h-4" : "w-7 h-7"
+                          } rounded-full bg-slate-900/90 border border-slate-700/80 flex items-center justify-center text-purple-300`}
+                        >
+                          <Music className={currentAudioBgUrl ? "w-2.5 h-2.5" : "w-3.5 h-3.5"} />
                         </div>
                       </div>
                     </div>
@@ -6994,7 +7008,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   className="w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-100 hover:bg-slate-800 flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
                   <ImageIcon className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>{currentAudioBgUrl ? "تغيير صورة الخلفية (50%)" : "رفع صورة خلفية (50%)"}</span>
+                  <span>{currentAudioBgUrl ? "تغيير صورة الخلفية" : "رفع صورة خلفية للموقف"}</span>
                 </button>
                 {currentAudioBgUrl && (
                   <button

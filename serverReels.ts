@@ -83,8 +83,11 @@ export function registerReelsRoutes(app: express.Express) {
       return res.status(403).json({ error: "Blocked host" });
     }
 
+    const rawTimeout = typeof req.query.timeout === "string" ? parseInt(req.query.timeout, 10) : 12000;
+    const timeoutMs = Number.isFinite(rawTimeout) ? Math.min(12000, Math.max(1500, rawTimeout)) : 12000;
+
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const imgRes = await fetch(parsed.toString(), {
         signal: controller.signal,
@@ -447,5 +450,392 @@ ${contextLines}
         error: err?.message || "تعذر توليد الخيارات بالذكاء الاصطناعي.",
       });
     }
+  });
+
+  // Helper: Fast Arabic/German -> English translation via Google Translate proxy endpoints
+  const translateSearchTermToEnglish = async (
+    rawQuery: string
+  ): Promise<{ translated: string; detectedSource: string }> => {
+    const clean = rawQuery.trim();
+    if (!clean) return { translated: "", detectedSource: "en" };
+
+    const extractTranslated = (data: any): { text: string; src: string } => {
+      if (Array.isArray(data)) {
+        if (Array.isArray(data[0])) {
+          return {
+            text: typeof data[0][0] === "string" ? data[0][0] : "",
+            src: typeof data[0][1] === "string" ? data[0][1] : "auto",
+          };
+        }
+        if (typeof data[0] === "string") {
+          return { text: data[0], src: "auto" };
+        }
+      } else if (typeof data === "string") {
+        return { text: data, src: "auto" };
+      }
+      return { text: "", src: "auto" };
+    };
+
+    const endpoints = [
+      `https://translate.googleapis.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=en&q=${encodeURIComponent(clean)}`,
+      `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=en&q=${encodeURIComponent(clean)}`,
+    ];
+
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          },
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!res.ok) continue;
+        const data = await res.json().catch(() => null);
+        const { text, src } = extractTranslated(data);
+        const normalized = text
+          .replace(/^["'«»“”]+|["'«»“”]+$/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (normalized) {
+          return {
+            translated: src === "en" ? clean : normalized,
+            detectedSource: src,
+          };
+        }
+      } catch {}
+    }
+
+    return { translated: clean, detectedSource: "auto" };
+  };
+
+  interface ReelsImageHit {
+    id: string;
+    thumb: string;
+    full: string;
+    source: string;
+  }
+
+  const decodeHtmlAttrJson = (str: string): string =>
+    str
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, "&")
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">");
+
+  const isUsableSearchImageUrl = (u: string): boolean => {
+    if (!u || (!u.startsWith("http://") && !u.startsWith("https://"))) return false;
+    const lower = u.toLowerCase();
+    if (lower.endsWith(".svg") || lower.includes("format=svg")) return false;
+    return true;
+  };
+
+  const fetchDdgImagesMultiPage = async (q: string, maxPages = 3): Promise<ReelsImageHit[]> => {
+    if (!q.trim()) return [];
+    const userAgent =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+    try {
+      const initRes = await fetch(`https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`, {
+        headers: {
+          "User-Agent": userAgent,
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!initRes.ok) return [];
+      const html = await initRes.text();
+      const vqdMatch =
+        html.match(/vqd\s*=\s*["']([^"']+)["']/i) ||
+        html.match(/vqd\s*:\s*["']([^"']+)["']/i) ||
+        html.match(/vqd=([^&"'\s)]+)/i);
+      if (!vqdMatch) return [];
+      const vqd = vqdMatch[1];
+
+      const collected: ReelsImageHit[] = [];
+      let nextOffset: number | undefined = undefined;
+      for (let page = 0; page < maxPages; page++) {
+        const sParam = page > 0 && typeof nextOffset === "number" && nextOffset > 0 ? `&s=${nextOffset}` : "";
+        if (page > 0 && !sParam) break;
+        const apiUrl = `https://duckduckgo.com/i.js?l=wt-wt&o=json&q=${encodeURIComponent(q)}&vqd=${encodeURIComponent(vqd)}&f=,,,${sParam}&p=1`;
+        const apiRes = await fetch(apiUrl, {
+          headers: {
+            "User-Agent": userAgent,
+            Accept: "application/json, text/javascript, */*; q=0.01",
+            "Accept-Language": "en-US,en;q=0.9",
+            Referer: `https://duckduckgo.com/?q=${encodeURIComponent(q)}&iax=images&ia=images`,
+            "X-Requested-With": "XMLHttpRequest",
+          },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!apiRes.ok) break;
+        const data: any = await apiRes.json().catch(() => null);
+        const results: any[] = Array.isArray(data?.results) ? data.results : [];
+        if (results.length === 0) break;
+
+        for (const item of results) {
+          const full = typeof item?.image === "string" ? item.image.trim() : "";
+          const thumb = typeof item?.thumbnail === "string" ? item.thumbnail.trim() : full;
+          if (!isUsableSearchImageUrl(full) || !isUsableSearchImageUrl(thumb)) continue;
+          const idHash = crypto.createHash("sha1").update(full).digest("hex").slice(0, 14);
+          collected.push({ id: `ddg-${idHash}`, thumb, full, source: "ddg" });
+        }
+
+        let parsedNext: number | undefined;
+        if (typeof data?.next === "string") {
+          const m = data.next.match(/[?&]s=([0-9]+)/);
+          if (m) parsedNext = parseInt(m[1], 10);
+        }
+        const fallbackNext = (nextOffset || 0) + results.length;
+        nextOffset = parsedNext && parsedNext > (nextOffset || 0) ? parsedNext : fallbackNext;
+      }
+      return collected;
+    } catch {
+      return [];
+    }
+  };
+
+  const fetchBingImagesMultiPage = async (q: string, offsets = [1, 51, 101]): Promise<ReelsImageHit[]> => {
+    if (!q.trim()) return [];
+    const userAgent =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+    const pages = await Promise.all(
+      offsets.map(async (first): Promise<ReelsImageHit[]> => {
+        try {
+          const url = `https://www.bing.com/images/async?q=${encodeURIComponent(q)}&first=${first}&count=50&adlt=moderate`;
+          const res = await fetch(url, {
+            headers: {
+              "User-Agent": userAgent,
+              Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+              "Accept-Language": "en-US,en;q=0.9",
+            },
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!res.ok) return [];
+          const html = await res.text();
+          const hits: ReelsImageHit[] = [];
+          const regex = /class="iusc"[^>]*\sm="([^"]+)"/g;
+          let m: RegExpExecArray | null;
+          while ((m = regex.exec(html)) !== null) {
+            try {
+              const meta = JSON.parse(decodeHtmlAttrJson(m[1]));
+              const full = typeof meta?.murl === "string" ? meta.murl.trim() : "";
+              const thumb = typeof meta?.turl === "string" ? meta.turl.trim() : full;
+              if (!isUsableSearchImageUrl(full) || !isUsableSearchImageUrl(thumb)) continue;
+              const idHash = crypto.createHash("sha1").update(full).digest("hex").slice(0, 14);
+              hits.push({ id: `bing-${idHash}`, thumb, full, source: "bing" });
+            } catch {}
+          }
+          return hits;
+        } catch {
+          return [];
+        }
+      })
+    );
+
+    return pages.flat();
+  };
+
+  const fetchWikimediaImagesBulk = async (q: string): Promise<ReelsImageHit[]> => {
+    if (!q.trim()) return [];
+    try {
+      const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(
+        q
+      )}&gsrnamespace=6&gsrlimit=45&prop=imageinfo&iiprop=url|mime&iiurlwidth=640&format=json&origin=*`;
+      const res = await fetch(url, {
+        headers: { "User-Agent": "M9FReelsStudio/1.0" },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (!res.ok) return [];
+      const data: any = await res.json().catch(() => null);
+      const pagesObj = data?.query?.pages;
+      if (!pagesObj || typeof pagesObj !== "object") return [];
+      const hits: ReelsImageHit[] = [];
+      for (const page of Object.values<any>(pagesObj)) {
+        const info = Array.isArray(page?.imageinfo) ? page.imageinfo[0] : null;
+        if (!info) continue;
+        const mime = String(info.mime || "").toLowerCase();
+        if (!mime.startsWith("image/") || mime.includes("svg")) continue;
+        const full = String(info.url || "").trim();
+        const thumb = String(info.thumburl || full).trim();
+        if (!isUsableSearchImageUrl(full) || !isUsableSearchImageUrl(thumb)) continue;
+        const idHash = crypto.createHash("sha1").update(full).digest("hex").slice(0, 14);
+        hits.push({ id: `wiki-${idHash}`, thumb, full, source: "wikimedia" });
+      }
+      return hits;
+    } catch {
+      return [];
+    }
+  };
+
+  // Generate lightweight, concise English image-search modifier keywords from user rules via Gemini
+  app.post("/api/reels/optimize-image-rules", async (req: any, res: any) => {
+    if (!requireReelsAdmin(req, res)) return;
+
+    const rulesText = typeof req.body?.rulesText === "string" ? req.body.rulesText.trim() : "";
+    const presets: string[] = Array.isArray(req.body?.presets)
+      ? req.body.presets.map((p: unknown) => (typeof p === "string" ? p.trim() : "")).filter(Boolean)
+      : [];
+
+    if (!rulesText && presets.length === 0) {
+      return res.status(400).json({ error: "يرجى اختيار ضابط أو كتابة وصف الضوابط أولاً." });
+    }
+
+    const headerKey =
+      typeof req.headers["x-gemini-key"] === "string" ? req.headers["x-gemini-key"].trim() : "";
+    const apiKey = headerKey || (process.env.GEMINI_API_KEY || "").trim();
+    if (!apiKey) {
+      return res.status(400).json({ error: "مفتاح GEMINI_API_KEY غير مهيأ على الخادم." });
+    }
+
+    const presetDescriptions: Record<string, string> = {
+      white_bg: "Pure clean white background",
+      single_full: "Single isolated whole object, not cropped",
+      no_text: "Clean photo without text or logos or watermarks",
+      studio: "Clean bright studio product lighting",
+    };
+
+    const selectedRuleNotes = presets.map((p) => presetDescriptions[p] || p);
+    const combinedRules = [...selectedRuleNotes, rulesText].filter(Boolean).join("; ");
+
+    const prompt = `You are optimizing search query modifiers for Google/Bing/DuckDuckGo Image Search.
+The user wants flashcard vocabulary photos that match these rules:
+${combinedRules}
+
+Task: Write ONLY 3 to 6 lightweight, high-impact English modifier keywords to append after ANY single English noun (like "oil", "apple", "bottle", "chair").
+Critical constraints:
+- Keep it super short and lightweight (3 to 6 words TOTAL) so image search engines still return 100+ results and do NOT over-constrain or fail.
+- Never include quotes, commas, colons, hyphens, boolean operators (AND/OR/NOT/-), or full sentences.
+- Return plain lowercase English search modifier words separated by spaces (example: "isolated white background studio").`;
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: { "User-Agent": "aistudio-build" },
+        },
+      });
+      const response = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              keywords: { type: Type.STRING },
+            },
+            required: ["keywords"],
+          },
+        },
+      });
+
+      const rawText = (response.text ?? "{}").trim();
+      let parsed: any = {};
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        const m = rawText.match(/\{[\s\S]*\}/);
+        if (m) parsed = JSON.parse(m[0]);
+      }
+
+      const keywords = String(parsed?.keywords || "")
+        .replace(/["'`,.:;!?()[\]{}]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .split(" ")
+        .slice(0, 7)
+        .join(" ");
+
+      if (!keywords) {
+        return res.status(502).json({ error: "تعذر توليد كلمات الضوابط من الذكاء." });
+      }
+      return res.json({ keywords });
+    } catch (err: any) {
+      console.error("[Reels AI Image Rules Error]", err?.message || err);
+      const status = typeof err?.status === "number" ? err.status : 500;
+      return res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: err?.message || "تعذر توليد كلمات البحث بالذكاء الاصطناعي.",
+      });
+    }
+  });
+
+  // Smart multi-source image search with automatic Arabic/German -> English translation & 100+ results
+  app.post("/api/reels/search-images", async (req: any, res: any) => {
+    if (!requireReelsAdmin(req, res)) return;
+
+    const rawQuery = typeof req.body?.query === "string" ? req.body.query.trim() : "";
+    const modifiers = typeof req.body?.modifiers === "string" ? req.body.modifiers.trim() : "";
+    const autoTranslate = req.body?.autoTranslate !== false;
+    const requestedTarget = Number(req.body?.targetCount);
+    const targetCount = Number.isFinite(requestedTarget)
+      ? Math.min(200, Math.max(100, requestedTarget))
+      : 120;
+
+    if (!rawQuery) {
+      return res.status(400).json({ error: "يرجى إدخال كلمة للبحث عن الصور." });
+    }
+
+    let translatedQuery = rawQuery;
+    let detectedSource = "en";
+    if (autoTranslate) {
+      const tr = await translateSearchTermToEnglish(rawQuery);
+      translatedQuery = tr.translated || rawQuery;
+      detectedSource = tr.detectedSource;
+    }
+
+    const cleanModifiers = modifiers
+      .replace(/["'`]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const finalQuery = [translatedQuery, cleanModifiers].filter(Boolean).join(" ").trim();
+
+    const [bingPrimary, ddgPrimary] = await Promise.all([
+      fetchBingImagesMultiPage(finalQuery, [1, 51, 101]),
+      fetchDdgImagesMultiPage(finalQuery, 3),
+    ]);
+
+    const seenFull = new Set<string>();
+    const combined: ReelsImageHit[] = [];
+    const pushUnique = (list: ReelsImageHit[]) => {
+      for (const item of list) {
+        const key = item.full.toLowerCase();
+        if (seenFull.has(key)) continue;
+        seenFull.add(key);
+        combined.push(item);
+      }
+    };
+
+    // Interleave Bing + DDG primary hits so top rows get great variety from both engines
+    const maxPrimaryLen = Math.max(bingPrimary.length, ddgPrimary.length);
+    for (let i = 0; i < maxPrimaryLen; i++) {
+      if (i < bingPrimary.length) pushUnique([bingPrimary[i]]);
+      if (i < ddgPrimary.length) pushUnique([ddgPrimary[i]]);
+    }
+
+    // If strict modifiers returned fewer than targetCount (e.g., 100+), top up cleanly
+    if (combined.length < targetCount) {
+      const fallbackQuery = cleanModifiers ? translatedQuery : `${translatedQuery} photo`;
+      const [bingSupp, ddgSupp, wikiSupp] = await Promise.all([
+        fetchBingImagesMultiPage(fallbackQuery, [1, 51]),
+        combined.length < 70 ? fetchDdgImagesMultiPage(fallbackQuery, 2) : Promise.resolve([]),
+        combined.length < 80 ? fetchWikimediaImagesBulk(translatedQuery) : Promise.resolve([]),
+      ]);
+      pushUnique(bingSupp);
+      pushUnique(ddgSupp);
+      pushUnique(wikiSupp);
+    }
+
+    return res.json({
+      originalQuery: rawQuery,
+      translatedQuery,
+      detectedSource,
+      finalQuery,
+      total: combined.length,
+      hits: combined.slice(0, 180),
+    });
   });
 }
