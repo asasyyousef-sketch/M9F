@@ -77,6 +77,7 @@ import {
 import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext } from "../types";
 import {
   parseSubtitleContent,
+  normalizeCuesOrderAndOverlaps,
   formatSecondsToTime,
   formatSecondsToClock,
   parseTimeToSeconds,
@@ -1062,6 +1063,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   // Pro Navigation Shortcuts & Sentence Replay States
   const singleSentencePlaybackEndRef = useRef<number | null>(null);
+  const lastJumpedCueRef = useRef<{ id: string; idx: number; startTime: number; endTime: number; jumpedAt: number } | null>(null);
+  const [pinnedCueInfo, setPinnedCueInfo] = useState<{ id: string; idx: number; startTime: number; endTime: number; jumpedAt: number } | null>(null);
   const [hudToast, setHudToast] = useState<{ text: string; sub?: string } | null>(null);
   const hudTimerRef = useRef<number | null>(null);
 
@@ -1971,24 +1974,62 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   }, [currentFile, activeTrackId]);
 
   const activeCues = useMemo(() => {
-    return activeTrack?.cues || [];
+    if (!activeTrack?.cues || activeTrack.cues.length === 0) return [];
+    return normalizeCuesOrderAndOverlaps(activeTrack.cues);
   }, [activeTrack]);
 
   // Current active Cue matching current time for Primary Track
   const currentCue = useMemo(() => {
     if (!activeCues || activeCues.length === 0) return null;
-    return activeCues.find(
-      (cue) => currentTime >= cue.startTime && currentTime <= cue.endTime
-    ) || null;
-  }, [activeCues, currentTime]);
+
+    // Respect explicit click/next/prev cue jump even if audio/video frame seeking snaps slightly early
+    if (
+      pinnedCueInfo &&
+      pinnedCueInfo.idx >= 0 &&
+      pinnedCueInfo.idx < activeCues.length &&
+      activeCues[pinnedCueInfo.idx]?.id === pinnedCueInfo.id &&
+      currentTime >= pinnedCueInfo.startTime - 0.35 &&
+      currentTime < pinnedCueInfo.endTime
+    ) {
+      const elapsedSinceJump = Date.now() - pinnedCueInfo.jumpedAt;
+      let movedIntoLaterCue = false;
+      if (elapsedSinceJump > 400) {
+        for (let k = pinnedCueInfo.idx + 1; k < activeCues.length; k++) {
+          if (activeCues[k].startTime <= currentTime - 0.02 && currentTime < activeCues[k].endTime) {
+            movedIntoLaterCue = true;
+            break;
+          }
+        }
+      }
+      if (!movedIntoLaterCue) {
+        return activeCues[pinnedCueInfo.idx];
+      }
+    }
+
+    // Reverse scan guarantees overlapping or zero-gap cues transition cleanly to the latest started sentence
+    for (let i = activeCues.length - 1; i >= 0; i--) {
+      const cue = activeCues[i];
+      if (currentTime >= cue.startTime && currentTime < cue.endTime) {
+        return cue;
+      }
+    }
+    for (let i = activeCues.length - 1; i >= 0; i--) {
+      const cue = activeCues[i];
+      if (currentTime >= cue.startTime && currentTime <= cue.endTime) {
+        return cue;
+      }
+    }
+    return null;
+  }, [activeCues, currentTime, pinnedCueInfo]);
 
   // Current active or latest past Cue (guarantees the active/last sentence stood upon is identified even during pauses)
   const lastActiveOrPastCue = useMemo(() => {
     if (!activeCues || activeCues.length === 0) return null;
     if (currentCue) return currentCue;
-    const pastCues = activeCues.filter((c) => c.startTime <= currentTime);
-    if (pastCues.length > 0) {
-      return pastCues[pastCues.length - 1];
+    for (let i = activeCues.length - 1; i >= 0; i--) {
+      if (activeCues[i].startTime <= currentTime) {
+        return activeCues[i];
+      }
     }
     return activeCues[0] || null;
   }, [activeCues, currentCue, currentTime]);
@@ -2000,15 +2041,26 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   }, [currentFile, secondaryTrackId, activeTrackId]);
 
   const secondaryCues = useMemo(() => {
-    return secondaryTrack?.cues || [];
+    if (!secondaryTrack?.cues || secondaryTrack.cues.length === 0) return [];
+    return normalizeCuesOrderAndOverlaps(secondaryTrack.cues);
   }, [secondaryTrack]);
 
   // Current active Cue for Secondary Track
   const currentSecondaryCue = useMemo(() => {
     if (!secondaryCues || secondaryCues.length === 0) return null;
-    return secondaryCues.find(
-      (cue) => currentTime >= cue.startTime && currentTime <= cue.endTime
-    ) || null;
+    for (let i = secondaryCues.length - 1; i >= 0; i--) {
+      const cue = secondaryCues[i];
+      if (currentTime >= cue.startTime && currentTime < cue.endTime) {
+        return cue;
+      }
+    }
+    for (let i = secondaryCues.length - 1; i >= 0; i--) {
+      const cue = secondaryCues[i];
+      if (currentTime >= cue.startTime && currentTime <= cue.endTime) {
+        return cue;
+      }
+    }
+    return null;
   }, [secondaryCues, currentTime]);
 
   // Sample Text Generators for Instant Visual Confirmation during Swipes / Previews
@@ -2514,13 +2566,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       language?: string;
     }
   ) => {
-    // Optimistic local state update for instant UI response
-    const cleanCues = cues.map((c, idx) => ({
-      id: c.id || `cue-${idx + 1}`,
-      startTime: Math.max(0, parseFloat(String(c.startTime)) || 0),
-      endTime: Math.max(0.1, parseFloat(String(c.endTime)) || 1),
-      text: (c.text || "").trim()
-    })).filter((c) => c.text.length > 0);
+    // Optimistic local state update for instant UI response (sorted & non-overlapping)
+    const cleanCues = normalizeCuesOrderAndOverlaps(
+      cues.map((c, idx) => ({
+        id: c.id || `cue-${idx + 1}`,
+        startTime: Math.max(0, parseFloat(String(c.startTime)) || 0),
+        endTime: Math.max(0.1, parseFloat(String(c.endTime)) || 1),
+        text: (c.text || "").trim()
+      })).filter((c) => c.text.length > 0)
+    );
 
     const shouldBePrimary = options?.asPrimary !== undefined
       ? options.asPrimary
@@ -3243,9 +3297,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   }, [smoothPause, smoothPlay, currentFile]);
 
   // Instant Seeking Engine for Sentences & Timeline
-  const handleSeek = useCallback((newTime: number) => {
+  const handleSeek = useCallback((newTime: number, preserveCueLock: boolean = false) => {
     const el = getMediaElement();
     if (!el) return;
+    if (!preserveCueLock) {
+      lastJumpedCueRef.current = null;
+      setPinnedCueInfo(null);
+    }
     const totalDuration = duration || el.duration || 0;
     const boundedTime = Math.max(0, Math.min(newTime, totalDuration > 0 ? totalDuration : Infinity));
 
@@ -3328,6 +3386,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       setIsPlaying(false);
     }
 
+    lastJumpedCueRef.current = null;
+    setPinnedCueInfo(null);
     isScrubbingRef.current = true;
     setIsScrubbing(true);
 
@@ -3435,8 +3495,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       }
     }
 
-    // Find cue text at this hover time
-    const cueAtTime = activeCues.find(c => calculatedTime >= c.startTime && calculatedTime <= c.endTime);
+    // Find cue text at this hover time (reverse order handles overlapping/touching cues cleanly)
+    let cueAtTime: SubtitleCue | undefined;
+    for (let i = activeCues.length - 1; i >= 0; i--) {
+      if (calculatedTime >= activeCues[i].startTime && calculatedTime <= activeCues[i].endTime) {
+        cueAtTime = activeCues[i];
+        break;
+      }
+    }
     setHoverCueText(cueAtTime?.text || null);
   };
 
@@ -3879,6 +3945,25 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   // Sentence Tap & Double-Tap Tracker (Single tap seeks, Double tap opens AI sentence chat)
   const cueTapTrackerRef = useRef<{ id: string; time: number; timer: number | null }>({ id: "", time: 0, timer: null });
 
+  // Unified Cue Seek Helper (locks active sentence selection against seek frame-snap or overlapping timestamps)
+  const seekToCue = useCallback((targetCue: SubtitleCue, explicitIdx?: number) => {
+    const idx =
+      explicitIdx !== undefined && explicitIdx >= 0 && explicitIdx < activeCues.length
+        ? explicitIdx
+        : activeCues.findIndex((c) => c.id === targetCue.id);
+    const lockPayload = {
+      id: targetCue.id,
+      idx,
+      startTime: targetCue.startTime,
+      endTime: targetCue.endTime,
+      jumpedAt: Date.now()
+    };
+    lastJumpedCueRef.current = lockPayload;
+    setPinnedCueInfo(lockPayload);
+    singleSentencePlaybackEndRef.current = null;
+    handleSeek(targetCue.startTime, true);
+  }, [activeCues, handleSeek]);
+
   const handleCueClick = useCallback((cue: SubtitleCue) => {
     // If fullscreen was exited recently, ignore clicks/taps on cues to prevent accidental sentence chat activation
     if (Date.now() - fullscreenExitCooldownRef.current < 800) {
@@ -3893,7 +3978,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       return;
     }
     if (tracker.timer) window.clearTimeout(tracker.timer);
-    handleSeek(cue.startTime);
+    seekToCue(cue);
     cueTapTrackerRef.current = {
       id: cue.id,
       time: now,
@@ -3901,36 +3986,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         cueTapTrackerRef.current = { id: "", time: 0, timer: null };
       }, 360)
     };
-  }, [handleSeek, handleOpenSentenceChat]);
-
-  // Pro Navigation Shortcuts & Sentence Handlers
-  // Replay current sentence only (R)
-  const replayCurrentSentenceOnly = useCallback(() => {
-    if (!activeCues || activeCues.length === 0) return;
-    const el = getMediaElement();
-    const time = el ? el.currentTime : currentTime;
-
-    let targetCue = activeCues.find(
-      (c) => time >= c.startTime && time <= c.endTime
-    );
-    if (!targetCue) {
-      const prevCues = activeCues.filter((c) => c.startTime <= time);
-      if (prevCues.length > 0) {
-        targetCue = prevCues[prevCues.length - 1];
-      } else {
-        targetCue = activeCues[0];
-      }
-    }
-
-    if (targetCue) {
-      singleSentencePlaybackEndRef.current = targetCue.endTime;
-      handleSeek(targetCue.startTime);
-      smoothPlay();
-      triggerHud("إعادة الجملة الحالية فقط", "R");
-    }
-  }, [activeCues, currentTime, handleSeek, smoothPlay, triggerHud]);
-
-  const lastJumpedCueRef = useRef<{ idx: number; startTime: number } | null>(null);
+  }, [seekToCue, handleOpenSentenceChat]);
 
   const resolveCurrentCueIndex = useCallback((time: number): number => {
     if (!activeCues || activeCues.length === 0) return -1;
@@ -3939,14 +3995,72 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       recent &&
       recent.idx >= 0 &&
       recent.idx < activeCues.length &&
-      Math.abs(time - recent.startTime) < 0.08
+      activeCues[recent.idx]?.id === recent.id &&
+      time >= recent.startTime - 0.35 &&
+      time < recent.endTime
     ) {
-      return recent.idx;
+      const elapsed = Date.now() - recent.jumpedAt;
+      let movedIntoLaterCue = false;
+      if (elapsed > 400) {
+        for (let k = recent.idx + 1; k < activeCues.length; k++) {
+          if (activeCues[k].startTime <= time - 0.02 && time < activeCues[k].endTime) {
+            movedIntoLaterCue = true;
+            break;
+          }
+        }
+      }
+      if (!movedIntoLaterCue) {
+        return recent.idx;
+      }
     }
-    const strictIdx = activeCues.findIndex((c) => time >= c.startTime && time < c.endTime);
-    if (strictIdx !== -1) return strictIdx;
-    return activeCues.findIndex((c) => time >= c.startTime && time <= c.endTime);
+
+    for (let i = activeCues.length - 1; i >= 0; i--) {
+      const c = activeCues[i];
+      if (time >= c.startTime && time < c.endTime) {
+        return i;
+      }
+    }
+    for (let i = activeCues.length - 1; i >= 0; i--) {
+      const c = activeCues[i];
+      if (time >= c.startTime && time <= c.endTime) {
+        return i;
+      }
+    }
+    return -1;
   }, [activeCues]);
+
+  // Pro Navigation Shortcuts & Sentence Handlers
+  // Replay current sentence only (R)
+  const replayCurrentSentenceOnly = useCallback(() => {
+    if (!activeCues || activeCues.length === 0) return;
+    const el = getMediaElement();
+    const time = el ? el.currentTime : currentTime;
+
+    const currentIdx = resolveCurrentCueIndex(time);
+    let targetCue: SubtitleCue | undefined = currentIdx >= 0 ? activeCues[currentIdx] : undefined;
+    let targetIdx = currentIdx;
+
+    if (!targetCue) {
+      for (let i = activeCues.length - 1; i >= 0; i--) {
+        if (activeCues[i].startTime <= time) {
+          targetCue = activeCues[i];
+          targetIdx = i;
+          break;
+        }
+      }
+      if (!targetCue) {
+        targetCue = activeCues[0];
+        targetIdx = 0;
+      }
+    }
+
+    if (targetCue) {
+      seekToCue(targetCue, targetIdx);
+      singleSentencePlaybackEndRef.current = targetCue.endTime;
+      smoothPlay();
+      triggerHud("إعادة الجملة الحالية فقط", "R");
+    }
+  }, [activeCues, currentTime, resolveCurrentCueIndex, seekToCue, smoothPlay, triggerHud]);
 
   // Jump to Previous Sentence (↑ / [)
   const jumpToPreviousSentence = useCallback((keepPlayingState: boolean = true) => {
@@ -3956,6 +4070,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     if (!activeCues || activeCues.length === 0) {
       lastJumpedCueRef.current = null;
+      setPinnedCueInfo(null);
       skipSeconds(-5);
       return;
     }
@@ -3979,15 +4094,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     const targetCue = activeCues[targetIdx];
     if (targetCue) {
-      lastJumpedCueRef.current = { idx: targetIdx, startTime: targetCue.startTime };
-      singleSentencePlaybackEndRef.current = null;
-      handleSeek(targetCue.startTime);
+      seekToCue(targetCue, targetIdx);
       if (isCurrentlyPlaying && keepPlayingState && el?.paused) {
         smoothPlay();
       }
       triggerHud("الجملة السابقة", "↑");
     }
-  }, [activeCues, currentTime, handleSeek, isPlaying, resolveCurrentCueIndex, smoothPlay, skipSeconds, triggerHud]);
+  }, [activeCues, currentTime, isPlaying, resolveCurrentCueIndex, seekToCue, smoothPlay, skipSeconds, triggerHud]);
 
   // Jump to Next Sentence (↓ / ])
   const jumpToNextSentence = useCallback((keepPlayingState: boolean = true) => {
@@ -3997,6 +4110,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     if (!activeCues || activeCues.length === 0) {
       lastJumpedCueRef.current = null;
+      setPinnedCueInfo(null);
       skipSeconds(5);
       return;
     }
@@ -4012,15 +4126,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     const targetCue = targetIdx >= 0 ? activeCues[targetIdx] : null;
     if (targetCue) {
-      lastJumpedCueRef.current = { idx: targetIdx, startTime: targetCue.startTime };
-      singleSentencePlaybackEndRef.current = null;
-      handleSeek(targetCue.startTime);
+      seekToCue(targetCue, targetIdx);
       if (isCurrentlyPlaying && keepPlayingState && el?.paused) {
         smoothPlay();
       }
       triggerHud("الجملة التالية", "↓");
     }
-  }, [activeCues, currentTime, handleSeek, isPlaying, resolveCurrentCueIndex, smoothPlay, skipSeconds, triggerHud]);
+  }, [activeCues, currentTime, isPlaying, resolveCurrentCueIndex, seekToCue, smoothPlay, skipSeconds, triggerHud]);
 
   // Shadowing Studio Modal Handlers
   const handleOpenShadowing = useCallback((targetCue: SubtitleCue) => {
@@ -4030,9 +4142,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       ...targetCue,
       secondaryText: matchingSec?.text,
     });
-    handleSeek(targetCue.startTime);
+    seekToCue(targetCue);
     setIsShadowingStudioOpen(true);
-  }, [secondaryCueMap, smoothPause, handleSeek]);
+  }, [secondaryCueMap, smoothPause, seekToCue]);
 
   const handlePlayShadowingSegment = useCallback((startTime: number, endTime: number, speed: number = 1.0) => {
     singleSentencePlaybackEndRef.current = endTime;
@@ -4041,12 +4153,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       el.playbackRate = speed;
       // Avoid redundant seek flush on mobile if already positioned at segment start
       if (Math.abs((el.currentTime || 0) - startTime) > 0.04) {
-        handleSeek(startTime);
+        handleSeek(startTime, true);
       } else {
         setCurrentTime(startTime);
       }
     } else {
-      handleSeek(startTime);
+      handleSeek(startTime, true);
     }
     smoothPlay();
   }, [getMediaElement, handleSeek, smoothPlay]);
@@ -4062,8 +4174,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       ...newCue,
       secondaryText: matchingSec?.text,
     });
-    handleSeek(newCue.startTime);
-  }, [secondaryCueMap, handleSeek]);
+    seekToCue(newCue);
+  }, [secondaryCueMap, seekToCue]);
 
   // Sync media element events and buffer indicator
   useEffect(() => {
@@ -6653,7 +6765,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      handleSeek(cue.startTime);
+                                      seekToCue(cue);
                                     }}
                                     className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0 transition-colors cursor-pointer border ${
                                       isCurrent
@@ -7782,10 +7894,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             duration: duration,
             cueStartTime: chatTargetCue.startTime,
             cueEndTime: chatTargetCue.endTime,
-            onPlayMediaSegment: (start, end) => {
-              if (videoRef.current) {
-                videoRef.current.currentTime = start;
-                videoRef.current.play().catch(() => {});
+            onPlayMediaSegment: (start) => {
+              const el = getMediaElement();
+              if (el) {
+                el.currentTime = start;
+                el.play().catch(() => {});
                 setIsPlaying(true);
               }
             }

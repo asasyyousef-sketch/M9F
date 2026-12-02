@@ -128,6 +128,61 @@ export function formatSecondsToVttTime(secs: number): string {
 }
 
 /**
+ * Sorts subtitle cues chronologically and eliminates overlapping timestamps so
+ * consecutive sentences never overlap or block next/previous cue navigation.
+ */
+export function normalizeCuesOrderAndOverlaps(rawCues: SubtitleCue[]): SubtitleCue[] {
+  if (!Array.isArray(rawCues) || rawCues.length === 0) return [];
+
+  const sanitized = rawCues
+    .map((c, idx) => {
+      const start = Math.max(0, Number.isFinite(c.startTime) ? c.startTime : 0);
+      const rawEnd = Number.isFinite(c.endTime) ? c.endTime : start + 3;
+      const end = rawEnd > start ? rawEnd : start + 0.5;
+      return {
+        ...c,
+        id: c.id || `cue-${idx + 1}`,
+        startTime: start,
+        endTime: end,
+        text: (c.text || "").trim(),
+        _origIdx: idx
+      };
+    })
+    .filter((c) => c.text.length > 0);
+
+  sanitized.sort((a, b) => {
+    const diff = a.startTime - b.startTime;
+    if (Math.abs(diff) > 0.0001) return diff;
+    return a._origIdx - b._origIdx;
+  });
+
+  const result: SubtitleCue[] = sanitized.map(({ _origIdx, ...cue }) => cue);
+
+  for (let i = 0; i < result.length - 1; i++) {
+    const cur = result[i];
+    const next = result[i + 1];
+
+    // Prevent identical or inverted startTimes
+    if (next.startTime <= cur.startTime) {
+      next.startTime = Math.round((cur.startTime + 0.05) * 1000) / 1000;
+      if (next.endTime <= next.startTime) {
+        next.endTime = Math.round((next.startTime + 0.25) * 1000) / 1000;
+      }
+    }
+
+    // Strictly prevent cur.endTime from overlapping next.startTime
+    if (cur.endTime > next.startTime) {
+      const gap = next.startTime - cur.startTime;
+      cur.endTime = gap > 0.03
+        ? Math.round((next.startTime - 0.01) * 1000) / 1000
+        : next.startTime;
+    }
+  }
+
+  return result;
+}
+
+/**
  * Robust parser for SRT, VTT, SBV, and timestamped TXT files
  */
 export function parseSubtitleContent(rawContent: string): SubtitleCue[] {
@@ -143,12 +198,13 @@ export function parseSubtitleContent(rawContent: string): SubtitleCue[] {
       const parsed = JSON.parse(content);
       const list = Array.isArray(parsed) ? parsed : parsed.cues || parsed.subtitles || [];
       if (Array.isArray(list)) {
-        return list.map((item, idx) => ({
+        const jsonCues = list.map((item, idx) => ({
           id: item.id || `cue-${idx + 1}`,
           startTime: typeof item.startTime === "number" ? item.startTime : parseTimestampToSeconds(item.start || item.startTime || "0"),
           endTime: typeof item.endTime === "number" ? item.endTime : parseTimestampToSeconds(item.end || item.endTime || "0"),
           text: (item.text || item.content || "").trim()
         })).filter(c => c.text.length > 0);
+        return normalizeCuesOrderAndOverlaps(jsonCues);
       }
     } catch {
       // Continue to regex parsing
@@ -243,17 +299,7 @@ export function parseSubtitleContent(rawContent: string): SubtitleCue[] {
     }
   }
 
-  // Sort cues chronologically
-  cues.sort((a, b) => a.startTime - b.startTime);
-
-  // Fix overlapping or missing endTimes
-  for (let i = 0; i < cues.length; i++) {
-    if (i < cues.length - 1 && cues[i].endTime > cues[i + 1].startTime) {
-      cues[i].endTime = Math.max(cues[i].startTime + 0.5, cues[i + 1].startTime - 0.05);
-    }
-  }
-
-  return cues;
+  return normalizeCuesOrderAndOverlaps(cues);
 }
 
 /**

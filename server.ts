@@ -412,6 +412,49 @@ async function startServer() {
     uploadedAt?: string;
   }
 
+  function normalizeServerSubtitleCues(rawCues: ServerSubtitleCue[]): ServerSubtitleCue[] {
+    if (!Array.isArray(rawCues) || rawCues.length === 0) return [];
+    const sanitized = rawCues
+      .map((c, idx) => {
+        const start = Math.max(0, Number.isFinite(c.startTime) ? c.startTime : 0);
+        const rawEnd = Number.isFinite(c.endTime) ? c.endTime : start + 3;
+        const end = rawEnd > start ? rawEnd : start + 0.5;
+        return {
+          id: c.id || `cue-${idx + 1}`,
+          startTime: start,
+          endTime: end,
+          text: (c.text || "").trim(),
+          _origIdx: idx
+        };
+      })
+      .filter((c) => c.text.length > 0);
+
+    sanitized.sort((a, b) => {
+      const diff = a.startTime - b.startTime;
+      if (Math.abs(diff) > 0.0001) return diff;
+      return a._origIdx - b._origIdx;
+    });
+
+    const result: ServerSubtitleCue[] = sanitized.map(({ _origIdx, ...cue }) => cue);
+    for (let i = 0; i < result.length - 1; i++) {
+      const cur = result[i];
+      const next = result[i + 1];
+      if (next.startTime <= cur.startTime) {
+        next.startTime = Math.round((cur.startTime + 0.05) * 1000) / 1000;
+        if (next.endTime <= next.startTime) {
+          next.endTime = Math.round((next.startTime + 0.25) * 1000) / 1000;
+        }
+      }
+      if (cur.endTime > next.startTime) {
+        const gap = next.startTime - cur.startTime;
+        cur.endTime = gap > 0.03
+          ? Math.round((next.startTime - 0.01) * 1000) / 1000
+          : next.startTime;
+      }
+    }
+    return result;
+  }
+
   interface ServerMediaFolder {
     id: string;
     name: string;
@@ -1100,6 +1143,8 @@ async function startServer() {
         }).filter(c => c.text.length > 0);
       }
 
+      cleanCues = normalizeServerSubtitleCues(cleanCues);
+
       const subTrack: ServerSubtitleTrack = {
         id: "sub-" + Date.now() + "-" + Math.random().toString(36).substring(2, 7),
         label: formatSubtitleTrackProtocol("TRN", "de"),
@@ -1649,12 +1694,14 @@ async function startServer() {
         return res.status(400).json({ error: "قائمة مقاطع الترجمة (Cues) غير صالحة أو فارغة" });
       }
 
-      const cleanCues: ServerSubtitleCue[] = cues.map((c: any, idx: number) => ({
-        id: c.id || `cue-${idx + 1}`,
-        startTime: Math.max(0, parseFloat(c.startTime) || 0),
-        endTime: Math.max(0.1, parseFloat(c.endTime) || 1),
-        text: (c.text || "").trim()
-      })).filter((c) => c.text.length > 0);
+      const cleanCues: ServerSubtitleCue[] = normalizeServerSubtitleCues(
+        cues.map((c: any, idx: number) => ({
+          id: c.id || `cue-${idx + 1}`,
+          startTime: Math.max(0, parseFloat(c.startTime) || 0),
+          endTime: Math.max(0.1, parseFloat(c.endTime) || 1),
+          text: (c.text || "").trim()
+        }))
+      );
 
       const targetLanguage = language || (source === "transcribe" || label?.includes("_TRN_") ? "de" : "de");
       const newTrack: ServerSubtitleTrack = {
@@ -1850,12 +1897,14 @@ async function startServer() {
         return res.status(400).json({ error: "قائمة مقاطع الترجمة (Cues) غير صالحة" });
       }
 
-      const cleanCues: ServerSubtitleCue[] = cues.map((c: any, idx: number) => ({
-        id: c.id || `cue-${idx + 1}`,
-        startTime: Math.max(0, parseFloat(c.startTime) || 0),
-        endTime: Math.max(0.1, parseFloat(c.endTime) || 1),
-        text: (c.text || "").trim()
-      })).filter((c) => c.text.length > 0);
+      const cleanCues: ServerSubtitleCue[] = normalizeServerSubtitleCues(
+        cues.map((c: any, idx: number) => ({
+          id: c.id || `cue-${idx + 1}`,
+          startTime: Math.max(0, parseFloat(c.startTime) || 0),
+          endTime: Math.max(0.1, parseFloat(c.endTime) || 1),
+          text: (c.text || "").trim()
+        }))
+      );
 
       let bookUpdated = false;
       let updatedBookTrack: any = null;
@@ -2230,12 +2279,14 @@ ${fullText ? `- النص الكامل أو التفريغ المتاح: ${fullTe
         id: "sub-ai-" + Date.now(),
         label: formatSubtitleTrackProtocol("GEM", language || "de"),
         language,
-        cues: parsedCues.map((c, idx) => ({
-          id: `cue-${idx + 1}`,
-          startTime: Math.max(0, parseFloat(c.startTime) || 0),
-          endTime: Math.max(0.1, parseFloat(c.endTime) || (parseFloat(c.startTime) || 0) + 3),
-          text: (c.text || "").trim()
-        })).filter(c => c.text.length > 0),
+        cues: normalizeServerSubtitleCues(
+          parsedCues.map((c, idx) => ({
+            id: `cue-${idx + 1}`,
+            startTime: Math.max(0, parseFloat(c.startTime) || 0),
+            endTime: Math.max(0.1, parseFloat(c.endTime) || (parseFloat(c.startTime) || 0) + 3),
+            text: (c.text || "").trim()
+          }))
+        ),
         source: "ai",
         uploadedAt: new Date().toISOString()
       };
