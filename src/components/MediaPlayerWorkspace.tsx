@@ -1063,6 +1063,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   // Pro Navigation Shortcuts & Sentence Replay States
   const singleSentencePlaybackEndRef = useRef<number | null>(null);
+  const segmentStopRafRef = useRef<number | null>(null);
   const lastJumpedCueRef = useRef<{ id: string; idx: number; startTime: number; endTime: number; jumpedAt: number } | null>(null);
   const [pinnedCueInfo, setPinnedCueInfo] = useState<{ id: string; idx: number; startTime: number; endTime: number; jumpedAt: number } | null>(null);
   const [hudToast, setHudToast] = useState<{ text: string; sub?: string } | null>(null);
@@ -3262,13 +3263,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     el.volume = Math.min(1, Math.max(0, targetMute ? 0 : targetVol > 1 ? 1 : targetVol));
   }, [currentFile]);
 
+  const stopSingleSentenceMonitor = useCallback(() => {
+    if (segmentStopRafRef.current !== null) {
+      cancelAnimationFrame(segmentStopRafRef.current);
+      segmentStopRafRef.current = null;
+    }
+  }, []);
+
   const smoothPause = useCallback((onPaused?: () => void) => {
+    stopSingleSentenceMonitor();
     const el = getMediaElement();
     if (!el) return;
     el.pause();
     setIsPlaying(false);
     if (onPaused) onPaused();
-  }, [currentFile]);
+  }, [currentFile, stopSingleSentenceMonitor]);
 
   const smoothPlay = useCallback(() => {
     const el = getMediaElement();
@@ -3286,7 +3295,35 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
   }, [currentFile, isMuted, volume, voiceClarifier, syncAudioGain]);
 
+  const startSingleSentenceMonitor = useCallback((endTime: number) => {
+    stopSingleSentenceMonitor();
+    singleSentencePlaybackEndRef.current = endTime;
+    const tick = () => {
+      const targetEnd = singleSentencePlaybackEndRef.current;
+      if (targetEnd === null) {
+        segmentStopRafRef.current = null;
+        return;
+      }
+      const el = getMediaElement();
+      if (!el) {
+        segmentStopRafRef.current = null;
+        return;
+      }
+      if (!el.paused && !el.seeking && !isScrubbingRef.current && el.currentTime >= targetEnd) {
+        singleSentencePlaybackEndRef.current = null;
+        segmentStopRafRef.current = null;
+        el.pause();
+        setIsPlaying(false);
+        return;
+      }
+      segmentStopRafRef.current = requestAnimationFrame(tick);
+    };
+    segmentStopRafRef.current = requestAnimationFrame(tick);
+  }, [currentFile, stopSingleSentenceMonitor]);
+
   const togglePlay = useCallback(() => {
+    singleSentencePlaybackEndRef.current = null;
+    stopSingleSentenceMonitor();
     const el = getMediaElement();
     if (!el) return;
     if (!el.paused) {
@@ -3294,7 +3331,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     } else {
       smoothPlay();
     }
-  }, [smoothPause, smoothPlay, currentFile]);
+  }, [smoothPause, smoothPlay, stopSingleSentenceMonitor, currentFile]);
 
   // Instant Seeking Engine for Sentences & Timeline
   const handleSeek = useCallback((newTime: number, preserveCueLock: boolean = false) => {
@@ -4056,11 +4093,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     if (targetCue) {
       seekToCue(targetCue, targetIdx);
-      singleSentencePlaybackEndRef.current = targetCue.endTime;
+      startSingleSentenceMonitor(targetCue.endTime);
       smoothPlay();
       triggerHud("إعادة الجملة الحالية فقط", "R");
     }
-  }, [activeCues, currentTime, resolveCurrentCueIndex, seekToCue, smoothPlay, triggerHud]);
+  }, [activeCues, currentTime, resolveCurrentCueIndex, seekToCue, startSingleSentenceMonitor, smoothPlay, triggerHud]);
 
   // Jump to Previous Sentence (↑ / [)
   const jumpToPreviousSentence = useCallback((keepPlayingState: boolean = true) => {
@@ -4147,7 +4184,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   }, [secondaryCueMap, smoothPause, seekToCue]);
 
   const handlePlayShadowingSegment = useCallback((startTime: number, endTime: number, speed: number = 1.0) => {
-    singleSentencePlaybackEndRef.current = endTime;
     const el = getMediaElement();
     if (el) {
       el.playbackRate = speed;
@@ -4160,8 +4196,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     } else {
       handleSeek(startTime, true);
     }
+    startSingleSentenceMonitor(endTime);
     smoothPlay();
-  }, [getMediaElement, handleSeek, smoothPlay]);
+  }, [getMediaElement, handleSeek, startSingleSentenceMonitor, smoothPlay]);
 
   const handleStopShadowingSegment = useCallback(() => {
     singleSentencePlaybackEndRef.current = null;
@@ -4236,6 +4273,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     el.addEventListener("ended", onEnded);
 
     return () => {
+      stopSingleSentenceMonitor();
       el.removeEventListener("play", onPlay);
       el.removeEventListener("pause", onPause);
       el.removeEventListener("timeupdate", onTimeUpdate);
@@ -4244,7 +4282,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       el.removeEventListener("progress", onProgress);
       el.removeEventListener("ended", onEnded);
     };
-  }, [currentFile, playbackRate, isLooping, volume, isMuted, voiceClarifier, isPlaying, duration, smoothPause, syncAudioGain]);
+  }, [currentFile, playbackRate, isLooping, volume, isMuted, voiceClarifier, isPlaying, duration, smoothPause, stopSingleSentenceMonitor, syncAudioGain]);
 
   // Keyboard Shortcuts (↑/[ = Prev Sentence, ↓/] = Next Sentence, ←/→ = Seek ±5s, R = Replay Sentence Only, Space = Play/Pause)
   useEffect(() => {
@@ -6979,8 +7017,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   originalCueTimesRef.current = null;
                 }}
                 onPreview={(start, end) => {
-                  singleSentencePlaybackEndRef.current = end;
                   handleSeek(start);
+                  startSingleSentenceMonitor(end);
                   smoothPlay();
                   triggerHud("معاينة توقيت المقطع", "▶");
                 }}
@@ -7858,6 +7896,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         <ReviewChatModal
           isOpen={isSentenceChatOpen}
           onClose={() => {
+            if (singleSentencePlaybackEndRef.current !== null) {
+              handleStopShadowingSegment();
+            }
             setIsSentenceChatOpen(false);
             setChatTargetCue(null);
           }}
@@ -7894,13 +7935,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             duration: duration,
             cueStartTime: chatTargetCue.startTime,
             cueEndTime: chatTargetCue.endTime,
-            onPlayMediaSegment: (start) => {
-              const el = getMediaElement();
-              if (el) {
-                el.currentTime = start;
-                el.play().catch(() => {});
-                setIsPlaying(true);
+            onPlayMediaSegment: (start, end) => {
+              const targetEnd =
+                typeof end === "number" && Number.isFinite(end) && end > start
+                  ? end
+                  : chatTargetCue.endTime > start
+                    ? chatTargetCue.endTime
+                    : undefined;
+              handleSeek(start, true);
+              if (targetEnd !== undefined) {
+                startSingleSentenceMonitor(targetEnd);
+              } else {
+                singleSentencePlaybackEndRef.current = null;
+                stopSingleSentenceMonitor();
               }
+              smoothPlay();
             }
           }}
           onPlayPronunciation={(text, lang) => {
