@@ -220,7 +220,7 @@ export async function transcribeFileWithGradio(
     conditionOnPreviousText = true,
     vadFilter = true,
     wordTimestamps = true,
-    minSilenceDurationMs = 2000,
+    minSilenceDurationMs = 500,
     noSpeechThreshold = 0.6,
     compressionRatioThreshold = 2.4,
     logProbThreshold = -1.0,
@@ -619,7 +619,7 @@ export async function processYouTubeLink(
     bestOf = 5,
     temperature = 0.0,
     vadFilter = true,
-    minSilenceDurationMs = 2000,
+    minSilenceDurationMs = 500,
     signal
   } = options;
 

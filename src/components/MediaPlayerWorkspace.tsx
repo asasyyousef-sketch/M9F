@@ -943,7 +943,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   // Subtitle Modals
   const [showSubtitleUploadModal, setShowSubtitleUploadModal] = useState<boolean>(false);
   const [showGradioModal, setShowGradioModal] = useState<boolean>(false);
-  const [gradioInitialMode, setGradioInitialMode] = useState<"youtube" | "current" | "upload">("youtube");
+  const [gradioInitialMode, setGradioInitialMode] = useState<"youtube" | "current" | "upload" | undefined>(undefined);
   const [subtitleUploadMode, setSubtitleUploadMode] = useState<"file" | "paste" | "ai" | "gradio">("gradio");
   const [pastedSubtitleText, setPastedSubtitleText] = useState<string>("");
   const [subtitleTrackLabel, setSubtitleTrackLabel] = useState<string>("");
@@ -7616,7 +7616,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         onToggleDualSubtitles={handleToggleDualSubtitles}
                         onDeleteTrack={(trackId) => handleDeleteSubtitleTrack(trackId)}
                         onOpenUploadModal={() => setShowSubtitleUploadModal(true)}
-                        onOpenGradioModal={() => setShowGradioModal(true)}
+                        onOpenGradioModal={() => {
+                          setGradioInitialMode(currentFile ? "current" : "upload");
+                          setShowGradioModal(true);
+                        }}
                         onOpenTranslateModal={() => setShowTranslateModal(true)}
                         onOpenStyleModal={() => openStyleInSidebar("options")}
                         onDownloadSubtitles={handleDownloadSubtitles}
@@ -7685,7 +7688,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             </div>
                             <div className="flex flex-col sm:flex-row items-center gap-2">
                               <button
-                                onClick={() => setShowGradioModal(true)}
+                                onClick={() => {
+                                  setGradioInitialMode(currentFile ? "current" : "upload");
+                                  setShowGradioModal(true);
+                                }}
                                 className={`px-3.5 py-1.5 rounded-lg text-xs font-black shadow-md transition-all cursor-pointer flex items-center gap-1.5 ${
                                   isSkyTheme
                                     ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
@@ -8454,6 +8460,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               <button
                 onClick={() => {
                   setShowSubtitleUploadModal(false);
+                  setGradioInitialMode(currentFile ? "current" : "upload");
                   setShowGradioModal(true);
                 }}
                 className="py-2 rounded-xl transition-all flex items-center justify-center gap-1 bg-gradient-to-r from-amber-500 to-indigo-600 text-white shadow-xs"
@@ -8809,6 +8816,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       <GradioTranscriberModal
         isOpen={showGradioModal}
         onClose={() => setShowGradioModal(false)}
+        onReopen={() => setShowGradioModal(true)}
         currentFile={currentFile}
         initialMode={gradioInitialMode}
         onOpenStyleModal={() => openStyleInSidebar("gradio")}
@@ -8818,11 +8826,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           setShowGradioModal(false);
           triggerHud("تم حفظ وتشغيل الفيديو بنجاح", "⚡");
         }}
-        onSubtitlesGenerated={async (trackLabel, cues, rawSrt, targetSlot = "primary") => {
-          if (currentFile) {
+        onSubtitlesGenerated={async (trackLabel, cues, rawSrt, targetSlot = "primary", targetFileId) => {
+          const resolvedId = targetFileId || currentFile?.id;
+          if (resolvedId) {
             const isPrimary = targetSlot === "primary";
             await saveSubtitleTrackToServer(
-              currentFile.id,
+              resolvedId,
               trackLabel,
               cues,
               "transcribe",
@@ -8856,7 +8865,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         onToggleDualSubtitles={handleToggleDualSubtitles}
         onDeleteTrack={(trackId) => handleDeleteSubtitleTrack(trackId)}
         onOpenUploadModal={() => setShowSubtitleUploadModal(true)}
-        onOpenGradioModal={() => setShowGradioModal(true)}
+        onOpenGradioModal={() => {
+          setGradioInitialMode(currentFile ? "current" : "upload");
+          setShowGradioModal(true);
+        }}
         onOpenTranslateModal={() => setShowTranslateModal(true)}
         onOpenStyleModal={() => openStyleInSidebar("options")}
         onDownloadSubtitles={handleDownloadSubtitles}
