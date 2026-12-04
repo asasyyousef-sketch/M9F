@@ -285,7 +285,7 @@ export const ShareFolderModal: React.FC<ShareFolderModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
       <div 
-        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden"
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 flex flex-col max-h-[calc(var(--app-vh)*90)] overflow-hidden"
         dir="rtl"
       >
         {/* Header */}
@@ -730,7 +730,7 @@ export const ImportSharedDeckModal: React.FC<ImportSharedDeckModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
       <div 
-        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden"
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 flex flex-col max-h-[calc(var(--app-vh)*90)] overflow-hidden"
         dir="rtl"
       >
         {/* Header */}

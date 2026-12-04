@@ -513,7 +513,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fadeIn">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-3xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-100 animate-scaleUp">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-3xl max-w-3xl w-full max-h-[calc(var(--app-vh)*92)] flex flex-col shadow-2xl overflow-hidden text-slate-100 animate-scaleUp">
         
         {/* MODAL HEADER */}
         <div className="p-4 sm:p-5 border-b border-slate-800 bg-slate-900/90 flex items-center justify-between shrink-0">

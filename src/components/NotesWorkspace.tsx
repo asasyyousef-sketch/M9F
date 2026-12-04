@@ -2297,8 +2297,8 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
   return (
     <main
       id="writings-workspace-root"
-      className={`flex-1 flex flex-col h-screen overflow-hidden bg-slate-100 text-slate-800 ${
-        isFullscreen ? "fixed inset-0 z-50 bg-slate-900" : "relative"
+      className={`flex-1 flex flex-col overflow-hidden bg-slate-100 text-slate-800 ${
+        isFullscreen ? "fixed top-[var(--app-offset-top,0px)] inset-x-0 z-50 bg-slate-900 h-[var(--app-height)] w-full pb-[env(safe-area-inset-bottom)]" : "relative h-full min-h-0"
       }`}
       dir="rtl"
     >
@@ -3229,7 +3229,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
               onClick={() => setShowModelPicker(false)}
             />
             <div
-              className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:inset-x-auto sm:top-24 sm:right-20 bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xl z-50 w-auto sm:w-96 max-w-[calc(100vw-24px)] text-right animate-in fade-in zoom-in-95 font-sans max-h-[85vh] flex flex-col"
+              className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:inset-x-auto sm:top-24 sm:right-20 bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xl z-50 w-auto sm:w-96 max-w-[calc(100vw-24px)] text-right animate-in fade-in zoom-in-95 font-sans max-h-[calc(var(--app-vh)*85)] flex flex-col"
               dir="rtl"
             >
               <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100 shrink-0">
@@ -3970,7 +3970,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
           >
             <div
               id="voice-settings-modal-card"
-              className="bg-white max-w-lg w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-200/80 animate-in zoom-in-95 duration-150"
+              className="bg-white max-w-lg w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-slate-200/80 animate-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
@@ -4250,7 +4250,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
           >
             <div
               id="google-translate-modal-card"
-              className="bg-white max-w-lg w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-200/80 animate-in zoom-in-95 duration-150"
+              className="bg-white max-w-lg w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-slate-200/80 animate-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}

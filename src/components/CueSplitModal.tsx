@@ -899,7 +899,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
         </div>
 
         {/* Pieces List (Minimum 2) */}
-        <div className="space-y-2.5 max-h-[38vh] overflow-y-auto pl-0.5">
+        <div className="space-y-2.5 max-h-[calc(var(--app-vh)*38)] overflow-y-auto pl-0.5">
           {pieces.map((piece, idx) => {
             const palette = PIECE_PALETTE[idx % PIECE_PALETTE.length];
             const isActive = idx === activePieceIndex;

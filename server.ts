@@ -382,6 +382,7 @@ async function startServer() {
   // 🎬 MEDIA PLAYER STORAGE & API ROUTES (Audio & Video)
   // ==========================================
   const MEDIA_DIR = path.join(process.cwd(), "uploads", "media");
+  const MEDIA_COVERS_DIR = path.join(process.cwd(), "uploads", "media_covers");
   const BOOKS_DIR = path.join(process.cwd(), "uploads", "books");
   const MEDIA_META_PATH = path.join(process.cwd(), "media_files.json");
   const MEDIA_FOLDERS_PATH = path.join(process.cwd(), "media_folders.json");
@@ -390,10 +391,27 @@ async function startServer() {
   if (!fs.existsSync(MEDIA_DIR)) {
     fs.mkdirSync(MEDIA_DIR, { recursive: true });
   }
+  if (!fs.existsSync(MEDIA_COVERS_DIR)) {
+    fs.mkdirSync(MEDIA_COVERS_DIR, { recursive: true });
+  }
   if (!fs.existsSync(BOOKS_DIR)) {
     try {
       fs.mkdirSync(BOOKS_DIR, { recursive: true });
     } catch (e) {}
+  }
+
+  function unlinkMediaCoverIfLocal(urlPath?: string) {
+    if (!urlPath || typeof urlPath !== "string") return;
+    const prefix = "/uploads/media_covers/";
+    if (!urlPath.startsWith(prefix)) return;
+    const safeName = path.basename(urlPath.slice(prefix.length).split("?")[0]);
+    if (!safeName) return;
+    const targetPath = path.join(MEDIA_COVERS_DIR, safeName);
+    if (targetPath.startsWith(path.resolve(MEDIA_COVERS_DIR)) && fs.existsSync(targetPath)) {
+      try {
+        fs.unlinkSync(targetPath);
+      } catch (e) {}
+    }
   }
 
   interface ServerSubtitleCue {
@@ -596,10 +614,15 @@ async function startServer() {
     limits: { fileSize: 1024 * 1024 * 1024 } // 1GB max per file
   });
 
-  // Serve static files in /uploads/media
+  // Serve static files in /uploads/media and /uploads/media_covers
   app.use("/uploads/media", express.static(MEDIA_DIR, {
     setHeaders: (res) => {
       res.setHeader("Accept-Ranges", "bytes");
+    }
+  }));
+  app.use("/uploads/media_covers", express.static(MEDIA_COVERS_DIR, {
+    setHeaders: (res) => {
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     }
   }));
 
@@ -688,6 +711,7 @@ async function startServer() {
       }
 
       const targetFile = list[targetIndex];
+      unlinkMediaCoverIfLocal(targetFile.thumbnailUrl);
       list.splice(targetIndex, 1);
       saveMediaMeta(list);
 
@@ -771,6 +795,7 @@ async function startServer() {
       // Direct unlinking of all files from server folder
       let unlinkedCount = 0;
       for (const item of removedFiles) {
+        unlinkMediaCoverIfLocal(item.thumbnailUrl);
         const candidates = [
           item.filename,
           `${item.filename}.part`,
@@ -849,6 +874,199 @@ async function startServer() {
       res.json({ success: true, file: item });
     } catch (e: any) {
       res.status(500).json({ error: e.message || "فشل تعديل الاسم" });
+    }
+  });
+
+  const mediaCoverUploadMulter = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 15 * 1024 * 1024 }
+  });
+
+  // 4.1 Upload & persist custom cover/background image for an audio/media item (media_files.json + books.json)
+  app.post("/api/media/:id(*)/thumbnail", mediaCoverUploadMulter.single("image"), (req, res) => {
+    try {
+      let rawId = req.params.id || (req.params as any)[0] || "";
+      try {
+        rawId = decodeURIComponent(rawId);
+      } catch (e) {}
+      const cleanId = rawId.replace(/^book-media-/, "");
+
+      if (!req.file || !req.file.buffer) {
+        return res.status(400).json({ error: "الرجاء اختيار صورة صالحة" });
+      }
+
+      const allowedExts = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+      let ext = path.extname(req.file.originalname || "").toLowerCase();
+      if (!allowedExts.includes(ext)) {
+        const mime = (req.file.mimetype || "").toLowerCase();
+        if (mime.includes("png")) ext = ".png";
+        else if (mime.includes("webp")) ext = ".webp";
+        else if (mime.includes("gif")) ext = ".gif";
+        else if (mime.includes("jpeg") || mime.includes("jpg")) ext = ".jpg";
+        else ext = ".jpg";
+      }
+
+      if (!fs.existsSync(MEDIA_COVERS_DIR)) {
+        fs.mkdirSync(MEDIA_COVERS_DIR, { recursive: true });
+      }
+
+      const coverFileName = `cover-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+      const coverDiskPath = path.join(MEDIA_COVERS_DIR, coverFileName);
+      fs.writeFileSync(coverDiskPath, req.file.buffer);
+      const nextThumbnailUrl = `/uploads/media_covers/${coverFileName}`;
+
+      const oldUrlsToRemove = new Set<string>();
+      let updatedBook = false;
+      let updatedMediaFile: ServerMediaFile | null = null;
+
+      // 1. Update matching track in books.json if this belongs to an interactive book
+      try {
+        const books = loadBooksJson();
+        for (const b of books) {
+          let bDirty = false;
+          const applyThumb = (m: any) => {
+            const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+            if (
+              m.id === rawId ||
+              m.id === cleanId ||
+              m.fileName === rawId ||
+              m.fileName === cleanId ||
+              m.title === rawId ||
+              m.title === cleanId ||
+              (urlTail && (urlTail === cleanId || urlTail === rawId))
+            ) {
+              if (typeof m.thumbnailUrl === "string" && m.thumbnailUrl !== nextThumbnailUrl) {
+                oldUrlsToRemove.add(m.thumbnailUrl);
+              }
+              m.thumbnailUrl = nextThumbnailUrl;
+              bDirty = true;
+              updatedBook = true;
+            }
+          };
+          if (Array.isArray(b.allMedia)) {
+            for (const m of b.allMedia) applyThumb(m);
+          }
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) {
+                for (const m of p.media) applyThumb(m);
+              }
+            }
+          }
+          if (bDirty) {
+            saveBooksJson(books);
+          }
+        }
+      } catch (bErr) {
+        console.error("Error updating book media thumbnail:", bErr);
+      }
+
+      // 2. Update matching item in media_files.json
+      const list = loadMediaMeta();
+      const item = list.find(
+        (m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId
+      );
+      if (item) {
+        if (typeof item.thumbnailUrl === "string" && item.thumbnailUrl !== nextThumbnailUrl) {
+          oldUrlsToRemove.add(item.thumbnailUrl);
+        }
+        item.thumbnailUrl = nextThumbnailUrl;
+        saveMediaMeta(list);
+        updatedMediaFile = item;
+      }
+
+      if (!item && !updatedBook) {
+        // Fallback: if audio file exists in MEDIA_DIR without a meta entry, or create minimal linkage only if file exists
+        const candidatePath = path.join(MEDIA_DIR, path.basename(cleanId));
+        if (!fs.existsSync(candidatePath)) {
+          unlinkMediaCoverIfLocal(nextThumbnailUrl);
+          return res.status(404).json({ error: "الملف الصوتي غير موجود على السيرفر" });
+        }
+      }
+
+      for (const oldUrl of oldUrlsToRemove) {
+        unlinkMediaCoverIfLocal(oldUrl);
+      }
+
+      res.json({
+        success: true,
+        thumbnailUrl: nextThumbnailUrl,
+        file: updatedMediaFile || { id: rawId, thumbnailUrl: nextThumbnailUrl }
+      });
+    } catch (e: any) {
+      console.error("Error saving media thumbnail:", e);
+      res.status(500).json({ error: e?.message || "فشل حفظ صورة الصوت على السيرفر" });
+    }
+  });
+
+  // 4.2 Delete custom cover/background image from an audio/media item
+  app.delete("/api/media/:id(*)/thumbnail", (req, res) => {
+    try {
+      let rawId = req.params.id || (req.params as any)[0] || "";
+      try {
+        rawId = decodeURIComponent(rawId);
+      } catch (e) {}
+      const cleanId = rawId.replace(/^book-media-/, "");
+
+      const oldUrlsToRemove = new Set<string>();
+
+      try {
+        const books = loadBooksJson();
+        for (const b of books) {
+          let bDirty = false;
+          const clearThumb = (m: any) => {
+            const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+            if (
+              m.id === rawId ||
+              m.id === cleanId ||
+              m.fileName === rawId ||
+              m.fileName === cleanId ||
+              m.title === rawId ||
+              m.title === cleanId ||
+              (urlTail && (urlTail === cleanId || urlTail === rawId))
+            ) {
+              if (typeof m.thumbnailUrl === "string") {
+                oldUrlsToRemove.add(m.thumbnailUrl);
+                delete m.thumbnailUrl;
+                bDirty = true;
+              }
+            }
+          };
+          if (Array.isArray(b.allMedia)) {
+            for (const m of b.allMedia) clearThumb(m);
+          }
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) {
+                for (const m of p.media) clearThumb(m);
+              }
+            }
+          }
+          if (bDirty) {
+            saveBooksJson(books);
+          }
+        }
+      } catch (bErr) {
+        console.error("Error clearing book media thumbnail:", bErr);
+      }
+
+      const list = loadMediaMeta();
+      const item = list.find(
+        (m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId
+      );
+      if (item && typeof item.thumbnailUrl === "string") {
+        oldUrlsToRemove.add(item.thumbnailUrl);
+        delete item.thumbnailUrl;
+        saveMediaMeta(list);
+      }
+
+      for (const oldUrl of oldUrlsToRemove) {
+        unlinkMediaCoverIfLocal(oldUrl);
+      }
+
+      res.json({ success: true });
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message || "فشل حذف صورة الصوت من السيرفر" });
     }
   });
 

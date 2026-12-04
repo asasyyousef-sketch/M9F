@@ -1267,7 +1267,7 @@ export const LivePiperSandboxModal: React.FC<LivePiperSandboxModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[130] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-slate-900/60 backdrop-blur-md animate-fade-in" dir="rtl">
-      <div className="bg-white w-full max-w-7xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] border border-slate-200">
+      <div className="bg-white w-full max-w-7xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*94)] border border-slate-200">
         {/* MODAL HEADER */}
         <header className="px-6 py-4 bg-gradient-to-r from-slate-900 via-slate-800 to-blue-950 text-white flex items-center justify-between shrink-0 shadow-md">
           <div className="flex items-center gap-3">

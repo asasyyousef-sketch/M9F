@@ -1586,9 +1586,9 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
                                 file.type === "video" ? "bg-slate-900" : "bg-purple-600"
                               }`}
                             >
-                              {file.type === "video" && videoThumb ? (
+                              {(file.type === "video" && videoThumb) || (file.type === "audio" && file.thumbnailUrl) ? (
                                 <img
-                                  src={videoThumb}
+                                  src={file.type === "video" ? videoThumb : file.thumbnailUrl}
                                   alt={file.title}
                                   className="w-full h-full object-cover"
                                   referrerPolicy="no-referrer"
@@ -1881,9 +1881,9 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
 
                     {/* Media Card Thumbnail Banner with Video Snapshot or Waveform */}
                     <div className="w-full h-28 bg-slate-900 rounded-lg flex items-center justify-center mb-2.5 relative overflow-hidden group-hover:opacity-95 transition-all border border-slate-200/60">
-                      {file.type === "video" && videoThumb ? (
+                      {(file.type === "video" && videoThumb) || (file.type === "audio" && file.thumbnailUrl) ? (
                         <img
-                          src={videoThumb}
+                          src={file.type === "video" ? videoThumb : file.thumbnailUrl}
                           alt={file.title}
                           className="w-full h-full object-cover"
                           referrerPolicy="no-referrer"

@@ -6203,7 +6203,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-slate-950 text-slate-100 w-screen h-dvh flex flex-col overflow-hidden"
+      className="fixed top-[var(--app-offset-top,0px)] inset-x-0 z-[100] bg-slate-950 text-slate-100 w-full h-[var(--app-height)] max-h-[var(--app-height)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden"
       dir="rtl"
     >
       {/* Slim Pro Studio Header */}
@@ -8604,7 +8604,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           }}
         >
           <div
-            className="w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-4xl max-h-[calc(var(--app-vh)*92)] bg-slate-900 border border-slate-700/90 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -8791,7 +8791,7 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
                   <span>جاري الترجمة والبحث عن أكثر من 100 صورة مطابقة للضوابط...</span>
                 </div>
               ) : smartSearchResults.length > 0 ? (
-                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-[52vh] overflow-y-auto pr-1">
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-[calc(var(--app-vh)*52)] overflow-y-auto pr-1">
                   {smartSearchResults.map((hit) => {
                     const isLoadingThis = selectingSearchImageId === hit.id;
                     return (

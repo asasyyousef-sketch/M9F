@@ -816,6 +816,7 @@ export interface BookPageMedia {
   type: "audio" | "video";
   fileName: string;
   url?: string;
+  thumbnailUrl?: string;
   blob?: Blob;
   pageNumber?: number;
   subtitles?: MediaSubtitleTrack[];

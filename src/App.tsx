@@ -1447,7 +1447,7 @@ function MainStudyApp() {
 
   if (isAuthLoading) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-900 text-white" dir="rtl">
+      <div className="h-[var(--app-height)] w-full flex flex-col items-center justify-center bg-slate-900 text-white" dir="rtl">
         <div className="flex flex-col items-center gap-4">
           <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm font-bold text-slate-300">جاري التحقق من الحساب...</p>
@@ -1461,7 +1461,7 @@ function MainStudyApp() {
   }
 
   return (
-    <div className="h-dvh w-screen flex flex-col overflow-hidden bg-surface text-on-surface" dir="rtl">
+    <div className="h-[var(--app-height)] max-h-[var(--app-height)] w-full flex flex-col overflow-hidden bg-surface text-on-surface md:pb-[env(safe-area-inset-bottom)]" dir="rtl">
       {/* 1. Main Body Split Workspace */}
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* Left Drawer (Arabic Right-aligned Sidebar) */}

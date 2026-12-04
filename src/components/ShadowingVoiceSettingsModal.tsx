@@ -803,7 +803,7 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl shadow-indigo-950/40 overflow-hidden">
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl max-h-[calc(var(--app-vh)*92)] flex flex-col shadow-2xl shadow-indigo-950/40 overflow-hidden">
         {/* ========================================================================= */}
         {/* MODAL HEADER */}
         {/* ========================================================================= */}

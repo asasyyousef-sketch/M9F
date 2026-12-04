@@ -563,7 +563,7 @@ const PersonaMessageCard: React.FC<{
           onClick={() => setShowFullScreenImage(null)}
         >
           <div 
-            className="relative max-w-4xl w-full max-h-[92vh] overflow-hidden rounded-3xl shadow-2xl border border-white/20 flex flex-col items-center bg-slate-900 cursor-pointer"
+            className="relative max-w-4xl w-full max-h-[calc(var(--app-vh)*92)] overflow-hidden rounded-3xl shadow-2xl border border-white/20 flex flex-col items-center bg-slate-900 cursor-pointer"
             onClick={(e) => e.stopPropagation()}
             onTouchStart={handleFsTouchStart}
             onTouchMove={handleFsTouchMove}
@@ -573,7 +573,7 @@ const PersonaMessageCard: React.FC<{
             onMouseUp={handleFsMouseUp}
             onMouseLeave={() => { isFsDragging.current = false; fsMouseStartX.current = null; }}
           >
-            <div className="relative w-full h-[80vh] flex items-center justify-center overflow-hidden">
+            <div className="relative w-full h-[calc(var(--app-vh)*80)] flex items-center justify-center overflow-hidden">
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.img 
                   key={currentImgIndex}
@@ -583,7 +583,7 @@ const PersonaMessageCard: React.FC<{
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.94 }}
                   transition={{ duration: 0.28, ease: "easeOut" }}
-                  className="max-w-full max-h-[80vh] object-contain pointer-events-none select-none p-2 absolute" 
+                  className="max-w-full max-h-[calc(var(--app-vh)*80)] object-contain pointer-events-none select-none p-2 absolute" 
                 />
               </AnimatePresence>
             </div>
@@ -1559,7 +1559,7 @@ const StickyExerciseHeaderBar: React.FC<{
 
         {/* Dropdown Tray: Sentences & Steps + Info Button */}
         {isExpanded && (
-          <div className="p-3.5 bg-white border-t border-slate-200 max-h-[70vh] overflow-y-auto space-y-3 shadow-sm">
+          <div className="p-3.5 bg-white border-t border-slate-200 max-h-[calc(var(--app-vh)*70)] overflow-y-auto space-y-3 shadow-sm">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <span className="text-xs sm:text-sm font-bold text-slate-900">قائمة خطوات التمرين</span>
               <button
@@ -1582,7 +1582,7 @@ const StickyExerciseHeaderBar: React.FC<{
       {/* Exercise Info Modal (Clean Light Surface) */}
       {showInfoModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans text-right" dir="rtl">
-          <div className="relative max-w-2xl w-full bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="relative max-w-2xl w-full bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)]">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 bg-white border-b border-slate-100 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -4383,7 +4383,7 @@ ${personaInstruction}
           dir="rtl"
         >
           <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[90vh] flex flex-col"
+            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -4578,7 +4578,7 @@ ${personaInstruction}
           dir="rtl"
         >
           <div 
-            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[90vh] flex flex-col"
+            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -4686,7 +4686,7 @@ ${personaInstruction}
           dir="rtl"
         >
           <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[90vh] overflow-y-auto"
+            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -4816,7 +4816,7 @@ ${personaInstruction}
           dir="rtl"
         >
           <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[85vh] flex flex-col"
+            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*85)] flex flex-col"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -4923,7 +4923,7 @@ ${personaInstruction}
           dir="rtl"
         >
           <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[90vh] overflow-y-auto"
+            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -5035,7 +5035,7 @@ ${personaInstruction}
           dir="rtl"
         >
           <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[90vh] overflow-y-auto"
+            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -5144,7 +5144,7 @@ ${personaInstruction}
           dir="rtl"
         >
           <div
-            className="bg-white w-full sm:max-w-lg max-h-[85vh] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 flex flex-col text-right font-sans animate-slide-up"
+            className="bg-white w-full sm:max-w-lg max-h-[calc(var(--app-vh)*85)] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 flex flex-col text-right font-sans animate-slide-up"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -5343,7 +5343,7 @@ ${personaInstruction}
           dir="rtl"
         >
           <div 
-            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[90vh] flex flex-col"
+            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -5560,7 +5560,7 @@ ${personaInstruction}
           className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
           dir="rtl"
         >
-          <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-100 animate-slide-up sm:animate-scale-up">
+          <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-slate-100 animate-slide-up sm:animate-scale-up">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3">
@@ -5802,7 +5802,7 @@ ${personaInstruction}
       {/* 5. CHAT & VOICE SETTINGS MODAL */}
       {showSettingsModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" dir="rtl">
-          <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden space-y-0 flex flex-col max-h-[90vh]">
+          <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden space-y-0 flex flex-col max-h-[calc(var(--app-vh)*90)]">
             {/* Modal Header */}
             <div className="px-6 py-4 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
@@ -6121,7 +6121,7 @@ ${personaInstruction}
       {/* 5. PERSONA SELECTION & CUSTOM PERSONA MODAL */}
       {showPersonaModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in" dir="rtl">
-          <div className="bg-white max-w-2xl w-full rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[88vh] border border-slate-100">
+          <div className="bg-white max-w-2xl w-full rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*92)] sm:max-h-[calc(var(--app-vh)*88)] border border-slate-100">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-3">
@@ -6870,7 +6870,7 @@ ${personaInstruction}
             dir="rtl"
           >
             <div 
-              className="bg-white w-full sm:max-w-xl max-h-[90vh] rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 flex flex-col text-right font-sans animate-slide-up overflow-hidden"
+              className="bg-white w-full sm:max-w-xl max-h-[calc(var(--app-vh)*90)] rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 flex flex-col text-right font-sans animate-slide-up overflow-hidden"
               onClick={(e) => e.stopPropagation()}
               dir="rtl"
             >

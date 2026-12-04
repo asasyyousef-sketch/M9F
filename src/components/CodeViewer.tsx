@@ -306,7 +306,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
     <div
       className={`flex flex-col bg-[#111625] text-slate-100 rounded-2xl border border-slate-800/85 overflow-hidden transition-all duration-300 ${
         isFullscreen
-          ? "w-full h-full max-w-6xl max-h-[85vh] shadow-2xl border-slate-700"
+          ? "w-full h-full max-w-6xl max-h-[calc(var(--app-vh)*85)] shadow-2xl border-slate-700"
           : "relative w-full shadow-elevation-1"
       }`}
       dir="ltr"
@@ -475,7 +475,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
       {/* Main Content Area */}
       <div
         className={`flex-1 overflow-y-auto p-3 font-mono text-[10px] leading-relaxed transition-all duration-150 ${
-          isFullscreen ? "h-[calc(100vh-280px)] min-h-[400px]" : compactHeight
+          isFullscreen ? "h-[calc(var(--app-height)-280px)] min-h-[400px]" : compactHeight
         }`}
         ref={codePreRef}
       >

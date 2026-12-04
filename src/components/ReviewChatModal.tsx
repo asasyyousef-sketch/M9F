@@ -2244,7 +2244,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             </button>
 
             <div
-              className="w-full max-w-4xl h-[88vh] flex flex-col items-center justify-between gap-4 select-none pointer-events-none"
+              className="w-full max-w-4xl h-[calc(var(--app-vh)*88)] flex flex-col items-center justify-between gap-4 select-none pointer-events-none"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="relative flex-1 min-h-0 w-full flex items-center justify-center pointer-events-none">
@@ -2263,7 +2263,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           handleLightboxImageError(imgUrl);
                         }
                       }}
-                      className={`absolute max-h-[72vh] max-w-full object-contain rounded-2xl drop-shadow-[0_20px_35px_rgba(0,0,0,0.85)] pointer-events-none transition-opacity duration-200 ${
+                      className={`absolute max-h-[calc(var(--app-vh)*72)] max-w-full object-contain rounded-2xl drop-shadow-[0_20px_35px_rgba(0,0,0,0.85)] pointer-events-none transition-opacity duration-200 ${
                         idx === (activeLightbox.currentIndex ?? 0) ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
                       }`}
                     />
@@ -2320,7 +2320,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={enableChatAnimations ? { opacity: 0, scale: 0.96, y: 12 } : undefined}
         transition={enableChatAnimations ? { duration: 0.18, ease: "easeOut" } : { duration: 0 }}
-        className={`w-full max-w-2xl h-[94dvh] sm:h-[90vh] max-h-[860px] rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
+        className={`w-full max-w-2xl h-[calc(var(--app-vh)*94)] sm:h-[calc(var(--app-vh)*90)] max-h-[860px] rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
           isDarkChat
             ? "bg-[#121417] border-white/[0.08] text-[#F3F4F6]"
             : "bg-white border-slate-200/90 text-slate-900"
@@ -3096,7 +3096,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ scale: 1, opacity: 1, y: 0 }}
                 exit={enableChatAnimations ? { scale: 0.95, opacity: 0, y: 10 } : undefined}
                 transition={enableChatAnimations ? undefined : { duration: 0 }}
-                className={`border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[85vh] ${
+                className={`border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*85)] ${
                   isDarkChat
                     ? "bg-[#1B1E23] border-white/[0.1] text-slate-100"
                     : "bg-white border-slate-200 text-slate-900"

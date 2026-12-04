@@ -496,6 +496,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     mimeType: mediaInfo.type === "video" ? "video/mp4" : "audio/mpeg",
     type: mediaInfo.type || "audio",
     url: mediaInfo.url || "",
+    thumbnailUrl: mediaInfo.thumbnailUrl,
     uploadedAt: mediaInfo.uploadedAt || new Date().toISOString(),
     subtitles: mediaInfo.subtitles || [],
     bookContext: mediaInfo.bookContext
@@ -811,15 +812,115 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     window.addEventListener("resize", updateViewportDimensions);
     window.addEventListener("orientationchange", updateViewportDimensions);
     document.addEventListener("fullscreenchange", updateViewportDimensions);
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener("resize", updateViewportDimensions);
+    }
     return () => {
       window.removeEventListener("resize", updateViewportDimensions);
       window.removeEventListener("orientationchange", updateViewportDimensions);
       document.removeEventListener("fullscreenchange", updateViewportDimensions);
+      if (vv) {
+        vv.removeEventListener("resize", updateViewportDimensions);
+      }
     };
   }, [updateViewportDimensions]);
 
   // Is viewport taller than it is wide (vertical portrait)?
   const isPortraitViewport = viewportDimensions.width < viewportDimensions.height;
+  // Side-by-side split only on landscape/wide viewports (iPad portrait stays stacked cleanly)
+  const isHorizontalSplit = !isFullscreen && !isPortraitViewport && viewportDimensions.width >= 640;
+
+  // Resizable splitter between Video/Audio section and Sentences/Transcript section
+  const [splitMediaRatio, setSplitMediaRatio] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = parseFloat(localStorage.getItem("media_player_split_vertical_ratio") || "");
+        if (!Number.isNaN(saved) && saved >= 20 && saved <= 76) return saved;
+      } catch {}
+    }
+    return 46;
+  });
+  const [splitPanelWidth, setSplitPanelWidth] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = parseFloat(localStorage.getItem("media_player_split_horizontal_width") || "");
+        if (!Number.isNaN(saved) && saved >= 240 && saved <= 640) return saved;
+      } catch {}
+    }
+    return 360;
+  });
+  const [isResizingSplit, setIsResizingSplit] = useState<boolean>(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleSplitPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isFullscreen || !showTranscriptPanel) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const containerEl = splitContainerRef.current;
+      if (!containerEl) return;
+
+      setIsResizingSplit(true);
+      let latestRatio = splitMediaRatio;
+      let latestWidth = splitPanelWidth;
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const rect = containerEl.getBoundingClientRect();
+        if (rect.height <= 0 || rect.width <= 0) return;
+
+        if (isHorizontalSplit) {
+          const isRtl = window.getComputedStyle(containerEl).direction === "rtl";
+          const rawPanelWidth = isRtl
+            ? moveEvent.clientX - rect.left
+            : rect.right - moveEvent.clientX;
+          const maxAllowed = Math.max(260, Math.min(640, Math.round(rect.width * 0.65)));
+          const clampedWidth = Math.round(Math.max(240, Math.min(maxAllowed, rawPanelWidth)));
+          latestWidth = clampedWidth;
+          setSplitPanelWidth(clampedWidth);
+        } else {
+          const rawRatio = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+          const clampedRatio = Math.round(Math.max(20, Math.min(76, rawRatio)) * 10) / 10;
+          latestRatio = clampedRatio;
+          setSplitMediaRatio(clampedRatio);
+        }
+      };
+
+      const onPointerUp = () => {
+        setIsResizingSplit(false);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
+        try {
+          if (isHorizontalSplit) {
+            localStorage.setItem("media_player_split_horizontal_width", String(latestWidth));
+          } else {
+            localStorage.setItem("media_player_split_vertical_ratio", String(latestRatio));
+          }
+        } catch {}
+      };
+
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+    },
+    [isFullscreen, showTranscriptPanel, isHorizontalSplit, splitMediaRatio, splitPanelWidth]
+  );
+
+  const handleResetSplitSize = useCallback(() => {
+    if (isHorizontalSplit) {
+      setSplitPanelWidth(360);
+      try {
+        localStorage.setItem("media_player_split_horizontal_width", "360");
+      } catch {}
+    } else {
+      setSplitMediaRatio(46);
+      try {
+        localStorage.setItem("media_player_split_vertical_ratio", "46");
+      } catch {}
+    }
+  }, [isHorizontalSplit]);
+
   // Mandatory horizontal mode whenever in fullscreen on portrait viewport (unless user manually cycles to 0deg vertical)
   const shouldRotateLandscape =
     isFullscreen && isPortraitViewport && forceLandscapeInPortrait && landscapeRotationAngle !== 0;
@@ -1385,6 +1486,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   useEffect(() => {
     if (!currentFile || currentFile.type !== "audio") return;
+    if (currentFile.thumbnailUrl) return;
     const key = getAudioBgStorageKey(currentFile);
     if (!key) return;
     setAudioBgMap((prev) => {
@@ -1427,12 +1529,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         const rawUrl = typeof reader.result === "string" ? reader.result : "";
         if (!rawUrl) return;
         const img = new Image();
-        img.onload = () => {
+        img.onload = async () => {
           const maxDim = 1440;
           const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
           const tw = Math.max(1, Math.round(img.naturalWidth * scale));
           const th = Math.max(1, Math.round(img.naturalHeight * scale));
           let finalDataUrl = rawUrl;
+          let uploadBlob: Blob = file;
+
           try {
             const canvas = document.createElement("canvas");
             canvas.width = tw;
@@ -1440,10 +1544,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             const cctx = canvas.getContext("2d");
             if (cctx) {
               cctx.drawImage(img, 0, 0, tw, th);
-              finalDataUrl = canvas.toDataURL("image/jpeg", 0.84);
+              finalDataUrl = canvas.toDataURL("image/jpeg", 0.86);
+              const compressedBlob = await new Promise<Blob | null>((resolve) =>
+                canvas.toBlob((b) => resolve(b), "image/jpeg", 0.86)
+              );
+              if (compressedBlob) {
+                uploadBlob = compressedBlob;
+              }
             }
           } catch {}
 
+          // Optimistic instant local preview
           setAudioBgMap((prev) => ({ ...prev, [activeMedia.id]: finalDataUrl }));
           const storageKey = getAudioBgStorageKey(activeMedia);
           if (storageKey) {
@@ -1451,15 +1562,48 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               localStorage.setItem(storageKey, finalDataUrl);
             } catch {}
           }
+
+          // Persist permanently to server (media_files.json & books.json)
+          try {
+            const formData = new FormData();
+            formData.append("image", uploadBlob, file.name || "audio-cover.jpg");
+            const res = await apiFetch(`/api/media/${encodeURIComponent(activeMedia.id)}/thumbnail`, {
+              method: "POST",
+              body: formData
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.thumbnailUrl) {
+              const serverThumbUrl = String(data.thumbnailUrl);
+              setAudioBgMap((prev) => ({ ...prev, [activeMedia.id]: serverThumbUrl }));
+              setFiles((prev) =>
+                prev.map((m) => (m.id === activeMedia.id ? { ...m, thumbnailUrl: serverThumbUrl } : m))
+              );
+              setCurrentFile((prev) =>
+                prev && prev.id === activeMedia.id ? { ...prev, thumbnailUrl: serverThumbUrl } : prev
+              );
+              if (storageKey) {
+                try {
+                  localStorage.setItem(storageKey, serverThumbUrl);
+                } catch {}
+              }
+              setSuccessMsg("تم حفظ صورة الصوت على السيرفر بنجاح 🖼️");
+              triggerHud("تم حفظ صورة الصوت على السيرفر ✓", "🖼️");
+            } else {
+              setErrorMsg(data?.error || "تعذر حفظ الصورة على السيرفر");
+            }
+          } catch (uploadErr) {
+            console.error("Failed to upload audio cover to server:", uploadErr);
+            setErrorMsg("تعذر الاتصال بالسيرفر لحفظ صورة الصوت");
+          }
         };
         img.src = rawUrl;
       };
       reader.readAsDataURL(file);
     },
-    [getAudioBgStorageKey]
+    [apiFetch, getAudioBgStorageKey, triggerHud]
   );
 
-  const handleRemoveAudioBg = useCallback(() => {
+  const handleRemoveAudioBg = useCallback(async () => {
     const activeMedia = currentFileRef.current;
     if (!activeMedia) return;
     setAudioBgMap((prev) => {
@@ -1467,6 +1611,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       delete next[activeMedia.id];
       return next;
     });
+    setFiles((prev) =>
+      prev.map((m) => (m.id === activeMedia.id ? { ...m, thumbnailUrl: undefined } : m))
+    );
+    setCurrentFile((prev) =>
+      prev && prev.id === activeMedia.id ? { ...prev, thumbnailUrl: undefined } : prev
+    );
     const storageKey = getAudioBgStorageKey(activeMedia);
     if (storageKey) {
       try {
@@ -1474,9 +1624,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       } catch {}
     }
     setAudioStageContextMenu(null);
-  }, [getAudioBgStorageKey]);
 
-  const currentAudioBgUrl = currentFile?.type === "audio" ? audioBgMap[currentFile.id] || "" : "";
+    try {
+      await apiFetch(`/api/media/${encodeURIComponent(activeMedia.id)}/thumbnail`, {
+        method: "DELETE"
+      });
+      triggerHud("تمت إزالة صورة الصوت ✓", "🗑️");
+    } catch (err) {
+      console.error("Failed to remove audio cover from server:", err);
+    }
+  }, [apiFetch, getAudioBgStorageKey, triggerHud]);
+
+  const currentAudioBgUrl =
+    currentFile?.type === "audio" ? audioBgMap[currentFile.id] || currentFile.thumbnailUrl || "" : "";
 
   // Fetch folders and mapping from server
   const fetchMediaFolders = useCallback(async () => {
@@ -1667,6 +1827,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (existing) {
       const merged: MediaFile = {
         ...existing,
+        thumbnailUrl: mediaInfo.thumbnailUrl || existing.thumbnailUrl,
         bookContext: mediaInfo.bookContext || existing.bookContext,
         subtitles: (mediaInfo.subtitles && mediaInfo.subtitles.length > 0) ? mediaInfo.subtitles : existing.subtitles
       };
@@ -5089,7 +5250,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   return (
     <div
-      className={`flex-1 flex flex-col h-full overflow-hidden ${
+      className={`flex-1 flex flex-col h-full min-h-0 overflow-hidden ${
         isPlayerOpen && currentFile && isSkyTheme
           ? isSkyMinimal
             ? "bg-[#121316] text-slate-100 font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
@@ -5307,7 +5468,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       )}
 
       {/* Main Workspace Body */}
-      <div className={`flex-1 overflow-y-auto ${isPlayerOpen && currentFile ? "p-3 sm:p-6 space-y-5" : "flex flex-col p-0"}`}>
+      <div className={`flex-1 min-h-0 overflow-y-auto ${isPlayerOpen && currentFile ? "p-3 sm:p-6 space-y-5" : "flex flex-col p-0"}`}>
         {/* Real-time Upload Progress Banner when Player is active */}
         {uploading && currentFile && (
           <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white rounded-2xl p-3.5 shadow-lg border border-blue-400/30 animate-fadeIn">
@@ -5386,13 +5547,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             ref={playerSectionRef}
             className={
               isFullscreen
-                ? "fixed inset-0 z-[9999] bg-black flex flex-col h-screen w-screen p-0 m-0 overflow-hidden text-white select-none"
+                ? "fixed inset-0 z-[9999] bg-black flex flex-col w-full h-full max-h-[100dvh] p-0 m-0 overflow-hidden text-white select-none"
                 : isImmersiveMode
                 ? isSkyTheme
                   ? isSkyMinimal
-                    ? "fixed inset-0 z-50 bg-[#121316] flex flex-col h-screen w-screen px-3 sm:px-5 pt-2 pb-3 overflow-hidden text-white"
-                    : "fixed inset-0 z-50 bg-[#101215] flex flex-col h-screen w-screen px-2.5 sm:px-4 pt-2 pb-3 overflow-hidden text-white"
-                  : "fixed inset-0 z-50 bg-slate-950 flex flex-col h-screen w-screen p-2 sm:p-3 overflow-hidden text-white"
+                    ? "fixed inset-0 z-50 bg-[#121316] flex flex-col w-full h-full max-h-[100dvh] px-3 sm:px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] overflow-hidden text-white"
+                    : "fixed inset-0 z-50 bg-[#101215] flex flex-col w-full h-full max-h-[100dvh] px-2.5 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] overflow-hidden text-white"
+                  : "fixed inset-0 z-50 bg-slate-950 flex flex-col w-full h-full max-h-[100dvh] p-2 sm:p-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] overflow-hidden text-white"
                 : isSkyTheme
                 ? isSkyMinimal
                   ? "bg-[#121316] rounded-2xl p-2.5 sm:p-4 text-white overflow-hidden"
@@ -5676,8 +5837,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               </div>
             )}
 
-            {/* Split Grid / Flex: Player View + Transcript Panel (Zero excessive gap) */}
+            {/* Split Grid / Flex: Player View + Interactive Resizable Divider + Transcript Panel */}
             <div
+              ref={splitContainerRef}
               style={
                 shouldRotateLandscape
                   ? {
@@ -5700,17 +5862,26 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     ? "flex flex-col relative w-full h-full"
                     : "flex-1 w-full h-full relative overflow-hidden flex flex-col"
                   : isImmersiveMode
-                  ? `flex-1 flex flex-col md:flex-row landscape:flex-row overflow-hidden ${isSkyTheme ? "gap-3" : "gap-2"} min-h-0 relative`
+                  ? `flex-1 flex ${isHorizontalSplit ? "flex-row" : "flex-col"} overflow-hidden ${
+                      showTranscriptPanel ? "gap-0" : isSkyTheme ? "gap-3" : "gap-2"
+                    } min-h-0 relative ${isResizingSplit ? "select-none" : ""}`
                   : `grid grid-cols-1 lg:grid-cols-12 ${isSkyTheme ? "gap-3" : "gap-2"}`
               }
             >
               {/* Media Player Column */}
               <div
+                style={
+                  isImmersiveMode && !isFullscreen && showTranscriptPanel && !isHorizontalSplit
+                    ? { flex: `0 0 ${splitMediaRatio}%` }
+                    : undefined
+                }
                 className={
                   isFullscreen
                     ? "w-full h-full relative flex flex-col min-w-0 min-h-0"
                     : isImmersiveMode
-                    ? "flex-1 flex flex-col min-w-0 min-h-0 gap-2 justify-between"
+                    ? `${
+                        showTranscriptPanel && !isHorizontalSplit ? "" : "flex-1"
+                      } flex flex-col min-w-0 min-h-0 gap-2 justify-between overflow-hidden`
                     : `${showTranscriptPanel ? "lg:col-span-7 xl:col-span-8" : "lg:col-span-12"} flex flex-col gap-2`
                 }
               >
@@ -6410,10 +6581,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       ref={videoRef}
                       src={resolveMediaStreamUrl(currentFile)}
                       className={
-                        isFullscreen
-                          ? "w-full h-full object-contain pointer-events-none"
-                          : isImmersiveMode
-                          ? "w-full h-full object-contain pointer-events-none"
+                        isFullscreen || isImmersiveMode
+                          ? "absolute inset-0 w-full h-full object-contain pointer-events-none"
                           : "w-full max-h-[500px] object-contain pointer-events-none"
                       }
                       preload="metadata"
@@ -6422,9 +6591,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   ) : (
                     /* Audio Aesthetic Stage */
                     <div
-                      className={`w-full ${
-                        isImmersiveMode ? "h-full" : "aspect-video max-h-[440px]"
-                      } flex flex-col items-center justify-center relative overflow-hidden ${
+                      className={`${
+                        isImmersiveMode ? "absolute inset-0" : "relative w-full aspect-video max-h-[440px]"
+                      } flex flex-col items-center justify-center overflow-hidden ${
                         currentAudioBgUrl
                           ? isSkyTheme ? "bg-[#14171B]" : "bg-black"
                           : isSkyTheme
@@ -6591,8 +6760,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             : "opacity-0 translate-y-8 pointer-events-none"
                         }`
                       : isSkyTheme
-                      ? "bg-transparent px-1 pt-1 pb-1 space-y-2"
-                      : `bg-slate-850 bg-slate-900/95 border border-slate-700/80 rounded-lg shadow-lg ${
+                      ? "bg-transparent px-1 pt-1 pb-0.5 space-y-1.5 shrink-0"
+                      : `bg-slate-850 bg-slate-900/95 border border-slate-700/80 rounded-lg shadow-lg shrink-0 ${
                           isImmersiveMode ? "p-2.5 space-y-2" : "p-2.5 sm:p-3 space-y-2"
                         }`
                   }
@@ -7172,19 +7341,66 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 </div>
               </div>
 
+              {/* Interactive Middle Resizable Divider Handle (Between Media Section & Transcript Sentences) */}
+              {isImmersiveMode && !isFullscreen && showTranscriptPanel && (
+                <div
+                  role="separator"
+                  aria-orientation={isHorizontalSplit ? "vertical" : "horizontal"}
+                  onPointerDown={handleSplitPointerDown}
+                  onDoubleClick={handleResetSplitSize}
+                  title="اسحب للتحكم بحجم قسم الفيديو والجمل • نقرتان لإعادة الضبط"
+                  className={
+                    isHorizontalSplit
+                      ? "w-3.5 shrink-0 self-stretch flex items-center justify-center cursor-col-resize touch-none select-none group z-20"
+                      : "h-4 shrink-0 w-full flex items-center justify-center cursor-row-resize touch-none select-none group z-20"
+                  }
+                >
+                  <div
+                    className={`rounded-full transition-all duration-150 ${
+                      isHorizontalSplit
+                        ? isResizingSplit
+                          ? "w-1 h-16"
+                          : "w-1 h-10 group-hover:h-14"
+                        : isResizingSplit
+                        ? "h-1 w-16"
+                        : "h-1 w-12 group-hover:w-16"
+                    } ${
+                      isSkyTheme
+                        ? isResizingSplit
+                          ? "bg-[#5EC6F2] shadow-[0_0_8px_rgba(94,198,242,0.55)]"
+                          : "bg-white/20 group-hover:bg-[#5EC6F2]/85"
+                        : isResizingSplit
+                        ? "bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.55)]"
+                        : "bg-slate-600/80 group-hover:bg-blue-400"
+                    }`}
+                  />
+                </div>
+              )}
+
               {/* ======================================================== */}
               {/* SIDE PANEL: TRANSCRIPT (SENTENCES) & SUBTITLE STYLE STUDIO */}
               {/* Only shown when not in fullscreen mode as requested */}
               {/* ======================================================== */}
               {!isFullscreen && showTranscriptPanel && (
                 <div
+                  style={
+                    isImmersiveMode && isHorizontalSplit
+                      ? { width: `${splitPanelWidth}px`, maxWidth: "65%" }
+                      : undefined
+                  }
                   className={
                     isImmersiveMode
-                      ? isSkyTheme
+                      ? isHorizontalSplit
+                        ? isSkyTheme
+                          ? isSkyMinimal
+                            ? "shrink-0 self-stretch min-h-0 bg-transparent flex flex-col overflow-hidden"
+                            : "shrink-0 self-stretch min-h-0 bg-[#181B20] border border-white/[0.07] rounded-2xl flex flex-col overflow-hidden"
+                          : "shrink-0 self-stretch min-h-0 bg-slate-800/90 border border-slate-700/90 rounded-lg flex flex-col overflow-hidden shadow-lg"
+                        : isSkyTheme
                         ? isSkyMinimal
-                          ? "w-full flex-1 min-h-0 md:h-full landscape:h-full md:w-80 lg:w-96 landscape:w-80 lg:landscape:w-96 flex-shrink-0 bg-transparent flex flex-col overflow-hidden"
-                          : "w-full flex-1 min-h-0 md:h-full landscape:h-full md:w-80 lg:w-96 landscape:w-80 lg:landscape:w-96 flex-shrink-0 bg-[#181B20] border border-white/[0.07] rounded-2xl flex flex-col overflow-hidden"
-                        : "w-full h-[40vh] sm:h-[44vh] md:h-full landscape:h-full md:w-80 lg:w-96 landscape:w-80 lg:landscape:w-96 flex-shrink-0 bg-slate-800/90 border border-slate-700/90 rounded-lg flex flex-col overflow-hidden shadow-lg"
+                          ? "w-full flex-1 min-h-0 bg-transparent flex flex-col overflow-hidden"
+                          : "w-full flex-1 min-h-0 bg-[#181B20] border border-white/[0.07] rounded-2xl flex flex-col overflow-hidden"
+                        : "w-full flex-1 min-h-0 bg-slate-800/90 border border-slate-700/90 rounded-lg flex flex-col overflow-hidden shadow-lg"
                       : isSkyTheme
                       ? isSkyMinimal
                         ? "lg:col-span-5 xl:col-span-4 bg-transparent flex flex-col h-[420px] sm:h-[480px] lg:h-full lg:min-h-[460px] overflow-hidden"
@@ -8427,7 +8643,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       {/* ======================================================== */}
       {showTranslateModal && activeTrack && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl text-white animate-scaleUp">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full max-h-[calc(var(--app-vh)*90)] overflow-y-auto p-6 shadow-2xl text-white animate-scaleUp">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-linear-to-tr from-emerald-600 to-teal-600 flex items-center justify-center text-white shadow-md">

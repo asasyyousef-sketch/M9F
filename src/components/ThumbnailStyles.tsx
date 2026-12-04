@@ -692,7 +692,7 @@ export const StylePickerModal: React.FC<{
       onClick={onClose}
     >
       <div 
-        className="bg-white rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150"
+        className="bg-white rounded-3xl max-w-4xl w-full max-h-[calc(var(--app-vh)*90)] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

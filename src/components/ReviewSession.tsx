@@ -5263,7 +5263,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
 
   return (
     <MotionConfig reducedMotion={ultraLightMode ? "always" : "user"}>
-      <div className={`fixed inset-0 z-50 flex flex-col font-sans select-none transition-colors duration-300 ${ultraLightMode ? "ultra-light-mode" : ""} dark review-night-mode bg-slate-950 text-slate-100`} dir="rtl">
+      <div className={`fixed top-[var(--app-offset-top,0px)] inset-x-0 z-50 h-[var(--app-height)] max-h-[var(--app-height)] pb-[env(safe-area-inset-bottom)] flex flex-col font-sans select-none transition-colors duration-300 ${ultraLightMode ? "ultra-light-mode" : ""} dark review-night-mode bg-slate-950 text-slate-100`} dir="rtl">
       
       {/* Top Navigation Bar */}
       {isCompleted ? (
@@ -5691,7 +5691,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                   ? "max-w-4xl px-1 sm:px-2" 
                   : method === "spoken_challenge"
                     ? "max-w-md"
-                    : "max-w-[min(420px,calc(100dvh-250px))]"
+                    : "max-w-[min(420px,calc(var(--app-height)-250px))]"
               }`}
             >
               {/* Action Bar (Shuffle & Settings & Night Mode & Autoplay & Edit) with expandable distraction-free toggle */}
@@ -6422,7 +6422,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
               {method === "article" && currentCard && (
                 <div className="w-full flex flex-col items-center gap-5">
                   {/* Core Card */}
-                  <div className="relative w-full aspect-[4/3] sm:aspect-square max-h-[min(380px,calc(100dvh-300px))] min-h-[220px] rounded-[26px] overflow-hidden shadow-sm border border-outline-variant/30 select-none bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5">
+                  <div className="relative w-full aspect-[4/3] sm:aspect-square max-h-[min(380px,calc(var(--app-height)-300px))] min-h-[220px] rounded-[26px] overflow-hidden shadow-sm border border-outline-variant/30 select-none bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5">
                     {/* Edge-to-edge photo background if image exists */}
                     {currentCard.frontImage && (
                       <div className="absolute inset-0 w-full h-full pointer-events-none select-none overflow-hidden">
@@ -7140,7 +7140,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
             </div>
 
             {/* Body */}
-            <div className="p-5 overflow-y-auto space-y-5 text-xs text-slate-600 max-h-[60vh]">
+            <div className="p-5 overflow-y-auto space-y-5 text-xs text-slate-600 max-h-[calc(var(--app-vh)*60)]">
 
               {/* Tab 2: Classic Settings */}
               {activeSettingsTab === "classic" && (
@@ -8395,7 +8395,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
 
         return (
           <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-100 dark:border-slate-800 flex flex-col dir-rtl max-h-[92vh]">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden border border-slate-100 dark:border-slate-800 flex flex-col dir-rtl max-h-[calc(var(--app-vh)*92)]">
               {/* Header */}
               <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-indigo-50/60 dark:bg-indigo-950/40">
                 <div className="flex items-center gap-2.5">
@@ -8808,7 +8808,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 1, y: 0 }}
                 transition={{ duration: 0.2, ease: "easeOut" }}
-                className="w-full max-w-xl rounded-3xl p-5 sm:p-6 flex flex-col gap-4 relative overflow-hidden transition-colors max-h-[92vh] bg-slate-900 text-slate-100 border border-slate-800 shadow-2xl"
+                className="w-full max-w-xl rounded-3xl p-5 sm:p-6 flex flex-col gap-4 relative overflow-hidden transition-colors max-h-[calc(var(--app-vh)*92)] bg-slate-900 text-slate-100 border border-slate-800 shadow-2xl"
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Modal Header */}

@@ -32,6 +32,25 @@
           if (!window.features) { window.features = { isFeatureEnabled: function() { return false; } }; }
         }
       } catch (e) {}
+      // Calculate accurate --app-vh / --app-height before first paint (fixes iPad/iOS Safari 100vh bottom clipping)
+      (function() {
+        function syncAppVh() {
+          try {
+            var vv = window.visualViewport;
+            var isUnzoomed = !vv || Math.abs((vv.scale || 1) - 1) < 0.05;
+            var h = (isUnzoomed && vv && vv.height > 100)
+              ? vv.height
+              : (window.innerHeight || document.documentElement.clientHeight || 0);
+            if (h > 100) {
+              var s = document.documentElement.style;
+              s.setProperty("--app-vh", (h * 0.01) + "px");
+              s.setProperty("--app-height", h + "px");
+              s.setProperty("--app-offset-top", (isUnzoomed && vv && vv.offsetTop > 0 ? Math.round(vv.offsetTop) : 0) + "px");
+            }
+          } catch (e) {}
+        }
+        syncAppVh();
+      })();
     </script>
   </head>
   <body translate="yes">

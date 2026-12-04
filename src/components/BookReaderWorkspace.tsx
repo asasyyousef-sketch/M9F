@@ -720,6 +720,7 @@ export const BookReaderWorkspace: React.FC<BookReaderWorkspaceProps> = ({
         title: media.title,
         type: media.type,
         url: media.url || "",
+        thumbnailUrl: media.thumbnailUrl,
         originalName: media.fileName,
         filename: media.fileName,
         mimeType: media.type === "video" ? "video/mp4" : "audio/mpeg",
@@ -1098,7 +1099,7 @@ export const BookReaderWorkspace: React.FC<BookReaderWorkspaceProps> = ({
                 src={activeVideoFallback.url}
                 controls
                 autoPlay
-                className="w-full max-h-[75vh] bg-black"
+                className="w-full max-h-[calc(var(--app-vh)*75)] bg-black"
               />
             </div>
           </div>
@@ -1375,7 +1376,7 @@ export const BookReaderWorkspace: React.FC<BookReaderWorkspaceProps> = ({
       {/* 🔬 Deep 30-Stage Diagnostic Error Modal with Copy Button */}
       {uploadError && !uploading && (
         <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] shadow-2xl border border-rose-100 overflow-hidden flex flex-col text-right animate-in fade-in zoom-in-95 duration-200" dir="rtl">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[calc(var(--app-vh)*92)] shadow-2xl border border-rose-100 overflow-hidden flex flex-col text-right animate-in fade-in zoom-in-95 duration-200" dir="rtl">
             {/* Modal Header */}
             <div className="px-6 py-4 bg-gradient-to-r from-rose-50 to-orange-50 border-b border-rose-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -1735,7 +1736,7 @@ export const BookReaderWorkspace: React.FC<BookReaderWorkspaceProps> = ({
           onClick={closeBookDetailsModal}
         >
           <div
-            className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden text-right"
+            className="bg-white rounded-2xl max-w-lg w-full max-h-[calc(var(--app-vh)*90)] flex flex-col shadow-2xl border border-slate-100 overflow-hidden text-right"
             dir="rtl"
             onClick={(e) => e.stopPropagation()}
           >

@@ -1903,7 +1903,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
       <div
         className={`bg-[#f4f7fc] w-full ${
           route === "accounts" ? "sm:max-w-[820px]" : "sm:max-w-[700px]"
-        } h-[92dvh] sm:h-[85vh] sm:max-h-[820px] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-200/80 transition-[max-width] duration-150`}
+        } h-[calc(var(--app-vh)*92)] sm:h-[calc(var(--app-vh)*85)] sm:max-h-[820px] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-200/80 transition-[max-width] duration-150`}
       >
         {/* Top Navigation Bar */}
         <header className="h-14 px-4 sm:px-5 border-b border-slate-200/80 bg-white flex items-center justify-between gap-3 shrink-0">

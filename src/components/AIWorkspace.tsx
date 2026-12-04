@@ -5612,7 +5612,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       {/* External Mode Modal */}
       {showExternalModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#081628]/45 backdrop-blur-xs" dir="rtl">
-          <div className="bg-white border border-[#c7daf6] rounded-[24px] max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4 text-right max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white border border-[#c7daf6] rounded-[24px] max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4 text-right max-h-[calc(var(--app-vh)*90)] flex flex-col overflow-hidden">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-[#e5eefb] pb-3.5 shrink-0">
               <div className="flex items-center gap-3">
@@ -5879,7 +5879,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
       {/* Image Fetching & Storage Options Modal */}
       {showImageOptionsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#081628]/45 backdrop-blur-xs" dir="rtl">
-          <div className="bg-white border border-[#c7daf6] rounded-[24px] max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 text-right relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white border border-[#c7daf6] rounded-[24px] max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 text-right relative max-h-[calc(var(--app-vh)*90)] overflow-y-auto">
             <button
               onClick={() => {
                 if (!isFetchingImages) setShowImageOptionsModal(false);

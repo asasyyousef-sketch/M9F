@@ -1208,7 +1208,7 @@ export const SubtitleStyleModal: React.FC<SubtitleStyleModalProps> = ({
       className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 animate-fadeIn"
       dir="rtl"
     >
-      <div className="bg-slate-900 border border-slate-700/90 rounded-3xl shadow-2xl overflow-hidden flex flex-col w-full max-w-lg h-[92vh] max-h-[700px] animate-scaleUp">
+      <div className="bg-slate-900 border border-slate-700/90 rounded-3xl shadow-2xl overflow-hidden flex flex-col w-full max-w-lg h-[calc(var(--app-vh)*92)] max-h-[700px] animate-scaleUp">
         {/* Modal Header */}
         <div className="p-3 sm:p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">

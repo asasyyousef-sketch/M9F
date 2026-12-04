@@ -1601,7 +1601,7 @@ export const CreateFolderModal: React.FC<CreateFolderModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4" dir="rtl">
-      <div className="relative w-full max-w-[600px] bg-surface-container-lowest rounded-xl shadow-elevation-3 border border-outline-variant/30 flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-[600px] bg-surface-container-lowest rounded-xl shadow-elevation-3 border border-outline-variant/30 flex flex-col max-h-[calc(var(--app-vh)*90)]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-outline-variant flex justify-between items-center bg-surface-bright rounded-t-xl">
           <h2 className="text-xl font-bold text-on-surface">إنشاء مجلد جديد</h2>
@@ -1848,7 +1848,7 @@ export const EditFolderModal: React.FC<EditFolderModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4" dir="rtl">
-      <div className="relative w-full max-w-[600px] bg-surface-container-lowest rounded-xl shadow-elevation-3 border border-outline-variant/30 flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-[600px] bg-surface-container-lowest rounded-xl shadow-elevation-3 border border-outline-variant/30 flex flex-col max-h-[calc(var(--app-vh)*90)]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-outline-variant flex justify-between items-center bg-surface-bright rounded-t-xl">
           <h2 className="text-xl font-bold text-on-surface">تعديل المجلد</h2>
@@ -2194,7 +2194,7 @@ export const EditCardModal: React.FC<EditCardModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4" dir="rtl">
-      <div className="relative w-full max-w-[700px] bg-surface-container-lowest rounded-2xl shadow-elevation-3 border border-outline-variant/30 flex flex-col max-h-[92vh]">
+      <div className="relative w-full max-w-[700px] bg-surface-container-lowest rounded-2xl shadow-elevation-3 border border-outline-variant/30 flex flex-col max-h-[calc(var(--app-vh)*92)]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-outline-variant flex justify-between items-center bg-surface-bright rounded-t-2xl">
           <h2 className="text-lg font-bold text-on-surface">تعديل البطاقة التعليمية</h2>
@@ -2839,7 +2839,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4" dir="rtl">
-      <div className="relative w-full max-w-[700px] bg-surface-container-lowest rounded-2xl shadow-elevation-3 border border-outline-variant/30 flex flex-col max-h-[92vh]">
+      <div className="relative w-full max-w-[700px] bg-surface-container-lowest rounded-2xl shadow-elevation-3 border border-outline-variant/30 flex flex-col max-h-[calc(var(--app-vh)*92)]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-outline-variant flex justify-between items-center bg-surface-bright rounded-t-2xl">
           <h2 className="text-lg font-bold text-on-surface">إضافة بطاقة جديدة</h2>
@@ -3493,7 +3493,7 @@ export const ImagePickerModal: React.FC<ImagePickerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-on-background/40 backdrop-blur-sm" dir="rtl">
-      <div className="bg-surface-container-lowest w-full max-w-[750px] rounded-2xl shadow-elevation-3 overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="bg-surface-container-lowest w-full max-w-[750px] rounded-2xl shadow-elevation-3 overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*92)]">
         
         {/* Modal Header */}
         <header className="flex justify-between items-center px-6 py-4 border-b border-outline-variant/30 bg-surface-container-low/55">
@@ -4303,7 +4303,7 @@ export const ReviewSetupModal: React.FC<ReviewSetupModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/40 backdrop-blur-sm animate-fadeIn" dir="rtl">
-      <div className="bg-[#f8fafc] w-full max-w-lg rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh] sm:max-h-[85vh] animate-scaleUp">
+      <div className="bg-[#f8fafc] w-full max-w-lg rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] sm:max-h-[calc(var(--app-vh)*85)] animate-scaleUp">
         {/* Header */}
         <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
           <div className="w-8 sm:w-10" /> {/* Spacer to balance and center the title */}

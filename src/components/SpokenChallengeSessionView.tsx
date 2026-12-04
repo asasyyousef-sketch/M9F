@@ -1278,7 +1278,7 @@ export const SpokenChallengeSessionView: React.FC<SpokenChallengeSessionViewProp
   const hasImage = Boolean(currentChallenge?.imageUrl);
 
   return (
-    <div className="w-full max-w-[min(420px,calc(100dvh-250px))] mx-auto flex flex-col items-center gap-5">
+    <div className="w-full max-w-[min(420px,calc(var(--app-height)-250px))] mx-auto flex flex-col items-center gap-5">
       {/* Unified 48px Compact Toolbar (Matches ReviewSession Toolbar) */}
       <div className="w-full shrink-0" dir="rtl">
         <div className="w-full h-12 bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-1 shadow-xs flex items-center justify-center gap-1.5 select-none backdrop-blur-xs">

@@ -1560,7 +1560,7 @@ export function ShadowingWorkspace({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-screen overflow-hidden bg-slate-950 text-slate-100 font-sans" dir="rtl">
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden bg-slate-950 text-slate-100 font-sans" dir="rtl">
       {/* ========================================================================= */}
       {/* 1. TOP NAVIGATION / HEADER (Dark Studio Theme matching Video Modal) */}
       {/* ========================================================================= */}
@@ -2365,7 +2365,7 @@ export function ShadowingWorkspace({
         {/* Saved Sessions Modal */}
         {showSavedModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-            <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4 text-right max-h-[85vh] flex flex-col">
+            <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4 text-right max-h-[calc(var(--app-vh)*85)] flex flex-col">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3 shrink-0">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center">

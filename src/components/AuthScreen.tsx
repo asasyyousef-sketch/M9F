@@ -16,7 +16,7 @@ export const AuthScreen: React.FC = () => {
   // If still checking status
   if (isLoading) {
     return (
-      <div className="fixed inset-0 bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center gap-3 z-50 font-sans">
+      <div className="fixed top-[var(--app-offset-top,0px)] inset-x-0 h-[var(--app-height)] bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center gap-3 z-50 font-sans pb-[env(safe-area-inset-bottom)]">
         <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
       </div>
     );
@@ -63,7 +63,7 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 bg-[#f8fafc] dark:bg-slate-950 flex items-center justify-center p-4 z-50 font-sans select-none overflow-y-auto">
+    <div className="fixed top-[var(--app-offset-top,0px)] inset-x-0 h-[var(--app-height)] bg-[#f8fafc] dark:bg-slate-950 flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] z-50 font-sans select-none overflow-y-auto">
       <div className="w-full max-w-[340px] sm:max-w-[360px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm p-6 sm:p-8 relative my-auto animate-fadeIn">
         {/* Title */}
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white text-center mb-6">
