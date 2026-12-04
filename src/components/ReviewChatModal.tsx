@@ -254,7 +254,7 @@ const QuotedTextInteractiveSpan: React.FC<{
   };
 
   return (
-    <span className="relative inline">
+    <span className="relative inline mx-1">
       <bdi
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
@@ -264,14 +264,14 @@ const QuotedTextInteractiveSpan: React.FC<{
         onMouseLeave={handleTouchEnd}
         onContextMenu={handleContextMenu}
         onClick={handleClick}
-        className={`transition-colors duration-150 cursor-pointer select-text font-medium ${
+        className={`transition-colors duration-150 cursor-pointer select-text font-semibold ${
           isDark
             ? showTooltip
-              ? "text-[#7ED1F3] underline decoration-[#67C6EE] underline-offset-4"
-              : "text-[#67C6EE] hover:text-[#89D7F5] underline decoration-[#67C6EE]/35 underline-offset-4"
+              ? "text-[#67C6EE] underline decoration-[#67C6EE] underline-offset-4"
+              : "text-white hover:text-[#67C6EE] underline decoration-white/20 hover:decoration-[#67C6EE]/60 underline-offset-4"
             : showTooltip
-              ? "text-[#003da6] underline decoration-[#004ac6] underline-offset-4"
-              : "text-[#004ac6] hover:text-[#003da6] underline decoration-[#004ac6]/35 underline-offset-4"
+              ? "text-[#004ac6] underline decoration-[#004ac6] underline-offset-4"
+              : "text-slate-950 hover:text-[#004ac6] underline decoration-slate-300 hover:decoration-[#004ac6]/50 underline-offset-4"
         }`}
         title="انقر لإظهار خيارات: استماع، نسخ، أو إضافة كبطاقة"
         dir="auto"
@@ -397,8 +397,8 @@ const parseInlineChatContent = (
       parts.push(
         <code
           key={match.index}
-          className={`font-mono text-[12px] font-medium ${
-            isDark ? "text-[#67C6EE]" : "text-[#004ac6]"
+          className={`font-mono text-[13px] font-semibold mx-1 ${
+            isDark ? "text-zinc-100" : "text-slate-900"
           }`}
           dir="ltr"
         >
@@ -824,10 +824,10 @@ const ChatImageCard: React.FC<{
 
   const speakTargetText = item.keyword || item.caption || item.query;
 
-  // Unified Horizontal Flush Card: clean thumbnail + caption/keyword inside chat card
+  // Unified Horizontal Flush Card: clean thumbnail + caption/keyword + full-height listen button
   return (
     <div
-      className={`w-full ${isGridItem ? "" : "my-2"} rounded-xl border overflow-hidden flex items-center gap-2.5 sm:gap-3 p-2 transition-colors group select-none ${
+      className={`w-full ${isGridItem ? "" : "my-3"} rounded-xl border overflow-hidden flex items-stretch gap-3 p-2 transition-colors group select-none ${
         isDark
           ? "bg-[#14171B] border-white/[0.08] hover:border-white/[0.14]"
           : "bg-[#f8fafc] border-slate-200/90 hover:border-slate-300"
@@ -853,7 +853,7 @@ const ChatImageCard: React.FC<{
         }}
         className={`relative ${
           isGridItem ? "w-16 h-14 sm:w-[72px] sm:h-14" : "w-24 h-[60px] sm:w-28 sm:h-[68px]"
-        } rounded-lg overflow-hidden shrink-0 cursor-pointer border ${
+        } rounded-lg overflow-hidden shrink-0 cursor-pointer border self-center ${
           isDark ? "bg-[#121417] border-white/10" : "bg-slate-100 border-slate-200/80"
         }`}
         title="تكبير الصورة"
@@ -883,11 +883,11 @@ const ChatImageCard: React.FC<{
       </button>
 
       {/* Clean Caption & Keyword */}
-      <div className="flex-1 min-w-0 flex flex-col justify-center text-right" dir="rtl">
+      <div className="flex-1 min-w-0 flex flex-col justify-center text-right py-0.5" dir="rtl">
         {item.keyword && (
           <div
             dir="rtl"
-            className={`font-semibold text-[12.5px] truncate text-right leading-tight ${
+            className={`font-semibold text-[13px] truncate text-right leading-snug ${
               isDark ? "text-zinc-100" : "text-slate-900"
             }`}
           >
@@ -896,7 +896,7 @@ const ChatImageCard: React.FC<{
         )}
         {item.caption && (
           <p
-            className={`text-[11.5px] line-clamp-2 leading-snug font-normal mt-0.5 text-right ${
+            className={`text-[12px] line-clamp-2 leading-relaxed font-normal mt-0.5 text-right ${
               isDark ? "text-zinc-400" : "text-slate-600"
             }`}
             dir="rtl"
@@ -906,44 +906,24 @@ const ChatImageCard: React.FC<{
         )}
       </div>
 
-      {/* Controls: Prev/Next subtle arrows if multiple images + Audio Button */}
-      <div className="flex items-center gap-1 shrink-0">
-        {images.length > 1 && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setCurrentIndex((prev) => (prev < images.length - 1 ? prev + 1 : 0));
-            }}
-            className={`h-7 px-1.5 rounded-lg text-[10.5px] font-mono tabular-nums transition-colors cursor-pointer border ${
-              isDark
-                ? "bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 border-zinc-700/80"
-                : "bg-white hover:bg-slate-100 text-slate-500 border-slate-200"
-            }`}
-            title="الصورة التالية"
-          >
-            {currentIndex + 1}/{Math.min(images.length, 99)}
-          </button>
-        )}
-
-        {onSpeak && speakTargetText && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSpeak(speakTargetText);
-            }}
-            className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-              isDark
-                ? "bg-[#1B1E23] hover:bg-[#23272E] text-[#67C6EE] border-white/[0.08]"
-                : "bg-white hover:bg-slate-100 text-slate-600 hover:text-[#004ac6] border-slate-200"
-            }`}
-            title={`نطق: ${speakTargetText}`}
-          >
-            <Volume2 className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
+      {/* Full-height Listen Button matching parent card / image height (counter removed) */}
+      {onSpeak && speakTargetText && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSpeak(speakTargetText);
+          }}
+          className={`w-10 sm:w-11 self-stretch rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            isDark
+              ? "bg-[#1B1E23] hover:bg-[#23272E] text-[#67C6EE] border-white/[0.08]"
+              : "bg-white hover:bg-slate-100 text-slate-600 hover:text-[#004ac6] border-slate-200"
+          }`}
+          title={`نطق: ${speakTargetText}`}
+        >
+          <Volume2 className="w-4 h-4" />
+        </button>
+      )}
     </div>
   );
 };
@@ -1169,8 +1149,8 @@ const FormattedChatMessage: React.FC<{
   return (
     <div
       dir="rtl"
-      className={`space-y-2 text-[13px] sm:text-[13.5px] leading-[1.75] font-normal text-right select-text ${
-        isDark ? "text-zinc-200" : "text-slate-800"
+      className={`space-y-3.5 text-[14px] sm:text-[15px] leading-[1.95] font-normal text-right select-text ${
+        isDark ? "text-[#E2E8F0]" : "text-slate-800"
       } ${className}`}
     >
       {blocks.map((block, bIdx) => {
@@ -1286,8 +1266,8 @@ const FormattedChatMessage: React.FC<{
               <h1
                 key={bIdx}
                 dir="rtl"
-                className={`font-bold text-[14.5px] mt-3 mb-1 pb-1 border-b text-right ${
-                  isDark ? "text-white border-zinc-800" : "text-slate-950 border-slate-200"
+                className={`font-bold text-[15.5px] sm:text-[16px] mt-5 mb-2 pb-1.5 border-b text-right ${
+                  isDark ? "text-white border-white/[0.08]" : "text-slate-950 border-slate-200"
                 }`}
               >
                 {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
@@ -1299,8 +1279,8 @@ const FormattedChatMessage: React.FC<{
               <h2
                 key={bIdx}
                 dir="rtl"
-                className={`font-bold text-[13.5px] mt-2.5 mb-0.5 text-right ${
-                  isDark ? "text-zinc-100" : "text-slate-900"
+                className={`font-bold text-[14.5px] sm:text-[15px] mt-4 mb-1.5 text-right ${
+                  isDark ? "text-white" : "text-slate-900"
                 }`}
               >
                 {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
@@ -1311,8 +1291,8 @@ const FormattedChatMessage: React.FC<{
             <h3
               key={bIdx}
               dir="rtl"
-              className={`font-semibold text-[13px] mt-2 mb-0.5 text-right ${
-                isDark ? "text-sky-300" : "text-[#004ac6]"
+              className={`font-semibold text-[14px] mt-3.5 mb-1 text-right ${
+                isDark ? "text-[#7DD3FC]" : "text-[#004ac6]"
               }`}
             >
               {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
@@ -1328,28 +1308,28 @@ const FormattedChatMessage: React.FC<{
             <div
               key={bIdx}
               dir="rtl"
-              className={`flex items-start gap-2 my-0.5 text-right ${
+              className={`flex items-start gap-2.5 my-2 text-right ${
                 isSub
-                  ? `mr-4 sm:mr-5 ${isDark ? "text-zinc-300" : "text-slate-600"}`
+                  ? `mr-5 sm:mr-6 ${isDark ? "text-zinc-300" : "text-slate-600"}`
                   : isDark
-                  ? "text-zinc-200"
+                  ? "text-[#E2E8F0]"
                   : "text-slate-800"
               }`}
             >
               <span
-                className={`shrink-0 mt-0.5 font-semibold text-xs ${
+                className={`shrink-0 mt-1 font-semibold text-xs ${
                   isSub
                     ? isDark
                       ? "text-zinc-500"
                       : "text-slate-400"
                     : isDark
-                    ? "text-sky-400"
-                    : "text-[#004ac6]"
+                    ? "text-[#67C6EE]/75"
+                    : "text-[#004ac6]/75"
                 }`}
               >
                 {isSub ? "◦" : "•"}
               </span>
-              <div className="flex-1 text-right leading-[1.7] text-[13px] sm:text-[13.5px]">
+              <div className="flex-1 text-right leading-[1.9] text-[14px] sm:text-[15px]">
                 {parseInlineChatContent(bulletMatch[3], isDark, onSpeak, onCopy, onCreateCard)}
               </div>
             </div>
@@ -1364,22 +1344,22 @@ const FormattedChatMessage: React.FC<{
             <div
               key={bIdx}
               dir="rtl"
-              className={`flex items-start gap-2 my-0.5 text-right ${
+              className={`flex items-start gap-2.5 my-2 text-right ${
                 isSub
-                  ? `mr-4 sm:mr-5 ${isDark ? "text-zinc-300" : "text-slate-600"}`
+                  ? `mr-5 sm:mr-6 ${isDark ? "text-zinc-300" : "text-slate-600"}`
                   : isDark
-                  ? "text-zinc-200"
+                  ? "text-[#E2E8F0]"
                   : "text-slate-800"
               }`}
             >
               <span
-                className={`font-semibold shrink-0 text-[12px] mt-0.5 tabular-nums ${
-                  isDark ? "text-sky-400" : "text-[#004ac6]"
+                className={`font-semibold shrink-0 text-[12.5px] mt-1 tabular-nums ${
+                  isDark ? "text-[#67C6EE]/75" : "text-[#004ac6]/75"
                 }`}
               >
                 {numMatch[2]}
               </span>
-              <div className="flex-1 text-right leading-[1.7] text-[13px] sm:text-[13.5px]">
+              <div className="flex-1 text-right leading-[1.9] text-[14px] sm:text-[15px]">
                 {parseInlineChatContent(numMatch[3], isDark, onSpeak, onCopy, onCreateCard)}
               </div>
             </div>
@@ -1387,15 +1367,15 @@ const FormattedChatMessage: React.FC<{
         }
 
         if (trimmed === "") {
-          return <div key={bIdx} className="h-1" />;
+          return <div key={bIdx} className="h-2.5" />;
         }
 
         return (
           <div
             key={bIdx}
             dir="rtl"
-            className={`min-h-[1.2em] text-right leading-[1.75] text-[13px] sm:text-[13.5px] ${
-              isDark ? "text-zinc-200" : "text-slate-800"
+            className={`min-h-[1.4em] text-right leading-[1.95] text-[14px] sm:text-[15px] ${
+              isDark ? "text-[#E2E8F0]" : "text-slate-800"
             }`}
           >
             {parseInlineChatContent(line, isDark, onSpeak, onCopy, onCreateCard)}
@@ -2788,7 +2768,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-5 py-1">
               {/* LOAD MORE MESSAGES BUTTON */}
               {messages.length > visibleCount && (
                 <div className="flex justify-center pb-1">
@@ -2813,7 +2793,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     <div key={msg.id} className="flex justify-start">
                       <div
                         dir="rtl"
-                        className={`max-w-[84%] sm:max-w-[75%] px-4 py-2 rounded-2xl text-[13.5px] sm:text-[14px] leading-relaxed font-semibold whitespace-pre-wrap text-right ${
+                        className={`max-w-[84%] sm:max-w-[75%] px-4 py-2.5 rounded-2xl text-[14px] sm:text-[14.5px] leading-relaxed font-semibold whitespace-pre-wrap text-right ${
                           isDarkChat
                             ? "bg-[#67C6EE] text-[#0E171D]"
                             : "bg-[#eef4ff] border border-[#d8e5ff] text-slate-900"
@@ -2832,16 +2812,16 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 );
 
                 return (
-                  /* Charcoal Elevated AI Response Card (No bottom listen/copy bar; Retry button shown on error) */
+                  /* Charcoal Elevated AI Response Card (Airy breathable padding, no bottom listen/copy bar; Retry button shown on error) */
                   <div
                     key={msg.id}
-                    className={`w-full rounded-2xl border px-4 py-3.5 ${
+                    className={`w-full rounded-2xl border px-4 sm:px-6 py-4 sm:py-5 ${
                       isErrorMsg
                         ? isDarkChat
                           ? "bg-rose-950/25 border-rose-500/35 text-rose-100"
                           : "bg-rose-50/80 border-rose-200 text-rose-950"
                         : isDarkChat
-                          ? "bg-[#1B1E23] border-white/[0.07] text-[#E5E7EB]"
+                          ? "bg-[#1B1E23] border-white/[0.07] text-[#E2E8F0]"
                           : "bg-white border-slate-200 text-slate-800"
                     }`}
                   >
