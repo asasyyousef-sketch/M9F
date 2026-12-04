@@ -26,6 +26,7 @@ export interface SmoothWaveformTrackProps {
   onSeekStart?: (fraction: number) => void;
   onSeekMove?: (fraction: number) => void;
   onSeekEnd?: (fraction: number) => void;
+  playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }
 
 export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothWaveformTrackProps>(
@@ -40,10 +41,12 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
       initialProgress = 0,
       onSeekStart,
       onSeekMove,
-      onSeekEnd
+      onSeekEnd,
+      playerTheme = "classic"
     },
     ref
   ) => {
+    const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
     const containerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const sizeRef = useRef<{ width: number; height: number; dpr: number }>({
@@ -105,7 +108,11 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
 
         // 1. Subtle progress background tint (cheap single fillRect, zero layout cost)
         if (showPlayhead && cursorX > 0.5) {
-          ctx.fillStyle = isSky ? "rgba(56, 189, 248, 0.10)" : "rgba(52, 211, 153, 0.10)";
+          ctx.fillStyle = isSky
+            ? isSkyTheme
+              ? "rgba(94, 198, 242, 0.12)"
+              : "rgba(56, 189, 248, 0.10)"
+            : "rgba(52, 211, 153, 0.10)";
           ctx.fillRect(0, 0, cursorX, height);
         }
 
@@ -117,11 +124,15 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
         const radius = Math.min(barW / 2, 2.5);
         const centerY = height / 2;
 
-        const passedColor = isSky ? "#38bdf8" : "#34d399";
+        const passedColor = isSky ? (isSkyTheme ? "#5EC6F2" : "#38bdf8") : "#34d399";
         const baseColor = isRecordingRef.current
           ? "rgba(251, 113, 133, 0.92)"
           : interactiveRef.current
-          ? "rgba(71, 85, 105, 0.65)"
+          ? isSkyTheme
+            ? "rgba(148, 163, 184, 0.35)"
+            : "rgba(71, 85, 105, 0.65)"
+          : isSkyTheme
+          ? "rgba(148, 163, 184, 0.22)"
           : "rgba(30, 41, 59, 0.55)";
 
         // Batch 1: Active / passed bars (left of cursor)
@@ -169,7 +180,7 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
           ctx.fillRect(clampedX - 1, 0, 2, height);
         }
       },
-      [accent]
+      [accent, isSkyTheme]
     );
 
     // ResizeObserver keeps canvas pixel-sharp across mobile orientation & resize
@@ -286,7 +297,13 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
           touchAction: interactive && !isRecording ? "none" : "auto"
         }}
         className={`relative w-full h-16 sm:h-20 rounded-xl overflow-hidden select-none border transition-colors ${
-          isRecording
+          isSkyTheme
+            ? isRecording
+              ? "bg-[#101215] border-rose-500/45 cursor-default"
+              : interactive
+              ? "bg-[#101215] border-white/[0.08] hover:border-white/[0.15] cursor-pointer"
+              : "bg-[#101215]/70 border-white/[0.05] cursor-default"
+            : isRecording
             ? "bg-slate-950/85 border-rose-500/45 cursor-default"
             : interactive
             ? "bg-slate-950/65 border-slate-800 hover:border-slate-700/80 cursor-pointer"

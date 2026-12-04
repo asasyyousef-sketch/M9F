@@ -44,6 +44,7 @@ export interface CueSplitModalProps {
   onStopSegment: () => void;
   onSaveSplit: (originalCueId: string, splitCues: SubtitleCue[], syncSecondary: boolean) => void;
   onClose: () => void;
+  playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }
 
 const PIECE_PALETTE = [
@@ -84,8 +85,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   onPlaySegment,
   onStopSegment,
   onSaveSplit,
-  onClose
+  onClose,
+  playerTheme = "classic"
 }) => {
+  const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
+  const isSkyMinimal = playerTheme === "sky_minimal";
   const segmentDuration = Math.max(0.4, roundTenth(cue.endTime - cue.startTime));
   const originalWords = useMemo(
     () => cue.text.trim().split(/\s+/).filter(Boolean),
@@ -683,20 +687,42 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   const activePiece = pieces[activePieceIndex] || pieces[0];
   const activePalette = PIECE_PALETTE[activePieceIndex % PIECE_PALETTE.length];
 
+  const boxCls = isSkyTheme
+    ? isSkyMinimal
+      ? "bg-white/[0.03] border-white/[0.06]"
+      : "bg-[#181B20] border-white/[0.07]"
+    : "bg-slate-950/75 border-slate-800/90";
+
   return (
     <div
       className="fixed inset-0 z-[105] bg-black/85 sm:backdrop-blur-xs flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className="my-auto bg-slate-900 border border-slate-700/90 text-white rounded-3xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl space-y-4 animate-scaleUp text-right"
+        className={`my-auto text-white rounded-3xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl space-y-4 animate-scaleUp text-right ${
+          isSkyTheme
+            ? isSkyMinimal
+              ? "bg-[#121316] border border-white/[0.08]"
+              : "bg-[#14171C] border border-white/[0.08]"
+            : "bg-slate-900 border border-slate-700/90"
+        }`}
         onClick={(e) => e.stopPropagation()}
         dir="rtl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 gap-3">
+        <div
+          className={`flex items-center justify-between pb-3 border-b gap-3 ${
+            isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-500/35 text-sky-300 flex items-center justify-center shrink-0">
+            <div
+              className={`w-9 h-9 rounded-2xl border flex items-center justify-center shrink-0 ${
+                isSkyTheme
+                  ? "bg-[#5EC6F2]/15 border-[#5EC6F2]/30 text-[#5EC6F2]"
+                  : "bg-sky-500/15 border-sky-500/35 text-sky-300"
+              }`}
+            >
               <Scissors className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
@@ -715,7 +741,9 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
               onStopSegment();
               onClose();
             }}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors cursor-pointer shrink-0"
+            className={`min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-400 hover:text-white rounded-xl transition-colors cursor-pointer shrink-0 ${
+              isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-800"
+            }`}
             title="إغلاق"
           >
             <X className="w-5 h-5" />
@@ -723,14 +751,18 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
         </div>
 
         {/* Full Sentence + Tap-to-Cut Word Strip */}
-        <div className="p-3.5 rounded-2xl bg-slate-950/75 border border-slate-800/90 space-y-2">
+        <div className={`p-3.5 rounded-2xl border space-y-2 ${boxCls}`}>
           <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
             <span>اضغط على آخر كلمة تريدها للقطعة ({activePieceIndex + 1}) أو عدّل النص يدوياً بالأسفل</span>
             <button
               type="button"
               onClick={playFullCue}
               className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-                playingMode === "full" && isPlaying
+                isSkyTheme
+                  ? playingMode === "full" && isPlaying
+                    ? "bg-[#5EC6F2] text-[#0E171D]"
+                    : "bg-white/[0.06] hover:bg-white/[0.11] text-[#5EC6F2] border border-white/[0.08]"
+                  : playingMode === "full" && isPlaying
                   ? "bg-sky-600 text-white"
                   : "bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700"
               }`}
@@ -763,7 +795,13 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                   type="button"
                   onClick={() => handleTapWordCut(wIdx)}
                   className={`px-2 py-1 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer border ${
-                    isOwnedByActive
+                    isSkyTheme
+                      ? isOwnedByActive
+                        ? "bg-white/[0.1] text-white border-[#5EC6F2]/70"
+                        : ownerPalette
+                        ? "bg-[#101215] text-slate-200 border-white/[0.08] hover:border-white/25"
+                        : "bg-[#101215]/60 text-slate-400 border-white/[0.06] hover:text-white"
+                      : isOwnedByActive
                       ? "bg-slate-800 text-white border-sky-400/70"
                       : ownerPalette
                       ? "bg-slate-900 text-slate-200 border-slate-700/80 hover:border-slate-500"
@@ -787,7 +825,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                 type="button"
                 onClick={() => playPiece(activePieceIndex)}
                 className={`min-h-[36px] px-3 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  playingMode === activePieceIndex && isPlaying
+                  isSkyTheme
+                    ? playingMode === activePieceIndex && isPlaying
+                      ? "bg-[#5EC6F2] text-[#0E171D]"
+                      : "bg-white/[0.06] hover:bg-white/[0.11] text-[#5EC6F2] border border-white/[0.08]"
+                    : playingMode === activePieceIndex && isPlaying
                     ? "bg-sky-600 text-white"
                     : "bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700"
                 }`}
@@ -806,7 +848,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
             </div>
 
             <div className="font-mono tabular-nums text-slate-400 flex items-center gap-1">
-              <span ref={playheadTextRef} className="text-sky-400 font-bold">
+              <span ref={playheadTextRef} className={isSkyTheme ? "text-[#5EC6F2] font-bold" : "text-sky-400 font-bold"}>
                 00:00.0
               </span>
               <span>/</span>
@@ -822,7 +864,9 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
             onPointerUp={handleCanvasPointerUp}
             onPointerCancel={handleCanvasPointerUp}
             style={{ contain: "strict", touchAction: "none" }}
-            className="relative w-full h-24 sm:h-28 rounded-xl overflow-hidden bg-slate-950/85 border border-slate-800 cursor-ew-resize select-none"
+            className={`relative w-full h-24 sm:h-28 rounded-xl overflow-hidden border cursor-ew-resize select-none ${
+              isSkyTheme ? "bg-[#101215] border-white/[0.08]" : "bg-slate-950/85 border-slate-800"
+            }`}
             title="اسحب خط البداية أو النهاية لتحديد القطعة، أو انقر في أي مكان للاستماع"
           >
             <canvas ref={canvasRef} className="block w-full h-full pointer-events-none" />
@@ -832,7 +876,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
           {activePiece && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
               {/* Start Line Controls */}
-              <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800">
+              <div
+                className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border ${
+                  isSkyTheme ? "bg-[#181B20] border-white/[0.07]" : "bg-slate-950/70 border-slate-800"
+                }`}
+              >
                 <span className={`text-[11px] font-bold ${activePalette.text}`}>
                   بداية {activePieceIndex + 1}: <span className="font-mono tabular-nums">{formatRelTime(activePiece.startOffset)}</span>
                 </span>
@@ -840,21 +888,29 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                   <button
                     type="button"
                     onClick={() => updatePieceRange(activePieceIndex, activePiece.startOffset - 0.1, activePiece.endOffset)}
-                    className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono font-bold text-slate-300 cursor-pointer"
+                    className={`px-2 py-1 rounded-md text-[11px] font-mono font-bold text-slate-300 cursor-pointer ${
+                      isSkyTheme ? "bg-white/[0.06] hover:bg-white/[0.12]" : "bg-slate-800 hover:bg-slate-700"
+                    }`}
                   >
                     -0.1
                   </button>
                   <button
                     type="button"
                     onClick={() => updatePieceRange(activePieceIndex, activePiece.startOffset + 0.1, activePiece.endOffset)}
-                    className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono font-bold text-slate-300 cursor-pointer"
+                    className={`px-2 py-1 rounded-md text-[11px] font-mono font-bold text-slate-300 cursor-pointer ${
+                      isSkyTheme ? "bg-white/[0.06] hover:bg-white/[0.12]" : "bg-slate-800 hover:bg-slate-700"
+                    }`}
                   >
                     +0.1
                   </button>
                   <button
                     type="button"
                     onClick={() => updatePieceRange(activePieceIndex, playheadOffsetRef.current, activePiece.endOffset)}
-                    className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                      isSkyTheme
+                        ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#5EC6F2]"
+                        : "bg-slate-800 hover:bg-slate-700 text-sky-300"
+                    }`}
                     title="تعيين البداية عند موضع المؤشر الحالي"
                   >
                     <Crosshair className="w-3 h-3" />
@@ -864,7 +920,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
               </div>
 
               {/* End Line Controls */}
-              <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800">
+              <div
+                className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl border ${
+                  isSkyTheme ? "bg-[#181B20] border-white/[0.07]" : "bg-slate-950/70 border-slate-800"
+                }`}
+              >
                 <span className={`text-[11px] font-bold ${activePalette.text}`}>
                   نهاية {activePieceIndex + 1}: <span className="font-mono tabular-nums">{formatRelTime(activePiece.endOffset)}</span>
                 </span>
@@ -872,21 +932,29 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                   <button
                     type="button"
                     onClick={() => updatePieceRange(activePieceIndex, activePiece.startOffset, activePiece.endOffset - 0.1)}
-                    className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono font-bold text-slate-300 cursor-pointer"
+                    className={`px-2 py-1 rounded-md text-[11px] font-mono font-bold text-slate-300 cursor-pointer ${
+                      isSkyTheme ? "bg-white/[0.06] hover:bg-white/[0.12]" : "bg-slate-800 hover:bg-slate-700"
+                    }`}
                   >
                     -0.1
                   </button>
                   <button
                     type="button"
                     onClick={() => updatePieceRange(activePieceIndex, activePiece.startOffset, activePiece.endOffset + 0.1)}
-                    className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-mono font-bold text-slate-300 cursor-pointer"
+                    className={`px-2 py-1 rounded-md text-[11px] font-mono font-bold text-slate-300 cursor-pointer ${
+                      isSkyTheme ? "bg-white/[0.06] hover:bg-white/[0.12]" : "bg-slate-800 hover:bg-slate-700"
+                    }`}
                   >
                     +0.1
                   </button>
                   <button
                     type="button"
                     onClick={() => updatePieceRange(activePieceIndex, activePiece.startOffset, playheadOffsetRef.current)}
-                    className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-sky-300 flex items-center gap-1 cursor-pointer"
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                      isSkyTheme
+                        ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#5EC6F2]"
+                        : "bg-slate-800 hover:bg-slate-700 text-sky-300"
+                    }`}
                     title="تعيين النهاية عند موضع المؤشر الحالي"
                   >
                     <Crosshair className="w-3 h-3" />
@@ -910,7 +978,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                 key={piece.id}
                 onClick={() => setActivePieceIndex(idx)}
                 className={`p-3 rounded-2xl border transition-colors cursor-pointer space-y-2 ${
-                  isActive
+                  isSkyTheme
+                    ? isActive
+                      ? `bg-[#181B20] ${palette.border}`
+                      : "bg-[#181B20]/70 border-white/[0.07] hover:border-white/[0.14]"
+                    : isActive
                     ? `bg-slate-950/90 ${palette.border}`
                     : "bg-slate-950/45 border-slate-800 hover:border-slate-700"
                 }`}
@@ -937,7 +1009,9 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                           updatePieceRange(idx, prevEnd, Math.max(prevEnd + 0.3, piece.endOffset));
                           setActivePieceIndex(idx);
                         }}
-                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-[11px] font-medium cursor-pointer"
+                        className={`px-2 py-1 rounded-lg text-slate-300 hover:text-white text-[11px] font-medium cursor-pointer ${
+                          isSkyTheme ? "bg-white/[0.06] hover:bg-white/[0.12]" : "bg-slate-800 hover:bg-slate-700"
+                        }`}
                         title={`ربط بداية هذه القطعة بنهاية القطعة ${idx}`}
                       >
                         ابدأ بعد {idx}
@@ -948,7 +1022,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                       type="button"
                       onClick={() => playPiece(idx)}
                       className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                        playingMode === idx && isPlaying
+                        isSkyTheme
+                          ? playingMode === idx && isPlaying
+                            ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
+                            : "bg-white/[0.06] hover:bg-white/[0.12] text-[#5EC6F2] border-white/[0.08]"
+                          : playingMode === idx && isPlaying
                           ? "bg-sky-600 text-white border-sky-500"
                           : "bg-slate-800 hover:bg-slate-700 text-sky-300 border-slate-700"
                       }`}
@@ -961,7 +1039,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemovePiece(idx)}
-                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 transition-colors cursor-pointer"
+                        className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                          isSkyTheme
+                            ? "bg-white/[0.06] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border-white/[0.08]"
+                            : "bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border-slate-700"
+                        }`}
                         title="حذف هذه القطعة"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -982,7 +1064,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                   onClick={(e) => e.stopPropagation()}
                   dir={detectDirection(piece.text || cue.text)}
                   placeholder={`اكتب نص القطعة ${idx + 1} هنا...`}
-                  className="w-full text-xs sm:text-sm font-medium p-2.5 bg-slate-900 border border-slate-800 focus:border-sky-500 rounded-xl text-white placeholder-slate-500 resize-none focus:outline-hidden leading-relaxed"
+                  className={`w-full text-xs sm:text-sm font-medium p-2.5 rounded-xl text-white placeholder-slate-500 resize-none focus:outline-hidden leading-relaxed border ${
+                    isSkyTheme
+                      ? "bg-[#101215] border-white/[0.08] focus:border-[#5EC6F2]"
+                      : "bg-slate-900 border-slate-800 focus:border-sky-500"
+                  }`}
                 />
               </div>
             );
@@ -992,7 +1078,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
           <button
             type="button"
             onClick={handleAddPiece}
-            className="w-full py-2.5 px-4 rounded-xl border border-dashed border-slate-700 hover:border-sky-500/70 bg-slate-950/40 hover:bg-slate-800/60 text-sky-300 hover:text-sky-200 text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            className={`w-full py-2.5 px-4 rounded-xl border border-dashed text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+              isSkyTheme
+                ? "border-white/[0.15] hover:border-[#5EC6F2]/60 bg-[#181B20]/60 hover:bg-white/[0.06] text-[#5EC6F2]"
+                : "border-slate-700 hover:border-sky-500/70 bg-slate-950/40 hover:bg-slate-800/60 text-sky-300 hover:text-sky-200"
+            }`}
           >
             <Plus className="w-4 h-4" />
             <span>إضافة قطعة صوتية جديدة (قطعة {pieces.length + 1})</span>
@@ -1004,13 +1094,17 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
           <div
             onClick={() => setSyncSecondary(!syncSecondary)}
             className={`p-3 rounded-2xl border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-              syncSecondary
+              isSkyTheme
+                ? syncSecondary
+                  ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/50 text-white"
+                  : "bg-[#181B20] border-white/[0.07] text-slate-400 hover:border-white/[0.15]"
+                : syncSecondary
                 ? "bg-blue-950/40 border-blue-500/50 text-blue-200"
                 : "bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700"
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <RefreshCw className="w-4 h-4 text-blue-400 shrink-0" />
+              <RefreshCw className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
               <div className="min-w-0">
                 <div className="text-xs font-bold text-white truncate">
                   تقسيم ومزامنة الترجمة الثانية ({secondaryTrackLabel}) تلقائياً
@@ -1022,7 +1116,13 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
             </div>
             <div
               className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 ${
-                syncSecondary ? "bg-blue-600 border-blue-500 text-white" : "bg-slate-800 border-slate-700"
+                isSkyTheme
+                  ? syncSecondary
+                    ? "bg-[#5EC6F2] border-[#5EC6F2] text-[#0E171D]"
+                    : "bg-[#101215] border-white/[0.12]"
+                  : syncSecondary
+                  ? "bg-blue-600 border-blue-500 text-white"
+                  : "bg-slate-800 border-slate-700"
               }`}
             >
               {syncSecondary && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -1039,21 +1139,33 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
         )}
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+        <div
+          className={`flex items-center justify-end gap-2 pt-2 border-t ${
+            isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
+          }`}
+        >
           <button
             type="button"
             onClick={() => {
               onStopSegment();
               onClose();
             }}
-            className="min-h-[44px] px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              isSkyTheme
+                ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#D1D5DB] hover:text-white border border-white/[0.08]"
+                : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
+            }`}
           >
             إلغاء
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="min-h-[44px] px-5 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition-colors shadow-md shadow-sky-600/25 flex items-center gap-1.5 cursor-pointer"
+            className={`min-h-[44px] px-5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer ${
+              isSkyTheme
+                ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                : "bg-sky-600 hover:bg-sky-500 text-white shadow-md shadow-sky-600/25"
+            }`}
           >
             <Scissors className="w-4 h-4" />
             <span>حفظ التقطيع ({pieces.length} جمل)</span>

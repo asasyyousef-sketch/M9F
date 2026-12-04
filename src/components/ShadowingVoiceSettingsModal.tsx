@@ -319,6 +319,7 @@ export interface ShadowingVoiceSettingsModalProps {
     aiCustomPrompt: string;
   }) => void;
   currentSentenceText?: string;
+  playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }
 
 export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalProps> = ({
@@ -334,7 +335,10 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
   aiCustomPrompt: initialAiCustomPrompt,
   onSaveSettings,
   currentSentenceText = "",
+  playerTheme = "classic",
 }) => {
+  const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
+  const isSkyMinimal = playerTheme === "sky_minimal";
   const defaultGradioUrl =
     localStorage.getItem("settings_gradio_tts_url") ||
     localStorage.getItem("gradio_api_url") ||
@@ -798,28 +802,56 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-200"
       dir="rtl"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl max-h-[calc(var(--app-vh)*92)] flex flex-col shadow-2xl shadow-indigo-950/40 overflow-hidden">
+      <div
+        className={`rounded-3xl w-full max-w-4xl max-h-[calc(var(--app-vh)*92)] flex flex-col shadow-2xl overflow-hidden ${
+          isSkyTheme
+            ? isSkyMinimal
+              ? "bg-[#121316] border border-white/[0.08]"
+              : "bg-[#14171C] border border-white/[0.08]"
+            : "bg-slate-900 border border-slate-800 shadow-indigo-950/40"
+        }`}
+      >
         {/* ========================================================================= */}
         {/* MODAL HEADER */}
         {/* ========================================================================= */}
-        <div className="p-5 sm:px-6 border-b border-slate-800/80 flex items-center justify-between bg-slate-900/90 shrink-0">
+        <div
+          className={`p-5 sm:px-6 border-b flex items-center justify-between shrink-0 ${
+            isSkyTheme
+              ? isSkyMinimal
+                ? "bg-[#121316] border-white/[0.06]"
+                : "bg-[#181B20] border-white/[0.07]"
+              : "bg-slate-900/90 border-slate-800/80"
+          }`}
+        >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30">
+            <div
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+                isSkyTheme
+                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border border-[#5EC6F2]/25"
+                  : "bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-600 text-white shadow-lg shadow-indigo-600/30"
+              }`}
+            >
               <Sliders className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
                 تخصيص وإعدادات الصوت والموديل
-                <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px] font-bold border border-indigo-500/30">
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    isSkyTheme
+                      ? "bg-[#5EC6F2]/12 text-[#5EC6F2] border-[#5EC6F2]/30"
+                      : "bg-indigo-500/20 text-indigo-300 border-indigo-500/30"
+                  }`}
+                >
                   استوديو الشادوينج
                 </span>
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className={`text-xs mt-0.5 ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>
                 حدد محرك النطق، الموديل العصبي الدقيق، اسم الصوت، وسرعة الأداء لتجربة شادوينج مثالية
               </p>
             </div>
@@ -828,7 +860,9 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className={`p-2 rounded-xl text-slate-400 hover:text-white transition-colors cursor-pointer ${
+              isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-800"
+            }`}
             aria-label="إغلاق النافذة"
           >
             <X className="w-5 h-5" />
@@ -842,7 +876,7 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
           {/* SECTION 1: MAIN PROVIDER SELECTION */}
           <div>
             <label className="text-xs font-bold text-slate-300 block mb-2.5 flex items-center gap-1.5">
-              <Cpu className="w-4 h-4 text-indigo-400" />
+              <Cpu className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
               1. اختيار محرك ومزود الصوت الأساسي (TTS Engine):
             </label>
 
@@ -863,28 +897,42 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                   }
                 }}
                 className={`p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 cursor-pointer relative overflow-hidden ${
-                  provider === "piper"
+                  isSkyTheme
+                    ? provider === "piper"
+                      ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                      : isSkyMinimal
+                      ? "bg-white/[0.03] border-white/[0.06] text-slate-300 hover:bg-white/[0.06]"
+                      : "bg-[#181B20] border-white/[0.07] text-slate-300 hover:bg-white/[0.06]"
+                    : provider === "piper"
                     ? "bg-indigo-950/50 border-indigo-500 text-white shadow-md shadow-indigo-950/50 ring-1 ring-indigo-500/50"
                     : "bg-slate-800/40 border-slate-700/80 text-slate-300 hover:bg-slate-800/80 hover:border-slate-600"
                 }`}
               >
                 <div className="flex items-center justify-between w-full">
                   <span className="text-xs font-bold flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+                    <div
+                      className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                        isSkyTheme ? "bg-[#5EC6F2]/15 text-[#5EC6F2]" : "bg-indigo-500/20 text-indigo-400"
+                      }`}
+                    >
                       <Zap className="w-3.5 h-3.5" />
                     </div>
                     بايبر العصبي (Piper Neural)
                   </span>
                   {provider === "piper" && (
-                    <div className="w-5 h-5 rounded-full bg-indigo-500 text-white flex items-center justify-center">
+                    <div
+                      className={`w-5 h-5 rounded-full flex items-center justify-center ${
+                        isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-indigo-500 text-white"
+                      }`}
+                    >
                       <Check className="w-3 h-3" />
                     </div>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
+                <p className={`text-[11px] leading-relaxed ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>
                   نماذج عصبية محلية فائقة الدقة والسرعة (Thorsten, Lessac, Kareem) بدون اتصال خارجي.
                 </p>
-                <div className="flex items-center gap-1.5 text-[10px] text-indigo-400 font-semibold pt-1">
+                <div className={`flex items-center gap-1.5 text-[10px] font-semibold pt-1 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`}>
                   <span>الأعلى جودة وتطابقاً</span>
                 </div>
               </button>
@@ -899,28 +947,42 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                   }
                 }}
                 className={`p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 cursor-pointer relative overflow-hidden ${
-                  provider === "external"
+                  isSkyTheme
+                    ? provider === "external"
+                      ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                      : isSkyMinimal
+                      ? "bg-white/[0.03] border-white/[0.06] text-slate-300 hover:bg-white/[0.06]"
+                      : "bg-[#181B20] border-white/[0.07] text-slate-300 hover:bg-white/[0.06]"
+                    : provider === "external"
                     ? "bg-purple-950/50 border-purple-500 text-white shadow-md shadow-purple-950/50 ring-1 ring-purple-500/50"
                     : "bg-slate-800/40 border-slate-700/80 text-slate-300 hover:bg-slate-800/80 hover:border-slate-600"
                 }`}
               >
                 <div className="flex items-center justify-between w-full">
                   <span className="text-xs font-bold flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center">
+                    <div
+                      className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                        isSkyTheme ? "bg-[#5EC6F2]/15 text-[#5EC6F2]" : "bg-purple-500/20 text-purple-400"
+                      }`}
+                    >
                       <Server className="w-3.5 h-3.5" />
                     </div>
                     خادم Gradio / Edge-TTS
                   </span>
                   {provider === "external" && (
-                    <div className="w-5 h-5 rounded-full bg-purple-500 text-white flex items-center justify-center">
+                    <div
+                      className={`w-5 h-5 rounded-full flex items-center justify-center ${
+                        isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-purple-500 text-white"
+                      }`}
+                    >
                       <Check className="w-3 h-3" />
                     </div>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
+                <p className={`text-[11px] leading-relaxed ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>
                   أصوات بشرية واقعية وشخصيات تفاعلية (Ryan, Serena, Vivian, Aiden, Eric, Dylan, Uncle Fu, Ono Anna, Sohee).
                 </p>
-                <div className="flex items-center gap-1.5 text-[10px] text-purple-400 font-semibold pt-1">
+                <div className={`flex items-center gap-1.5 text-[10px] font-semibold pt-1 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`}>
                   <span>شخصيات صوتية متعددة</span>
                 </div>
               </button>
@@ -933,28 +995,42 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                   setSelectedVoiceId("google");
                 }}
                 className={`p-3.5 rounded-2xl border text-right transition-all flex flex-col justify-between gap-2 cursor-pointer relative overflow-hidden ${
-                  provider === "google" || provider === "webspeech"
+                  isSkyTheme
+                    ? provider === "google" || provider === "webspeech"
+                      ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                      : isSkyMinimal
+                      ? "bg-white/[0.03] border-white/[0.06] text-slate-300 hover:bg-white/[0.06]"
+                      : "bg-[#181B20] border-white/[0.07] text-slate-300 hover:bg-white/[0.06]"
+                    : provider === "google" || provider === "webspeech"
                     ? "bg-blue-950/50 border-blue-500 text-white shadow-md shadow-blue-950/50 ring-1 ring-blue-500/50"
                     : "bg-slate-800/40 border-slate-700/80 text-slate-300 hover:bg-slate-800/80 hover:border-slate-600"
                 }`}
               >
                 <div className="flex items-center justify-between w-full">
                   <span className="text-xs font-bold flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                    <div
+                      className={`w-6 h-6 rounded-lg flex items-center justify-center ${
+                        isSkyTheme ? "bg-[#5EC6F2]/15 text-[#5EC6F2]" : "bg-blue-500/20 text-blue-400"
+                      }`}
+                    >
                       <Globe className="w-3.5 h-3.5" />
                     </div>
                     جوجل وأصوات المتصفح
                   </span>
                   {(provider === "google" || provider === "webspeech") && (
-                    <div className="w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center">
+                    <div
+                      className={`w-5 h-5 rounded-full flex items-center justify-center ${
+                        isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-blue-500 text-white"
+                      }`}
+                    >
                       <Check className="w-3 h-3" />
                     </div>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
+                <p className={`text-[11px] leading-relaxed ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>
                   محرك Google السحابي القياسي أو أصوات نظام التشغيل والمتصفح المباشرة.
                 </p>
-                <div className="flex items-center gap-1.5 text-[10px] text-blue-400 font-semibold pt-1">
+                <div className={`flex items-center gap-1.5 text-[10px] font-semibold pt-1 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`}>
                   <span>متوافق مع كافة الأجهزة</span>
                 </div>
               </button>
@@ -964,16 +1040,34 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
           {/* ========================================================================= */}
           {/* SECTION 2: EXACT MODEL & VOICE CUSTOMIZATION (THE CORE REQUEST) */}
           {/* ========================================================================= */}
-          <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+          <div
+            className={`border rounded-2xl p-4 sm:p-5 space-y-4 ${
+              isSkyTheme
+                ? isSkyMinimal
+                  ? "bg-white/[0.03] border-white/[0.06]"
+                  : "bg-[#181B20] border-white/[0.07]"
+                : "bg-slate-950/60 border-slate-800"
+            }`}
+          >
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${
+                isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"
+              }`}
+            >
               <div>
                 <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <Sparkles className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
                   2. تحديد الموديل العصبي واسم الصوت بدقة (Exact Model / Voice ID):
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className={`text-xs mt-0.5 ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>
                   الموديل المختار حالياً:{" "}
-                  <span className="font-mono font-bold text-indigo-400 bg-indigo-950/60 px-2 py-0.5 rounded-lg border border-indigo-800/50">
+                  <span
+                    className={`font-mono font-bold px-2 py-0.5 rounded-lg border ${
+                      isSkyTheme
+                        ? "text-[#5EC6F2] bg-[#5EC6F2]/10 border-[#5EC6F2]/30"
+                        : "text-indigo-400 bg-indigo-950/60 border-indigo-800/50"
+                    }`}
+                  >
                     {selectedVoiceId}
                   </span>
                 </p>
@@ -987,12 +1081,20 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="بحث عن موديل أو صوت..."
-                    className="text-xs bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-1.5 pr-8 text-slate-200 placeholder-slate-500 focus:border-indigo-500 outline-none w-44"
+                    className={`text-xs rounded-xl px-3 py-1.5 pr-8 text-slate-200 placeholder-slate-500 outline-none w-44 border ${
+                      isSkyTheme
+                        ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                        : "bg-slate-900 border-slate-700/80 focus:border-indigo-500"
+                    }`}
                   />
                   <Search className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-2" />
                 </div>
 
-                <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                <div
+                  className={`flex items-center gap-1 p-1 rounded-xl border ${
+                    isSkyTheme ? "bg-[#101215] border-white/[0.08]" : "bg-slate-900 border-slate-800"
+                  }`}
+                >
                   {[
                     { id: "all", label: "الكل" },
                     { id: "de", label: "🇩🇪 ألماني" },
@@ -1006,7 +1108,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                       type="button"
                       onClick={() => setLangFilter(tab.id)}
                       className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                        langFilter === tab.id
+                        isSkyTheme
+                          ? langFilter === tab.id
+                            ? "bg-[#5EC6F2] text-[#0E171D]"
+                            : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
+                          : langFilter === tab.id
                           ? "bg-indigo-600 text-white shadow-xs"
                           : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
                       }`}
@@ -1023,7 +1129,7 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
               <div className="space-y-3">
                 {isLoadingModels && (
                   <div className="flex items-center justify-center p-6 text-xs text-slate-400 gap-2">
-                    <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
+                    <RefreshCw className={`w-4 h-4 animate-spin ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
                     جارِ فحص وتحديث قائمة موديلات Piper العصبية من الخادم...
                   </div>
                 )}
@@ -1037,7 +1143,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                         type="button"
                         onClick={() => setSelectedVoiceId(m.id)}
                         className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
-                          isSelected
+                          isSkyTheme
+                            ? isSelected
+                              ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                              : "bg-[#101215] border-white/[0.07] hover:border-white/[0.15] hover:bg-white/[0.04] text-slate-300"
+                            : isSelected
                             ? "bg-indigo-950/60 border-indigo-500 ring-1 ring-indigo-500 text-white shadow-md shadow-indigo-950/30"
                             : "bg-slate-900/80 border-slate-800 hover:border-slate-700 hover:bg-slate-800/60 text-slate-300"
                         }`}
@@ -1048,7 +1158,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                             <span className="truncate">{m.name}</span>
                           </span>
                           {isSelected ? (
-                            <div className="w-4 h-4 rounded-full bg-indigo-500 text-white flex items-center justify-center shrink-0">
+                            <div
+                              className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-indigo-500 text-white"
+                              }`}
+                            >
                               <Check className="w-2.5 h-2.5" />
                             </div>
                           ) : (
@@ -1059,7 +1173,13 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                         </div>
 
                         <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono w-full">
-                          <span className="bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800 text-indigo-300">
+                          <span
+                            className={`px-1.5 py-0.5 rounded border ${
+                              isSkyTheme
+                                ? "bg-white/[0.04] border-white/[0.08] text-[#7DD3FC]"
+                                : "bg-slate-950 border-slate-800 text-indigo-300"
+                            }`}
+                          >
                             {m.id}
                           </span>
                           <span>{m.gender === "female" ? "👩 صوت أنثوي" : "👨 صوت ذكوري"}</span>
@@ -1070,17 +1190,23 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                 </div>
 
                 {filteredPiperModels.length === 0 && !isLoadingModels && (
-                  <div className="text-center p-6 text-xs text-slate-400 bg-slate-900/50 rounded-xl border border-dashed border-slate-800">
+                  <div
+                    className={`text-center p-6 text-xs text-slate-400 rounded-xl border border-dashed ${
+                      isSkyTheme ? "bg-[#101215]/70 border-white/[0.1]" : "bg-slate-900/50 border-slate-800"
+                    }`}
+                  >
                     لم يتم العثور على موديلات تطابق فلتر البحث. يمكنك إدخال اسم الموديل المخصص بالأسفل.
                   </div>
                 )}
 
                 {/* Custom Piper Model Input */}
-                <div className="pt-2 border-t border-slate-800/80">
+                <div className={`pt-2 border-t ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"}`}>
                   <button
                     type="button"
                     onClick={() => setShowCustomModelInput(!showCustomModelInput)}
-                    className="text-xs font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1.5 cursor-pointer"
+                    className={`text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                      isSkyTheme ? "text-[#5EC6F2] hover:text-[#77D2F7]" : "text-indigo-400 hover:text-indigo-300"
+                    }`}
                   >
                     <span>🎯 تخصيص متقدم: إدخال معرّف موديل Piper خاص (Custom Model ID)</span>
                   </button>
@@ -1092,7 +1218,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                         value={customModelInput}
                         onChange={(e) => setCustomModelInput(e.target.value)}
                         placeholder="مثال: de_DE-thorsten_emotional-medium أو ar_JO-kareem-medium"
-                        className="flex-1 text-xs bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 placeholder-slate-500 focus:border-indigo-500 outline-none font-mono"
+                        className={`flex-1 text-xs rounded-xl px-3 py-2 text-slate-200 placeholder-slate-500 outline-none font-mono border ${
+                          isSkyTheme
+                            ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                            : "bg-slate-900 border-slate-700 focus:border-indigo-500"
+                        }`}
                       />
                       <button
                         type="button"
@@ -1102,7 +1232,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                             setCustomModelInput("");
                           }
                         }}
-                        className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0"
+                        className={`px-3 py-2 text-xs font-bold rounded-xl transition-colors cursor-pointer shrink-0 ${
+                          isSkyTheme
+                            ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                            : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                        }`}
                       >
                         تطبيق الموديل
                       </button>
@@ -1124,18 +1258,26 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                         type="button"
                         onClick={() => setSelectedVoiceId(v.id)}
                         className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
-                          isSelected
+                          isSkyTheme
+                            ? isSelected
+                              ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                              : "bg-[#101215] border-white/[0.07] hover:border-white/[0.15] hover:bg-white/[0.04] text-slate-300"
+                            : isSelected
                             ? "bg-purple-950/60 border-purple-500 ring-1 ring-purple-500 text-white shadow-md shadow-purple-950/30"
                             : "bg-slate-900/80 border-slate-800 hover:border-slate-700 hover:bg-slate-800/60 text-slate-300"
                         }`}
                       >
                         <div className="flex items-center justify-between w-full">
                           <span className="text-xs font-bold flex items-center gap-1.5 truncate">
-                            <Volume2 className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                            <Volume2 className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
                             {v.name}
                           </span>
                           {isSelected && (
-                            <div className="w-4 h-4 rounded-full bg-purple-500 text-white flex items-center justify-center shrink-0">
+                            <div
+                              className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-purple-500 text-white"
+                              }`}
+                            >
                               <Check className="w-2.5 h-2.5" />
                             </div>
                           )}
@@ -1144,7 +1286,13 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                         <p className="text-[10px] text-slate-400 truncate">{v.desc}</p>
 
                         <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono w-full">
-                          <span className="bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800 text-purple-300">
+                          <span
+                            className={`px-1.5 py-0.5 rounded border ${
+                              isSkyTheme
+                                ? "bg-white/[0.04] border-white/[0.08] text-[#7DD3FC]"
+                                : "bg-slate-950 border-slate-800 text-purple-300"
+                            }`}
+                          >
                             {v.id}
                           </span>
                           <span>{v.gender === "female" ? "أنثى" : "ذكر"}</span>
@@ -1155,7 +1303,7 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                 </div>
 
                 {/* Gradio Server URL & Custom Voice Name */}
-                <div className="pt-3 border-t border-slate-800/80 space-y-3">
+                <div className={`pt-3 border-t space-y-3 ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"}`}>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="text-[11px] font-bold text-slate-300 block mb-1">
@@ -1166,7 +1314,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                         value={selectedVoiceId}
                         onChange={(e) => setSelectedVoiceId(e.target.value)}
                         placeholder="ryan, serena, vivian, etc."
-                        className="w-full text-xs bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 placeholder-slate-500 focus:border-purple-500 outline-none font-mono"
+                        className={`w-full text-xs rounded-xl px-3 py-2 text-slate-200 placeholder-slate-500 outline-none font-mono border ${
+                          isSkyTheme
+                            ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                            : "bg-slate-900 border-slate-700 focus:border-purple-500"
+                        }`}
                       />
                     </div>
 
@@ -1182,23 +1334,35 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                           setGradioConnResult(null);
                         }}
                         placeholder="http://192.168.0.159:7860"
-                        className="w-full text-xs bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-200 placeholder-slate-500 focus:border-purple-500 outline-none font-mono"
+                        className={`w-full text-xs rounded-xl px-3 py-2 text-slate-200 placeholder-slate-500 outline-none font-mono border ${
+                          isSkyTheme
+                            ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                            : "bg-slate-900 border-slate-700 focus:border-purple-500"
+                        }`}
                       />
                     </div>
                   </div>
 
                   {/* Server Connection Test Button & Ping Status */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900/60 border border-slate-800">
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border ${
+                      isSkyTheme ? "bg-[#101215] border-white/[0.08]" : "bg-slate-900/60 border-slate-800"
+                    }`}
+                  >
                     <button
                       type="button"
                       onClick={handleTestGradioConnection}
                       disabled={isTestingGradioConn}
-                      className="px-3 py-1.5 rounded-lg bg-purple-600/20 border border-purple-500/40 text-purple-300 hover:bg-purple-600/30 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 ${
+                        isSkyTheme
+                          ? "bg-[#5EC6F2]/15 border-[#5EC6F2]/35 text-[#5EC6F2] hover:bg-[#5EC6F2]/25"
+                          : "bg-purple-600/20 border-purple-500/40 text-purple-300 hover:bg-purple-600/30"
+                      }`}
                     >
                       {isTestingGradioConn ? (
-                        <div className="w-3.5 h-3.5 border-2 border-purple-400 border-t-transparent rounded-full animate-spin" />
+                        <div className={`w-3.5 h-3.5 border-2 border-t-transparent rounded-full animate-spin ${isSkyTheme ? "border-[#5EC6F2]" : "border-purple-400"}`} />
                       ) : (
-                        <Radio className="w-3.5 h-3.5 text-purple-400" />
+                        <Radio className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
                       )}
                       فحص الاتصال بسيرفر Gradio
                     </button>
@@ -1241,17 +1405,21 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                       setSelectedVoiceId("google");
                     }}
                     className={`p-3.5 rounded-xl border text-right transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
-                      provider === "google"
+                      isSkyTheme
+                        ? provider === "google"
+                          ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                          : "bg-[#101215] border-white/[0.07] text-slate-300 hover:bg-white/[0.04]"
+                        : provider === "google"
                         ? "bg-blue-950/60 border-blue-500 ring-1 ring-blue-500 text-white"
                         : "bg-slate-900/80 border-slate-800 text-slate-300 hover:bg-slate-800"
                     }`}
                   >
                     <div className="flex items-center justify-between w-full">
                       <span className="text-xs font-bold flex items-center gap-1.5">
-                        <Globe className="w-3.5 h-3.5 text-blue-400" />
+                        <Globe className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
                         Google Translate Neural TTS
                       </span>
-                      {provider === "google" && <Check className="w-3.5 h-3.5 text-blue-400" />}
+                      {provider === "google" && <Check className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />}
                     </div>
                     <p className="text-[10px] text-slate-400">
                       محرك جوجل السحابي القياسي السريع المباشر.
@@ -1269,17 +1437,21 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                       }
                     }}
                     className={`p-3.5 rounded-xl border text-right transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
-                      provider === "webspeech"
+                      isSkyTheme
+                        ? provider === "webspeech"
+                          ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                          : "bg-[#101215] border-white/[0.07] text-slate-300 hover:bg-white/[0.04]"
+                        : provider === "webspeech"
                         ? "bg-blue-950/60 border-blue-500 ring-1 ring-blue-500 text-white"
                         : "bg-slate-900/80 border-slate-800 text-slate-300 hover:bg-slate-800"
                     }`}
                   >
                     <div className="flex items-center justify-between w-full">
                       <span className="text-xs font-bold flex items-center gap-1.5">
-                        <Mic className="w-3.5 h-3.5 text-blue-400" />
+                        <Mic className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
                         أصوات نظام التشغيل والمتصفح (Web Speech)
                       </span>
-                      {provider === "webspeech" && <Check className="w-3.5 h-3.5 text-blue-400" />}
+                      {provider === "webspeech" && <Check className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />}
                     </div>
                     <p className="text-[10px] text-slate-400">
                       الأصوات المثبتة على جهازك (Windows, macOS, Android, iOS).
@@ -1288,7 +1460,7 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                 </div>
 
                 {provider === "webspeech" && (
-                  <div className="space-y-2 pt-2 border-t border-slate-800">
+                  <div className={`space-y-2 pt-2 border-t ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800"}`}>
                     <label className="text-[11px] font-bold text-slate-300 block">
                       اختر الصوت المثبت بنظامك بالضبط ({browserVoices.length} صوت متاح):
                     </label>
@@ -1301,19 +1473,27 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                             type="button"
                             onClick={() => setSelectedVoiceId(v.name)}
                             className={`w-full p-2.5 rounded-xl border text-right transition-all flex items-center justify-between cursor-pointer ${
-                              isSelected
+                              isSkyTheme
+                                ? isSelected
+                                  ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                                  : "bg-[#101215] border-white/[0.07] hover:bg-white/[0.04] text-slate-300"
+                                : isSelected
                                 ? "bg-blue-950/60 border-blue-500 text-white"
                                 : "bg-slate-900/60 border-slate-800 hover:bg-slate-800 text-slate-300"
                             }`}
                           >
                             <div className="flex items-center gap-2 truncate">
-                              <Volume2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                              <Volume2 className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
                               <span className="text-xs font-bold truncate">{v.name}</span>
-                              <span className="text-[10px] font-mono bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800 text-slate-400">
+                              <span
+                                className={`text-[10px] font-mono px-1.5 py-0.5 rounded border text-slate-400 ${
+                                  isSkyTheme ? "bg-white/[0.04] border-white/[0.08]" : "bg-slate-950 border-slate-800"
+                                }`}
+                              >
                                 {v.lang}
                               </span>
                             </div>
-                            {isSelected && <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />}
+                            {isSelected && <Check className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />}
                           </button>
                         );
                       })}
@@ -1327,9 +1507,17 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
           {/* ========================================================================= */}
           {/* SECTION 3: SPEECH TUNING & PLAYBACK RATE */}
           {/* ========================================================================= */}
-          <div className="bg-slate-950/40 border border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div
+            className={`border rounded-2xl p-4 sm:p-5 space-y-4 ${
+              isSkyTheme
+                ? isSkyMinimal
+                  ? "bg-white/[0.03] border-white/[0.06]"
+                  : "bg-[#181B20] border-white/[0.07]"
+                : "bg-slate-950/40 border-slate-800/80"
+            }`}
+          >
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <Gauge className="w-4 h-4 text-emerald-400" />
+              <Gauge className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
               3. سرعة النطق واللغة الافتراضية للتدريب:
             </h3>
 
@@ -1338,7 +1526,13 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-300">سرعة تشغيل الصوت النموذجي:</span>
-                  <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/50">
+                  <span
+                    className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
+                      isSkyTheme
+                        ? "text-[#5EC6F2] bg-[#5EC6F2]/10 border-[#5EC6F2]/30"
+                        : "text-emerald-400 bg-emerald-950/60 border-emerald-800/50"
+                    }`}
+                  >
                     {playbackSpeed.toFixed(2)}x
                   </span>
                 </div>
@@ -1350,7 +1544,9 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                   step="0.05"
                   value={playbackSpeed}
                   onChange={(e) => setPlaybackSpeed(parseFloat(e.target.value))}
-                  className="w-full accent-emerald-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                  className={`w-full cursor-pointer h-1.5 rounded-lg ${
+                    isSkyTheme ? "accent-[#5EC6F2] bg-white/[0.1]" : "accent-emerald-500 bg-slate-800"
+                  }`}
                 />
 
                 <div className="flex items-center justify-between gap-1.5 pt-1">
@@ -1365,7 +1561,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                       type="button"
                       onClick={() => setPlaybackSpeed(p.val)}
                       className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer flex-1 text-center ${
-                        Math.abs(playbackSpeed - p.val) < 0.01
+                        isSkyTheme
+                          ? Math.abs(playbackSpeed - p.val) < 0.01
+                            ? "bg-[#5EC6F2] text-[#0E171D]"
+                            : "bg-white/[0.05] text-[#9AA3AF] hover:text-white hover:bg-white/[0.1]"
+                          : Math.abs(playbackSpeed - p.val) < 0.01
                           ? "bg-emerald-600 text-white"
                           : "bg-slate-800/60 text-slate-400 hover:text-slate-200 hover:bg-slate-800"
                       }`}
@@ -1402,7 +1602,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                         }
                       }}
                       className={`p-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer text-center ${
-                        language === l.id
+                        isSkyTheme
+                          ? language === l.id
+                            ? "bg-[#5EC6F2]/15 border-[#5EC6F2]/65 text-white"
+                            : "bg-[#101215] border-white/[0.07] text-slate-300 hover:bg-white/[0.05]"
+                          : language === l.id
                           ? "bg-indigo-600 border-indigo-500 text-white shadow-xs"
                           : "bg-slate-800/60 border-slate-700/80 text-slate-300 hover:bg-slate-800"
                       }`}
@@ -1418,18 +1622,32 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
           {/* ========================================================================= */}
           {/* SECTION 4: AI TRANSLATION MODEL FOR SHADOWING (EXCLUSIVE TO SHADOWING) */}
           {/* ========================================================================= */}
-          <div className="bg-slate-800/40 border border-slate-700/80 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div
+            className={`border rounded-2xl p-4 sm:p-5 space-y-4 ${
+              isSkyTheme
+                ? isSkyMinimal
+                  ? "bg-white/[0.03] border-white/[0.06]"
+                  : "bg-[#181B20] border-white/[0.07]"
+                : "bg-slate-800/40 border-slate-700/80"
+            }`}
+          >
             <div className="flex items-center justify-between flex-wrap gap-2">
               <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-purple-400" />
+                <Sparkles className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
                 4. تثبيت موديل الذكاء الاصطناعي لترجمة جمل الشادوينج (AI Translation Model):
               </label>
-              <span className="px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[10px] font-bold border border-purple-500/30">
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                  isSkyTheme
+                    ? "bg-[#5EC6F2]/12 text-[#5EC6F2] border-[#5EC6F2]/30"
+                    : "bg-purple-500/20 text-purple-300 border-purple-500/30"
+                }`}
+              >
                 حصري لاستوديو الشادوينج (Text Shadowing Only)
               </span>
             </div>
 
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className={`text-xs leading-relaxed ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>
               اختر الموديل الافتراضي الذي سيقوم بترجمة نصوص وجمل الشادوينج بالكامل إلى اللغة المستهدفة بسياق لغوي دقيق.
             </p>
 
@@ -1441,7 +1659,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
               <select
                 value={aiTranslationModel}
                 onChange={(e) => setAiTranslationModel(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 text-slate-100 font-extrabold text-xs p-3 rounded-xl focus:outline-none focus:border-purple-500 cursor-pointer"
+                className={`w-full text-slate-100 font-extrabold text-xs p-3 rounded-xl focus:outline-none cursor-pointer border ${
+                  isSkyTheme
+                    ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                    : "bg-slate-900 border-slate-700 focus:border-purple-500"
+                }`}
               >
                 <optgroup label="🔥 الموديلات ذات الطلبات الكثيرة (500 RPD)">
                   <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite ⚡ (500 RPD)</option>
@@ -1469,18 +1691,26 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                       type="button"
                       onClick={() => setAiTranslationModel(m.id)}
                       className={`p-3 rounded-xl border text-right transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
-                        isSelected
+                        isSkyTheme
+                          ? isSelected
+                            ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                            : "bg-[#101215] border-white/[0.07] text-slate-300 hover:bg-white/[0.04]"
+                          : isSelected
                           ? "bg-purple-950/60 border-purple-500 text-white shadow-md shadow-purple-950/40 ring-1 ring-purple-500/40"
                           : "bg-slate-900/60 border-slate-700/80 text-slate-300 hover:bg-slate-800/80 hover:border-slate-600"
                       }`}
                     >
                       <div className="flex items-center justify-between w-full">
                         <span className="text-xs font-bold flex items-center gap-1.5">
-                          <span className="font-mono text-purple-300">{m.name}</span>
+                          <span className={`font-mono ${isSkyTheme ? "text-[#7DD3FC]" : "text-purple-300"}`}>{m.name}</span>
                         </span>
                         <span
                           className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${
-                            isSelected
+                            isSkyTheme
+                              ? isSelected
+                                ? "bg-[#5EC6F2] text-[#0E171D]"
+                                : "bg-white/[0.05] text-slate-400 border border-white/[0.08]"
+                              : isSelected
                               ? "bg-purple-500 text-white"
                               : "bg-slate-800 text-slate-400 border border-slate-700"
                           }`}
@@ -1488,7 +1718,7 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                           {m.badge}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 leading-normal">
+                      <p className={`text-[11px] leading-normal ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>
                         {m.description}
                       </p>
                     </button>
@@ -1498,9 +1728,9 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
             </div>
 
             {/* Target Language for AI Translation */}
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between flex-wrap gap-3">
+            <div className={`pt-2 border-t flex items-center justify-between flex-wrap gap-3 ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800"}`}>
               <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Languages className="w-3.5 h-3.5 text-indigo-400" />
+                <Languages className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
                 لغة الترجمة الافتراضية للجمل:
               </label>
 
@@ -1517,7 +1747,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                     type="button"
                     onClick={() => setAiTargetLanguage(tLang.id)}
                     className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
-                      aiTargetLanguage === tLang.id
+                      isSkyTheme
+                        ? aiTargetLanguage === tLang.id
+                          ? "bg-[#5EC6F2] border-[#5EC6F2] text-[#0E171D]"
+                          : "bg-[#101215] border-white/[0.07] text-slate-300 hover:bg-white/[0.05]"
+                        : aiTargetLanguage === tLang.id
                         ? "bg-purple-600 border-purple-500 text-white shadow-xs"
                         : "bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800"
                     }`}
@@ -1529,7 +1763,7 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
             </div>
 
             {/* Optional Custom Translation Prompt */}
-            <div className="pt-2 border-t border-slate-800 space-y-1.5">
+            <div className={`pt-2 border-t space-y-1.5 ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800"}`}>
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-300">
                   برومبت / تعليمات إضافية للترجمة (اختياري):
@@ -1550,7 +1784,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                 value={aiCustomPrompt}
                 onChange={(e) => setAiCustomPrompt(e.target.value)}
                 placeholder="مثال: ترجم بأسلوب مبسط مع شرح الكلمات الصعبة أو بلهجة محددة..."
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-purple-500 resize-y leading-relaxed"
+                className={`w-full rounded-xl p-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none resize-y leading-relaxed border ${
+                  isSkyTheme
+                    ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                    : "bg-slate-900 border-slate-700 focus:border-purple-500"
+                }`}
               />
             </div>
           </div>
@@ -1558,10 +1796,16 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
           {/* ========================================================================= */}
           {/* SECTION 5: INSTANT LIVE PREVIEW & AUDIO TESTING */}
           {/* ========================================================================= */}
-          <div className="bg-gradient-to-r from-indigo-950/40 via-purple-950/30 to-slate-900 border border-indigo-900/50 rounded-2xl p-4 sm:p-5 space-y-3">
+          <div
+            className={`border rounded-2xl p-4 sm:p-5 space-y-3 ${
+              isSkyTheme
+                ? "bg-[#181B20] border-[#5EC6F2]/25"
+                : "bg-gradient-to-r from-indigo-950/40 via-purple-950/30 to-slate-900 border-indigo-900/50"
+            }`}
+          >
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-indigo-300 flex items-center gap-2">
-                <Volume2 className="w-4 h-4 text-indigo-400" />
+              <h3 className={`text-xs font-bold flex items-center gap-2 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-300"}`}>
+                <Volume2 className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
                 تجربة واستماع مباشر للموديل المختار:
               </h3>
               <span className="text-[10px] text-slate-400">
@@ -1575,7 +1819,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                 value={testText}
                 onChange={(e) => setTestText(e.target.value)}
                 placeholder="اكتب أي نص لاختبار الصوت هنا..."
-                className="w-full sm:flex-1 text-xs bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-200 placeholder-slate-500 focus:border-indigo-500 outline-none"
+                className={`w-full sm:flex-1 text-xs rounded-xl px-3.5 py-2.5 text-slate-200 placeholder-slate-500 outline-none border ${
+                  isSkyTheme
+                    ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                    : "bg-slate-900/90 border-slate-700 focus:border-indigo-500"
+                }`}
               />
 
               <button
@@ -1585,6 +1833,8 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                 className={`w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md shrink-0 ${
                   isTestingAudio
                     ? "bg-rose-600 hover:bg-rose-500 text-white shadow-rose-950/50"
+                    : isSkyTheme
+                    ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
                     : "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-indigo-950/50"
                 }`}
               >
@@ -1595,7 +1845,7 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
                   </>
                 ) : (
                   <>
-                    <Play className="w-4 h-4 fill-white" />
+                    <Play className="w-4 h-4 fill-current" />
                     <span>استماع وتجربة هذا الموديل 🎧</span>
                   </>
                 )}
@@ -1614,12 +1864,20 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
         {/* ========================================================================= */}
         {/* MODAL FOOTER */}
         {/* ========================================================================= */}
-        <div className="p-4 sm:px-6 border-t border-slate-800 bg-slate-900/95 flex items-center justify-between shrink-0">
+        <div
+          className={`p-4 sm:px-6 border-t flex items-center justify-between shrink-0 ${
+            isSkyTheme
+              ? isSkyMinimal
+                ? "bg-[#121316] border-white/[0.06]"
+                : "bg-[#181B20] border-white/[0.07]"
+              : "bg-slate-900/95 border-slate-800"
+          }`}
+        >
           <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span className={`w-2 h-2 rounded-full animate-pulse ${isSkyTheme ? "bg-[#5EC6F2]" : "bg-emerald-400"}`}></span>
             <span>
               المزود: <strong className="text-slate-200">{provider}</strong> | الصوت:{" "}
-              <strong className="text-indigo-400 font-mono">{selectedVoiceId}</strong>
+              <strong className={`font-mono ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`}>{selectedVoiceId}</strong>
             </span>
           </div>
 
@@ -1627,7 +1885,9 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              className={`px-4 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition-colors cursor-pointer ${
+                isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-800"
+              }`}
             >
               إلغاء
             </button>
@@ -1635,7 +1895,11 @@ export const ShadowingVoiceSettingsModal: React.FC<ShadowingVoiceSettingsModalPr
             <button
               type="button"
               onClick={handleSave}
-              className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-indigo-500 shadow-lg shadow-indigo-600/30 transition-all cursor-pointer flex items-center gap-1.5"
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                isSkyTheme
+                  ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                  : "text-white bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:to-indigo-500 shadow-lg shadow-indigo-600/30"
+              }`}
             >
               <Check className="w-4 h-4" />
               <span>حفظ وتطبيق الموديل</span>

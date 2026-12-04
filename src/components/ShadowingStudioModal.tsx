@@ -59,6 +59,7 @@ export interface ShadowingStudioModalProps {
   getPlaybackSnapshot?: () => MediaPlaybackSnapshot;
   mediaUrl?: string;
   onSplitCue?: (cue: SubtitleCue) => void;
+  playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }
 
 // Format time to 00:01.4
@@ -313,8 +314,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   getCurrentTime,
   getPlaybackSnapshot,
   mediaUrl,
-  onSplitCue
+  onSplitCue,
+  playerTheme = "classic"
 }) => {
+  const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
+  const isSkyMinimal = playerTheme === "sky_minimal";
   // Modes: "listen-repeat" (استمع ثم ردّد), "simultaneous" (محاكاة متزامنة), "loop" (تكرار تدريبي)
   const [shadowingMode, setShadowingMode] = useState<"listen-repeat" | "simultaneous" | "loop">("listen-repeat");
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
@@ -1026,14 +1030,30 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="my-auto bg-slate-900 border border-slate-700/90 rounded-3xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl text-slate-100 flex flex-col justify-between gap-3 sm:gap-4 animate-scaleUp text-right"
+        className={`my-auto rounded-3xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl text-slate-100 flex flex-col justify-between gap-3 sm:gap-4 animate-scaleUp text-right ${
+          isSkyTheme
+            ? isSkyMinimal
+              ? "bg-[#121316] border border-white/[0.08]"
+              : "bg-[#14171C] border border-white/[0.08]"
+            : "bg-slate-900 border border-slate-700/90"
+        }`}
         onClick={(e) => e.stopPropagation()}
         dir="rtl"
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
+        <div
+          className={`flex items-center justify-between pb-3 border-b shrink-0 ${
+            isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
+          }`}
+        >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-purple-600/30">
+            <div
+              className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                isSkyTheme
+                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border border-[#5EC6F2]/25"
+                  : "bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-600/30"
+              }`}
+            >
               <Headphones className="w-4 h-4" />
             </div>
             <h3 className="text-base font-bold text-white">
@@ -1047,7 +1067,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               <button
                 type="button"
                 onClick={() => onSplitCue(cue)}
-                className="px-2.5 py-2 rounded-xl border bg-slate-800/90 hover:bg-sky-500/20 text-sky-300 hover:text-sky-200 border-slate-700/80 hover:border-sky-500/50 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold"
+                className={`px-2.5 py-2 rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
+                  isSkyTheme
+                    ? "bg-white/[0.05] hover:bg-[#5EC6F2]/15 text-[#5EC6F2] border-white/[0.08] hover:border-[#5EC6F2]/40"
+                    : "bg-slate-800/90 hover:bg-sky-500/20 text-sky-300 hover:text-sky-200 border-slate-700/80 hover:border-sky-500/50"
+                }`}
                 title="تقطيع هذه الجملة الطويلة إلى مقاطع صوتية ونصية"
               >
                 <Scissors className="w-3.5 h-3.5" />
@@ -1060,18 +1084,29 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               type="button"
               onClick={() => setShowVoiceSettingsModal(true)}
               className={`p-2 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
-                showVoiceSettingsModal
+                isSkyTheme
+                  ? showVoiceSettingsModal
+                    ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
+                    : "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-white border-white/[0.08]"
+                  : showVoiceSettingsModal
                   ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
                   : "bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700/80"
               }`}
               title="تخصيص وإعدادات الصوت والموديل"
               aria-label="تخصيص وإعدادات الصوت والموديل"
             >
-              <Sliders className="w-4 h-4 text-slate-300" />
+              <Sliders className="w-4 h-4" />
             </button>
 
             {/* Sentence Index & Navigation - Natural LTR timeline (Left: Previous, Right: Next) */}
-            <div className="flex items-center bg-slate-800/90 rounded-xl p-1 border border-slate-700/80" dir="ltr">
+            <div
+              className={`flex items-center rounded-xl p-1 border ${
+                isSkyTheme
+                  ? "bg-white/[0.04] border-white/[0.08]"
+                  : "bg-slate-800/90 border-slate-700/80"
+              }`}
+              dir="ltr"
+            >
               <button
                 type="button"
                 disabled={currentCueIndex <= 0}
@@ -1080,7 +1115,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                     onSelectCue(allCues[currentCueIndex - 1]);
                   }
                 }}
-                className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className={`p-1.5 rounded-lg text-slate-300 hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer ${
+                  isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-700"
+                }`}
                 title="الجملة السابقة (←)"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -1096,7 +1133,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                     onSelectCue(allCues[currentCueIndex + 1]);
                   }
                 }}
-                className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className={`p-1.5 rounded-lg text-slate-300 hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer ${
+                  isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-700"
+                }`}
                 title="الجملة التالية (→)"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -1106,7 +1145,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              className={`p-1.5 text-slate-400 hover:text-white rounded-xl transition-colors cursor-pointer ${
+                isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-800"
+              }`}
               title="إغلاق"
             >
               <X className="w-5 h-5" />
@@ -1115,7 +1156,15 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         </div>
 
         {/* Target Sentence Card - Expands naturally with no scrollbar and no timestamp header */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/40 border border-slate-800/80 flex flex-col justify-center gap-2.5">
+        <div
+          className={`p-4 sm:p-5 rounded-2xl border flex flex-col justify-center gap-2.5 ${
+            isSkyTheme
+              ? isSkyMinimal
+                ? "bg-white/[0.03] border-white/[0.06]"
+                : "bg-[#181B20] border-white/[0.07]"
+              : "bg-slate-950/40 border-slate-800/80"
+          }`}
+        >
           {/* Primary Sentence Text */}
           <div
             className="text-base sm:text-lg font-medium text-slate-100 leading-relaxed select-text"
@@ -1157,7 +1206,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                 return (
                   <span
                     key={idx}
-                    className="text-slate-100 hover:text-sky-300 transition-colors"
+                    className={`text-slate-100 transition-colors ${
+                      isSkyTheme ? "hover:text-[#5EC6F2]" : "hover:text-sky-300"
+                    }`}
                   >
                     {word}
                   </span>
@@ -1169,7 +1220,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           {/* Secondary Translation Subtitle */}
           {cue.secondaryText && (
             <p
-              className="text-sm sm:text-base text-purple-200/90 font-normal leading-relaxed pt-2 border-t border-slate-800/70 select-text"
+              className={`text-sm sm:text-base font-normal leading-relaxed pt-2 border-t select-text ${
+                isSkyTheme
+                  ? "text-[#7DD3FC] border-white/[0.06]"
+                  : "text-purple-200/90 border-slate-800/70"
+              }`}
               dir={detectDirection(cue.secondaryText)}
             >
               {cue.secondaryText}
@@ -1182,19 +1237,28 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           {/* Section 1: Original Audio Track */}
           <div className="space-y-2">
             {/* Toolbar */}
-            <div className="w-full flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80 flex-wrap" dir="ltr">
+            <div
+              className={`w-full flex items-center justify-between gap-2 pb-1.5 border-b flex-wrap ${
+                isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"
+              }`}
+              dir="ltr"
+            >
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handlePlayOriginal}
                   className={`h-8 px-3 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer select-none ${
-                    isPlayingOriginal
+                    isSkyTheme
+                      ? isPlayingOriginal
+                        ? "bg-[#5EC6F2] text-[#0E171D]"
+                        : "bg-white/[0.06] hover:bg-white/[0.11] text-[#5EC6F2] border border-white/[0.08]"
+                      : isPlayingOriginal
                       ? "bg-sky-600 text-white shadow-sm shadow-sky-600/30"
                       : "bg-slate-800 hover:bg-slate-700 text-sky-300 hover:text-white border border-slate-700"
                   }`}
                   title={isPlayingOriginal ? "إيقاف مؤقت" : "تشغيل المقطع"}
                 >
-                  {isPlayingOriginal ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-sky-300" />}
+                  {isPlayingOriginal ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
                   <span>{isPlayingOriginal ? "إيقاف" : "تشغيل"}</span>
                 </button>
 
@@ -1206,7 +1270,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                     originalTrackRef.current?.setProgress(0);
                     onPlayOriginalSegment(cue.startTime, cue.endTime, playbackSpeed);
                   }}
-                  className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                  className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                    isSkyTheme
+                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-white border-white/[0.08]"
+                      : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700"
+                  }`}
                   title="إعادة تشغيل من البداية"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -1223,7 +1291,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                       onPlayOriginalSegment(cue.startTime, cue.endTime, newSpeed);
                     }
                   }}
-                  className="h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-mono font-bold transition-colors cursor-pointer"
+                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                    isSkyTheme
+                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] border-white/[0.08]"
+                      : "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700"
+                  }`}
                   title={`تغيير السرعة (الحالية: ${playbackSpeed}x)`}
                 >
                   {playbackSpeed}x
@@ -1233,7 +1305,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   type="button"
                   onClick={() => setIsLoopingSegment(!isLoopingSegment)}
                   className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
-                    isLoopingSegment
+                    isSkyTheme
+                      ? isLoopingSegment
+                        ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
+                        : "bg-white/[0.05] hover:bg-white/[0.1] text-[#9AA3AF] hover:text-white border-white/[0.08]"
+                      : isLoopingSegment
                       ? "bg-emerald-600 text-white border-emerald-400 shadow-sm"
                       : "bg-slate-800 hover:bg-slate-700 text-slate-400 border-slate-700 hover:text-slate-200"
                   }`}
@@ -1245,7 +1321,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                 <button
                   type="button"
                   onClick={handlePlayTtsFallback}
-                  className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-sky-300 border border-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                  className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                    isSkyTheme
+                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-[#5EC6F2] border-white/[0.08]"
+                      : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-sky-300 border-slate-700"
+                  }`}
                   title="نطق نقي عبر الذكاء الاصطناعي (TTS)"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
@@ -1254,7 +1334,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
 
               {/* Time Readout */}
               <div className="flex items-center gap-1.5 text-xs font-mono text-slate-400">
-                <span ref={originalTimeTextRef} className="text-sky-400 font-bold">
+                <span ref={originalTimeTextRef} className={isSkyTheme ? "text-[#5EC6F2] font-bold" : "text-sky-400 font-bold"}>
                   {formatTimeSeconds(Math.max(0, Math.min(segmentDuration, ((getCurrentTime ? getCurrentTime() : currentTime) - cue.startTime))))}
                 </span>
                 <span>/</span>
@@ -1269,6 +1349,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               accent="sky"
               isPlaying={isPlayingOriginal}
               interactive={true}
+              playerTheme={playerTheme}
               title="اسحب أو انقر لتحديد موضع التشغيل"
               onSeekStart={previewOriginalSeek}
               onSeekMove={previewOriginalSeek}
@@ -1279,7 +1360,12 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           {/* Section 2: User Voice Track */}
           <div className="space-y-2">
             {/* Toolbar */}
-            <div className="w-full flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80 flex-wrap" dir="ltr">
+            <div
+              className={`w-full flex items-center justify-between gap-2 pb-1.5 border-b flex-wrap ${
+                isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"
+              }`}
+              dir="ltr"
+            >
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -1288,7 +1374,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                     isRecording
                       ? "bg-rose-600 hover:bg-rose-500 text-white shadow-sm shadow-rose-600/40 animate-pulse"
                       : recordedAudioUrl
-                      ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                      ? isSkyTheme
+                        ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200 border border-white/[0.08]"
+                        : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                      : isSkyTheme
+                      ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
                       : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/30"
                   }`}
                 >
@@ -1332,7 +1422,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                       setSimilarityScore(null);
                       setUserWaveform([]);
                     }}
-                    className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 border border-slate-700 flex items-center justify-center transition-colors cursor-pointer"
+                    className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                      isSkyTheme
+                        ? "bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-rose-300 border-white/[0.08]"
+                        : "bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 border-slate-700"
+                    }`}
                     title="حذف التسجيل"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -1361,6 +1455,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               isPlaying={isPlayingUserAudio}
               isRecording={isRecording}
               interactive={Boolean(recordedAudioUrl)}
+              playerTheme={playerTheme}
               title={recordedAudioUrl ? "اسحب أو انقر لتحديد موضع التشغيل" : ""}
               onSeekEnd={(frac) => seekUserByFraction(frac, true)}
             />
@@ -1395,7 +1490,15 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         )}
 
         {similarityScore !== null && (
-          <div className="p-3 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-between text-xs">
+          <div
+            className={`p-3 rounded-2xl border flex items-center justify-between text-xs ${
+              isSkyTheme
+                ? isSkyMinimal
+                  ? "bg-white/[0.03] border-white/[0.06]"
+                  : "bg-[#181B20] border-white/[0.07]"
+                : "bg-slate-800/60 border-slate-700/60"
+            }`}
+          >
             <div className="flex items-center gap-2">
               <div
                 className={`w-6 h-6 rounded-lg flex items-center justify-center font-bold text-xs ${
@@ -1424,7 +1527,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
 
             {recognizedText && (
               <span
-                className="text-[11px] text-purple-200/80 italic truncate max-w-[220px]"
+                className={`text-[11px] italic truncate max-w-[220px] ${
+                  isSkyTheme ? "text-[#7DD3FC]" : "text-purple-200/80"
+                }`}
                 dir={detectDirection(recognizedText)}
                 title={recognizedText}
               >
@@ -1435,11 +1540,19 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         )}
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-end pt-3 border-t border-slate-800 text-[11px] text-slate-400">
+        <div
+          className={`flex items-center justify-end pt-3 border-t text-[11px] text-slate-400 ${
+            isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
+          }`}
+        >
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl font-bold transition-colors cursor-pointer"
+            className={`px-4 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
+              isSkyTheme
+                ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#E5E7EB] hover:text-white border border-white/[0.08]"
+                : "bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white"
+            }`}
           >
             إغلاق
           </button>
@@ -1455,6 +1568,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           playbackSpeed={playbackSpeed}
           gradioUrl={gradioUrl}
           currentSentenceText={cue.text || ""}
+          playerTheme={playerTheme}
           onSaveSettings={(newSettings) => {
             setVoiceProvider(newSettings.provider);
             setSelectedVoiceId(newSettings.selectedVoiceId);
