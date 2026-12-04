@@ -50,6 +50,11 @@ export interface ReviewChatMessage {
   images?: string[];
   imageUrls?: string[];
   suggestions?: string[];
+  isError?: boolean;
+  retryPayload?: {
+    query: string;
+    includeImages?: boolean;
+  };
 }
 
 export interface ReviewChatCardItem {
@@ -249,7 +254,7 @@ const QuotedTextInteractiveSpan: React.FC<{
   };
 
   return (
-    <span className="relative inline-block">
+    <span className="relative inline">
       <bdi
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
@@ -259,14 +264,14 @@ const QuotedTextInteractiveSpan: React.FC<{
         onMouseLeave={handleTouchEnd}
         onContextMenu={handleContextMenu}
         onClick={handleClick}
-        className={`transition-colors duration-150 cursor-pointer select-text font-medium rounded px-1 py-0.25 ${
+        className={`transition-colors duration-150 cursor-pointer select-text font-medium ${
           isDark
             ? showTooltip
-              ? "bg-sky-500/20 text-sky-200 underline decoration-sky-400 underline-offset-4"
-              : "bg-white/[0.05] text-sky-300 hover:bg-sky-500/15 underline decoration-sky-400/30 underline-offset-4"
+              ? "text-[#7ED1F3] underline decoration-[#67C6EE] underline-offset-4"
+              : "text-[#67C6EE] hover:text-[#89D7F5] underline decoration-[#67C6EE]/35 underline-offset-4"
             : showTooltip
-              ? "bg-[#e0ecff] text-[#004ac6] underline decoration-[#004ac6] underline-offset-4"
-              : "bg-[#f1f6ff] text-[#004ac6] hover:bg-[#e5efff] underline decoration-[#004ac6]/30 underline-offset-4"
+              ? "text-[#003da6] underline decoration-[#004ac6] underline-offset-4"
+              : "text-[#004ac6] hover:text-[#003da6] underline decoration-[#004ac6]/35 underline-offset-4"
         }`}
         title="انقر لإظهار خيارات: استماع، نسخ، أو إضافة كبطاقة"
         dir="auto"
@@ -392,8 +397,8 @@ const parseInlineChatContent = (
       parts.push(
         <code
           key={match.index}
-          className={`px-1.5 py-0.5 rounded font-mono text-[11.5px] mx-0.5 inline-block ${
-            isDark ? "bg-zinc-800 text-sky-300" : "bg-slate-100 text-[#004ac6]"
+          className={`font-mono text-[12px] font-medium ${
+            isDark ? "text-[#67C6EE]" : "text-[#004ac6]"
           }`}
           dir="ltr"
         >
@@ -1488,7 +1493,6 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     currentIndex: number;
   } | null>(null);
   const [isContextDrawerOpen, setIsContextDrawerOpen] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(10);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -1590,31 +1594,23 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     }
   };
 
-  const handleSendMessage = async (textToSend?: string, forceImages?: boolean) => {
-    const query = (textToSend !== undefined ? textToSend : inputMessage).trim();
-    if (!query || isLoading) return;
-
-    const shouldIncludeImages = forceImages || isImageMode;
-
-    const userMsg: ReviewChatMessage = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: query,
-      timestamp: Date.now()
-    };
-
-    setMessages((prev) => [...prev.slice(-29), userMsg]);
-    setInputMessage("");
+  const executeChatRequest = async (
+    query: string,
+    shouldIncludeImages: boolean,
+    baseHistoryMessages: ReviewChatMessage[]
+  ) => {
     setIsLoading(true);
-
     try {
       const customGeminiKey = localStorage.getItem("gemini_api_key") || localStorage.getItem("settings_gemini_api_key") || "";
       const customGroqKey = localStorage.getItem("groq_api_key") || localStorage.getItem("settings_groq_api_key") || "";
 
-      const historyPayload = messages.slice(-28).map((m) => ({
-        role: m.role,
-        content: m.content
-      }));
+      const historyPayload = baseHistoryMessages
+        .filter((m) => !m.isError && !m.id.startsWith("err-") && !m.content.startsWith("⚠️ تعذر إكمال الطلب"))
+        .slice(-28)
+        .map((m) => ({
+          role: m.role,
+          content: m.content
+        }));
 
       const res = await fetch("/api/ai/review-chat", {
         method: "POST",
@@ -1694,12 +1690,74 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         id: `err-${Date.now()}`,
         role: "assistant",
         content: `⚠️ تعذر إكمال الطلب: ${err.message || "يرجى التحقق من اتصالك بالإنترنت أو مفتاح الـ API."}`,
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        isError: true,
+        retryPayload: {
+          query,
+          includeImages: shouldIncludeImages
+        }
       };
-      setMessages((prev) => [...prev, errorMsg]);
+      setMessages((prev) => [...prev.slice(-29), errorMsg]);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSendMessage = async (textToSend?: string, forceImages?: boolean) => {
+    const query = (textToSend !== undefined ? textToSend : inputMessage).trim();
+    if (!query || isLoading) return;
+
+    const shouldIncludeImages = Boolean(forceImages || isImageMode);
+    const baseHistory = messages.slice(-28);
+
+    const userMsg: ReviewChatMessage = {
+      id: `user-${Date.now()}`,
+      role: "user",
+      content: query,
+      timestamp: Date.now()
+    };
+
+    setMessages((prev) => [...prev.slice(-29), userMsg]);
+    setInputMessage("");
+
+    await executeChatRequest(query, shouldIncludeImages, baseHistory);
+  };
+
+  const handleRetryMessage = async (errorMsg: ReviewChatMessage) => {
+    if (isLoading) return;
+
+    const errIdx = messages.findIndex((m) => m.id === errorMsg.id);
+    let precedingUserIdx = -1;
+    if (errIdx > 0) {
+      for (let i = errIdx - 1; i >= 0; i--) {
+        if (messages[i].role === "user") {
+          precedingUserIdx = i;
+          break;
+        }
+      }
+    }
+
+    const queryToRetry = (
+      errorMsg.retryPayload?.query ||
+      (precedingUserIdx >= 0 ? messages[precedingUserIdx].content : "")
+    ).trim();
+
+    if (!queryToRetry) return;
+
+    const retryIncludeImages =
+      errorMsg.retryPayload?.includeImages !== undefined
+        ? errorMsg.retryPayload.includeImages
+        : isImageMode;
+
+    const baseHistory =
+      precedingUserIdx >= 0
+        ? messages.slice(0, precedingUserIdx)
+        : errIdx >= 0
+          ? messages.slice(0, errIdx)
+          : messages;
+
+    setMessages((prev) => prev.filter((m) => m.id !== errorMsg.id));
+    await executeChatRequest(queryToRetry, retryIncludeImages, baseHistory);
   };
 
   // Create flashcard from token with smart AI backend call & DB sync
@@ -1841,12 +1899,6 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       setToastMessage(`تمت إضافة البطاقة "${tokenText}" بنجاح 🎴`);
       setTimeout(() => setToastMessage(null), 3500);
     }
-  };
-
-  const handleCopyText = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleClearHistory = () => {
@@ -2755,28 +2807,42 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </div>
               )}
 
-              {messages.slice(-visibleCount).map((msg) =>
-                msg.role === "user" ? (
-                  <div key={msg.id} className="flex justify-start">
-                    <div
-                      dir="rtl"
-                      className={`max-w-[84%] sm:max-w-[75%] px-4 py-2 rounded-2xl text-[13.5px] sm:text-[14px] leading-relaxed font-semibold whitespace-pre-wrap text-right ${
-                        isDarkChat
-                          ? "bg-[#67C6EE] text-[#0E171D]"
-                          : "bg-[#eef4ff] border border-[#d8e5ff] text-slate-900"
-                      }`}
-                    >
-                      {msg.content}
+              {messages.slice(-visibleCount).map((msg) => {
+                if (msg.role === "user") {
+                  return (
+                    <div key={msg.id} className="flex justify-start">
+                      <div
+                        dir="rtl"
+                        className={`max-w-[84%] sm:max-w-[75%] px-4 py-2 rounded-2xl text-[13.5px] sm:text-[14px] leading-relaxed font-semibold whitespace-pre-wrap text-right ${
+                          isDarkChat
+                            ? "bg-[#67C6EE] text-[#0E171D]"
+                            : "bg-[#eef4ff] border border-[#d8e5ff] text-slate-900"
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  /* Charcoal Elevated AI Response Card (Sky-blue action bar, ZERO model name) */
+                  );
+                }
+
+                const isErrorMsg = Boolean(
+                  msg.isError ||
+                  msg.id.startsWith("err-") ||
+                  msg.content.startsWith("⚠️ تعذر إكمال الطلب")
+                );
+
+                return (
+                  /* Charcoal Elevated AI Response Card (No bottom listen/copy bar; Retry button shown on error) */
                   <div
                     key={msg.id}
                     className={`w-full rounded-2xl border px-4 py-3.5 ${
-                      isDarkChat
-                        ? "bg-[#1B1E23] border-white/[0.07] text-[#E5E7EB]"
-                        : "bg-white border-slate-200 text-slate-800"
+                      isErrorMsg
+                        ? isDarkChat
+                          ? "bg-rose-950/25 border-rose-500/35 text-rose-100"
+                          : "bg-rose-50/80 border-rose-200 text-rose-950"
+                        : isDarkChat
+                          ? "bg-[#1B1E23] border-white/[0.07] text-[#E5E7EB]"
+                          : "bg-white border-slate-200 text-slate-800"
                     }`}
                   >
                     <FormattedChatMessage
@@ -2801,51 +2867,30 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       }}
                     />
 
-                    <div
-                      className={`mt-3 pt-2.5 border-t flex items-center justify-between select-none ${
-                        isDarkChat ? "border-white/[0.08]" : "border-slate-100"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handlePlayChatVoice(card.frontText, card.frontLang || "de")}
-                        className={`px-1.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                          isDarkChat
-                            ? "text-[#67C6EE] hover:text-[#89D7F5]"
-                            : "text-[#004ac6] hover:text-[#003da6]"
-                        }`}
-                        title="استمع للجملة"
-                      >
-                        <Volume2 className="w-4 h-4" />
-                        <span>استمع للجملة</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleCopyText(msg.id, msg.content)}
-                        title="نسخ الرد"
-                        className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition-colors cursor-pointer ${
-                          isDarkChat
-                            ? "text-[#8A939E] hover:text-white hover:bg-white/[0.06]"
-                            : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    {isErrorMsg && (
+                      <div
+                        className={`mt-3 pt-2.5 border-t flex items-center justify-end select-none ${
+                          isDarkChat ? "border-rose-500/20" : "border-rose-200"
                         }`}
                       >
-                        {copiedId === msg.id ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            <span className="text-emerald-400">تم النسخ</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" />
-                            <span>نسخ</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          disabled={isLoading}
+                          onClick={() => handleRetryMessage(msg)}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 active:scale-95 ${
+                            isDarkChat
+                              ? "bg-[#67C6EE] hover:bg-[#7ED1F3] text-[#0E171D]"
+                              : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                          }`}
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+                          <span>إعادة الإرسال</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )
-              )}
+                );
+              })}
 
               {isLoading && (
                 <div
