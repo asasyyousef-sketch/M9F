@@ -8820,11 +8820,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         currentFile={currentFile}
         initialMode={gradioInitialMode}
         onOpenStyleModal={() => openStyleInSidebar("gradio")}
-        onVideoDownloaded={async (newFile, rawSrt, cues) => {
+        onVideoDownloaded={async (newFile, _rawSrt, cues) => {
           await fetchMediaFiles();
           handleSelectFile(newFile, true);
-          setShowGradioModal(false);
-          triggerHud("تم حفظ وتشغيل الفيديو بنجاح", "⚡");
+          if (cues && cues.length > 0) {
+            setShowGradioModal(false);
+            triggerHud("تم حفظ وتشغيل الفيديو بنجاح", "⚡");
+          } else {
+            triggerHud("تم فتح الفيديو — جاري إكمال التفريغ", "🎬");
+          }
         }}
         onSubtitlesGenerated={async (trackLabel, cues, rawSrt, targetSlot = "primary", targetFileId) => {
           const resolvedId = targetFileId || currentFile?.id;

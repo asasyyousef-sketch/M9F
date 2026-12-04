@@ -112,6 +112,9 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const activeJobMediaIdRef = useRef<string | undefined>(undefined);
+  const earlyImportStartedRef = useRef<boolean>(false);
+  const earlySavedFileRef = useRef<MediaFile | null>(null);
+  const earlyImportPromiseRef = useRef<Promise<MediaFile | null> | null>(null);
   const timerRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -209,6 +212,54 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    earlyImportStartedRef.current = false;
+    earlySavedFileRef.current = null;
+    earlyImportPromiseRef.current = null;
+
+    const saveYouTubeVideoToLocalServer = async (
+      videoData: {
+        videoUrl: string;
+        title?: string;
+        videoId?: string;
+        duration?: number;
+        thumbnailUrl?: string;
+        author?: string;
+      },
+      srtText: string = "",
+      cues: SubtitleCue[] = []
+    ): Promise<MediaFile> => {
+      const activeToken = typeof window !== "undefined" ? localStorage.getItem("app_auth_token") : null;
+      const saveHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (activeToken) {
+        saveHeaders["Authorization"] = `Bearer ${activeToken}`;
+      }
+
+      const saveRes = await fetch("/api/media/from-youtube", {
+        method: "POST",
+        headers: saveHeaders,
+        signal: controller.signal,
+        body: JSON.stringify({
+          title: videoData.title || youtubeInfo?.title || "فيديو يوتيوب",
+          videoId: videoData.videoId || youtubeInfo?.videoId,
+          videoUrl: videoData.videoUrl,
+          srtText,
+          cues,
+          duration: videoData.duration || youtubeInfo?.duration,
+          thumbnailUrl: videoData.thumbnailUrl || youtubeInfo?.thumbnailUrl,
+          formatId: selectedFormatId,
+          author: videoData.author || youtubeInfo?.author,
+          description: youtubeInfo?.description
+        })
+      });
+
+      if (!saveRes.ok) {
+        const errJson = await saveRes.json().catch(() => ({}));
+        throw new Error(errJson.error || "فشل حفظ الفيديو محلياً");
+      }
+
+      const savedData = await saveRes.json();
+      return savedData.file as MediaFile;
+    };
 
     try {
       const jobId = await processYouTubeLink(youtubeUrl.trim(), selectedFormatId, {
@@ -233,10 +284,53 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
           if (status.videoUrl) {
             setLiveVideoUrl(status.videoUrl);
           }
+
+          const isDownloadFinished =
+            Boolean(status.videoUrl) &&
+            (status.stage === "transcribing" ||
+              status.stage === "done" ||
+              (status.stage !== "downloading" &&
+                status.stage !== "queued" &&
+                status.stage !== "idle" &&
+                status.stage !== "error"));
+
+          if (isDownloadFinished && !earlyImportStartedRef.current && status.videoUrl) {
+            earlyImportStartedRef.current = true;
+            earlyImportPromiseRef.current = (async () => {
+              try {
+                const localFile = await saveYouTubeVideoToLocalServer({
+                  videoUrl: status.videoUrl!,
+                  title: status.title || youtubeInfo?.title,
+                  videoId: status.videoId || youtubeInfo?.videoId,
+                  duration: status.duration || youtubeInfo?.duration,
+                  thumbnailUrl: status.thumbnailUrl || youtubeInfo?.thumbnailUrl,
+                  author: status.author || youtubeInfo?.author
+                });
+                if (!controller.signal.aborted && localFile) {
+                  earlySavedFileRef.current = localFile;
+                  activeJobMediaIdRef.current = localFile.id;
+                  setDownloadedMediaFile(localFile);
+                  if (onVideoDownloaded) {
+                    await onVideoDownloaded(localFile, "", []);
+                  }
+                }
+                return localFile;
+              } catch (earlyErr: any) {
+                if (earlyErr?.name !== "AbortError") {
+                  console.warn("Early YouTube video import retry queued for completion:", earlyErr);
+                }
+                return null;
+              }
+            })();
+          }
         },
         serverUrl,
         controller.signal
       );
+
+      if (earlyImportPromiseRef.current) {
+        await earlyImportPromiseRef.current.catch(() => null);
+      }
 
       const srtText = completedJob.srtText || "";
       const plainText = completedJob.plainText || "";
@@ -256,56 +350,64 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
       const cues = parseSubtitleContent(srtText);
       setParsedCuesCount(cues.length);
 
-      setStatusMessage("جاري حفظ الفيديو في المكتبة...");
-      setProgressPercent(95);
+      let localFile = earlySavedFileRef.current;
 
-      const activeToken = typeof window !== "undefined" ? localStorage.getItem("app_auth_token") : null;
-      const saveHeaders: Record<string, string> = { "Content-Type": "application/json" };
-      if (activeToken) {
-        saveHeaders["Authorization"] = `Bearer ${activeToken}`;
-      }
+      if (!localFile) {
+        setStatusMessage("جاري حفظ الفيديو في المكتبة...");
+        setProgressPercent(95);
 
-      const saveRes = await fetch("/api/media/from-youtube", {
-        method: "POST",
-        headers: saveHeaders,
-        body: JSON.stringify({
-          title: completedJob.title || youtubeInfo?.title || "فيديو يوتيوب مفرغ",
-          videoId: completedJob.videoId || youtubeInfo?.videoId,
-          videoUrl: completedJob.videoUrl || liveVideoUrl,
+        localFile = await saveYouTubeVideoToLocalServer(
+          {
+            videoUrl: completedJob.videoUrl || liveVideoUrl || "",
+            title: completedJob.title || youtubeInfo?.title,
+            videoId: completedJob.videoId || youtubeInfo?.videoId,
+            duration: completedJob.duration || youtubeInfo?.duration,
+            thumbnailUrl: completedJob.thumbnailUrl || youtubeInfo?.thumbnailUrl,
+            author: completedJob.author || youtubeInfo?.author
+          },
           srtText,
-          cues,
-          duration: completedJob.duration || youtubeInfo?.duration,
-          thumbnailUrl: completedJob.thumbnailUrl || youtubeInfo?.thumbnailUrl,
-          formatId: selectedFormatId,
-          author: completedJob.author || youtubeInfo?.author,
-          description: youtubeInfo?.description
-        })
-      });
+          cues
+        );
 
-      if (!saveRes.ok) {
-        const errJson = await saveRes.json().catch(() => ({}));
-        throw new Error(errJson.error || "فشل حفظ الفيديو محلياً");
-      }
+        setResult({
+          plainText,
+          srtText,
+          vttText: vttContent,
+          audioFileUrl: localFile?.url || completedJob.videoUrl
+        });
+        if (localFile) {
+          setDownloadedMediaFile(localFile);
+        }
+        setCurrentStep("completed");
+        setLiveStage("done");
+        setProgressPercent(100);
+        setStatusMessage("اكتمل التفريغ بنجاح ✓");
 
-      const savedData = await saveRes.json();
-      const localFile = savedData.file;
+        if (localFile && onVideoDownloaded) {
+          await onVideoDownloaded(localFile, srtText, cues);
+        }
+      } else {
+        setResult({
+          plainText,
+          srtText,
+          vttText: vttContent,
+          audioFileUrl: localFile.url || completedJob.videoUrl
+        });
+        setCurrentStep("completed");
+        setLiveStage("done");
+        setProgressPercent(100);
+        setStatusMessage("اكتمل التفريغ بنجاح ✓");
 
-      setResult({
-        plainText,
-        srtText,
-        vttText: vttContent,
-        audioFileUrl: localFile?.url || completedJob.videoUrl
-      });
-      if (localFile) {
-        setDownloadedMediaFile(localFile);
-      }
-      setCurrentStep("completed");
-      setLiveStage("done");
-      setProgressPercent(100);
-      setStatusMessage("اكتمل التفريغ بنجاح ✓");
-
-      if (localFile && onVideoDownloaded) {
-        await onVideoDownloaded(localFile, srtText, cues);
+        if (cues.length > 0) {
+          const trackLabel = formatSubtitleTrackProtocol("TRN", "de");
+          await onSubtitlesGenerated(
+            trackLabel,
+            cues,
+            srtText,
+            "primary",
+            localFile.id
+          );
+        }
       }
     } catch (err: any) {
       if (err.name === "AbortError") {
@@ -951,6 +1053,11 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                 <p className="text-xs font-bold text-slate-200">
                   {statusMessage || "جاري المعالجة..."}
                 </p>
+                {downloadedMediaFile && (
+                  <span className="text-[11px] font-semibold text-emerald-400">
+                    ✓ تم فتح الفيديو — يمكنك إخفاء النافذة والمتابعة
+                  </span>
+                )}
                 <span className="text-[11px] font-mono text-slate-400 tabular-nums">
                   {formatTimer(elapsedSeconds)}
                 </span>
