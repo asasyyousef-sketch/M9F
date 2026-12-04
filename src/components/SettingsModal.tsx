@@ -276,6 +276,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     () => localStorage.getItem("settings_general_animations") !== "false"
   );
 
+  // Audio / Media Player Theme ("classic" | "sky_studio" | "sky_minimal")
+  const [mediaPlayerTheme, setMediaPlayerTheme] = useState<"classic" | "sky_studio" | "sky_minimal">(() => {
+    const saved = localStorage.getItem("settings_media_player_theme");
+    return saved === "sky_studio" || saved === "sky_minimal" ? saved : "classic";
+  });
+
+  const handleChangeMediaPlayerTheme = (val: "classic" | "sky_studio" | "sky_minimal") => {
+    setMediaPlayerTheme(val);
+    localStorage.setItem("settings_media_player_theme", val);
+    window.dispatchEvent(new Event("app_settings_changed"));
+  };
+
   const handleToggleChatAnimations = (val: boolean) => {
     setEnableChatAnimations(val);
     localStorage.setItem("settings_ai_chat_animations", String(val));
@@ -1191,6 +1203,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     setGradioTtsUrl(localStorage.getItem("settings_gradio_tts_url") || "http://192.168.0.159:7860");
     setEnableChatAnimations(localStorage.getItem("settings_ai_chat_animations") !== "false");
     setEnableGeneralAnimations(localStorage.getItem("settings_general_animations") !== "false");
+    const savedPlayerTheme = localStorage.getItem("settings_media_player_theme");
+    setMediaPlayerTheme(
+      savedPlayerTheme === "sky_studio" || savedPlayerTheme === "sky_minimal"
+        ? savedPlayerTheme
+        : "classic"
+    );
     setPiperStandbyMode((localStorage.getItem("settings_piper_standby_mode") as "idle_60s" | "always_ready") || "idle_60s");
 
     const savedScale = localStorage.getItem("settings_site_scale");
@@ -1262,6 +1280,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     settings_gradio_tts_url: gradioTtsUrl,
     settings_ai_chat_animations: String(enableChatAnimations),
     settings_general_animations: String(enableGeneralAnimations),
+    settings_media_player_theme: mediaPlayerTheme,
     settings_piper_standby_mode: piperStandbyMode,
   });
 
@@ -1386,7 +1405,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     localStorage.setItem("settings_secondary_piper_model_de", secondaryModelDe);
     localStorage.setItem("settings_secondary_piper_model_ar", secondaryModelAr);
     localStorage.setItem("settings_secondary_piper_model_en", secondaryModelEn);
+    localStorage.setItem("settings_media_player_theme", mediaPlayerTheme);
     saveSecondarySectionsVisibility(secondarySections);
+    window.dispatchEvent(new Event("app_settings_changed"));
     onClose();
   };
 
@@ -1695,6 +1716,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
       { title: "مزود الذكاء الاصطناعي ومفاتيح API", sectionLabel: "الذكاء الاصطناعي", keywords: "gemini groq api key مفتاح ذكاء", target: "ai" },
       { title: "التصحيح اللغوي التلقائي بالمحادثات", sectionLabel: "الذكاء الاصطناعي", keywords: "تصحيح تلقائي محادثة شخصيات", target: "ai" },
       { title: "حجم وتكبير الواجهة", sectionLabel: "المظهر والواجهة", keywords: "تكبير حجم الخط واجهة مقياس scale zoom", target: "appearance" },
+      { title: "ثيم ومظهر مشغل الصوتيات", sectionLabel: "المظهر والواجهة", keywords: "ثيم مظهر مشغل صوتيات فيديو فحمي سماوي انعم كلاسيكي", target: "appearance" },
       { title: "الحركات والفتح الفوري للذكاء", sectionLabel: "المظهر والواجهة", keywords: "انيميشن حركة سرعة فتح فوري 0 ثانية", target: "appearance" },
       { title: "إظهار وإخفاء أقسام القائمة الجانبية", sectionLabel: "المظهر والواجهة", keywords: "اقسام قائمة مصحح وسائط كتابات شادوينج", target: "appearance" },
       { title: "محرك البحث عن الصور", sectionLabel: "البحث عن الصور", keywords: "صور duckduckgo pixabay بحث", target: "images" },
@@ -2017,7 +2039,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                       icon={<LayoutGrid className="w-5 h-5" />}
                       iconBg="bg-amber-50 text-amber-600"
                       title="المظهر والواجهة"
-                      value={`التكبير ${siteScale}% · ${enableChatAnimations ? "حركات مفعّلة" : "فتح فوري"} · ${visibleSecondaryCount} أقسام إضافية`}
+                      value={`التكبير ${siteScale}% · مشغل الصوت: ${
+                        mediaPlayerTheme === "sky_studio"
+                          ? "فحمي سماوي"
+                          : mediaPlayerTheme === "sky_minimal"
+                            ? "فحمي صافي"
+                            : "كلاسيكي"
+                      } · ${visibleSecondaryCount} أقسام`}
                       onClick={() => setRoute("appearance")}
                     />
                     <AndroidNavRow
@@ -3221,6 +3249,79 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                         {val}%
                       </button>
                     ))}
+                  </div>
+                </div>
+              </SettingsGroup>
+
+              {/* Audio & Media Player Full Theme Preset */}
+              <SettingsGroup title="ثيم مشغل الصوتيات والوسائط">
+                <div className="p-4 space-y-3">
+                  <div className="text-xs text-slate-500 leading-relaxed">
+                    اختر تصميم مشغل الصوتيات والفيديو بالكامل؛ يمكنك التبديل للمظهر الفحمي السماوي الأنظف والأكثر هدوءاً أو البقاء على التصميم الكلاسيكي الحالي.
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {(
+                      [
+                        {
+                          id: "classic",
+                          title: "الكلاسيكي (الحالي)",
+                          desc: "الشريط العلوي الفاتح والإطارات الداكنة المعتادة",
+                          bg: "bg-slate-900",
+                          accent: "bg-indigo-500",
+                          card: "bg-slate-800 border-slate-700"
+                        },
+                        {
+                          id: "sky_studio",
+                          title: "فحمي سماوي (استوديو)",
+                          desc: "فحمي أنيق، زر تشغيل سماوي وبطاقة نص الحوار",
+                          bg: "bg-[#111317]",
+                          accent: "bg-[#5EC6F2]",
+                          card: "bg-[#181B20] border-white/10"
+                        },
+                        {
+                          id: "sky_minimal",
+                          title: "فحمي صافي (بسيط وناعم)",
+                          desc: "خلفية صافية هادئة بدون إطارات زائدة وتركيز أعلى",
+                          bg: "bg-[#121316]",
+                          accent: "bg-[#5EC6F2]",
+                          card: "bg-[#121316] border-transparent"
+                        }
+                      ] as const
+                    ).map((opt) => {
+                      const active = mediaPlayerTheme === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleChangeMediaPlayerTheme(opt.id)}
+                          className={`p-3 rounded-2xl border text-right transition-all cursor-pointer flex flex-col gap-2 ${
+                            active
+                              ? "border-[#004ac6] bg-[#eef4ff] ring-1 ring-[#004ac6]/30"
+                              : "border-slate-200 bg-slate-50/70 hover:bg-slate-100/80"
+                          }`}
+                        >
+                          {/* Mini visual swatch preview */}
+                          <div className={`w-full h-14 rounded-xl p-2 flex flex-col justify-between border border-black/15 ${opt.bg}`}>
+                            <div className="flex items-center justify-between">
+                              <span className="w-8 h-1.5 rounded-full bg-white/30" />
+                              <span className={`w-4 h-4 rounded-full ${opt.accent}`} />
+                            </div>
+                            <div className={`w-full h-5 rounded-md border px-1.5 flex items-center gap-1.5 ${opt.card}`}>
+                              <span className={`w-0.5 h-3 rounded-full ${opt.accent}`} />
+                              <span className="w-10 h-1 rounded-full bg-white/40" />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className={`text-xs font-extrabold ${active ? "text-[#004ac6]" : "text-slate-800"}`}>
+                              {opt.title}
+                            </span>
+                            {active && <Check className="w-3.5 h-3.5 text-[#004ac6] shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-slate-500 leading-snug">{opt.desc}</p>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </SettingsGroup>

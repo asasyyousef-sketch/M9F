@@ -1478,7 +1478,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPromptsMenuOpen, setIsPromptsMenuOpen] = useState(false);
   const [isImageMenuOpen, setIsImageMenuOpen] = useState(false);
-  const [isImageMode, setIsImageMode] = useState(true);
+  const [isImageMode, setIsImageMode] = useState(false);
   const [activeLightbox, setActiveLightbox] = useState<{
     url: string;
     caption?: string;
