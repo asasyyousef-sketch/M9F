@@ -7813,30 +7813,31 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                   </button>
                                 )}
 
-                                {/* Main Text Content */}
+                                {/* Main Text Content — unified RTL right alignment regardless of language */}
                                 <div
-                                  className="flex-1 min-w-0 space-y-0.5"
-                                  dir={detectTextDirection(cue.text)}
+                                  className="flex-1 min-w-0 space-y-0.5 text-right"
+                                  dir="rtl"
                                 >
                                   <p
-                                    className={`${
+                                    dir="rtl"
+                                    className={`text-right ${
                                       isSkyTheme ? "text-[13px] sm:text-[13.5px]" : "text-xs"
                                     } leading-relaxed font-sans font-medium break-words ${
                                       isCurrent ? "text-white font-semibold" : isSkyTheme ? "text-[#D1D5DB]" : "text-slate-200"
                                     }`}
                                   >
-                                    {cue.text}
+                                    <bdi dir={detectTextDirection(cue.text)}>{cue.text}</bdi>
                                   </p>
                                   {showDualSubtitles && matchingSec && (
                                     <p
-                                      dir={detectTextDirection(matchingSec.text)}
-                                      className={`text-[11px] font-medium pt-0.5 break-words ${
+                                      dir="rtl"
+                                      className={`text-right text-[11px] font-medium pt-0.5 break-words ${
                                         isSkyTheme
                                           ? "text-[#7DD3FC] border-t border-white/[0.06]"
                                           : "text-emerald-300 border-t border-slate-700/60"
                                       }`}
                                     >
-                                      {matchingSec.text}
+                                      <bdi dir={detectTextDirection(matchingSec.text)}>{matchingSec.text}</bdi>
                                     </p>
                                   )}
                                 </div>

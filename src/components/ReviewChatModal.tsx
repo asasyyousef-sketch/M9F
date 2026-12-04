@@ -878,25 +878,25 @@ const ChatImageCard: React.FC<{
       </button>
 
       {/* Clean Caption & Keyword */}
-      <div className="flex-1 min-w-0 flex flex-col justify-center text-start" dir="auto">
+      <div className="flex-1 min-w-0 flex flex-col justify-center text-right" dir="rtl">
         {item.keyword && (
           <div
-            dir="ltr"
-            className={`font-semibold text-[12.5px] truncate text-left leading-tight ${
+            dir="rtl"
+            className={`font-semibold text-[12.5px] truncate text-right leading-tight ${
               isDark ? "text-zinc-100" : "text-slate-900"
             }`}
           >
-            {item.keyword}
+            <bdi dir="auto">{item.keyword}</bdi>
           </div>
         )}
         {item.caption && (
           <p
-            className={`text-[11.5px] line-clamp-2 leading-snug font-normal mt-0.5 ${
+            className={`text-[11.5px] line-clamp-2 leading-snug font-normal mt-0.5 text-right ${
               isDark ? "text-zinc-400" : "text-slate-600"
             }`}
-            dir="auto"
+            dir="rtl"
           >
-            {item.caption}
+            <bdi dir="auto">{item.caption}</bdi>
           </p>
         )}
       </div>
@@ -1163,8 +1163,8 @@ const FormattedChatMessage: React.FC<{
 
   return (
     <div
-      dir="auto"
-      className={`space-y-2 text-[13px] sm:text-[13.5px] leading-[1.75] font-normal text-start select-text ${
+      dir="rtl"
+      className={`space-y-2 text-[13px] sm:text-[13.5px] leading-[1.75] font-normal text-right select-text ${
         isDark ? "text-zinc-200" : "text-slate-800"
       } ${className}`}
     >
@@ -1280,8 +1280,8 @@ const FormattedChatMessage: React.FC<{
             return (
               <h1
                 key={bIdx}
-                dir="auto"
-                className={`font-bold text-[14.5px] mt-3 mb-1 pb-1 border-b text-start ${
+                dir="rtl"
+                className={`font-bold text-[14.5px] mt-3 mb-1 pb-1 border-b text-right ${
                   isDark ? "text-white border-zinc-800" : "text-slate-950 border-slate-200"
                 }`}
               >
@@ -1293,8 +1293,8 @@ const FormattedChatMessage: React.FC<{
             return (
               <h2
                 key={bIdx}
-                dir="auto"
-                className={`font-bold text-[13.5px] mt-2.5 mb-0.5 text-start ${
+                dir="rtl"
+                className={`font-bold text-[13.5px] mt-2.5 mb-0.5 text-right ${
                   isDark ? "text-zinc-100" : "text-slate-900"
                 }`}
               >
@@ -1305,8 +1305,8 @@ const FormattedChatMessage: React.FC<{
           return (
             <h3
               key={bIdx}
-              dir="auto"
-              className={`font-semibold text-[13px] mt-2 mb-0.5 text-start ${
+              dir="rtl"
+              className={`font-semibold text-[13px] mt-2 mb-0.5 text-right ${
                 isDark ? "text-sky-300" : "text-[#004ac6]"
               }`}
             >
@@ -1322,8 +1322,8 @@ const FormattedChatMessage: React.FC<{
           return (
             <div
               key={bIdx}
-              dir="auto"
-              className={`flex items-start gap-2 my-0.5 text-start ${
+              dir="rtl"
+              className={`flex items-start gap-2 my-0.5 text-right ${
                 isSub
                   ? `mr-4 sm:mr-5 ${isDark ? "text-zinc-300" : "text-slate-600"}`
                   : isDark
@@ -1344,7 +1344,7 @@ const FormattedChatMessage: React.FC<{
               >
                 {isSub ? "◦" : "•"}
               </span>
-              <div className="flex-1 leading-[1.7] text-[13px] sm:text-[13.5px]">
+              <div className="flex-1 text-right leading-[1.7] text-[13px] sm:text-[13.5px]">
                 {parseInlineChatContent(bulletMatch[3], isDark, onSpeak, onCopy, onCreateCard)}
               </div>
             </div>
@@ -1358,8 +1358,8 @@ const FormattedChatMessage: React.FC<{
           return (
             <div
               key={bIdx}
-              dir="auto"
-              className={`flex items-start gap-2 my-0.5 text-start ${
+              dir="rtl"
+              className={`flex items-start gap-2 my-0.5 text-right ${
                 isSub
                   ? `mr-4 sm:mr-5 ${isDark ? "text-zinc-300" : "text-slate-600"}`
                   : isDark
@@ -1374,7 +1374,7 @@ const FormattedChatMessage: React.FC<{
               >
                 {numMatch[2]}
               </span>
-              <div className="flex-1 leading-[1.7] text-[13px] sm:text-[13.5px]">
+              <div className="flex-1 text-right leading-[1.7] text-[13px] sm:text-[13.5px]">
                 {parseInlineChatContent(numMatch[3], isDark, onSpeak, onCopy, onCreateCard)}
               </div>
             </div>
@@ -1388,8 +1388,8 @@ const FormattedChatMessage: React.FC<{
         return (
           <div
             key={bIdx}
-            dir="auto"
-            className={`min-h-[1.2em] text-start leading-[1.75] text-[13px] sm:text-[13.5px] ${
+            dir="rtl"
+            className={`min-h-[1.2em] text-right leading-[1.75] text-[13px] sm:text-[13.5px] ${
               isDark ? "text-zinc-200" : "text-slate-800"
             }`}
           >
@@ -2514,18 +2514,18 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               </button>
             </div>
 
-            {/* Left / Center: Active Sentence Text */}
-            <div className="min-w-0 flex-1 flex flex-col justify-center" title={card.frontText}>
+            {/* Left / Center: Active Sentence Text (Unified RTL right alignment) */}
+            <div className="min-w-0 flex-1 flex flex-col justify-center text-right" title={card.frontText}>
               <span
-                dir={/[\u0600-\u06FF]/.test(card.frontText) ? "rtl" : "ltr"}
-                className={`text-[13.5px] sm:text-[14px] font-medium truncate ${
-                  /[\u0600-\u06FF]/.test(card.frontText) ? "text-right" : "text-left"
-                } ${isDarkChat ? "text-[#F3F4F6]" : "text-slate-900"}`}
+                dir="rtl"
+                className={`text-[13.5px] sm:text-[14px] font-medium truncate text-right ${
+                  isDarkChat ? "text-[#F3F4F6]" : "text-slate-900"
+                }`}
               >
-                {card.correctArticle ? `${card.correctArticle} ` : ""}{card.frontText}
+                <bdi dir="auto">{card.correctArticle ? `${card.correctArticle} ` : ""}{card.frontText}</bdi>
               </span>
               {card.backText && !mediaContext && (
-                <span className={`text-[11.5px] font-normal truncate mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                <span className={`text-[11.5px] font-normal truncate text-right mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
                   {card.backText}
                 </span>
               )}
@@ -2591,12 +2591,12 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                             isDarkChat ? "bg-[#1B1E23] border-white/[0.07]" : "bg-white border-slate-200"
                           }`}
                         >
-                          <div className="flex flex-col min-w-0">
-                            <span dir="ltr" className={`font-semibold truncate text-left ${isDarkChat ? "text-slate-100" : "text-slate-800"}`}>
-                              {c.correctArticle ? `${c.correctArticle} ` : ""}{c.frontText}
+                          <div className="flex flex-col min-w-0 flex-1 text-right">
+                            <span dir="rtl" className={`font-semibold truncate text-right ${isDarkChat ? "text-slate-100" : "text-slate-800"}`}>
+                              <bdi dir="auto">{c.correctArticle ? `${c.correctArticle} ` : ""}{c.frontText}</bdi>
                             </span>
                             {c.backText && (
-                              <span className={`text-[10.5px] truncate ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                              <span className={`text-[10.5px] truncate text-right ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
                                 {c.backText}
                               </span>
                             )}
@@ -2640,11 +2640,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between font-semibold gap-1">
-                    <span dir="ltr" className={`text-xs sm:text-[13px] text-left ${isDarkChat ? "text-white" : "text-slate-900"}`}>
-                      {card.correctArticle ? `${card.correctArticle} ` : ""}{card.frontText} {card.pluralText ? `(جمع: ${card.pluralText})` : ""}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between font-semibold gap-1 text-right">
+                    <span dir="rtl" className={`text-xs sm:text-[13px] text-right ${isDarkChat ? "text-white" : "text-slate-900"}`}>
+                      <bdi dir="auto">{card.correctArticle ? `${card.correctArticle} ` : ""}{card.frontText} {card.pluralText ? `(جمع: ${card.pluralText})` : ""}</bdi>
                     </span>
-                    <span className={`font-normal text-xs ${isDarkChat ? "text-zinc-300" : "text-slate-600"}`}>{card.backText}</span>
+                    <span className={`font-normal text-xs text-right ${isDarkChat ? "text-zinc-300" : "text-slate-600"}`}>{card.backText}</span>
                   </div>
                   {card.translationHint && (
                     <p className={`text-[11px] mt-1 ${isDarkChat ? "text-zinc-400" : "text-slate-500"}`}>ملاحظة: {card.translationHint}</p>
@@ -2665,12 +2665,12 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                             isDarkChat ? "bg-[#1B1E23] border-white/[0.07]" : "bg-white border-slate-200"
                           }`}
                         >
-                          <div className="flex flex-col min-w-0">
-                            <span dir="ltr" className={`font-semibold truncate text-left ${isDarkChat ? "text-slate-100" : "text-slate-800"}`}>
-                              {c.correctArticle ? `${c.correctArticle} ` : ""}{c.frontText}
+                          <div className="flex flex-col min-w-0 flex-1 text-right">
+                            <span dir="rtl" className={`font-semibold truncate text-right ${isDarkChat ? "text-slate-100" : "text-slate-800"}`}>
+                              <bdi dir="auto">{c.correctArticle ? `${c.correctArticle} ` : ""}{c.frontText}</bdi>
                             </span>
                             {c.backText && (
-                              <span className={`text-[10.5px] truncate ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                              <span className={`text-[10.5px] truncate text-right ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
                                 {c.backText}
                               </span>
                             )}
@@ -2759,7 +2759,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 msg.role === "user" ? (
                   <div key={msg.id} className="flex justify-start">
                     <div
-                      className={`max-w-[84%] sm:max-w-[75%] px-4 py-2 rounded-2xl text-[13.5px] sm:text-[14px] leading-relaxed font-semibold whitespace-pre-wrap ${
+                      dir="rtl"
+                      className={`max-w-[84%] sm:max-w-[75%] px-4 py-2 rounded-2xl text-[13.5px] sm:text-[14px] leading-relaxed font-semibold whitespace-pre-wrap text-right ${
                         isDarkChat
                           ? "bg-[#67C6EE] text-[#0E171D]"
                           : "bg-[#eef4ff] border border-[#d8e5ff] text-slate-900"
@@ -3056,7 +3057,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               onKeyDown={handleKeyDown}
               placeholder="اكتب سؤالك..."
               rows={1}
-              className={`flex-1 min-h-[36px] max-h-24 bg-transparent border-0 outline-none resize-none text-[13.5px] font-normal px-1.5 py-1.5 leading-relaxed ${
+              dir="rtl"
+              className={`flex-1 min-h-[36px] max-h-24 bg-transparent border-0 outline-none resize-none text-[13.5px] font-normal px-1.5 py-1.5 leading-relaxed text-right ${
                 isDarkChat
                   ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
                   : "text-slate-900 placeholder:text-slate-400"
