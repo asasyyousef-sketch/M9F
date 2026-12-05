@@ -160,14 +160,64 @@ const AVAILABLE_VOICES = [
   { id: "gradio:dylan", name: "🚀 Gradio: Dylan (رجالي)", flag: "🚀", desc: "صوت رجالي عبر خادم Gradio الخارجي" }
 ];
 
+// [TEMP COLOR TESTER - REMOVE AFTER PICKING]
+interface TempDarkColorPreset {
+  hex: string;
+  name: string;
+  textClass: string;
+  dotClass: string;
+}
+
+const TEMP_DARK_QUOTE_COLORS: TempDarkColorPreset[] = [
+  { hex: "#FFFFFF", name: "أبيض ناصع", textClass: "text-[#FFFFFF]", dotClass: "bg-[#FFFFFF]" },
+  { hex: "#7DD3FC", name: "سماوي فاتح", textClass: "text-[#7DD3FC]", dotClass: "bg-[#7DD3FC]" },
+  { hex: "#67C6EE", name: "سماوي النافذة", textClass: "text-[#67C6EE]", dotClass: "bg-[#67C6EE]" },
+  { hex: "#38BDF8", name: "أزرق سماوي", textClass: "text-[#38BDF8]", dotClass: "bg-[#38BDF8]" },
+  { hex: "#93C5FD", name: "أزرق هادئ", textClass: "text-[#93C5FD]", dotClass: "bg-[#93C5FD]" },
+  { hex: "#60A5FA", name: "أزرق متوسط", textClass: "text-[#60A5FA]", dotClass: "bg-[#60A5FA]" },
+  { hex: "#BEE6FA", name: "أبيض سماوي", textClass: "text-[#BEE6FA]", dotClass: "bg-[#BEE6FA]" },
+  { hex: "#6EE7B7", name: "نعناعي ناعم", textClass: "text-[#6EE7B7]", dotClass: "bg-[#6EE7B7]" },
+  { hex: "#5EEAD4", name: "تيل فاتح", textClass: "text-[#5EEAD4]", dotClass: "bg-[#5EEAD4]" },
+  { hex: "#C4B5FD", name: "بنفسجي هادئ", textClass: "text-[#C4B5FD]", dotClass: "bg-[#C4B5FD]" },
+  { hex: "#A5B4FC", name: "نيلي فاتح", textClass: "text-[#A5B4FC]", dotClass: "bg-[#A5B4FC]" },
+  { hex: "#FDA4AF", name: "وردي ناعم", textClass: "text-[#FDA4AF]", dotClass: "bg-[#FDA4AF]" },
+  { hex: "#FDBA74", name: "مشمشي دافئ", textClass: "text-[#FDBA74]", dotClass: "bg-[#FDBA74]" }
+];
+
+const TEMP_DARK_BOLD_COLORS: TempDarkColorPreset[] = [
+  { hex: "#FFFFFF", name: "أبيض ناصع", textClass: "text-[#FFFFFF]", dotClass: "bg-[#FFFFFF]" },
+  { hex: "#F8FAFC", name: "أبيض ثلجي", textClass: "text-[#F8FAFC]", dotClass: "bg-[#F8FAFC]" },
+  { hex: "#DCEEFF", name: "أبيض مزرق", textClass: "text-[#DCEEFF]", dotClass: "bg-[#DCEEFF]" },
+  { hex: "#7DD3FC", name: "سماوي فاتح", textClass: "text-[#7DD3FC]", dotClass: "bg-[#7DD3FC]" },
+  { hex: "#93C5FD", name: "أزرق هادئ", textClass: "text-[#93C5FD]", dotClass: "bg-[#93C5FD]" },
+  { hex: "#6EE7B7", name: "نعناعي ناعم", textClass: "text-[#6EE7B7]", dotClass: "bg-[#6EE7B7]" },
+  { hex: "#C4B5FD", name: "بنفسجي هادئ", textClass: "text-[#C4B5FD]", dotClass: "bg-[#C4B5FD]" },
+  { hex: "#FDBA74", name: "مشمشي دافئ", textClass: "text-[#FDBA74]", dotClass: "bg-[#FDBA74]" }
+];
+
+const TEMP_DARK_BODY_COLORS: TempDarkColorPreset[] = [
+  { hex: "#CBD5E1", name: "رمادي مريح", textClass: "text-[#CBD5E1]", dotClass: "bg-[#CBD5E1]" },
+  { hex: "#D4D4D8", name: "رمادي محايد", textClass: "text-[#D4D4D8]", dotClass: "bg-[#D4D4D8]" },
+  { hex: "#E2E8F0", name: "فاتح (الحالي)", textClass: "text-[#E2E8F0]", dotClass: "bg-[#E2E8F0]" },
+  { hex: "#F1F5F9", name: "قريب للأبيض", textClass: "text-[#F1F5F9]", dotClass: "bg-[#F1F5F9]" },
+  { hex: "#FFFFFF", name: "أبيض ناصع", textClass: "text-[#FFFFFF]", dotClass: "bg-[#FFFFFF]" }
+];
+
+interface DarkColorClasses {
+  bodyClass: string;
+  boldClass: string;
+  quoteClass: string;
+}
+
 // Interactive Quoted Span with Floating Bubble Tooltip (ONLY for quoted text!)
 const QuotedTextInteractiveSpan: React.FC<{
   quotedText: string;
   isDark?: boolean;
+  darkQuoteTextClass?: string;
   onSpeak?: (text: string) => void;
   onCopy?: (text: string) => void;
   onCreateCard?: (text: string) => Promise<void> | void;
-}> = ({ quotedText, isDark = false, onSpeak, onCopy, onCreateCard }) => {
+}> = ({ quotedText, isDark = false, darkQuoteTextClass, onSpeak, onCopy, onCreateCard }) => {
   const [showTooltip, setShowTooltip] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isCreatingCard, setIsCreatingCard] = useState(false);
@@ -270,7 +320,7 @@ const QuotedTextInteractiveSpan: React.FC<{
           isDark
             ? showTooltip
               ? "text-[#67C6EE] underline decoration-[#67C6EE] underline-offset-4"
-              : "text-[#BEE6FA] hover:text-[#67C6EE] underline decoration-[#67C6EE]/30 hover:decoration-[#67C6EE]/75 underline-offset-4"
+              : `${darkQuoteTextClass || "text-[#7DD3FC]"} hover:text-[#67C6EE] underline decoration-white/25 hover:decoration-[#67C6EE]/75 underline-offset-4`
             : showTooltip
               ? "text-[#004ac6] underline decoration-[#004ac6] underline-offset-4"
               : "text-slate-950 hover:text-[#004ac6] underline decoration-slate-300 hover:decoration-[#004ac6]/50 underline-offset-4"
@@ -360,7 +410,8 @@ const parseInlineChatContent = (
   isDark = false,
   onSpeak?: (text: string) => void,
   onCopy?: (text: string) => void,
-  onCreateCard?: (text: string) => Promise<void> | void
+  onCreateCard?: (text: string) => Promise<void> | void,
+  darkColorClasses?: DarkColorClasses
 ): React.ReactNode => {
   if (!lineText) return null;
 
@@ -390,8 +441,8 @@ const parseInlineChatContent = (
     } else if (isBold) {
       const inner = match[7] || "";
       parts.push(
-        <strong key={match.index} className={`font-semibold ${isDark ? "text-[#DCEEFF]" : "text-slate-950"}`}>
-          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard)}
+        <strong key={match.index} className={`font-semibold ${isDark ? (darkColorClasses?.boldClass || "text-[#FFFFFF]") : "text-slate-950"}`}>
+          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
         </strong>
       );
     } else if (isCode) {
@@ -404,14 +455,14 @@ const parseInlineChatContent = (
           }`}
           dir="ltr"
         >
-          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard)}
+          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
         </code>
       );
     } else if (isItalic) {
       const inner = match[9] || "";
       parts.push(
         <em key={match.index} className={`italic ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard)}
+          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
         </em>
       );
     } else {
@@ -422,6 +473,7 @@ const parseInlineChatContent = (
             key={match.index}
             quotedText={quotedInner.trim()}
             isDark={isDark}
+            darkQuoteTextClass={darkColorClasses?.quoteClass}
             onSpeak={onSpeak}
             onCopy={onCopy}
             onCreateCard={onCreateCard}
@@ -1133,12 +1185,13 @@ const parseMarkdownBlocks = (lines: string[]): ParsedBlock[] => {
 const FormattedChatMessage: React.FC<{
   text: string;
   isDark?: boolean;
+  darkColorClasses?: DarkColorClasses;
   className?: string;
   onSpeak?: (text: string) => void;
   onCopy?: (text: string) => void;
   onCreateCard?: (text: string) => Promise<void> | void;
   onOpenLightbox?: (imgUrl: string, caption?: string, keyword?: string, query?: string, allImages?: string[], currentIndex?: number) => void;
-}> = ({ text, isDark = false, className = "", onSpeak, onCopy, onCreateCard, onOpenLightbox }) => {
+}> = ({ text, isDark = false, darkColorClasses, className = "", onSpeak, onCopy, onCreateCard, onOpenLightbox }) => {
   if (!text) return null;
 
   const cleanedText = text
@@ -1152,7 +1205,7 @@ const FormattedChatMessage: React.FC<{
     <div
       dir="rtl"
       className={`space-y-3.5 text-[14px] sm:text-[15px] leading-[1.95] font-normal text-right select-text ${
-        isDark ? "text-[#E2E8F0]" : "text-slate-800"
+        isDark ? (darkColorClasses?.bodyClass || "text-[#E2E8F0]") : "text-slate-800"
       } ${className}`}
     >
       {blocks.map((block, bIdx) => {
@@ -1204,7 +1257,7 @@ const FormattedChatMessage: React.FC<{
                               : "text-right"
                           }`}
                         >
-                          {parseInlineChatContent(h, isDark, onSpeak, onCopy, onCreateCard)}
+                          {parseInlineChatContent(h, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
                         </th>
                       );
                     })}
@@ -1240,7 +1293,7 @@ const FormattedChatMessage: React.FC<{
                                 : "text-right"
                             }`}
                           >
-                            {parseInlineChatContent(cell, isDark, onSpeak, onCopy, onCreateCard)}
+                            {parseInlineChatContent(cell, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
                           </td>
                         );
                       })}
@@ -1272,7 +1325,7 @@ const FormattedChatMessage: React.FC<{
                   isDark ? "text-white border-white/[0.08]" : "text-slate-950 border-[#dbe7fb]"
                 }`}
               >
-                {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
+                {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
               </h1>
             );
           }
@@ -1282,10 +1335,10 @@ const FormattedChatMessage: React.FC<{
                 key={bIdx}
                 dir="rtl"
                 className={`font-bold text-[14.5px] sm:text-[15px] mt-4 mb-1.5 text-right ${
-                  isDark ? "text-[#DCEEFF]" : "text-[#0f2957]"
+                  isDark ? (darkColorClasses?.boldClass || "text-[#FFFFFF]") : "text-[#0f2957]"
                 }`}
               >
-                {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
+                {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
               </h2>
             );
           }
@@ -1297,7 +1350,7 @@ const FormattedChatMessage: React.FC<{
                 isDark ? "text-[#7DD3FC]" : "text-[#004ac6]"
               }`}
             >
-              {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
+              {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
             </h3>
           );
         }
@@ -1314,7 +1367,7 @@ const FormattedChatMessage: React.FC<{
                 isSub
                   ? `mr-5 sm:mr-6 ${isDark ? "text-zinc-300" : "text-slate-600"}`
                   : isDark
-                  ? "text-[#E2E8F0]"
+                  ? (darkColorClasses?.bodyClass || "text-[#E2E8F0]")
                   : "text-slate-800"
               }`}
             >
@@ -1332,7 +1385,7 @@ const FormattedChatMessage: React.FC<{
                 {isSub ? "◦" : "•"}
               </span>
               <div className="flex-1 text-right leading-[1.9] text-[14px] sm:text-[15px]">
-                {parseInlineChatContent(bulletMatch[3], isDark, onSpeak, onCopy, onCreateCard)}
+                {parseInlineChatContent(bulletMatch[3], isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
               </div>
             </div>
           );
@@ -1350,7 +1403,7 @@ const FormattedChatMessage: React.FC<{
                 isSub
                   ? `mr-5 sm:mr-6 ${isDark ? "text-zinc-300" : "text-slate-600"}`
                   : isDark
-                  ? "text-[#E2E8F0]"
+                  ? (darkColorClasses?.bodyClass || "text-[#E2E8F0]")
                   : "text-slate-800"
               }`}
             >
@@ -1362,7 +1415,7 @@ const FormattedChatMessage: React.FC<{
                 {numMatch[2]}
               </span>
               <div className="flex-1 text-right leading-[1.9] text-[14px] sm:text-[15px]">
-                {parseInlineChatContent(numMatch[3], isDark, onSpeak, onCopy, onCreateCard)}
+                {parseInlineChatContent(numMatch[3], isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
               </div>
             </div>
           );
@@ -1377,10 +1430,10 @@ const FormattedChatMessage: React.FC<{
             key={bIdx}
             dir="rtl"
             className={`min-h-[1.4em] text-right leading-[1.95] text-[14px] sm:text-[15px] ${
-              isDark ? "text-[#E2E8F0]" : "text-slate-800"
+              isDark ? (darkColorClasses?.bodyClass || "text-[#E2E8F0]") : "text-slate-800"
             }`}
           >
-            {parseInlineChatContent(line, isDark, onSpeak, onCopy, onCreateCard)}
+            {parseInlineChatContent(line, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
           </div>
         );
       })}
@@ -1454,6 +1507,35 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     return "dark";
   });
   const isDarkChat = chatTheme === "dark";
+
+  // [TEMP COLOR TESTER - REMOVE AFTER PICKING]
+  const [tempDarkQuoteHex, setTempDarkQuoteHex] = useState<string>(() => {
+    try {
+      return localStorage.getItem("temp_dark_quote_color") || "#7DD3FC";
+    } catch {
+      return "#7DD3FC";
+    }
+  });
+  const [tempDarkBoldHex, setTempDarkBoldHex] = useState<string>(() => {
+    try {
+      return localStorage.getItem("temp_dark_bold_color") || "#FFFFFF";
+    } catch {
+      return "#FFFFFF";
+    }
+  });
+  const [tempDarkBodyHex, setTempDarkBodyHex] = useState<string>(() => {
+    try {
+      return localStorage.getItem("temp_dark_body_color") || "#CBD5E1";
+    } catch {
+      return "#CBD5E1";
+    }
+  });
+
+  const activeDarkColorClasses: DarkColorClasses = {
+    quoteClass: TEMP_DARK_QUOTE_COLORS.find((c) => c.hex === tempDarkQuoteHex)?.textClass || "text-[#7DD3FC]",
+    boldClass: TEMP_DARK_BOLD_COLORS.find((c) => c.hex === tempDarkBoldHex)?.textClass || "text-[#FFFFFF]",
+    bodyClass: TEMP_DARK_BODY_COLORS.find((c) => c.hex === tempDarkBodyHex)?.textClass || "text-[#CBD5E1]"
+  };
 
   const toggleChatTheme = () => {
     const next = isDarkChat ? "light" : "dark";
@@ -2892,6 +2974,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     <FormattedChatMessage
                       text={msg.content}
                       isDark={isDarkChat}
+                      darkColorClasses={activeDarkColorClasses}
                       onSpeak={(txt) => {
                         handlePlayChatVoice(txt, card.frontLang || "de");
                       }}
@@ -3408,6 +3491,142 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           }`}
                         />
                       </button>
+                    </div>
+                  </div>
+
+                  {/* 6. [TEMP COLOR TESTER - REMOVE AFTER PICKING] */}
+                  <div className={`pt-3 border-t space-y-3 ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-semibold block">تجربة ألوان النص في الوضع الداكن (مؤقت)</span>
+                        <p className={`text-[11px] mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                          جرّب الألوان على المحادثة واختر الدرجة التي تريح عينك لنثبّتها ونزيل هذا القسم لاحقاً
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTempDarkQuoteHex("#7DD3FC");
+                          setTempDarkBoldHex("#FFFFFF");
+                          setTempDarkBodyHex("#CBD5E1");
+                          try {
+                            localStorage.setItem("temp_dark_quote_color", "#7DD3FC");
+                            localStorage.setItem("temp_dark_bold_color", "#FFFFFF");
+                            localStorage.setItem("temp_dark_body_color", "#CBD5E1");
+                          } catch {}
+                        }}
+                        className={`text-[11px] px-2.5 py-1 rounded-lg border shrink-0 cursor-pointer transition-colors ${
+                          isDarkChat
+                            ? "bg-[#121417] hover:bg-white/[0.06] border-white/[0.1] text-slate-300"
+                            : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
+                        }`}
+                      >
+                        افتراضي
+                      </button>
+                    </div>
+
+                    {/* Live Mini Dark-Card Contrast Preview */}
+                    <div className="bg-[#1B1E23] border border-white/[0.08] rounded-xl p-3 text-right text-[13px] leading-relaxed" dir="rtl">
+                      <span className={activeDarkColorClasses.bodyClass}>معاينة مباشرة: تعني كلمة </span>
+                      <span className={`font-semibold underline decoration-white/25 underline-offset-4 ${activeDarkColorClasses.quoteClass}`} dir="ltr">
+                        "Speisekarte"
+                      </span>
+                      <span className={activeDarkColorClasses.bodyClass}> في الألمانية </span>
+                      <strong className={`font-semibold ${activeDarkColorClasses.boldClass}`}>قائمة الطعام</strong>
+                      <span className={activeDarkColorClasses.bodyClass}> وتُستخدم يومياً في المطاعم.</span>
+                    </div>
+
+                    {/* Quoted Words Color Swatches */}
+                    <div>
+                      <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? "text-slate-300" : "text-slate-700"}`}>
+                        لون الكلمات المقتبسة ("word"): <span className="font-mono text-[10.5px] opacity-80" dir="ltr">{tempDarkQuoteHex}</span>
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {TEMP_DARK_QUOTE_COLORS.map((preset) => (
+                          <button
+                            key={preset.hex}
+                            type="button"
+                            onClick={() => {
+                              setTempDarkQuoteHex(preset.hex);
+                              try { localStorage.setItem("temp_dark_quote_color", preset.hex); } catch {}
+                            }}
+                            className={`px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                              tempDarkQuoteHex === preset.hex
+                                ? isDarkChat
+                                  ? "bg-[#67C6EE]/15 border-[#67C6EE] text-white font-semibold"
+                                  : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                : isDarkChat
+                                  ? "bg-[#121417] border-white/[0.08] text-slate-300 hover:border-white/25"
+                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            <span className={`w-3 h-3 rounded-full shrink-0 border border-black/20 ${preset.dotClass}`} />
+                            <span>{preset.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Bold Important Words Swatches */}
+                    <div>
+                      <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? "text-slate-300" : "text-slate-700"}`}>
+                        لون الكلمات العريضة (Important Bold): <span className="font-mono text-[10.5px] opacity-80" dir="ltr">{tempDarkBoldHex}</span>
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {TEMP_DARK_BOLD_COLORS.map((preset) => (
+                          <button
+                            key={preset.hex}
+                            type="button"
+                            onClick={() => {
+                              setTempDarkBoldHex(preset.hex);
+                              try { localStorage.setItem("temp_dark_bold_color", preset.hex); } catch {}
+                            }}
+                            className={`px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                              tempDarkBoldHex === preset.hex
+                                ? isDarkChat
+                                  ? "bg-[#67C6EE]/15 border-[#67C6EE] text-white font-semibold"
+                                  : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                : isDarkChat
+                                  ? "bg-[#121417] border-white/[0.08] text-slate-300 hover:border-white/25"
+                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            <span className={`w-3 h-3 rounded-full shrink-0 border border-black/20 ${preset.dotClass}`} />
+                            <span>{preset.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Regular Body Text Swatches */}
+                    <div>
+                      <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? "text-slate-300" : "text-slate-700"}`}>
+                        لون النص العادي: <span className="font-mono text-[10.5px] opacity-80" dir="ltr">{tempDarkBodyHex}</span>
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {TEMP_DARK_BODY_COLORS.map((preset) => (
+                          <button
+                            key={preset.hex}
+                            type="button"
+                            onClick={() => {
+                              setTempDarkBodyHex(preset.hex);
+                              try { localStorage.setItem("temp_dark_body_color", preset.hex); } catch {}
+                            }}
+                            className={`px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                              tempDarkBodyHex === preset.hex
+                                ? isDarkChat
+                                  ? "bg-[#67C6EE]/15 border-[#67C6EE] text-white font-semibold"
+                                  : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                : isDarkChat
+                                  ? "bg-[#121417] border-white/[0.08] text-slate-300 hover:border-white/25"
+                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            <span className={`w-3 h-3 rounded-full shrink-0 border border-black/20 ${preset.dotClass}`} />
+                            <span>{preset.name}</span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
