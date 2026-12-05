@@ -270,7 +270,7 @@ const QuotedTextInteractiveSpan: React.FC<{
           isDark
             ? showTooltip
               ? "text-[#67C6EE] underline decoration-[#67C6EE] underline-offset-4"
-              : "text-white hover:text-[#67C6EE] underline decoration-white/20 hover:decoration-[#67C6EE]/60 underline-offset-4"
+              : "text-[#BEE6FA] hover:text-[#67C6EE] underline decoration-[#67C6EE]/30 hover:decoration-[#67C6EE]/75 underline-offset-4"
             : showTooltip
               ? "text-[#004ac6] underline decoration-[#004ac6] underline-offset-4"
               : "text-slate-950 hover:text-[#004ac6] underline decoration-slate-300 hover:decoration-[#004ac6]/50 underline-offset-4"
@@ -383,14 +383,14 @@ const parseInlineChatContent = (
     if (isDoubleDoubleQuote) {
       const inner = match[2] || "";
       parts.push(
-        <span key={match.index} className={`font-medium ${isDark ? "text-zinc-100" : "text-slate-900"}`} dir="ltr">
+        <span key={match.index} className={`font-medium ${isDark ? "text-[#D6ECFA]" : "text-slate-900"}`} dir="ltr">
           {inner}
         </span>
       );
     } else if (isBold) {
       const inner = match[7] || "";
       parts.push(
-        <strong key={match.index} className={`font-semibold ${isDark ? "text-white" : "text-slate-950"}`}>
+        <strong key={match.index} className={`font-semibold ${isDark ? "text-[#DCEEFF]" : "text-slate-950"}`}>
           {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard)}
         </strong>
       );
@@ -400,7 +400,7 @@ const parseInlineChatContent = (
         <code
           key={match.index}
           className={`font-mono text-[13px] font-semibold mx-1 ${
-            isDark ? "text-zinc-100" : "text-[#0f2957]"
+            isDark ? "text-[#D3EBFA]" : "text-[#0f2957]"
           }`}
           dir="ltr"
         >
@@ -1282,7 +1282,7 @@ const FormattedChatMessage: React.FC<{
                 key={bIdx}
                 dir="rtl"
                 className={`font-bold text-[14.5px] sm:text-[15px] mt-4 mb-1.5 text-right ${
-                  isDark ? "text-white" : "text-[#0f2957]"
+                  isDark ? "text-[#DCEEFF]" : "text-[#0f2957]"
                 }`}
               >
                 {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
