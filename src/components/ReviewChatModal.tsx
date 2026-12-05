@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, memo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, memo } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -1207,7 +1207,7 @@ const FormattedChatMessage: React.FC<{
             <div
               key={bIdx}
               dir="rtl"
-              className={`w-full my-2.5 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-pan-x ${
+              className={`w-full my-2.5 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-auto ${
                 isDark
                   ? "border-zinc-800 bg-[#1a1c21] table-scrollbar-thin"
                   : "border-[#dce8fb] bg-white table-scrollbar-light"
@@ -1532,6 +1532,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const chatScrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const isInitialOpenRef = useRef(true);
+  const pendingLoadMoreScrollRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
 
   // Reset pagination and reload chat history when card or modal changes
   useEffect(() => {
@@ -1585,7 +1586,18 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     }
   }, [messages, card.id]);
 
-  // Scroll to bottom: instant on open (no animation), smooth on subsequent new messages
+  // Preserve scroll position when prepending 10 older messages
+  useLayoutEffect(() => {
+    const pending = pendingLoadMoreScrollRef.current;
+    const container = chatScrollContainerRef.current;
+    if (pending && container) {
+      const heightDiff = container.scrollHeight - pending.prevScrollHeight;
+      container.scrollTop = pending.prevScrollTop + Math.max(0, heightDiff);
+      pendingLoadMoreScrollRef.current = null;
+    }
+  }, [visibleCount]);
+
+  // Scroll to bottom: instant on open (no animation), smooth on subsequent new messages (NOT when loading older messages)
   useEffect(() => {
     if (isOpen) {
       if (isInitialOpenRef.current) {
@@ -1599,7 +1611,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       }
     }
-  }, [messages, isOpen, visibleCount]);
+  }, [messages, isOpen]);
 
   // Focus input when modal opens
   useEffect(() => {
@@ -2887,7 +2899,16 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 <div className="flex justify-center pb-1">
                   <button
                     type="button"
-                    onClick={() => setVisibleCount((prev) => prev + 10)}
+                    onClick={() => {
+                      const container = chatScrollContainerRef.current;
+                      if (container) {
+                        pendingLoadMoreScrollRef.current = {
+                          prevScrollHeight: container.scrollHeight,
+                          prevScrollTop: container.scrollTop
+                        };
+                      }
+                      setVisibleCount((prev) => prev + 10);
+                    }}
                     className={`px-3.5 py-1.5 font-medium text-xs rounded-full border transition-colors cursor-pointer flex items-center gap-1.5 ${
                       isDarkChat
                         ? "bg-[#1B1E23] hover:bg-[#23272E] text-slate-300 border-white/[0.08]"
