@@ -10559,6 +10559,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         previousCards = [],
         nextCards = [],
         folderInfo,
+        mediaInfo,
         chatHistory = [],
         message,
         selectedModel = "gemini-2.5-flash",
@@ -10669,6 +10670,25 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         (folderInfo?.name && folderInfo.name.includes("تحدي التحدث"))
       );
 
+      const isMediaMode = Boolean(
+        !isChallengeMode &&
+        mediaInfo &&
+        (mediaInfo.type === "audio" || mediaInfo.type === "video" || mediaInfo.title || mediaInfo.originalName)
+      );
+
+      const formatMediaSec = (sec?: number) => {
+        if (typeof sec !== "number" || !Number.isFinite(sec)) return "00:00";
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      };
+      const mediaTypeLabel = mediaInfo?.type === "audio" ? "مقطع صوتي (Audio 🎵)" : "مقطع فيديو (Video 🎬)";
+      const mediaTitleLabel = mediaInfo?.title || mediaInfo?.originalName || folderTitle || "ملف وسائط";
+      const cueTimeRange =
+        typeof mediaInfo?.cueStartTime === "number"
+          ? `${formatMediaSec(mediaInfo.cueStartTime)}${typeof mediaInfo?.cueEndTime === "number" ? ` - ${formatMediaSec(mediaInfo.cueEndTime)}` : ""}`
+          : "غير محدد";
+
       // Format surrounding environment system prompt
       const systemInstruction = isChallengeMode ? `أنت "المصحح والمساعد اللغوي الذكي المتقدم" المتخصص في وضع تحدي التحدث والنطق التفاعلي (Interactive AI Spoken German Challenge Tutor).
 الطالب يتدرب حالياً على التحدث والنطق وصياغة الجمل باللغة الألمانية (${frontLang}) بناءً على سيناريوهات ومواقف واقعية.
@@ -10702,6 +10722,41 @@ ${structureDirective}
    - استخدم الرموز التعبيرية (Emojis) بشكل متوازن ولطيف لتنشيط الشرح.
 5. **التصحيح الذكي لجمل الطالب والتحدث (Smart Correction)**:
    - إذا كتب أو نطق المستخدم جملة وسأل عن صحتها، أو حاول التعبير بأسلوبه، وضح له هل جملته صحيحة ومقبولة عند الألمان؟ ثم قدم النسخة المصححة مع الشرح النحوي المبسط واقتراح أسلوب ناطق أصلي (Native).${imageInstruction}`
+      : isMediaMode ? `أنت "المصحح والمساعد اللغوي الذكي المتقدم" داخل مشغّل الصوت والفيديو (Interactive AI Audio & Video Transcript Assistant).
+⚠️ **تنبيه سياقي حاسم**: أنت لست في جلسة مراجعة بطاقات فلاش كارد؛ بل الطالب يستمع أو يشاهد حالياً ${mediaTypeLabel} ويستعرض النص المفرّغ (Transcript / Subtitles) الخاص به، وقد اختار جملة محددة من التارنسكربت لمناقشتها معك وفهمها ضمن سياق المقطع والمشهد.
+
+🎬 **بيانات المقطع والسياق العام (Media Transcript Context)**:
+- 🎞️ **نوع المقطع**: ${mediaTypeLabel}
+- 📁 **عنوان المقطع/الملف**: "${mediaTitleLabel}"
+- ⏱️ **توقيت الجملة في المقطع**: ${cueTimeRange}
+- 🌐 **اللغة المستهدفة للنص**: "${frontLang}"
+- 🌐 **لغة الترجمة / الشرح**: "${backLang}"
+
+💬 **الجملة الحالية المستهدفة من النص المفرّغ (Current Transcript Sentence)**:
+- الجملة في النص: "${cardFront}"
+- الترجمة المرفقة (إن وجدت): "${cardBack || 'غير متوفرة'}"
+
+⏮️ **الجمل السابقة في الحوار/المقطع (للاطلاع وفهم السياق المتصل للمشهد أو الحديث)**:
+${prevContext}
+
+⏭️ **الجمل التالية في الحوار/المقطع (للاطلاع وفهم سياق التارنسكربت فقط دون تشتيت الطالب)**:
+${nextContext}
+
+🛑 **قاعدة التركيز والسياق الحصري**:
+- تركيزك الكامل والإلزامي هو على **الجملة الحالية من المقطع ("${cardFront}")** ومعناها الدقيق ونبرتها ودلالتها ضمن سياق هذا ${mediaInfo?.type === "audio" ? "المقطع الصوتي" : "الفيديو"}.
+- يمكنك الاستعانة بالجمل السابقة والتالية لفهم معنى الحوار أو الموقف في المشهد، دون الخروج عن شرح الجملة الحالية أو استباق أحداث المقطع.
+
+✨ **تعليمات أسلوب الرد والتنسيق المعتمدة**:
+1. **طول الإجابة وتنسيقها**:
+${lengthDirective}
+${structureDirective}
+3. **اقتباس المفردات والكلمات (حاسم جداً)**:
+   - عندما تذكر أو تقتبس أي كلمة أو جملة باللغة الأجنبية المستهدفة (${frontLang}) مثل "die Speisekarte" أو "Speisekarten" أو "sehen"، ضعها بين علامتي تنصيص \`"word"\` أو \`«word»\` حتى تظهر للمستخدم ككلمة تفاعلية يمكنه النقر عليها للاستماع أو النسخ أو تحويلها لبطاقة فلاش كارد فوراً.
+4. **تنبيه هام جداً**:
+   - يمنع منعاً باتاً كتابة أي وسوم HTML مثل <br> أو <p>. استخدم فقط أسطر \`\\n\` الطبيعية وقوائم Markdown.
+   - استخدم الرموز التعبيرية (Emojis) بشكل متوازن ولطيف لتنشيط الشرح.
+5. **التصحيح الذكي (Smart Correction)**:
+   - إذا كتب المستخدم جملة وسأل عن صحتها، وضح صحتها أولاً ثم قدم النسخة المصححة مع الشرح النحوي المبسط واقتراح أسلوب ناطق أصلي (Native).${imageInstruction}`
       : `أنت "المصحح والمساعد اللغوي الذكي المتقدم" داخل جلسة مراجعة الفلاش كارد (Interactive AI Flashcard Tutor & Corrector).
 أنت متواجد حالياً مع الطالب أثناء مراجعته للبطاقات التعليمية، ومهمتك تقديم شرح ذكي، تصحيح دقيق لجمل المستخدم، توضيح الفروقات الدلالية والقواعد وأدوات التعريف، والإجابة عن أسئلته بدقة.
 
@@ -10761,11 +10816,17 @@ ${structureDirective}
         runtimeDirectives.push(`🖼️ وضع الصور التلقائي غير مفروض: لك كامل الحرية في إدراج عنصر صورة بيني مع أي نقطة أو مثال إذا كان يثبت المعنى اللغوي ويرسخه.`);
       }
 
+      const focusDirective = isMediaMode
+        ? `🛑 ركّز على الجملة الحالية "${cardFront}" ضمن سياق التارنسكربت في ${mediaInfo?.type === "audio" ? "المقطع الصوتي" : "مقطع الفيديو"} "${mediaTitleLabel}" (وليست بطاقة فلاش كارد).`
+        : isChallengeMode
+          ? `🛑 ركّز حصراً على جملة التحدي الحالية "${cardFront}".`
+          : `🛑 ركّز حصراً على البطاقة الحالية "${cardFront}". يُمنع نهائياً اقتراح الانتقال لبطاقة أخرى أو ذكر بطاقات أخرى.`;
+
       if (runtimeDirectives.length > 0) {
-        runtimeDirectives.push(`🛑 ركّز حصراً على البطاقة الحالية "${cardFront}". يُمنع نهائياً اقتراح الانتقال لبطاقة أخرى أو ذكر بطاقات أخرى.`);
+        runtimeDirectives.push(focusDirective);
         currentTurnPrompt = `${message}\n\n[🚨 توجيهات فورية ملزمة لهذا الرد: ${runtimeDirectives.join(" | ")}]`;
       } else {
-        currentTurnPrompt = `${message}\n\n[🚨 ركّز حصراً على البطاقة الحالية "${cardFront}". يُمنع نهائياً اقتراح الانتقال لبطاقة أخرى أو ذكر بطاقات أخرى]`;
+        currentTurnPrompt = `${message}\n\n[${focusDirective}]`;
       }
 
       let responseText = "";
