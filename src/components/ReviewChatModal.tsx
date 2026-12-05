@@ -300,8 +300,8 @@ const QuotedTextInteractiveSpan: React.FC<{
         className={`transition-colors duration-150 cursor-pointer select-text font-semibold ${
           isDark
             ? showTooltip
-              ? "text-[#67C6EE] underline decoration-[#67C6EE] underline-offset-4"
-              : `${darkQuoteTextClass || "text-[#7DD3FC]"} hover:text-[#67C6EE] underline decoration-white/25 hover:decoration-[#67C6EE]/75 underline-offset-4`
+              ? `${darkQuoteTextClass || "text-[#7DD3FC]"} underline decoration-current underline-offset-4`
+              : `${darkQuoteTextClass || "text-[#7DD3FC]"} hover:opacity-85 underline decoration-white/25 hover:decoration-current underline-offset-4`
             : showTooltip
               ? "text-[#004ac6] underline decoration-[#004ac6] underline-offset-4"
               : "text-slate-950 hover:text-[#004ac6] underline decoration-slate-300 hover:decoration-[#004ac6]/50 underline-offset-4"
@@ -415,7 +415,7 @@ const parseInlineChatContent = (
     if (isDoubleDoubleQuote) {
       const inner = match[2] || "";
       parts.push(
-        <span key={match.index} className={`font-medium ${isDark ? "text-[#D6ECFA]" : "text-slate-900"}`} dir="ltr">
+        <span key={match.index} className={`font-medium ${isDark ? (darkColorClasses?.quoteClass || "text-[#7DD3FC]") : "text-slate-900"}`} dir="ltr">
           {inner}
         </span>
       );
@@ -432,7 +432,7 @@ const parseInlineChatContent = (
         <code
           key={match.index}
           className={`font-mono text-[13px] font-semibold mx-1 ${
-            isDark ? "text-[#D3EBFA]" : "text-[#0f2957]"
+            isDark ? (darkColorClasses?.quoteClass || "text-[#7DD3FC]") : "text-[#0f2957]"
           }`}
           dir="ltr"
         >
@@ -1328,7 +1328,7 @@ const FormattedChatMessage: React.FC<{
               key={bIdx}
               dir="rtl"
               className={`font-semibold text-[14px] mt-3.5 mb-1 text-right ${
-                isDark ? "text-[#7DD3FC]" : "text-[#004ac6]"
+                isDark ? (darkColorClasses?.quoteClass || "text-[#7DD3FC]") : "text-[#004ac6]"
               }`}
             >
               {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
@@ -1359,7 +1359,7 @@ const FormattedChatMessage: React.FC<{
                       ? "text-zinc-500"
                       : "text-slate-400"
                     : isDark
-                    ? "text-[#67C6EE]/75"
+                    ? `${darkColorClasses?.quoteClass || "text-[#7DD3FC]"} opacity-75`
                     : "text-[#004ac6]/75"
                 }`}
               >
@@ -1390,7 +1390,7 @@ const FormattedChatMessage: React.FC<{
             >
               <span
                 className={`font-semibold shrink-0 text-[12.5px] mt-1 tabular-nums ${
-                  isDark ? "text-[#67C6EE]/75" : "text-[#004ac6]/75"
+                  isDark ? `${darkColorClasses?.quoteClass || "text-[#7DD3FC]"} opacity-75` : "text-[#004ac6]/75"
                 }`}
               >
                 {numMatch[2]}
@@ -3465,9 +3465,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   <div className={`pt-3 border-t space-y-3 ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <span className="text-xs font-semibold block">تجربة لون تمييز الكلمات في الوضع الداكن (مؤقت)</span>
+                        <span className="text-xs font-semibold block">تجربة اللون الموحّد للعناصر المميزة في الوضع الداكن (مؤقت)</span>
                         <p className={`text-[11px] mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
-                          اختر لوناً واحداً مريحاً لعينك لنثبّته ونزيل هذا القسم لاحقاً
+                          يتحكم هذا اللون الواحد في الكلمات المقتبسة، العناوين الفرعية، الأكواد، والنقاط
                         </p>
                       </div>
                       <button
@@ -3489,14 +3489,24 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     </div>
 
                     {/* Live Mini Dark-Card Contrast Preview */}
-                    <div className="bg-[#1B1E23] border border-white/[0.08] rounded-xl p-3 text-right text-[13px] leading-relaxed" dir="rtl">
-                      <span className={activeDarkColorClasses.bodyClass}>معاينة مباشرة: تعني كلمة </span>
-                      <span className={`font-semibold underline decoration-white/25 underline-offset-4 ${activeDarkColorClasses.quoteClass}`} dir="ltr">
-                        "Speisekarte"
-                      </span>
-                      <span className={activeDarkColorClasses.bodyClass}> في الألمانية </span>
-                      <strong className={`font-semibold ${activeDarkColorClasses.boldClass}`}>قائمة الطعام</strong>
-                      <span className={activeDarkColorClasses.bodyClass}> وتُستخدم يومياً في المطاعم.</span>
+                    <div className="bg-[#1B1E23] border border-white/[0.08] rounded-xl p-3 text-right text-[13px] leading-relaxed space-y-1.5" dir="rtl">
+                      <div className={`font-semibold text-[13px] ${activeDarkColorClasses.quoteClass}`}>
+                        عنوان فرعي وملاحظة سريعة
+                      </div>
+                      <div>
+                        <span className={activeDarkColorClasses.bodyClass}>تعني كلمة </span>
+                        <span className={`font-semibold underline decoration-white/25 underline-offset-4 ${activeDarkColorClasses.quoteClass}`} dir="ltr">
+                          "Speisekarte"
+                        </span>
+                        <span className={activeDarkColorClasses.bodyClass}> في الألمانية </span>
+                        <strong className={`font-semibold ${activeDarkColorClasses.boldClass}`}>قائمة الطعام</strong>
+                        <span className={activeDarkColorClasses.bodyClass}>.</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-[12.5px]">
+                        <span className={`font-semibold opacity-75 ${activeDarkColorClasses.quoteClass}`}>•</span>
+                        <span className={activeDarkColorClasses.bodyClass}>أداة التعريف: </span>
+                        <code className={`font-mono font-semibold ${activeDarkColorClasses.quoteClass}`} dir="ltr">die</code>
+                      </div>
                     </div>
 
                     {/* Single Color Swatches */}
