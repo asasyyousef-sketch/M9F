@@ -35,11 +35,28 @@ import {
   Moon,
   Pin,
   MoreVertical,
-  Zap
+  Zap,
+  Palette,
+  RotateCcw
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Flashcard, Folder } from "../types";
 import { speakClient } from "./Modals";
+import {
+  TempDarkSelection,
+  ResolvedDarkTheme,
+  TEMP_DARK_STYLE_PRESETS,
+  TEMP_DARK_SURFACE_OPTIONS,
+  TEMP_DARK_USER_BUBBLE_OPTIONS,
+  TEMP_DARK_BUTTON_ACCENT_OPTIONS,
+  TEMP_DARK_HEADING_BOLD_OPTIONS,
+  TEMP_DARK_BODY_TEXT_OPTIONS,
+  TEMP_DARK_QUOTE_WORD_OPTIONS,
+  TEMP_DARK_SUB_ACCENT_OPTIONS,
+  TEMP_DARK_TABLE_IMAGE_OPTIONS,
+  DEFAULT_TEMP_DARK_SELECTION,
+  resolveDarkTheme
+} from "./tempDarkChatThemes";
 
 export interface ReviewChatMessage {
   id: string;
@@ -160,45 +177,29 @@ const AVAILABLE_VOICES = [
   { id: "gradio:dylan", name: "🚀 Gradio: Dylan (رجالي)", flag: "🚀", desc: "صوت رجالي عبر خادم Gradio الخارجي" }
 ];
 
-// [TEMP COLOR TESTER - REMOVE AFTER PICKING]
-interface TempDarkColorPreset {
-  hex: string;
-  name: string;
-  textClass: string;
-  dotClass: string;
-}
+// [TEMP DARK THEME STUDIO - REMOVE AFTER FINALIZING]
+const TEMP_DEFAULT_DARK_THEME = resolveDarkTheme(DEFAULT_TEMP_DARK_SELECTION);
 
-const TEMP_DARK_QUOTE_COLORS: TempDarkColorPreset[] = [
-  { hex: "#FFFFFF", name: "أبيض ناصع", textClass: "text-[#FFFFFF]", dotClass: "bg-[#FFFFFF]" },
-  { hex: "#7DD3FC", name: "سماوي فاتح", textClass: "text-[#7DD3FC]", dotClass: "bg-[#7DD3FC]" },
-  { hex: "#67C6EE", name: "سماوي النافذة", textClass: "text-[#67C6EE]", dotClass: "bg-[#67C6EE]" },
-  { hex: "#38BDF8", name: "أزرق سماوي", textClass: "text-[#38BDF8]", dotClass: "bg-[#38BDF8]" },
-  { hex: "#93C5FD", name: "أزرق هادئ", textClass: "text-[#93C5FD]", dotClass: "bg-[#93C5FD]" },
-  { hex: "#60A5FA", name: "أزرق متوسط", textClass: "text-[#60A5FA]", dotClass: "bg-[#60A5FA]" },
-  { hex: "#BEE6FA", name: "أبيض سماوي", textClass: "text-[#BEE6FA]", dotClass: "bg-[#BEE6FA]" },
-  { hex: "#6EE7B7", name: "نعناعي ناعم", textClass: "text-[#6EE7B7]", dotClass: "bg-[#6EE7B7]" },
-  { hex: "#5EEAD4", name: "تيل فاتح", textClass: "text-[#5EEAD4]", dotClass: "bg-[#5EEAD4]" },
-  { hex: "#C4B5FD", name: "بنفسجي هادئ", textClass: "text-[#C4B5FD]", dotClass: "bg-[#C4B5FD]" },
-  { hex: "#A5B4FC", name: "نيلي فاتح", textClass: "text-[#A5B4FC]", dotClass: "bg-[#A5B4FC]" },
-  { hex: "#FDA4AF", name: "وردي ناعم", textClass: "text-[#FDA4AF]", dotClass: "bg-[#FDA4AF]" },
-  { hex: "#FDBA74", name: "مشمشي دافئ", textClass: "text-[#FDBA74]", dotClass: "bg-[#FDBA74]" }
-];
-
-interface DarkColorClasses {
-  bodyClass: string;
-  boldClass: string;
-  quoteClass: string;
-}
+type TempDarkElementKey =
+  | "surface"
+  | "userBubble"
+  | "buttonAccent"
+  | "headingBold"
+  | "bodyText"
+  | "quoteWord"
+  | "subAccent"
+  | "tableImage";
 
 // Interactive Quoted Span with Floating Bubble Tooltip (ONLY for quoted text!)
 const QuotedTextInteractiveSpan: React.FC<{
   quotedText: string;
   isDark?: boolean;
-  darkQuoteTextClass?: string;
+  darkTheme?: ResolvedDarkTheme;
   onSpeak?: (text: string) => void;
   onCopy?: (text: string) => void;
   onCreateCard?: (text: string) => Promise<void> | void;
-}> = ({ quotedText, isDark = false, darkQuoteTextClass, onSpeak, onCopy, onCreateCard }) => {
+}> = ({ quotedText, isDark = false, darkTheme, onSpeak, onCopy, onCreateCard }) => {
+  const dt = darkTheme || TEMP_DEFAULT_DARK_THEME;
   const [showTooltip, setShowTooltip] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isCreatingCard, setIsCreatingCard] = useState(false);
@@ -300,8 +301,8 @@ const QuotedTextInteractiveSpan: React.FC<{
         className={`transition-colors duration-150 cursor-pointer select-text font-semibold ${
           isDark
             ? showTooltip
-              ? `${darkQuoteTextClass || "text-[#7DD3FC]"} underline decoration-current underline-offset-4`
-              : `${darkQuoteTextClass || "text-[#7DD3FC]"} hover:opacity-85 underline decoration-white/25 hover:decoration-current underline-offset-4`
+              ? `${dt.quoteWord.quoteActiveClass} underline decoration-current underline-offset-4`
+              : `${dt.quoteWord.quoteTextClass} underline decoration-white/25 hover:decoration-current underline-offset-4`
             : showTooltip
               ? "text-[#004ac6] underline decoration-[#004ac6] underline-offset-4"
               : "text-slate-950 hover:text-[#004ac6] underline decoration-slate-300 hover:decoration-[#004ac6]/50 underline-offset-4"
@@ -327,7 +328,7 @@ const QuotedTextInteractiveSpan: React.FC<{
             dir="rtl"
             className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-[1000000] p-1.5 rounded-xl shadow-xl border flex items-center gap-1 whitespace-nowrap text-xs select-none ${
               isDark
-                ? "bg-[#1B1E23] text-slate-100 border-white/10"
+                ? `${dt.surface.cardBg} text-slate-100 ${dt.surface.cardBorder}`
                 : "bg-white text-slate-900 border-slate-200"
             }`}
             onClick={(e) => e.stopPropagation()}
@@ -337,7 +338,7 @@ const QuotedTextInteractiveSpan: React.FC<{
               onClick={handleSpeakAction}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-colors active:scale-95 cursor-pointer ${
                 isDark
-                  ? "bg-[#67C6EE] hover:bg-[#7ED1F3] text-[#0E171D]"
+                  ? dt.buttonAccent.primaryBtnClass
                   : "bg-[#004ac6] hover:bg-[#003da6] text-white"
               }`}
               title="استماع للنطق الصوتي"
@@ -392,9 +393,10 @@ const parseInlineChatContent = (
   onSpeak?: (text: string) => void,
   onCopy?: (text: string) => void,
   onCreateCard?: (text: string) => Promise<void> | void,
-  darkColorClasses?: DarkColorClasses
+  darkTheme?: ResolvedDarkTheme
 ): React.ReactNode => {
   if (!lineText) return null;
+  const dt = darkTheme || TEMP_DEFAULT_DARK_THEME;
 
   const regex = /(""(.*?)""|"([^"\n]+)"|«([^»]+)»|„([^“]+)“|“([^”]+)”|\*\*(.*?)\*\*|`([^`]+)`|\*([^*\n]+)\*)/g;
   const parts: React.ReactNode[] = [];
@@ -415,15 +417,15 @@ const parseInlineChatContent = (
     if (isDoubleDoubleQuote) {
       const inner = match[2] || "";
       parts.push(
-        <span key={match.index} className={`font-medium ${isDark ? (darkColorClasses?.quoteClass || "text-[#7DD3FC]") : "text-slate-900"}`} dir="ltr">
+        <span key={match.index} className={`font-medium ${isDark ? dt.quoteWord.doubleQuoteClass : "text-slate-900"}`} dir="ltr">
           {inner}
         </span>
       );
     } else if (isBold) {
       const inner = match[7] || "";
       parts.push(
-        <strong key={match.index} className={`font-semibold ${isDark ? (darkColorClasses?.boldClass || "text-[#FFFFFF]") : "text-slate-950"}`}>
-          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+        <strong key={match.index} className={`font-semibold ${isDark ? dt.headingBold.h2AndBoldClass : "text-slate-950"}`}>
+          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
         </strong>
       );
     } else if (isCode) {
@@ -432,18 +434,18 @@ const parseInlineChatContent = (
         <code
           key={match.index}
           className={`font-mono text-[13px] font-semibold mx-1 ${
-            isDark ? (darkColorClasses?.quoteClass || "text-[#7DD3FC]") : "text-[#0f2957]"
+            isDark ? dt.subAccent.codeClass : "text-[#0f2957]"
           }`}
           dir="ltr"
         >
-          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
         </code>
       );
     } else if (isItalic) {
       const inner = match[9] || "";
       parts.push(
-        <em key={match.index} className={`italic ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+        <em key={match.index} className={`italic ${isDark ? dt.bodyText.secondaryClass : "text-slate-600"}`}>
+          {parseInlineChatContent(inner, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
         </em>
       );
     } else {
@@ -454,7 +456,7 @@ const parseInlineChatContent = (
             key={match.index}
             quotedText={quotedInner.trim()}
             isDark={isDark}
-            darkQuoteTextClass={darkColorClasses?.quoteClass}
+            darkTheme={darkTheme}
             onSpeak={onSpeak}
             onCopy={onCopy}
             onCreateCard={onCreateCard}
@@ -680,10 +682,12 @@ const preloadImageUrls = (urls: string[], limit = 10) => {
 const ChatImageCard: React.FC<{
   item: ChatImageItem;
   isDark?: boolean;
+  darkTheme?: ResolvedDarkTheme;
   isGridItem?: boolean;
   onSpeak?: (text: string) => void;
   onOpenLightbox?: (imgUrl: string, caption?: string, keyword?: string, query?: string, allImages?: string[], currentIndex?: number) => void;
-}> = ({ item, isDark = false, isGridItem = false, onSpeak, onOpenLightbox }) => {
+}> = ({ item, isDark = false, darkTheme, isGridItem = false, onSpeak, onOpenLightbox }) => {
+  const dt = darkTheme || TEMP_DEFAULT_DARK_THEME;
   const [images, setImages] = useState<string[]>(() => {
     const cached = (chatImageQueryCache.get(item.query.trim()) || []).filter((u) => !brokenChatImagesSet.has(u));
     if (cached.length > 0) preloadImageUrls(cached, 10);
@@ -864,7 +868,7 @@ const ChatImageCard: React.FC<{
     <div
       className={`w-full ${isGridItem ? "" : "my-3"} rounded-xl border overflow-hidden flex items-stretch gap-3 p-2 transition-colors group select-none ${
         isDark
-          ? "bg-[#14171B] border-white/[0.08] hover:border-white/[0.14]"
+          ? dt.tableImage.imageCardClass
           : "bg-[#f8fafc] border-slate-200/90 hover:border-slate-300"
       }`}
       onClick={(e) => e.stopPropagation()}
@@ -889,7 +893,7 @@ const ChatImageCard: React.FC<{
         className={`relative ${
           isGridItem ? "w-16 h-14 sm:w-[72px] sm:h-14" : "w-24 h-[60px] sm:w-28 sm:h-[68px]"
         } rounded-lg overflow-hidden shrink-0 cursor-pointer border self-center ${
-          isDark ? "bg-[#121417] border-white/10" : "bg-slate-100 border-slate-200/80"
+          isDark ? dt.tableImage.imageThumbClass : "bg-slate-100 border-slate-200/80"
         }`}
         title="تكبير الصورة"
       >
@@ -923,7 +927,7 @@ const ChatImageCard: React.FC<{
           <div
             dir="rtl"
             className={`font-semibold text-[13px] truncate text-right leading-snug ${
-              isDark ? "text-zinc-100" : "text-slate-900"
+              isDark ? dt.tableImage.imageKeywordClass : "text-slate-900"
             }`}
           >
             <bdi dir="auto">{item.keyword}</bdi>
@@ -932,7 +936,7 @@ const ChatImageCard: React.FC<{
         {item.caption && (
           <p
             className={`text-[12px] line-clamp-2 leading-relaxed font-normal mt-0.5 text-right ${
-              isDark ? "text-zinc-400" : "text-slate-600"
+              isDark ? dt.tableImage.imageCaptionClass : "text-slate-600"
             }`}
             dir="rtl"
           >
@@ -951,7 +955,7 @@ const ChatImageCard: React.FC<{
           }}
           className={`w-10 sm:w-11 self-stretch rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
             isDark
-              ? "bg-[#1B1E23] hover:bg-[#23272E] text-[#67C6EE] border-white/[0.08]"
+              ? dt.tableImage.imageListenBtnClass
               : "bg-white hover:bg-slate-100 text-slate-600 hover:text-[#004ac6] border-slate-200"
           }`}
           title={`نطق: ${speakTargetText}`}
@@ -967,9 +971,10 @@ const ChatImageCard: React.FC<{
 const ChatImageGallery: React.FC<{
   items: ChatImageItem[];
   isDark?: boolean;
+  darkTheme?: ResolvedDarkTheme;
   onSpeak?: (text: string) => void;
   onOpenLightbox?: (imgUrl: string, caption?: string, keyword?: string, query?: string, allImages?: string[], currentIndex?: number) => void;
-}> = ({ items, isDark = false, onSpeak, onOpenLightbox }) => {
+}> = ({ items, isDark = false, darkTheme, onSpeak, onOpenLightbox }) => {
   if (!items || items.length === 0) return null;
 
   if (items.length === 1) {
@@ -977,6 +982,7 @@ const ChatImageGallery: React.FC<{
       <ChatImageCard
         item={items[0]}
         isDark={isDark}
+        darkTheme={darkTheme}
         onSpeak={onSpeak}
         onOpenLightbox={onOpenLightbox}
       />
@@ -991,6 +997,7 @@ const ChatImageGallery: React.FC<{
             key={idx}
             item={item}
             isDark={isDark}
+            darkTheme={darkTheme}
             isGridItem
             onSpeak={onSpeak}
             onOpenLightbox={onOpenLightbox}
@@ -1166,14 +1173,15 @@ const parseMarkdownBlocks = (lines: string[]): ParsedBlock[] => {
 const FormattedChatMessage: React.FC<{
   text: string;
   isDark?: boolean;
-  darkColorClasses?: DarkColorClasses;
+  darkTheme?: ResolvedDarkTheme;
   className?: string;
   onSpeak?: (text: string) => void;
   onCopy?: (text: string) => void;
   onCreateCard?: (text: string) => Promise<void> | void;
   onOpenLightbox?: (imgUrl: string, caption?: string, keyword?: string, query?: string, allImages?: string[], currentIndex?: number) => void;
-}> = ({ text, isDark = false, darkColorClasses, className = "", onSpeak, onCopy, onCreateCard, onOpenLightbox }) => {
+}> = ({ text, isDark = false, darkTheme, className = "", onSpeak, onCopy, onCreateCard, onOpenLightbox }) => {
   if (!text) return null;
+  const dt = darkTheme || TEMP_DEFAULT_DARK_THEME;
 
   const cleanedText = text
     .replace(/<br\s*\/?>/gi, "\n")
@@ -1186,7 +1194,7 @@ const FormattedChatMessage: React.FC<{
     <div
       dir="rtl"
       className={`space-y-3.5 text-[14px] sm:text-[15px] leading-[1.95] font-normal text-right select-text ${
-        isDark ? (darkColorClasses?.bodyClass || "text-[#E2E8F0]") : "text-slate-800"
+        isDark ? dt.bodyText.bodyClass : "text-slate-800"
       } ${className}`}
     >
       {blocks.map((block, bIdx) => {
@@ -1196,6 +1204,7 @@ const FormattedChatMessage: React.FC<{
               key={bIdx}
               items={block.items}
               isDark={isDark}
+              darkTheme={darkTheme}
               onSpeak={onSpeak}
               onOpenLightbox={onOpenLightbox}
             />
@@ -1209,7 +1218,7 @@ const FormattedChatMessage: React.FC<{
               dir="rtl"
               className={`w-full my-2.5 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-auto ${
                 isDark
-                  ? "border-zinc-800 bg-[#1a1c21] table-scrollbar-thin"
+                  ? `${dt.tableImage.tableBoxClass} table-scrollbar-thin`
                   : "border-[#dce8fb] bg-white table-scrollbar-light"
               }`}
             >
@@ -1217,7 +1226,7 @@ const FormattedChatMessage: React.FC<{
                 <thead
                   className={`border-b font-semibold ${
                     isDark
-                      ? "bg-zinc-900/90 text-zinc-200 border-zinc-800"
+                      ? dt.tableImage.tableHeadClass
                       : "bg-gradient-to-l from-[#f2f7ff] to-[#f7faff] text-[#143063] border-[#dce8fb]"
                   }`}
                 >
@@ -1229,7 +1238,7 @@ const FormattedChatMessage: React.FC<{
                           key={hIdx}
                           dir="rtl"
                           className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
-                            isDark ? "border-zinc-800" : "border-[#dce8fb]"
+                            isDark ? dt.tableImage.tableHeadCellBorderClass : "border-[#dce8fb]"
                           } ${
                             align === "center"
                               ? "text-center"
@@ -1238,21 +1247,21 @@ const FormattedChatMessage: React.FC<{
                               : "text-right"
                           }`}
                         >
-                          {parseInlineChatContent(h, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+                          {parseInlineChatContent(h, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
                         </th>
                       );
                     })}
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isDark ? "divide-zinc-800/80" : "divide-[#edf2fb]"}`}>
+                <tbody className={`divide-y ${isDark ? dt.tableImage.tableDividerClass : "divide-[#edf2fb]"}`}>
                   {block.rows.map((row, rIdx) => (
                     <tr
                       key={rIdx}
                       className={
                         isDark
                           ? rIdx % 2 === 1
-                            ? "bg-zinc-900/35 hover:bg-zinc-800/50 transition-colors"
-                            : "hover:bg-zinc-800/40 transition-colors"
+                            ? `${dt.tableImage.tableRowAltClass} transition-colors`
+                            : "hover:bg-white/[0.03] transition-colors"
                           : rIdx % 2 === 1
                           ? "bg-[#f8fbff]/80 hover:bg-[#eef4ff]/75 transition-colors"
                           : "hover:bg-[#f4f8ff] transition-colors"
@@ -1265,7 +1274,7 @@ const FormattedChatMessage: React.FC<{
                             key={cIdx}
                             dir="rtl"
                             className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
-                              isDark ? "text-zinc-200 border-zinc-800/70" : "text-slate-700 border-[#edf2fb]"
+                              isDark ? dt.tableImage.tableCellClass : "text-slate-700 border-[#edf2fb]"
                             } ${
                               align === "center"
                                 ? "text-center"
@@ -1274,7 +1283,7 @@ const FormattedChatMessage: React.FC<{
                                 : "text-right"
                             }`}
                           >
-                            {parseInlineChatContent(cell, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+                            {parseInlineChatContent(cell, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
                           </td>
                         );
                       })}
@@ -1290,7 +1299,7 @@ const FormattedChatMessage: React.FC<{
         const trimmed = line.trim();
 
         if (trimmed === "---" || trimmed === "***" || trimmed === "___" || trimmed === "–--" || trimmed === "- - -") {
-          return <hr key={bIdx} className={`my-2.5 border-t ${isDark ? "border-zinc-800" : "border-[#e3edfc]"}`} />;
+          return <hr key={bIdx} className={`my-2.5 border-t ${isDark ? dt.surface.subtleBorder : "border-[#e3edfc]"}`} />;
         }
 
         const headingMatch = line.match(/^(\s*)(#{1,6})\s+(.+)$/);
@@ -1303,10 +1312,10 @@ const FormattedChatMessage: React.FC<{
                 key={bIdx}
                 dir="rtl"
                 className={`font-bold text-[15.5px] sm:text-[16px] mt-5 mb-2 pb-1.5 border-b text-right ${
-                  isDark ? "text-white border-white/[0.08]" : "text-slate-950 border-[#dbe7fb]"
+                  isDark ? `${dt.headingBold.h1Class} ${dt.surface.subtleBorder}` : "text-slate-950 border-[#dbe7fb]"
                 }`}
               >
-                {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+                {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
               </h1>
             );
           }
@@ -1316,10 +1325,10 @@ const FormattedChatMessage: React.FC<{
                 key={bIdx}
                 dir="rtl"
                 className={`font-bold text-[14.5px] sm:text-[15px] mt-4 mb-1.5 text-right ${
-                  isDark ? (darkColorClasses?.boldClass || "text-[#FFFFFF]") : "text-[#0f2957]"
+                  isDark ? dt.headingBold.h2AndBoldClass : "text-[#0f2957]"
                 }`}
               >
-                {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+                {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
               </h2>
             );
           }
@@ -1328,10 +1337,10 @@ const FormattedChatMessage: React.FC<{
               key={bIdx}
               dir="rtl"
               className={`font-semibold text-[14px] mt-3.5 mb-1 text-right ${
-                isDark ? (darkColorClasses?.quoteClass || "text-[#7DD3FC]") : "text-[#004ac6]"
+                isDark ? dt.subAccent.h3Class : "text-[#004ac6]"
               }`}
             >
-              {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+              {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
             </h3>
           );
         }
@@ -1346,9 +1355,9 @@ const FormattedChatMessage: React.FC<{
               dir="rtl"
               className={`flex items-start gap-2.5 my-2 text-right ${
                 isSub
-                  ? `mr-5 sm:mr-6 ${isDark ? "text-zinc-300" : "text-slate-600"}`
+                  ? `mr-5 sm:mr-6 ${isDark ? dt.bodyText.secondaryClass : "text-slate-600"}`
                   : isDark
-                  ? (darkColorClasses?.bodyClass || "text-[#E2E8F0]")
+                  ? dt.bodyText.bodyClass
                   : "text-slate-800"
               }`}
             >
@@ -1356,17 +1365,17 @@ const FormattedChatMessage: React.FC<{
                 className={`shrink-0 mt-1 font-semibold text-xs ${
                   isSub
                     ? isDark
-                      ? "text-zinc-500"
+                      ? dt.surface.dimText
                       : "text-slate-400"
                     : isDark
-                    ? `${darkColorClasses?.quoteClass || "text-[#7DD3FC]"} opacity-75`
+                    ? dt.subAccent.bulletClass
                     : "text-[#004ac6]/75"
                 }`}
               >
                 {isSub ? "◦" : "•"}
               </span>
               <div className="flex-1 text-right leading-[1.9] text-[14px] sm:text-[15px]">
-                {parseInlineChatContent(bulletMatch[3], isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+                {parseInlineChatContent(bulletMatch[3], isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
               </div>
             </div>
           );
@@ -1382,21 +1391,21 @@ const FormattedChatMessage: React.FC<{
               dir="rtl"
               className={`flex items-start gap-2.5 my-2 text-right ${
                 isSub
-                  ? `mr-5 sm:mr-6 ${isDark ? "text-zinc-300" : "text-slate-600"}`
+                  ? `mr-5 sm:mr-6 ${isDark ? dt.bodyText.secondaryClass : "text-slate-600"}`
                   : isDark
-                  ? (darkColorClasses?.bodyClass || "text-[#E2E8F0]")
+                  ? dt.bodyText.bodyClass
                   : "text-slate-800"
               }`}
             >
               <span
                 className={`font-semibold shrink-0 text-[12.5px] mt-1 tabular-nums ${
-                  isDark ? `${darkColorClasses?.quoteClass || "text-[#7DD3FC]"} opacity-75` : "text-[#004ac6]/75"
+                  isDark ? dt.subAccent.bulletClass : "text-[#004ac6]/75"
                 }`}
               >
                 {numMatch[2]}
               </span>
               <div className="flex-1 text-right leading-[1.9] text-[14px] sm:text-[15px]">
-                {parseInlineChatContent(numMatch[3], isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+                {parseInlineChatContent(numMatch[3], isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
               </div>
             </div>
           );
@@ -1411,10 +1420,10 @@ const FormattedChatMessage: React.FC<{
             key={bIdx}
             dir="rtl"
             className={`min-h-[1.4em] text-right leading-[1.95] text-[14px] sm:text-[15px] ${
-              isDark ? (darkColorClasses?.bodyClass || "text-[#E2E8F0]") : "text-slate-800"
+              isDark ? dt.bodyText.bodyClass : "text-slate-800"
             }`}
           >
-            {parseInlineChatContent(line, isDark, onSpeak, onCopy, onCreateCard, darkColorClasses)}
+            {parseInlineChatContent(line, isDark, onSpeak, onCopy, onCreateCard, darkTheme)}
           </div>
         );
       })}
@@ -1489,20 +1498,33 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   });
   const isDarkChat = chatTheme === "dark";
 
-  // [TEMP COLOR TESTER - REMOVE AFTER PICKING]
-  const [tempDarkQuoteHex, setTempDarkQuoteHex] = useState<string>(() => {
+  // [TEMP DARK THEME STUDIO - REMOVE AFTER FINALIZING]
+  const [tempDarkSelection, setTempDarkSelection] = useState<TempDarkSelection>(() => {
     try {
-      return localStorage.getItem("temp_dark_quote_color") || "#7DD3FC";
-    } catch {
-      return "#7DD3FC";
-    }
+      const saved = localStorage.getItem("temp_dark_style_selection_v1");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && parsed.presetId) {
+          return { ...DEFAULT_TEMP_DARK_SELECTION, ...parsed };
+        }
+      }
+    } catch {}
+    return DEFAULT_TEMP_DARK_SELECTION;
   });
 
-  const activeDarkColorClasses: DarkColorClasses = {
-    quoteClass: TEMP_DARK_QUOTE_COLORS.find((c) => c.hex === tempDarkQuoteHex)?.textClass || "text-[#7DD3FC]",
-    boldClass: "text-[#FFFFFF]",
-    bodyClass: "text-[#E2E8F0]"
+  const updateTempDarkSelection = (updater: TempDarkSelection | ((prev: TempDarkSelection) => TempDarkSelection)) => {
+    setTempDarkSelection((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      try {
+        localStorage.setItem("temp_dark_style_selection_v1", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   };
+
+  const activeDarkTheme = resolveDarkTheme(tempDarkSelection);
+  const [settingsTab, setSettingsTab] = useState<"general" | "darkStudio">("general");
+  const [activeStudioElement, setActiveStudioElement] = useState<TempDarkElementKey>("surface");
 
   const toggleChatTheme = () => {
     const next = isDarkChat ? "light" : "dark";
@@ -2351,12 +2373,47 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     }
   ];
 
+  const activePresetObj =
+    TEMP_DARK_STYLE_PRESETS.find((p) => p.id === tempDarkSelection.presetId) || TEMP_DARK_STYLE_PRESETS[0];
+
+  const isPresetCustomized =
+    activePresetObj.selection.surfaceId !== tempDarkSelection.surfaceId ||
+    activePresetObj.selection.userBubbleId !== tempDarkSelection.userBubbleId ||
+    activePresetObj.selection.buttonAccentId !== tempDarkSelection.buttonAccentId ||
+    activePresetObj.selection.headingBoldId !== tempDarkSelection.headingBoldId ||
+    activePresetObj.selection.bodyTextId !== tempDarkSelection.bodyTextId ||
+    activePresetObj.selection.quoteWordId !== tempDarkSelection.quoteWordId ||
+    activePresetObj.selection.subAccentId !== tempDarkSelection.subAccentId ||
+    activePresetObj.selection.tableImageId !== tempDarkSelection.tableImageId;
+
+  const handleCopyDarkStyleSummary = () => {
+    const summaryText = [
+      `الستايل الأساسي: ${activePresetObj.name} (${activePresetObj.id})${isPresetCustomized ? " [مخصّص]" : ""}`,
+      `- الخلفية والسطوح: ${activeDarkTheme.surface.label} (${activeDarkTheme.surface.id})`,
+      `- رسالة المستخدم: ${activeDarkTheme.userBubble.label} (${activeDarkTheme.userBubble.id})`,
+      `- الأزرار والأيقونات: ${activeDarkTheme.buttonAccent.label} (${activeDarkTheme.buttonAccent.id})`,
+      `- العناوين والغامق: ${activeDarkTheme.headingBold.label} (${activeDarkTheme.headingBold.id})`,
+      `- النص الأساسي: ${activeDarkTheme.bodyText.label} (${activeDarkTheme.bodyText.id})`,
+      `- الكلمات المقتبسة: ${activeDarkTheme.quoteWord.label} (${activeDarkTheme.quoteWord.id})`,
+      `- العناوين الفرعية والأكواد: ${activeDarkTheme.subAccent.label} (${activeDarkTheme.subAccent.id})`,
+      `- الجداول والصور: ${activeDarkTheme.tableImage.label} (${activeDarkTheme.tableImage.id})`
+    ].join("\n");
+    try {
+      navigator.clipboard.writeText(summaryText);
+      setToastMessage("تم نسخ ملخص الشكل! الصقه في الدردشة لنثبّته.");
+      setTimeout(() => setToastMessage(null), 3500);
+    } catch {
+      setToastMessage("تعذر النسخ التلقائي.");
+      setTimeout(() => setToastMessage(null), 3500);
+    }
+  };
+
   const modalContent = (
     <div
       className={
         embedded
           ? `flex-1 h-full w-full flex items-center justify-center p-2 sm:p-4 md:p-6 select-none overflow-hidden ${
-              isDarkChat ? "bg-[#0B0D10]" : "bg-gradient-to-b from-[#f4f8ff] via-[#f8fbff] to-[#eef4ff]"
+              isDarkChat ? activeDarkTheme.surface.outerBg : "bg-gradient-to-b from-[#f4f8ff] via-[#f8fbff] to-[#eef4ff]"
             }`
           : `fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/55 backdrop-blur-xs select-none ${enableChatAnimations ? "animate-fadeIn" : ""}`
       }
@@ -2475,7 +2532,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           embedded ? "h-full max-h-[860px]" : "h-[calc(var(--app-vh)*94)] sm:h-[calc(var(--app-vh)*90)] max-h-[860px]"
         } rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
           isDarkChat
-            ? "bg-[#121417] border-white/[0.08] text-[#F3F4F6]"
+            ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} text-[#F3F4F6]`
             : "bg-white border-[#dbe7fb] text-slate-900"
         }`}
         onClick={(e) => {
@@ -2486,14 +2543,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {/* MINIMAL TOP HEADER (NO MODEL NAME) */}
         <div
           className={`px-4 sm:px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0 relative ${
-            isDarkChat ? "bg-[#121417]" : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-b border-[#e2ecfc]"
+            isDarkChat ? activeDarkTheme.surface.shellBg : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-b border-[#e2ecfc]"
           }`}
         >
-          {/* Right (RTL start): Sky-blue waveform icon + Title */}
+          {/* Right (RTL start): Waveform icon + Title */}
           <div className="flex items-center gap-2.5 min-w-0">
             <svg
               viewBox="0 0 24 24"
-              className={`w-5 h-5 shrink-0 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`}
+              className={`w-5 h-5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}
               fill="none"
               stroke="currentColor"
               strokeWidth="2.3"
@@ -2505,7 +2562,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               <line x1="16" y1="7" x2="16" y2="17" />
               <line x1="20" y1="10" x2="20" y2="14" />
             </svg>
-            <h3 className={`font-bold text-[15px] sm:text-base truncate ${isDarkChat ? "text-white" : "text-slate-900"}`}>
+            <h3 className={`font-bold text-[15px] sm:text-base truncate ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
               {mediaContext ? "مساعد المشهد والسكربت" : "المساعد اللغوي"}
             </h3>
           </div>
@@ -2552,7 +2609,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   onClick={(e) => e.stopPropagation()}
                   className={`absolute top-full left-0 mt-1.5 w-52 rounded-2xl border shadow-2xl p-1.5 z-40 space-y-0.5 ${
                     isDarkChat
-                      ? "bg-[#1B1E23] border-white/[0.1] text-slate-100"
+                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                       : "bg-white border-slate-200 text-slate-800"
                   }`}
                 >
@@ -2567,7 +2624,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
                       }`}
                     >
-                      <Layers className={`w-3.5 h-3.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
+                      <Layers className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                       <span>{mediaContext ? "عرض سياق السكربت" : "عرض سياق البطاقات"}</span>
                     </button>
                   )}
@@ -2582,7 +2639,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
                     }`}
                   >
-                    <Sliders className={`w-3.5 h-3.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
+                    <Sliders className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                     <span>الإعدادات</span>
                   </button>
 
@@ -2596,7 +2653,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
                     }`}
                   >
-                    {isDarkChat ? <Sun className="w-3.5 h-3.5 text-[#67C6EE]" /> : <Moon className="w-3.5 h-3.5 text-[#004ac6]" />}
+                    {isDarkChat ? <Sun className={`w-3.5 h-3.5 ${activeDarkTheme.buttonAccent.accentTextClass}`} /> : <Moon className="w-3.5 h-3.5 text-[#004ac6]" />}
                     <span>{isDarkChat ? "الوضع النهاري" : "الوضع الداكن"}</span>
                   </button>
 
@@ -2627,10 +2684,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {card.frontText && (
           <div
             className={`mx-3.5 sm:mx-5 mb-2 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shrink-0 select-text ${
-              isDarkChat ? "bg-[#1B1E23] border-white/[0.07]" : "bg-gradient-to-l from-[#f4f8ff] to-[#f9fbff] border-[#dbe8fe]"
+              isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-gradient-to-l from-[#f4f8ff] to-[#f9fbff] border-[#dbe8fe]"
             }`}
           >
-            {/* Right (RTL start): Pin + Sky-blue circular Play button */}
+            {/* Right (RTL start): Pin + circular Play button */}
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
@@ -2639,10 +2696,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 className={`p-1 rounded-lg transition-colors cursor-pointer ${
                   isContextDrawerOpen
                     ? isDarkChat
-                      ? "text-[#67C6EE]"
+                      ? activeDarkTheme.buttonAccent.accentTextClass
                       : "text-[#004ac6]"
                     : isDarkChat
-                      ? "text-[#8A939E] hover:text-white"
+                      ? `${activeDarkTheme.surface.mutedText} hover:text-white`
                       : "text-slate-400 hover:text-slate-700"
                 }`}
               >
@@ -2661,7 +2718,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 title={mediaContext?.onPlayMediaSegment ? "تشغيل المقطع من المشهد" : "نطق الجملة"}
                 className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer ${
                   isDarkChat
-                    ? "bg-[#67C6EE] hover:bg-[#7ED1F3] text-[#0E171D]"
+                    ? activeDarkTheme.buttonAccent.primaryBtnClass
                     : "bg-[#004ac6] hover:bg-[#003da6] text-white"
                 }`}
               >
@@ -2674,13 +2731,13 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               <span
                 dir="rtl"
                 className={`text-[13.5px] sm:text-[14px] font-medium truncate text-right ${
-                  isDarkChat ? "text-[#F3F4F6]" : "text-slate-900"
+                  isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
                 }`}
               >
                 <bdi dir="auto">{card.correctArticle ? `${card.correctArticle} ` : ""}{card.frontText}</bdi>
               </span>
               {card.backText && !mediaContext && (
-                <span className={`text-[11.5px] font-normal truncate text-right mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                <span className={`text-[11.5px] font-normal truncate text-right mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                   {card.backText}
                 </span>
               )}
@@ -2696,16 +2753,16 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               className={`border-b p-4 shrink-0 overflow-y-auto max-h-64 z-20 text-xs ${
-                isDarkChat ? "bg-[#16191D] border-white/[0.08]" : "bg-[#f8fafc] border-slate-200"
+                isDarkChat ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.subtleBorder}` : "bg-[#f8fafc] border-slate-200"
               }`}
             >
               <div className="space-y-3">
                 <div
                   className={`flex items-center justify-between border-b pb-1.5 ${
-                    isDarkChat ? "text-[#9AA3AF] border-white/[0.08]" : "text-slate-500 border-slate-200"
+                    isDarkChat ? `${activeDarkTheme.surface.mutedText} ${activeDarkTheme.surface.subtleBorder}` : "text-slate-500 border-slate-200"
                   }`}
                 >
-                  <span className={`font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`}>
+                  <span className={`font-semibold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>
                     {isChallenge ? (
                       <>
                         <Mic className="w-3.5 h-3.5" />
@@ -2775,11 +2832,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 {/* Current Active Item */}
                 <div
                   className={`p-2.5 border rounded-xl ${
-                    isDarkChat ? "bg-[#1B1E23] border-[#67C6EE]/30" : "bg-[#f1f6ff] border-[#c7dbfe]"
+                    isDarkChat ? activeDarkTheme.buttonAccent.accentSoftCardClass : "bg-[#f1f6ff] border-[#c7dbfe]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className={`text-[11px] font-semibold ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`}>
+                    <span className={`text-[11px] font-semibold ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>
                       {isChallenge || mediaContext ? "الجملة الحالية:" : "البطاقة الحالية:"}
                     </span>
                     {mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined && (
@@ -2787,7 +2844,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         type="button"
                         onClick={() => mediaContext.onPlayMediaSegment!(mediaContext.cueStartTime!, mediaContext.cueEndTime)}
                         className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer ${
-                          isDarkChat ? "bg-[#67C6EE] text-[#0E171D]" : "bg-[#004ac6] text-white"
+                          isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] text-white"
                         }`}
                       >
                         <Play className="w-2.5 h-2.5 fill-current" />
@@ -2808,7 +2865,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
                 {/* Next 5 Items */}
                 <div>
-                  <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                  <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                     {isChallenge || mediaContext ? "الجمل التالية:" : "البطاقات التالية:"}
                   </span>
                   {nextCards && nextCards.length > 0 ? (
@@ -2817,7 +2874,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         <div
                           key={c.id || i}
                           className={`border px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 ${
-                            isDarkChat ? "bg-[#1B1E23] border-white/[0.07]" : "bg-white border-slate-200"
+                            isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-white border-slate-200"
                           }`}
                         >
                           <div className="flex flex-col min-w-0 flex-1 text-right">
@@ -2825,7 +2882,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                               <bdi dir="auto">{c.correctArticle ? `${c.correctArticle} ` : ""}{c.frontText}</bdi>
                             </span>
                             {c.backText && (
-                              <span className={`text-[10.5px] truncate text-right ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                              <span className={`text-[10.5px] truncate text-right ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                                 {c.backText}
                               </span>
                             )}
@@ -2833,7 +2890,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handlePlayChatVoice(c.frontText, c.frontLang || "de")}
-                            className={`p-1 shrink-0 cursor-pointer ${isDarkChat ? "text-[#9AA3AF] hover:text-white" : "text-slate-400 hover:text-[#004ac6]"}`}
+                            className={`p-1 shrink-0 cursor-pointer ${isDarkChat ? `${activeDarkTheme.surface.mutedText} hover:text-white` : "text-slate-400 hover:text-[#004ac6]"}`}
                             title="استماع"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
@@ -2842,7 +2899,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       ))}
                     </div>
                   ) : (
-                    <span className={`text-[11px] ${isDarkChat ? "text-[#7D8590]" : "text-slate-400"}`}>لا توجد عناصر تالية</span>
+                    <span className={`text-[11px] ${isDarkChat ? activeDarkTheme.surface.dimText : "text-slate-400"}`}>لا توجد عناصر تالية</span>
                   )}
                 </div>
               </div>
@@ -2854,21 +2911,21 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         <div
           ref={chatScrollContainerRef}
           className={`flex-1 overflow-y-auto px-3.5 sm:px-5 py-3 select-text ${
-            isDarkChat ? "bg-[#121417]" : "bg-gradient-to-b from-white via-[#fcfdff] to-[#f8fbff]"
+            isDarkChat ? activeDarkTheme.surface.shellBg : "bg-gradient-to-b from-white via-[#fcfdff] to-[#f8fbff]"
           }`}
         >
           {messages.length === 0 ? (
             <div className="min-h-full flex flex-col items-center justify-center py-6">
               <div className="w-full max-w-lg space-y-5 text-center">
                 <div className="space-y-1.5">
-                  <p className={`text-[13.5px] sm:text-sm font-semibold ${isDarkChat ? "text-white" : "text-slate-900"}`}>
+                  <p className={`text-[13.5px] sm:text-sm font-semibold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                     {isFreeSession
                       ? "اسأل عن أي كلمة، جملة، قاعدة نحوية، أو تصحيح بحرية"
                       : mediaContext
                         ? "اسأل عن معنى الجملة، قواعدها، أو التعبير المستخدم"
                         : "اسأل عن المعنى، القواعد، أو أمثلة استخدام هذه البطاقة"}
                   </p>
-                  <p className={`text-xs ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                  <p className={`text-xs ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                     اختر سؤالاً جاهزاً أدناه أو اكتب ما تريد مباشرة
                   </p>
                 </div>
@@ -2881,12 +2938,12 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       onClick={() => handleSendMessage(qp.prompt)}
                       className={`px-3.5 py-2.5 rounded-2xl border transition-colors flex items-center justify-between gap-2 text-right cursor-pointer group ${
                         isDarkChat
-                          ? "bg-[#1B1E23] hover:bg-[#23272E] border-white/[0.07] hover:border-[#67C6EE]/40 text-slate-100"
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                           : "bg-gradient-to-l from-[#f8fbff] to-white hover:from-[#eef4ff] hover:to-[#f5f9ff] border-[#e1ecfc] hover:border-[#bfd6fe] text-slate-800"
                       }`}
                     >
                       <span className="text-xs font-medium truncate">{qp.label}</span>
-                      <ChevronLeft className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:-translate-x-0.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#3b76e1]/75 group-hover:text-[#004ac6]"}`} />
+                      <ChevronLeft className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:-translate-x-0.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#3b76e1]/75 group-hover:text-[#004ac6]"}`} />
                     </button>
                   ))}
                 </div>
@@ -2911,7 +2968,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     }}
                     className={`px-3.5 py-1.5 font-medium text-xs rounded-full border transition-colors cursor-pointer flex items-center gap-1.5 ${
                       isDarkChat
-                        ? "bg-[#1B1E23] hover:bg-[#23272E] text-slate-300 border-white/[0.08]"
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} text-slate-300 ${activeDarkTheme.surface.cardBorder}`
                         : "bg-[#f8fbff] hover:bg-[#eef4ff] text-slate-600 border-[#dce8fb]"
                     }`}
                   >
@@ -2929,7 +2986,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         dir="rtl"
                         className={`max-w-[84%] sm:max-w-[75%] px-4 py-2.5 rounded-2xl text-[14px] sm:text-[14.5px] leading-relaxed font-semibold whitespace-pre-wrap text-right ${
                           isDarkChat
-                            ? "bg-[#67C6EE] text-[#0E171D]"
+                            ? activeDarkTheme.userBubble.bubbleClass
                             : "bg-gradient-to-br from-[#eff5ff] to-[#e4eeff] border border-[#cfe0ff] text-slate-900"
                         }`}
                       >
@@ -2946,7 +3003,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 );
 
                 return (
-                  /* Charcoal Elevated AI Response Card (Airy breathable padding, no bottom listen/copy bar; Retry button shown on error) */
+                  /* Elevated AI Response Card (Airy breathable padding, no bottom listen/copy bar; Retry button shown on error) */
                   <div
                     key={msg.id}
                     className={`w-full rounded-2xl border px-4 sm:px-6 py-4 sm:py-5 ${
@@ -2955,14 +3012,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           ? "bg-rose-950/25 border-rose-500/35 text-rose-100"
                           : "bg-rose-50/80 border-rose-200 text-rose-950"
                         : isDarkChat
-                          ? "bg-[#1B1E23] border-white/[0.07] text-[#E2E8F0]"
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.bodyText.bodyClass}`
                           : "bg-gradient-to-b from-white to-[#fafcff] border-[#e3ecfa] shadow-[0_1px_4px_rgba(0,74,198,0.03)] text-slate-800"
                     }`}
                   >
                     <FormattedChatMessage
                       text={msg.content}
                       isDark={isDarkChat}
-                      darkColorClasses={activeDarkColorClasses}
+                      darkTheme={activeDarkTheme}
                       onSpeak={(txt) => {
                         handlePlayChatVoice(txt, card.frontLang || "de");
                       }}
@@ -2994,7 +3051,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           onClick={() => handleRetryMessage(msg)}
                           className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50 active:scale-95 ${
                             isDarkChat
-                              ? "bg-[#67C6EE] hover:bg-[#7ED1F3] text-[#0E171D]"
+                              ? activeDarkTheme.buttonAccent.primaryBtnClass
                               : "bg-[#004ac6] hover:bg-[#003da6] text-white"
                           }`}
                         >
@@ -3010,10 +3067,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               {isLoading && (
                 <div
                   className={`flex items-center gap-2 text-xs font-medium py-1 ${
-                    isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"
+                    isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
                   }`}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 animate-spin ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 animate-spin ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                   <span>جارٍ إعداد الإجابة...</span>
                 </div>
               )}
@@ -3022,10 +3079,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           )}
         </div>
 
-        {/* BOTTOM COMPOSER AREA (MATCHING SKY-BLUE ON CHARCOAL MOCKUP) */}
+        {/* BOTTOM COMPOSER AREA */}
         <div
           className={`px-3.5 sm:px-5 pb-3.5 pt-2 shrink-0 relative ${
-            isDarkChat ? "bg-[#121417]" : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-t border-[#e2ecfc]"
+            isDarkChat ? activeDarkTheme.surface.shellBg : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-t border-[#e2ecfc]"
           }`}
         >
           {/* Quick Prompts Popup Menu */}
@@ -3038,17 +3095,17 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 transition={{ duration: 0.14 }}
                 className={`absolute bottom-full mb-2.5 right-3.5 left-3.5 sm:right-5 sm:left-auto sm:w-[390px] border rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1 ${
                   isDarkChat
-                    ? "bg-[#1B1E23] border-white/[0.1] text-slate-100"
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                     : "bg-white border-slate-200 text-slate-900"
                 }`}
               >
                 <div
                   className={`flex items-center justify-between px-2.5 py-1.5 border-b text-xs font-semibold ${
-                    isDarkChat ? "border-white/[0.08] text-white" : "border-slate-100 text-slate-800"
+                    isDarkChat ? `${activeDarkTheme.surface.subtleBorder} text-white` : "border-slate-100 text-slate-800"
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
-                    <Zap className={`w-3.5 h-3.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
+                    <Zap className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                     <span>اقتراحات سريعة</span>
                   </div>
                   <button
@@ -3074,7 +3131,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       }`}
                     >
                       <span className="text-xs font-semibold">{qp.label}</span>
-                      <span className={`text-[11px] line-clamp-1 mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                      <span className={`text-[11px] line-clamp-1 mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                         {qp.prompt}
                       </span>
                     </button>
@@ -3094,17 +3151,17 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 transition={{ duration: 0.14 }}
                 className={`absolute bottom-full mb-2.5 right-3.5 left-3.5 sm:left-5 sm:right-auto sm:w-[390px] border rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1.5 ${
                   isDarkChat
-                    ? "bg-[#1B1E23] border-white/[0.1] text-slate-100"
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                     : "bg-white border-slate-200 text-slate-900"
                 }`}
               >
                 <div
                   className={`flex items-center justify-between px-2.5 py-1.5 border-b text-xs font-semibold ${
-                    isDarkChat ? "border-white/[0.08] text-white" : "border-slate-100 text-slate-800"
+                    isDarkChat ? `${activeDarkTheme.surface.subtleBorder} text-white` : "border-slate-100 text-slate-800"
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
-                    <ImageIcon className={`w-3.5 h-3.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
+                    <ImageIcon className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                     <span>طلب صور توضيحية</span>
                   </div>
                   <button
@@ -3130,7 +3187,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       }`}
                     >
                       <span className="text-xs font-semibold">{iqp.label}</span>
-                      <span className={`text-[11px] line-clamp-1 mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
+                      <span className={`text-[11px] line-clamp-1 mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                         {iqp.prompt}
                       </span>
                     </button>
@@ -3151,10 +3208,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 isPromptsMenuOpen
                   ? isDarkChat
-                    ? "bg-[#23272E] border-[#67C6EE]/50 text-[#67C6EE]"
+                    ? activeDarkTheme.buttonAccent.pillActiveClass
                     : "bg-[#e8f0fe] border-[#c7dbfe] text-[#004ac6]"
                   : isDarkChat
-                    ? "bg-[#1B1E23] hover:bg-[#23272E] border-white/[0.08] text-slate-200"
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} text-slate-200`
                     : "bg-white hover:bg-[#f1f6ff] border-[#dbe7fb] hover:border-[#bfd6fe] text-slate-700"
               }`}
             >
@@ -3173,7 +3230,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 title="فتح قائمة طلب الصور"
                 className={`flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
                   isDarkChat
-                    ? isImageMode ? "text-[#67C6EE]" : "text-[#9AA3AF] hover:text-white"
+                    ? isImageMode ? activeDarkTheme.buttonAccent.accentTextClass : `${activeDarkTheme.surface.mutedText} hover:text-white`
                     : isImageMode ? "text-[#004ac6]" : "text-slate-500"
                 }`}
               >
@@ -3189,8 +3246,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 title={isImageMode ? "تعطيل تضمين الصور التلقائي" : "تفعيل تضمين الصور التلقائي"}
                 className={`w-10 h-[22px] rounded-full transition-colors cursor-pointer relative shrink-0 ${
                   isImageMode
-                    ? isDarkChat ? "bg-[#67C6EE]" : "bg-[#004ac6]"
-                    : isDarkChat ? "bg-[#2C313A]" : "bg-slate-300"
+                    ? isDarkChat ? activeDarkTheme.buttonAccent.toggleActiveClass : "bg-[#004ac6]"
+                    : isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-300"
                 }`}
               >
                 <span
@@ -3202,11 +3259,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             </div>
           </div>
 
-          {/* Rounded Input Pill with Sky-Blue Circular Send Button */}
+          {/* Rounded Input Pill with Circular Send Button */}
           <div
             className={`rounded-[24px] border transition-colors px-3 py-1.5 flex items-end gap-2 ${
               isDarkChat
-                ? "bg-[#1B1E23] border-white/[0.14] focus-within:border-[#67C6EE]/70"
+                ? `${activeDarkTheme.surface.cardBg} border-white/[0.14] ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
                 : "bg-white border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_1px_3px_rgba(0,74,198,0.04)]"
             }`}
           >
@@ -3232,10 +3289,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
                 inputMessage.trim() && !isLoading
                   ? isDarkChat
-                    ? "bg-[#67C6EE] hover:bg-[#7ED1F3] text-[#0E171D] active:scale-95 cursor-pointer"
+                    ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
                     : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
                   : isDarkChat
-                    ? "bg-[#252A32] text-[#636B76] cursor-not-allowed"
+                    ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
                     : "bg-slate-100 text-slate-400 cursor-not-allowed"
               }`}
               title="إرسال"
@@ -3249,332 +3306,814 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           </div>
         </div>
 
-        {/* SETTINGS POPUP MODAL */}
+        {/* SETTINGS POPUP MODAL (2-TAB: GENERAL + TEMP 5-STYLE DARK STUDIO) */}
         <AnimatePresence>
           {isSettingsOpen && (
-            <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs ${enableChatAnimations ? "animate-fade-in" : ""}`}>
+            <div className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs ${enableChatAnimations ? "animate-fade-in" : ""}`}>
               <motion.div
                 initial={enableChatAnimations ? { scale: 0.95, opacity: 0, y: 10 } : false}
                 animate={{ scale: 1, opacity: 1, y: 0 }}
                 exit={enableChatAnimations ? { scale: 0.95, opacity: 0, y: 10 } : undefined}
                 transition={enableChatAnimations ? undefined : { duration: 0 }}
-                className={`border rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*85)] ${
+                className={`border rounded-2xl w-full ${
+                  settingsTab === "darkStudio" ? "max-w-2xl" : "max-w-lg"
+                } shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*88)] transition-all ${
                   isDarkChat
-                    ? "bg-[#1B1E23] border-white/[0.1] text-slate-100"
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                     : "bg-white border-slate-200 text-slate-900"
                 }`}
               >
-                {/* Modal Header */}
+                {/* Modal Header + Clean Tab Switcher */}
                 <div
-                  className={`flex items-center justify-between px-5 py-3.5 border-b ${
-                    isDarkChat ? "border-white/[0.08] bg-[#121417]" : "border-slate-100 bg-[#f8fafc]"
+                  className={`px-4 sm:px-5 pt-3.5 pb-2.5 border-b space-y-2.5 ${
+                    isDarkChat ? `${activeDarkTheme.surface.subtleBorder} ${activeDarkTheme.surface.shellBg}` : "border-slate-100 bg-[#f8fafc]"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Sliders className={`w-4 h-4 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
-                    <div>
-                      <h4 className="font-bold text-sm">إعدادات المحادثة</h4>
-                      <p className={`text-[11px] ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
-                        تخصيص المظهر والصوت وطول الإجابات
-                      </p>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      {settingsTab === "darkStudio" ? (
+                        <Palette className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      ) : (
+                        <Sliders className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      )}
+                      <div>
+                        <h4 className="font-bold text-sm">
+                          {settingsTab === "darkStudio" ? "استوديو ستايلات الوضع الداكن (مؤقت)" : "إعدادات المحادثة"}
+                        </h4>
+                        <p className={`text-[11px] ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                          {settingsTab === "darkStudio"
+                            ? "اختر من 5 ستايلات متكاملة أو عدّل أي عنصر ولونه بشكل منفصل"
+                            : "تخصيص المظهر والصوت وطول الإجابات"}
+                        </p>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsSettingsOpen(false)}
+                      className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                        isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-400 hover:text-slate-800 hover:bg-slate-200/60"
+                      }`}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsSettingsOpen(false)}
-                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                      isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-400 hover:text-slate-800 hover:bg-slate-200/60"
-                    }`}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+
+                  {/* Top 2 Tabs */}
+                  <div className={`grid grid-cols-2 gap-1.5 p-1 rounded-xl border ${isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.subtleBorder}` : "bg-slate-100/80 border-slate-200"}`}>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsTab("general")}
+                      className={`py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                        settingsTab === "general"
+                          ? isDarkChat
+                            ? activeDarkTheme.buttonAccent.primaryBtnClass
+                            : "bg-[#004ac6] text-white"
+                          : isDarkChat
+                            ? "text-slate-300 hover:text-white"
+                            : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <Sliders className="w-3.5 h-3.5" />
+                      <span>الإعدادات العامة</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsTab("darkStudio");
+                        if (!isDarkChat) {
+                          setChatTheme("dark");
+                          try { localStorage.setItem("settings_review_chat_theme_v2", "dark"); } catch {}
+                        }
+                      }}
+                      className={`py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                        settingsTab === "darkStudio"
+                          ? isDarkChat
+                            ? activeDarkTheme.buttonAccent.primaryBtnClass
+                            : "bg-[#004ac6] text-white"
+                          : isDarkChat
+                            ? "text-slate-300 hover:text-white"
+                            : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <Palette className="w-3.5 h-3.5" />
+                      <span>ستايلات الداكن (5)</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Modal Body */}
-                <div className="p-5 space-y-4 overflow-y-auto flex-1 text-right">
-                  {/* 1. AI Model Dropdown */}
-                  <div>
-                    <label className="text-xs font-semibold block mb-1.5 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5">
-                        <Bot className={`w-4 h-4 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
-                        <span>نموذج الذكاء الاصطناعي:</span>
-                      </span>
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={selectedModel}
-                        onChange={(e) => setSelectedModel(e.target.value)}
-                        className={`w-full text-xs sm:text-[13px] px-3.5 py-2.5 rounded-xl border outline-none font-medium cursor-pointer appearance-none pl-8 ${
-                          isDarkChat
-                            ? "border-white/[0.1] bg-[#121417] text-slate-100 focus:border-[#67C6EE]"
-                            : "border-slate-200 bg-[#f8fafc] text-slate-900 focus:border-[#004ac6]"
-                        }`}
-                      >
-                        {AVAILABLE_MODELS.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name} — [{m.tag}]
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                    <p className={`text-[11px] mt-1 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
-                      {AVAILABLE_MODELS.find((m) => m.id === selectedModel)?.desc}
-                    </p>
-                  </div>
-
-                  {/* 2. Voice Model Dropdown */}
-                  <div className={`pt-3 border-t ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`}>
-                    <label className="text-xs font-semibold block mb-1.5 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5">
-                        <Volume2 className={`w-4 h-4 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
-                        <span>صوت النطق:</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const sample =
-                            card.frontLang === "ar" || folderInfo?.targetLanguage === "ar"
-                              ? "مرحباً! هذا اختبار للنطق الصوتي في المحادثة"
-                              : card.frontLang === "en" || folderInfo?.targetLanguage === "en"
-                              ? "Hello! This is a test for the AI chat voice"
-                              : "Hallo! Das ist ein Hörtest für die Chat-Stimme";
-                          handlePlayChatVoice(sample, card.frontLang || folderInfo?.targetLanguage || "de");
-                        }}
-                        className={`text-[11px] flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
-                          isDarkChat
-                            ? "bg-[#121417] hover:bg-white/[0.06] text-[#67C6EE] border-white/[0.1]"
-                            : "bg-[#f1f6ff] hover:bg-[#e5efff] text-[#004ac6] border-[#c7dbfe]"
-                        }`}
-                      >
-                        <Volume2 className="w-3 h-3" />
-                        <span>تجربة الصوت</span>
-                      </button>
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={selectedVoice}
-                        onChange={(e) => {
-                          setSelectedVoice(e.target.value);
-                          localStorage.setItem("settings_review_chat_voice", e.target.value);
-                        }}
-                        className={`w-full text-xs sm:text-[13px] px-3.5 py-2.5 rounded-xl border outline-none font-medium cursor-pointer appearance-none pl-8 ${
-                          isDarkChat
-                            ? "border-white/[0.1] bg-[#121417] text-slate-100 focus:border-[#67C6EE]"
-                            : "border-slate-200 bg-[#f8fafc] text-slate-900 focus:border-[#004ac6]"
-                        }`}
-                      >
-                        {AVAILABLE_VOICES.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.flag} {v.name}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                    <p className={`text-[11px] mt-1 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
-                      {AVAILABLE_VOICES.find((v) => v.id === selectedVoice)?.desc}
-                    </p>
-                  </div>
-
-                  {/* 3. Response Length Selector */}
-                  <div className={`pt-3 border-t ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`}>
-                    <label className="text-xs font-semibold block mb-1.5">طول وطبيعة الإجابة:</label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {[
-                        { id: "concise", label: "مختصر", desc: "لب المعنى فقط" },
-                        { id: "auto", label: "تلقائي", desc: "حسب السؤال" },
-                        { id: "balanced", label: "متوازن", desc: "أمثلة وشرح" },
-                        { id: "detailed", label: "مفصل", desc: "جداول وسياق" }
-                      ].map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setResponseLength(item.id as any);
-                            localStorage.setItem("settings_review_chat_length", item.id);
-                          }}
-                          className={`p-2 rounded-xl border text-center transition-colors cursor-pointer flex flex-col items-center justify-center ${
-                            responseLength === item.id
-                              ? isDarkChat
-                                ? "bg-[#67C6EE]/15 border-[#67C6EE] text-[#67C6EE] font-semibold"
-                                : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
-                              : isDarkChat
-                                ? "bg-[#121417] hover:bg-white/[0.05] border-white/[0.08] text-slate-400"
-                                : "bg-white hover:bg-slate-50 border-slate-200 text-slate-600"
+                {settingsTab === "general" ? (
+                  <div className="p-5 space-y-4 overflow-y-auto flex-1 text-right">
+                    {/* 1. AI Model Dropdown */}
+                    <div>
+                      <label className="text-xs font-semibold block mb-1.5 flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <Bot className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                          <span>نموذج الذكاء الاصطناعي:</span>
+                        </span>
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={selectedModel}
+                          onChange={(e) => setSelectedModel(e.target.value)}
+                          className={`w-full text-xs sm:text-[13px] px-3.5 py-2.5 rounded-xl border outline-none font-medium cursor-pointer appearance-none pl-8 ${
+                            isDarkChat
+                              ? `border-white/[0.1] ${activeDarkTheme.surface.shellBg} text-slate-100`
+                              : "border-slate-200 bg-[#f8fafc] text-slate-900 focus:border-[#004ac6]"
                           }`}
                         >
-                          <span className="text-xs font-semibold">{item.label}</span>
-                          <span className={`text-[10px] mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>{item.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* 4. Structured Template Toggle */}
-                  <div className={`pt-3 border-t ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`}>
-                    <div
-                      className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${
-                        isDarkChat ? "bg-[#121417] border-white/[0.08]" : "bg-[#f8fafc] border-slate-200"
-                      }`}
-                    >
-                      <div className="flex-1 text-right">
-                        <span className="text-xs font-semibold block">القالب الهيكلي المنظم</span>
-                        <p className={`text-[11px] mt-0.5 leading-relaxed ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
-                          {useStructuredTemplate
-                            ? "مفعل: تقسيم الردود إلى عناوين وجداول واضحة."
-                            : "معطل: إجابة مباشرة وحرة دون أقسام إضافية."}
-                        </p>
+                          {AVAILABLE_MODELS.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} — [{m.tag}]
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setUseStructuredTemplate(!useStructuredTemplate)}
-                        className={`w-11 h-6 shrink-0 rounded-full transition-colors relative cursor-pointer ${
-                          useStructuredTemplate
-                            ? isDarkChat ? "bg-[#67C6EE]" : "bg-[#004ac6]"
-                            : isDarkChat ? "bg-[#2C313A]" : "bg-slate-300"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${
-                            useStructuredTemplate ? "right-1" : "right-6"
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 5. AI Chat Open Animation Toggle */}
-                  <div className={`pt-3 border-t ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`}>
-                    <div
-                      className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${
-                        isDarkChat ? "bg-[#121417] border-white/[0.08]" : "bg-[#f8fafc] border-slate-200"
-                      }`}
-                    >
-                      <div className="flex-1 text-right">
-                        <span className="text-xs font-semibold block">حركة فتح النافذة</span>
-                        <p className={`text-[11px] mt-0.5 leading-relaxed ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
-                          {enableChatAnimations
-                            ? "مفعل: حركة فتح تدريجية ناعمة."
-                            : "معطل: فتح فوري مباشر دون انتظار."}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = !enableChatAnimations;
-                          setEnableChatAnimations(next);
-                          localStorage.setItem("settings_ai_chat_animations", String(next));
-                          window.dispatchEvent(new Event("app_settings_changed"));
-                        }}
-                        className={`w-11 h-6 shrink-0 rounded-full transition-colors relative cursor-pointer ${
-                          enableChatAnimations
-                            ? isDarkChat ? "bg-[#67C6EE]" : "bg-[#004ac6]"
-                            : isDarkChat ? "bg-[#2C313A]" : "bg-slate-300"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${
-                            enableChatAnimations ? "right-1" : "right-6"
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 6. [TEMP COLOR TESTER - REMOVE AFTER PICKING] */}
-                  <div className={`pt-3 border-t space-y-3 ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <span className="text-xs font-semibold block">تجربة اللون الموحّد للعناصر المميزة في الوضع الداكن (مؤقت)</span>
-                        <p className={`text-[11px] mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
-                          يتحكم هذا اللون الواحد في الكلمات المقتبسة، العناوين الفرعية، الأكواد، والنقاط
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTempDarkQuoteHex("#7DD3FC");
-                          try {
-                            localStorage.setItem("temp_dark_quote_color", "#7DD3FC");
-                          } catch {}
-                        }}
-                        className={`text-[11px] px-2.5 py-1 rounded-lg border shrink-0 cursor-pointer transition-colors ${
-                          isDarkChat
-                            ? "bg-[#121417] hover:bg-white/[0.06] border-white/[0.1] text-slate-300"
-                            : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
-                        }`}
-                      >
-                        افتراضي
-                      </button>
+                      <p className={`text-[11px] mt-1 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                        {AVAILABLE_MODELS.find((m) => m.id === selectedModel)?.desc}
+                      </p>
                     </div>
 
-                    {/* Live Mini Dark-Card Contrast Preview */}
-                    <div className="bg-[#1B1E23] border border-white/[0.08] rounded-xl p-3 text-right text-[13px] leading-relaxed space-y-1.5" dir="rtl">
-                      <div className={`font-semibold text-[13px] ${activeDarkColorClasses.quoteClass}`}>
-                        عنوان فرعي وملاحظة سريعة
-                      </div>
-                      <div>
-                        <span className={activeDarkColorClasses.bodyClass}>تعني كلمة </span>
-                        <span className={`font-semibold underline decoration-white/25 underline-offset-4 ${activeDarkColorClasses.quoteClass}`} dir="ltr">
-                          "Speisekarte"
+                    {/* 2. Voice Model Dropdown */}
+                    <div className={`pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                      <label className="text-xs font-semibold block mb-1.5 flex items-center justify-between">
+                        <span className="flex items-center gap-1.5">
+                          <Volume2 className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                          <span>صوت النطق:</span>
                         </span>
-                        <span className={activeDarkColorClasses.bodyClass}> في الألمانية </span>
-                        <strong className={`font-semibold ${activeDarkColorClasses.boldClass}`}>قائمة الطعام</strong>
-                        <span className={activeDarkColorClasses.bodyClass}>.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const sample =
+                              card.frontLang === "ar" || folderInfo?.targetLanguage === "ar"
+                                ? "مرحباً! هذا اختبار للنطق الصوتي في المحادثة"
+                                : card.frontLang === "en" || folderInfo?.targetLanguage === "en"
+                                ? "Hello! This is a test for the AI chat voice"
+                                : "Hallo! Das ist ein Hörtest für die Chat-Stimme";
+                            handlePlayChatVoice(sample, card.frontLang || folderInfo?.targetLanguage || "de");
+                          }}
+                          className={`text-[11px] flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.shellBg} hover:bg-white/[0.06] ${activeDarkTheme.buttonAccent.accentTextClass} border-white/[0.1]`
+                              : "bg-[#f1f6ff] hover:bg-[#e5efff] text-[#004ac6] border-[#c7dbfe]"
+                          }`}
+                        >
+                          <Volume2 className="w-3 h-3" />
+                          <span>تجربة الصوت</span>
+                        </button>
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={selectedVoice}
+                          onChange={(e) => {
+                            setSelectedVoice(e.target.value);
+                            localStorage.setItem("settings_review_chat_voice", e.target.value);
+                          }}
+                          className={`w-full text-xs sm:text-[13px] px-3.5 py-2.5 rounded-xl border outline-none font-medium cursor-pointer appearance-none pl-8 ${
+                            isDarkChat
+                              ? `border-white/[0.1] ${activeDarkTheme.surface.shellBg} text-slate-100`
+                              : "border-slate-200 bg-[#f8fafc] text-slate-900 focus:border-[#004ac6]"
+                          }`}
+                        >
+                          {AVAILABLE_VOICES.map((v) => (
+                            <option key={v.id} value={v.id}>
+                              {v.flag} {v.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
-                      <div className="flex items-center gap-2 text-[12.5px]">
-                        <span className={`font-semibold opacity-75 ${activeDarkColorClasses.quoteClass}`}>•</span>
-                        <span className={activeDarkColorClasses.bodyClass}>أداة التعريف: </span>
-                        <code className={`font-mono font-semibold ${activeDarkColorClasses.quoteClass}`} dir="ltr">die</code>
-                      </div>
+                      <p className={`text-[11px] mt-1 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                        {AVAILABLE_VOICES.find((v) => v.id === selectedVoice)?.desc}
+                      </p>
                     </div>
 
-                    {/* Single Color Swatches */}
-                    <div>
-                      <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? "text-slate-300" : "text-slate-700"}`}>
-                        اللون المختار: <span className="font-mono text-[10.5px] opacity-80" dir="ltr">{tempDarkQuoteHex}</span>
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {TEMP_DARK_QUOTE_COLORS.map((preset) => (
+                    {/* 3. Response Length Selector */}
+                    <div className={`pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                      <label className="text-xs font-semibold block mb-1.5">طول وطبيعة الإجابة:</label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {[
+                          { id: "concise", label: "مختصر", desc: "لب المعنى فقط" },
+                          { id: "auto", label: "تلقائي", desc: "حسب السؤال" },
+                          { id: "balanced", label: "متوازن", desc: "أمثلة وشرح" },
+                          { id: "detailed", label: "مفصل", desc: "جداول وسياق" }
+                        ].map((item) => (
                           <button
-                            key={preset.hex}
+                            key={item.id}
                             type="button"
                             onClick={() => {
-                              setTempDarkQuoteHex(preset.hex);
-                              try { localStorage.setItem("temp_dark_quote_color", preset.hex); } catch {}
+                              setResponseLength(item.id as any);
+                              localStorage.setItem("settings_review_chat_length", item.id);
                             }}
-                            className={`px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
-                              tempDarkQuoteHex === preset.hex
+                            className={`p-2 rounded-xl border text-center transition-colors cursor-pointer flex flex-col items-center justify-center ${
+                              responseLength === item.id
                                 ? isDarkChat
-                                  ? "bg-[#67C6EE]/15 border-[#67C6EE] text-white font-semibold"
+                                  ? `${activeDarkTheme.buttonAccent.pillActiveClass} font-semibold`
                                   : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
                                 : isDarkChat
-                                  ? "bg-[#121417] border-white/[0.08] text-slate-300 hover:border-white/25"
-                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                                  ? `${activeDarkTheme.surface.shellBg} hover:bg-white/[0.05] ${activeDarkTheme.surface.subtleBorder} text-slate-400`
+                                  : "bg-white hover:bg-slate-50 border-slate-200 text-slate-600"
                             }`}
                           >
-                            <span className={`w-3 h-3 rounded-full shrink-0 border border-black/20 ${preset.dotClass}`} />
-                            <span>{preset.name}</span>
+                            <span className="text-xs font-semibold">{item.label}</span>
+                            <span className={`text-[10px] mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>{item.desc}</span>
                           </button>
                         ))}
                       </div>
                     </div>
+
+                    {/* 4. Structured Template Toggle */}
+                    <div className={`pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                      <div
+                        className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${
+                          isDarkChat ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}` : "bg-[#f8fafc] border-slate-200"
+                        }`}
+                      >
+                        <div className="flex-1 text-right">
+                          <span className="text-xs font-semibold block">القالب الهيكلي المنظم</span>
+                          <p className={`text-[11px] mt-0.5 leading-relaxed ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                            {useStructuredTemplate
+                              ? "مفعل: تقسيم الردود إلى عناوين وجداول واضحة."
+                              : "معطل: إجابة مباشرة وحرة دون أقسام إضافية."}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setUseStructuredTemplate(!useStructuredTemplate)}
+                          className={`w-11 h-6 shrink-0 rounded-full transition-colors relative cursor-pointer ${
+                            useStructuredTemplate
+                              ? isDarkChat ? activeDarkTheme.buttonAccent.toggleActiveClass : "bg-[#004ac6]"
+                              : isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-300"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${
+                              useStructuredTemplate ? "right-1" : "right-6"
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 5. AI Chat Open Animation Toggle */}
+                    <div className={`pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                      <div
+                        className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${
+                          isDarkChat ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}` : "bg-[#f8fafc] border-slate-200"
+                        }`}
+                      >
+                        <div className="flex-1 text-right">
+                          <span className="text-xs font-semibold block">حركة فتح النافذة</span>
+                          <p className={`text-[11px] mt-0.5 leading-relaxed ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                            {enableChatAnimations
+                              ? "مفعل: حركة فتح تدريجية ناعمة."
+                              : "معطل: فتح فوري مباشر دون انتظار."}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = !enableChatAnimations;
+                            setEnableChatAnimations(next);
+                            localStorage.setItem("settings_ai_chat_animations", String(next));
+                            window.dispatchEvent(new Event("app_settings_changed"));
+                          }}
+                          className={`w-11 h-6 shrink-0 rounded-full transition-colors relative cursor-pointer ${
+                            enableChatAnimations
+                              ? isDarkChat ? activeDarkTheme.buttonAccent.toggleActiveClass : "bg-[#004ac6]"
+                              : isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-300"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-transform ${
+                              enableChatAnimations ? "right-1" : "right-6"
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 6. [TEMP DARK THEME STUDIO LAUNCHER] */}
+                    <div className={`pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                      <div
+                        className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                          isDarkChat ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}` : "bg-[#f8fafc] border-slate-200"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold block">استوديو 5 ستايلات + تخصيص العناصر (مؤقت)</span>
+                          <p className={`text-[11px] mt-0.5 truncate ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                            الحالي: {activePresetObj.name}{isPresetCustomized ? " (معدّل)" : ""}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSettingsTab("darkStudio");
+                            if (!isDarkChat) {
+                              setChatTheme("dark");
+                              try { localStorage.setItem("settings_review_chat_theme_v2", "dark"); } catch {}
+                            }
+                          }}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-colors flex items-center gap-1.5 ${
+                            isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                          }`}
+                        >
+                          <Palette className="w-3.5 h-3.5" />
+                          <span>فتح الاستوديو</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  /* TAB 2: [TEMP 5-STYLE DARK STUDIO & PER-ELEMENT CUSTOMIZER] */
+                  <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 text-right">
+                    {/* A. 5 Complete Style Presets */}
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="text-xs font-bold">1) اختر ستايلاً من الـ 5 ستايلات الجاهزة:</span>
+                        {isPresetCustomized && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateTempDarkSelection({
+                                presetId: activePresetObj.id,
+                                ...activePresetObj.selection
+                              })
+                            }
+                            className={`text-[11px] px-2 py-0.5 rounded-lg border flex items-center gap-1 cursor-pointer ${
+                              isDarkChat ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder} text-slate-300 hover:text-white` : "bg-slate-50 border-slate-200 text-slate-700"
+                            }`}
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>إرجاع لأصل الستايل</span>
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {TEMP_DARK_STYLE_PRESETS.map((preset) => {
+                          const isSelected = tempDarkSelection.presetId === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() =>
+                                updateTempDarkSelection({
+                                  presetId: preset.id,
+                                  ...preset.selection
+                                })
+                              }
+                              className={`p-2.5 rounded-xl border text-right transition-colors cursor-pointer flex flex-col gap-1 ${
+                                isSelected
+                                  ? isDarkChat
+                                    ? `${activeDarkTheme.buttonAccent.pillActiveClass}`
+                                    : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6]"
+                                  : isDarkChat
+                                    ? `${activeDarkTheme.surface.shellBg} hover:bg-white/[0.04] ${activeDarkTheme.surface.subtleBorder} text-slate-200`
+                                    : "bg-white hover:bg-slate-50 border-slate-200 text-slate-800"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11.5px] font-bold truncate">{preset.name}</span>
+                                <span className="flex items-center gap-1 shrink-0">
+                                  <span className={`w-3 h-3 rounded-full border border-white/25 ${preset.badgeDotA}`} />
+                                  <span className={`w-3 h-3 rounded-full border border-black/25 ${preset.badgeDotB}`} />
+                                </span>
+                              </div>
+                              <span className={`text-[10.5px] leading-snug line-clamp-1 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                                {preset.subtitle}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* B. Interactive Full Chat Elements Showcase Preview */}
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-xs font-bold">2) معاينة حيّة لجميع العناصر (اضغط على أي عنصر لتعديله):</span>
+                        <span className={`text-[10.5px] ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                          ينعكس مباشرة على المحادثة أيضاً
+                        </span>
+                      </div>
+
+                      <div
+                        className={`rounded-2xl border p-3 space-y-2.5 text-right ${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}`}
+                        dir="rtl"
+                      >
+                        {/* Mini Header Preview */}
+                        <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.07]">
+                          <button
+                            type="button"
+                            onClick={() => setActiveStudioElement("buttonAccent")}
+                            className="flex items-center gap-1.5 cursor-pointer"
+                            title="تخصيص الأزرار والأيقونات"
+                          >
+                            <span className={`w-2 h-2 rounded-full ${activeDarkTheme.buttonAccent.toggleActiveClass}`} />
+                            <span className={`text-[11.5px] font-bold ${activeDarkTheme.headingBold.h1Class}`}>المساعد اللغوي</span>
+                          </button>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setActiveStudioElement("buttonAccent")}
+                              className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer ${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-200`}
+                            >
+                              اقتراحات
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setActiveStudioElement("buttonAccent")}
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${activeDarkTheme.buttonAccent.primaryBtnClass}`}
+                            >
+                              إرسال
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Mini User Message Bubble */}
+                        <div className="flex justify-start">
+                          <button
+                            type="button"
+                            onClick={() => setActiveStudioElement("userBubble")}
+                            className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold text-right cursor-pointer transition-opacity hover:opacity-90 ${activeDarkTheme.userBubble.bubbleClass}`}
+                            title="اضغط لتخصيص فقاعة رسالة المستخدم"
+                          >
+                            اشرح لي استخدام "Speisekarte" مع مثال وصورة
+                          </button>
+                        </div>
+
+                        {/* Mini AI Response Card */}
+                        <div
+                          onClick={() => setActiveStudioElement("surface")}
+                          className={`rounded-xl border p-3 space-y-2 cursor-pointer ${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`}
+                          title="اضغط لتخصيص لون الخلفية والبطاقة"
+                        >
+                          {/* H1/H2 + Bold */}
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveStudioElement("headingBold");
+                            }}
+                            className="flex items-center justify-between gap-2 pb-1 border-b border-white/[0.07]"
+                          >
+                            <span className={`text-[13px] font-bold ${activeDarkTheme.headingBold.h1Class}`}>
+                              المعنى والتركيب (<span className={activeDarkTheme.headingBold.h2AndBoldClass}>قائمة الطعام</span>)
+                            </span>
+                            <span className="text-[9.5px] text-slate-400">عنوان + غامق</span>
+                          </div>
+
+                          {/* H3 + Body + Quote + Code + Bullet */}
+                          <div className="space-y-1 text-[12px]">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveStudioElement("subAccent");
+                              }}
+                              className={`font-semibold text-[12px] block text-right cursor-pointer ${activeDarkTheme.subAccent.h3Class}`}
+                            >
+                              ملاحظة نحوية سريعة
+                            </button>
+
+                            <div className="flex flex-wrap items-center gap-1 leading-relaxed">
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveStudioElement("subAccent");
+                                }}
+                                className={`font-bold cursor-pointer ${activeDarkTheme.subAccent.bulletClass}`}
+                              >
+                                •
+                              </span>
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveStudioElement("bodyText");
+                                }}
+                                className={`cursor-pointer ${activeDarkTheme.bodyText.bodyClass}`}
+                              >
+                                نستخدم كلمة
+                              </span>
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveStudioElement("quoteWord");
+                                }}
+                                className={`font-semibold underline decoration-white/25 underline-offset-4 cursor-pointer ${activeDarkTheme.quoteWord.quoteTextClass}`}
+                                dir="ltr"
+                              >
+                                "Speisekarte"
+                              </span>
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveStudioElement("bodyText");
+                                }}
+                                className={`cursor-pointer ${activeDarkTheme.bodyText.bodyClass}`}
+                              >
+                                بأداة
+                              </span>
+                              <code
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveStudioElement("subAccent");
+                                }}
+                                className={`font-mono font-semibold cursor-pointer ${activeDarkTheme.subAccent.codeClass}`}
+                                dir="ltr"
+                              >
+                                die
+                              </code>
+                              <strong
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveStudioElement("headingBold");
+                                }}
+                                className={`font-semibold cursor-pointer ${activeDarkTheme.headingBold.h2AndBoldClass}`}
+                              >
+                                للمؤنث
+                              </strong>
+                            </div>
+                          </div>
+
+                          {/* Mini Table + Mini Image Card side by side */}
+                          <div
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveStudioElement("tableImage");
+                            }}
+                            className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 cursor-pointer"
+                            title="اضغط لتخصيص الجداول وبطاقات الصور"
+                          >
+                            {/* Mini Table */}
+                            <div className={`rounded-lg border overflow-hidden ${activeDarkTheme.tableImage.tableBoxClass}`}>
+                              <table className="w-full text-[11px] text-right border-collapse">
+                                <thead className={`border-b font-semibold ${activeDarkTheme.tableImage.tableHeadClass}`}>
+                                  <tr>
+                                    <th className={`px-2 py-1 border-l ${activeDarkTheme.tableImage.tableHeadCellBorderClass}`}>الكلمة</th>
+                                    <th className="px-2 py-1">المعنى</th>
+                                  </tr>
+                                </thead>
+                                <tbody className={`divide-y ${activeDarkTheme.tableImage.tableDividerClass}`}>
+                                  <tr className={activeDarkTheme.tableImage.tableRowAltClass}>
+                                    <td className={`px-2 py-1 border-l ${activeDarkTheme.tableImage.tableCellClass}`} dir="ltr">die Karte</td>
+                                    <td className={`px-2 py-1 ${activeDarkTheme.tableImage.tableCellClass}`}>القائمة</td>
+                                  </tr>
+                                </tbody>
+                              </table>
+                            </div>
+
+                            {/* Mini Image Card */}
+                            <div className={`rounded-lg border p-1.5 flex items-center gap-2 ${activeDarkTheme.tableImage.imageCardClass}`}>
+                              <div className={`w-10 h-9 rounded-md border flex items-center justify-center shrink-0 ${activeDarkTheme.tableImage.imageThumbClass}`}>
+                                <ImageIcon className={`w-4 h-4 ${activeDarkTheme.buttonAccent.accentTextClass}`} />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className={`text-[11px] font-semibold truncate ${activeDarkTheme.tableImage.imageKeywordClass}`} dir="ltr">Speisekarte</div>
+                                <div className={`text-[10px] truncate ${activeDarkTheme.tableImage.imageCaptionClass}`}>صورة توضيحية</div>
+                              </div>
+                              <span className={`w-7 h-7 rounded-md border flex items-center justify-center shrink-0 ${activeDarkTheme.tableImage.imageListenBtnClass}`}>
+                                <Volume2 className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* C. Element Category Tabs + Color/Style Options */}
+                    <div className="space-y-2.5">
+                      <span className="text-xs font-bold block">3) خصّص كل عنصر بشكل منفصل داخل الستايل:</span>
+
+                      {/* 8 Element Tabs */}
+                      <div className="flex flex-wrap gap-1.5">
+                        {([
+                          { key: "surface", label: "الخلفية والسطوح" },
+                          { key: "userBubble", label: "رسالة المستخدم" },
+                          { key: "buttonAccent", label: "الأزرار والأيقونات" },
+                          { key: "headingBold", label: "العناوين والغامق" },
+                          { key: "bodyText", label: "النص الأساسي" },
+                          { key: "quoteWord", label: "الكلمات المقتبسة" },
+                          { key: "subAccent", label: "العناوين الفرعية والأكواد" },
+                          { key: "tableImage", label: "الجداول والصور" }
+                        ] as Array<{ key: TempDarkElementKey; label: string }>).map((tab) => {
+                          const isActive = activeStudioElement === tab.key;
+                          return (
+                            <button
+                              key={tab.key}
+                              type="button"
+                              onClick={() => setActiveStudioElement(tab.key)}
+                              className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
+                                isActive
+                                  ? isDarkChat
+                                    ? activeDarkTheme.buttonAccent.pillActiveClass
+                                    : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                  : isDarkChat
+                                    ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder} text-slate-300 hover:border-white/25`
+                                    : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Active Element Swatches */}
+                      <div className={`p-3 rounded-xl border ${isDarkChat ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}` : "bg-slate-50 border-slate-200"}`}>
+                        {activeStudioElement === "surface" && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {TEMP_DARK_SURFACE_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateTempDarkSelection((p) => ({ ...p, surfaceId: opt.id }))}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  tempDarkSelection.surfaceId === opt.id
+                                    ? isDarkChat ? activeDarkTheme.buttonAccent.pillActiveClass : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                    : isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-300` : "bg-white border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <span className={`w-3 h-3 rounded-full border border-white/30 ${opt.swatchClass}`} />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {activeStudioElement === "userBubble" && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {TEMP_DARK_USER_BUBBLE_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateTempDarkSelection((p) => ({ ...p, userBubbleId: opt.id }))}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  tempDarkSelection.userBubbleId === opt.id
+                                    ? isDarkChat ? activeDarkTheme.buttonAccent.pillActiveClass : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                    : isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-300` : "bg-white border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <span className={`w-3 h-3 rounded-full border border-white/25 ${opt.swatchClass}`} />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {activeStudioElement === "buttonAccent" && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {TEMP_DARK_BUTTON_ACCENT_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateTempDarkSelection((p) => ({ ...p, buttonAccentId: opt.id }))}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  tempDarkSelection.buttonAccentId === opt.id
+                                    ? isDarkChat ? activeDarkTheme.buttonAccent.pillActiveClass : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                    : isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-300` : "bg-white border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <span className={`w-3 h-3 rounded-full border border-black/25 ${opt.swatchClass}`} />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {activeStudioElement === "headingBold" && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {TEMP_DARK_HEADING_BOLD_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateTempDarkSelection((p) => ({ ...p, headingBoldId: opt.id }))}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  tempDarkSelection.headingBoldId === opt.id
+                                    ? isDarkChat ? activeDarkTheme.buttonAccent.pillActiveClass : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                    : isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-300` : "bg-white border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <span className={`w-3 h-3 rounded-full border border-black/25 ${opt.swatchClass}`} />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {activeStudioElement === "bodyText" && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {TEMP_DARK_BODY_TEXT_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateTempDarkSelection((p) => ({ ...p, bodyTextId: opt.id }))}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  tempDarkSelection.bodyTextId === opt.id
+                                    ? isDarkChat ? activeDarkTheme.buttonAccent.pillActiveClass : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                    : isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-300` : "bg-white border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <span className={`w-3 h-3 rounded-full border border-black/25 ${opt.swatchClass}`} />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {activeStudioElement === "quoteWord" && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {TEMP_DARK_QUOTE_WORD_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateTempDarkSelection((p) => ({ ...p, quoteWordId: opt.id }))}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  tempDarkSelection.quoteWordId === opt.id
+                                    ? isDarkChat ? activeDarkTheme.buttonAccent.pillActiveClass : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                    : isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-300` : "bg-white border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <span className={`w-3 h-3 rounded-full border border-black/25 ${opt.swatchClass}`} />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {activeStudioElement === "subAccent" && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {TEMP_DARK_SUB_ACCENT_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateTempDarkSelection((p) => ({ ...p, subAccentId: opt.id }))}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  tempDarkSelection.subAccentId === opt.id
+                                    ? isDarkChat ? activeDarkTheme.buttonAccent.pillActiveClass : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                    : isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-300` : "bg-white border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <span className={`w-3 h-3 rounded-full border border-black/25 ${opt.swatchClass}`} />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {activeStudioElement === "tableImage" && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {TEMP_DARK_TABLE_IMAGE_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateTempDarkSelection((p) => ({ ...p, tableImageId: opt.id }))}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  tempDarkSelection.tableImageId === opt.id
+                                    ? isDarkChat ? activeDarkTheme.buttonAccent.pillActiveClass : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
+                                    : isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-300` : "bg-white border-slate-200 text-slate-700"
+                                }`}
+                              >
+                                <span className={`w-3 h-3 rounded-full border border-white/25 ${opt.swatchClass}`} />
+                                <span>{opt.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Modal Footer */}
                 <div
-                  className={`px-5 py-3 border-t flex items-center justify-end ${
-                    isDarkChat ? "border-white/[0.08] bg-[#121417]" : "border-slate-100 bg-[#f8fafc]"
+                  className={`px-4 sm:px-5 py-3 border-t flex items-center justify-between gap-2 ${
+                    isDarkChat ? `${activeDarkTheme.surface.subtleBorder} ${activeDarkTheme.surface.shellBg}` : "border-slate-100 bg-[#f8fafc]"
                   }`}
                 >
+                  {settingsTab === "darkStudio" ? (
+                    <button
+                      type="button"
+                      onClick={handleCopyDarkStyleSummary}
+                      className={`px-3 py-2 font-semibold text-xs rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                        isDarkChat
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} text-slate-200`
+                          : "bg-white hover:bg-slate-50 border-slate-200 text-slate-700"
+                      }`}
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>نسخ ملخص الشكل لاعتماده</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
                   <button
                     type="button"
                     onClick={() => setIsSettingsOpen(false)}
                     className={`px-4 py-2 font-semibold text-xs rounded-xl transition-colors cursor-pointer ${
                       isDarkChat
-                        ? "bg-[#67C6EE] hover:bg-[#7ED1F3] text-[#0E171D]"
+                        ? activeDarkTheme.buttonAccent.primaryBtnClass
                         : "bg-[#004ac6] hover:bg-[#003da6] text-white"
                     }`}
                   >
