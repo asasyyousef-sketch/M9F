@@ -108,6 +108,8 @@ export interface ReviewChatModalProps {
   mediaContext?: ReviewChatModalMediaContext;
   challengeContext?: ReviewChatModalChallengeContext;
   theme?: string;
+  embedded?: boolean;
+  isFreeMode?: boolean;
 }
 
 const AVAILABLE_MODELS = [
@@ -1395,7 +1397,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   folderInfo,
   onPlayPronunciation,
   mediaContext,
-  challengeContext
+  challengeContext,
+  embedded = false,
+  isFreeMode = false
 }) => {
   const [messages, setMessages] = useState<ReviewChatMessage[]>(() => {
     try {
@@ -1639,6 +1643,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             cefrLevel: (card as any).cefrLevel,
             vocabularyUsed: (card as any).vocabularyUsed
           } : undefined),
+          isFreeMode: Boolean(isFreeMode || (!mediaContext && !challengeContext && !(card as any).isSpokenChallenge && !card.frontText?.trim())),
           chatHistory: historyPayload,
           message: query,
           includeImages: shouldIncludeImages,
@@ -2151,6 +2156,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   };
 
   const isChallenge = Boolean(challengeContext?.isChallengeMode || (card as any).isSpokenChallenge);
+  const isFreeSession = Boolean(isFreeMode || (!isChallenge && !mediaContext && !card.frontText?.trim()));
 
   const quickPrompts = isChallenge
     ? (responseLength === "concise" ? [
@@ -2179,6 +2185,18 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         { icon: "🔍", label: "القواعد والتراكيب والإعراب", prompt: `اشرح القواعد النحوية والتراكيب المستخدمة في جملة "${card.frontText}" وتصريفات الأفعال وأدوات الربط بالتفصيل.` },
         { icon: "⚖️", label: "الفروقات والتعبيرات الاصطلاحية", prompt: `هل تحتوي الجملة "${card.frontText}" على تعبيرات اصطلاحية (Idioms) أو مفردات مميزة؟ وضحها بدقة.` },
         { icon: "🎯", label: "اختبرني بسؤال أو تمرين", prompt: `اطرح علي سؤالاً أو تمرين إكمال فراغ لاختبار فهمي لجملة "${card.frontText}" واستخدامها الصحيح.` }
+      ])
+    : isFreeSession
+    ? (responseLength === "concise" ? [
+        { icon: "💡", label: "شرح قاعدة بإيجاز", prompt: "اشرح لي باختصار أهم قاعدة نحوية أساسية لبناء جملة صحيحة مع مثال سريع." },
+        { icon: "✍️", label: "تصحيح جملتي", prompt: "أريد كتابة جمل لتصححها لي باختصار وتقترح الصياغة الطبيعية عند الناطقين الأصليين." },
+        { icon: "🔍", label: "الفرق بين كلمتين", prompt: "كيف أميّز بين الكلمات المتشابهة في المعنى؟ أعطني مثالاً سريعاً ومباشراً." },
+        { icon: "🗣️", label: "عبارات يومية شائعة", prompt: "أعطني 3 عبارات يومية شائعة في المحادثات الواقعية مع ترجمتها." }
+      ] : [
+        { icon: "💡", label: "اسأل عن قاعدة أو كلمة", prompt: "أريد مساعدتك في فهم القواعد والمفردات؛ اسألني عما أرغب بتعلّمه الآن أو أعطني نظرة سريعة على أهم أساليب التعبير اليومية." },
+        { icon: "✍️", label: "تصحيح وتحسين جُملي", prompt: "سأكتب لك جملاً، أريدك أن تصححها وتشرح الأخطاء وتقترح بدائل طبيعية مثل الناطقين الأصليين." },
+        { icon: "🔍", label: "مقارنة بين مصطلحين", prompt: "اشرح لي كيفية التفريق بين المفردات والتعبيرات المتشابهة مع أمثلة سياقية واضحة." },
+        { icon: "🎯", label: "محادثة وتدريب تفاعلي", prompt: "ابدأ معي حواراً تعليمياً قصيراً في موقف يومي واقعي وصحح ردودي خطوة بخطوة." }
       ])
     : (responseLength === "concise" ? [
         { icon: "💡", label: "معنى سريع ومباشر", prompt: `وضح لي باختصار شديد معنى وأصل الكلمة "${card.frontText}" وترجمتها الدقيقة.` },
@@ -2215,6 +2233,27 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       label: "مقارنة بصرية بالصور",
       prompt: `قارن بالصور التوضيحية بين معاني ومفردات "${card.frontText}" وتطبيقاتها الحياتية المختلفة.`
     }
+  ] : isFreeSession ? [
+    {
+      icon: "🖼️",
+      label: "شرح مفردات يومية بالصور",
+      prompt: "اشرح لي مفردات أساسية في الحياة اليومية مع إرفاق صور توضيحية عالية الجودة لكل كلمة."
+    },
+    {
+      icon: "🧩",
+      label: "صور لمفردات مترابطة",
+      prompt: "اعرض لي صوراً توضيحية لمجموعة مفردات مترابطة في موضوع يومي مع تسمية ونطق كل عنصر."
+    },
+    {
+      icon: "📸",
+      label: "صور لمواقف حوارية شائعة",
+      prompt: "أريد صوراً توضيحية لمواقف وسياقات واقعية مع أهم العبارات المستخدمة في الحياة اليومية."
+    },
+    {
+      icon: "⚖️",
+      label: "مقارنة بصرية بالصور",
+      prompt: "قارن بالصور التوضيحية بين كلمات متقاربة في المعنى مع أمثلة سياقية واضحة."
+    }
   ] : [
     {
       icon: "🖼️",
@@ -2240,7 +2279,13 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
   const modalContent = (
     <div
-      className={`fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/55 backdrop-blur-xs select-none ${enableChatAnimations ? "animate-fadeIn" : ""}`}
+      className={
+        embedded
+          ? `flex-1 h-full w-full flex items-center justify-center p-2 sm:p-4 md:p-6 select-none overflow-hidden ${
+              isDarkChat ? "bg-[#0B0D10]" : "bg-slate-100"
+            }`
+          : `fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/55 backdrop-blur-xs select-none ${enableChatAnimations ? "animate-fadeIn" : ""}`
+      }
       dir="rtl"
       onClick={(e) => e.stopPropagation()}
     >
@@ -2352,7 +2397,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={enableChatAnimations ? { opacity: 0, scale: 0.96, y: 12 } : undefined}
         transition={enableChatAnimations ? { duration: 0.18, ease: "easeOut" } : { duration: 0 }}
-        className={`w-full max-w-2xl h-[calc(var(--app-vh)*94)] sm:h-[calc(var(--app-vh)*90)] max-h-[860px] rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
+        className={`w-full max-w-2xl ${
+          embedded ? "h-full max-h-[860px]" : "h-[calc(var(--app-vh)*94)] sm:h-[calc(var(--app-vh)*90)] max-h-[860px]"
+        } rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
           isDarkChat
             ? "bg-[#121417] border-white/[0.08] text-[#F3F4F6]"
             : "bg-white border-slate-200/90 text-slate-900"
@@ -2435,19 +2482,21 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       : "bg-white border-slate-200 text-slate-800"
                   }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsContextDrawerOpen((p) => !p);
-                      setIsHeaderMenuOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
-                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
-                    }`}
-                  >
-                    <Layers className={`w-3.5 h-3.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
-                    <span>{mediaContext ? "عرض سياق السكربت" : "عرض سياق البطاقات"}</span>
-                  </button>
+                  {!isFreeSession && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsContextDrawerOpen((p) => !p);
+                        setIsHeaderMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
+                        isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
+                      }`}
+                    >
+                      <Layers className={`w-3.5 h-3.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#004ac6]"}`} />
+                      <span>{mediaContext ? "عرض سياق السكربت" : "عرض سياق البطاقات"}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -2739,9 +2788,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               <div className="w-full max-w-lg space-y-5 text-center">
                 <div className="space-y-1.5">
                   <p className={`text-[13.5px] sm:text-sm font-semibold ${isDarkChat ? "text-white" : "text-slate-900"}`}>
-                    {mediaContext
-                      ? "اسأل عن معنى الجملة، قواعدها، أو التعبير المستخدم"
-                      : "اسأل عن المعنى، القواعد، أو أمثلة استخدام هذه البطاقة"}
+                    {isFreeSession
+                      ? "اسأل عن أي كلمة، جملة، قاعدة نحوية، أو تصحيح بحرية"
+                      : mediaContext
+                        ? "اسأل عن معنى الجملة، قواعدها، أو التعبير المستخدم"
+                        : "اسأل عن المعنى، القواعد، أو أمثلة استخدام هذه البطاقة"}
                   </p>
                   <p className={`text-xs ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
                     اختر سؤالاً جاهزاً أدناه أو اكتب ما تريد مباشرة
@@ -3373,6 +3424,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       </motion.div>
     </div>
   );
+
+  if (embedded) {
+    return modalContent;
+  }
 
   if (typeof document !== "undefined") {
     return createPortal(modalContent, document.body);

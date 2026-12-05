@@ -18,7 +18,8 @@ import {
   Headphones,
   Languages,
   LogOut,
-  Swords
+  Swords,
+  MessageSquare
 } from "lucide-react";
 import { Folder as FolderType, Flashcard, DbStatus } from "../types";
 import { useAuth } from "../context/AuthContext";
@@ -38,9 +39,10 @@ interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
   dbStatus?: DbStatus;
-  activeTab?: "library" | "books" | "ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel";
+  activeTab?: "library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel";
   onSelectBooks?: () => void;
   onSelectAI?: () => void;
+  onSelectAskAI?: () => void;
   onSelectTrash?: () => void;
   onSelectCorrector?: () => void;
   onSelectMedia?: () => void;
@@ -64,6 +66,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   activeTab = "library",
   onSelectBooks,
   onSelectAI,
+  onSelectAskAI,
   onSelectTrash,
   onSelectCorrector,
   onSelectMedia,
@@ -425,6 +428,36 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               </div>
               {!isCollapsed && (
                 <span className="truncate whitespace-nowrap">المساعد الذكي</span>
+              )}
+            </button>
+
+            {/* المساعد اللغوي (Sky - Standalone Chat Window) */}
+            <button
+              type="button"
+              onClick={() => {
+                onSelectAskAI?.();
+                onClose?.();
+              }}
+              title="المساعد اللغوي"
+              className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
+                isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
+              } ${
+                activeTab === "ask-ai"
+                  ? "bg-sky-600 text-white border-sky-600 shadow-sm"
+                  : "bg-sky-50/45 text-slate-800 border-sky-100 hover:bg-sky-50 hover:border-sky-300"
+              }`}
+            >
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                  activeTab === "ask-ai"
+                    ? "bg-white/20 text-white"
+                    : "bg-sky-100 text-sky-600 group-hover:bg-sky-600 group-hover:text-white"
+                }`}
+              >
+                <MessageSquare className="w-4 h-4" />
+              </div>
+              {!isCollapsed && (
+                <span className="truncate whitespace-nowrap">المساعد اللغوي</span>
               )}
             </button>
 

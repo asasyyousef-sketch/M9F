@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { Sidebar } from "./components/Sidebar";
 import { Explorer } from "./components/Explorer";
 import { AIWorkspace, type AIFolder, type AICard } from "./components/AIWorkspace";
+import { AskAIWorkspace } from "./components/AskAIWorkspace";
 import { AICorrectorWorkspace } from "./components/AICorrectorWorkspace";
 import { RecycleBin } from "./components/RecycleBin";
 import { MediaPlayerWorkspace } from "./components/MediaPlayerWorkspace";
@@ -130,8 +131,8 @@ function MainStudyApp() {
   // Mobile sidebar visibility state
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // Tab navigation view state: "library" | "books" | "ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel"
-  const [viewMode, setViewMode] = useState<"library" | "books" | "ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel">("library");
+  // Tab navigation view state: "library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel"
+  const [viewMode, setViewMode] = useState<"library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel">("library");
   const [pendingBookMedia, setPendingBookMedia] = useState<Partial<MediaFile> | null>(null);
   const [bookReturnContext, setBookReturnContext] = useState<MediaBookContext | null>(null);
 
@@ -1107,6 +1108,11 @@ function MainStudyApp() {
     setViewMode("ai");
   }, []);
 
+  const handleSelectAskAI = useCallback(() => {
+    setActiveReview(null);
+    setViewMode("ask-ai");
+  }, []);
+
   const handleSelectTrash = useCallback(() => {
     setViewMode("trash");
   }, []);
@@ -1478,6 +1484,7 @@ function MainStudyApp() {
           activeTab={viewMode}
           onSelectBooks={handleSelectBooks}
           onSelectAI={handleSelectAI}
+          onSelectAskAI={handleSelectAskAI}
           onSelectTrash={handleSelectTrash}
           onSelectCorrector={handleSelectCorrector}
           onSelectMedia={handleSelectMedia}
@@ -1566,6 +1573,10 @@ function MainStudyApp() {
               setBookReturnContext(ctx);
               setViewMode("books");
             }}
+          />
+        ) : viewMode === "ask-ai" ? (
+          <AskAIWorkspace
+            onBackToLibrary={handleHomeClick}
           />
         ) : viewMode === "corrector" ? (
           <AICorrectorWorkspace

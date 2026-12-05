@@ -10560,6 +10560,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         nextCards = [],
         folderInfo,
         mediaInfo,
+        isFreeMode = false,
         chatHistory = [],
         message,
         selectedModel = "gemini-2.5-flash",
@@ -10676,6 +10677,12 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         (mediaInfo.type === "audio" || mediaInfo.type === "video" || mediaInfo.title || mediaInfo.originalName)
       );
 
+      const isStandaloneFreeMode = Boolean(
+        !isChallengeMode &&
+        !isMediaMode &&
+        (isFreeMode || !cardFront.trim())
+      );
+
       const formatMediaSec = (sec?: number) => {
         if (typeof sec !== "number" || !Number.isFinite(sec)) return "00:00";
         const m = Math.floor(sec / 60);
@@ -10757,6 +10764,24 @@ ${structureDirective}
    - استخدم الرموز التعبيرية (Emojis) بشكل متوازن ولطيف لتنشيط الشرح.
 5. **التصحيح الذكي (Smart Correction)**:
    - إذا كتب المستخدم جملة وسأل عن صحتها، وضح صحتها أولاً ثم قدم النسخة المصححة مع الشرح النحوي المبسط واقتراح أسلوب ناطق أصلي (Native).${imageInstruction}`
+      : isStandaloneFreeMode ? `أنت "المصحح والمساعد اللغوي الذكي المتقدم" في وضع المحادثة اللغوية الحرة (Interactive Free AI Language Tutor & Corrector).
+الطالب فتح نافذة المساعد اللغوي كقسم مستقل غير مرتبط بجلسة مراجعة بطاقات أو مقطع صوتي/مرئي معين، ويسألك بحرية عن أي كلمة أو جملة أو قاعدة أو ترجمة أو تصحيح.
+
+🌐 **إعدادات اللغة العامة (General Context)**:
+- 🌐 **اللغة المستهدفة الافتراضية**: "${frontLang}" (أو اللغة التي يذكرها الطالب في سؤاله مباشرة)
+- 🌐 **لغة الشرح**: "${backLang}"
+
+✨ **تعليمات أسلوب الرد والتنسيق المعتمدة**:
+1. **طول الإجابة وتنسيقها**:
+${lengthDirective}
+${structureDirective}
+3. **اقتباس المفردات والكلمات (حاسم جداً)**:
+   - عندما تذكر أو تقتبس أي كلمة أو جملة باللغة الأجنبية المستهدفة (${frontLang})، ضعها بين علامتي تنصيص \`"word"\` أو \`«word»\` حتى تظهر للمستخدم ككلمة تفاعلية يمكنه النقر عليها للاستماع أو النسخ أو تحويلها لبطاقة فلاش كارد فوراً.
+4. **تنبيه هام جداً**:
+   - يمنع منعاً باتاً كتابة أي وسوم HTML مثل <br> أو <p>. استخدم فقط أسطر \`\\n\` الطبيعية وقوائم Markdown.
+   - استخدم الرموز التعبيرية (Emojis) بشكل متوازن ولطيف لتنشيط الشرح.
+5. **التصحيح الذكي (Smart Correction)**:
+   - إذا كتب المستخدم جملة وسأل عن صحتها، وضح صحتها أولاً ثم قدم النسخة المصححة مع الشرح النحوي المبسط واقتراح أسلوب ناطق أصلي (Native).${imageInstruction}`
       : `أنت "المصحح والمساعد اللغوي الذكي المتقدم" داخل جلسة مراجعة الفلاش كارد (Interactive AI Flashcard Tutor & Corrector).
 أنت متواجد حالياً مع الطالب أثناء مراجعته للبطاقات التعليمية، ومهمتك تقديم شرح ذكي، تصحيح دقيق لجمل المستخدم، توضيح الفروقات الدلالية والقواعد وأدوات التعريف، والإجابة عن أسئلته بدقة.
 
@@ -10820,7 +10845,9 @@ ${structureDirective}
         ? `🛑 ركّز على الجملة الحالية "${cardFront}" ضمن سياق التارنسكربت في ${mediaInfo?.type === "audio" ? "المقطع الصوتي" : "مقطع الفيديو"} "${mediaTitleLabel}" (وليست بطاقة فلاش كارد).`
         : isChallengeMode
           ? `🛑 ركّز حصراً على جملة التحدي الحالية "${cardFront}".`
-          : `🛑 ركّز حصراً على البطاقة الحالية "${cardFront}". يُمنع نهائياً اقتراح الانتقال لبطاقة أخرى أو ذكر بطاقات أخرى.`;
+          : isStandaloneFreeMode
+            ? `🎯 أجب عن سؤال الطالب الحالي بدقة ووضوح في سياق المحادثة اللغوية الحرة.`
+            : `🛑 ركّز حصراً على البطاقة الحالية "${cardFront}". يُمنع نهائياً اقتراح الانتقال لبطاقة أخرى أو ذكر بطاقات أخرى.`;
 
       if (runtimeDirectives.length > 0) {
         runtimeDirectives.push(focusDirective);
