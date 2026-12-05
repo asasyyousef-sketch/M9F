@@ -400,7 +400,7 @@ const parseInlineChatContent = (
         <code
           key={match.index}
           className={`font-mono text-[13px] font-semibold mx-1 ${
-            isDark ? "text-zinc-100" : "text-slate-900"
+            isDark ? "text-zinc-100" : "text-[#0f2957]"
           }`}
           dir="ltr"
         >
@@ -1176,7 +1176,7 @@ const FormattedChatMessage: React.FC<{
               className={`w-full my-2.5 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-pan-x ${
                 isDark
                   ? "border-zinc-800 bg-[#1a1c21] table-scrollbar-thin"
-                  : "border-slate-200 bg-white table-scrollbar-light"
+                  : "border-[#dce8fb] bg-white table-scrollbar-light"
               }`}
             >
               <table dir="rtl" className="w-max min-w-full text-[12px] text-right border-collapse tabular-nums">
@@ -1184,7 +1184,7 @@ const FormattedChatMessage: React.FC<{
                   className={`border-b font-semibold ${
                     isDark
                       ? "bg-zinc-900/90 text-zinc-200 border-zinc-800"
-                      : "bg-slate-50 text-slate-700 border-slate-200"
+                      : "bg-gradient-to-l from-[#f2f7ff] to-[#f7faff] text-[#143063] border-[#dce8fb]"
                   }`}
                 >
                   <tr>
@@ -1195,7 +1195,7 @@ const FormattedChatMessage: React.FC<{
                           key={hIdx}
                           dir="rtl"
                           className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
-                            isDark ? "border-zinc-800" : "border-slate-200"
+                            isDark ? "border-zinc-800" : "border-[#dce8fb]"
                           } ${
                             align === "center"
                               ? "text-center"
@@ -1210,7 +1210,7 @@ const FormattedChatMessage: React.FC<{
                     })}
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isDark ? "divide-zinc-800/80" : "divide-slate-100"}`}>
+                <tbody className={`divide-y ${isDark ? "divide-zinc-800/80" : "divide-[#edf2fb]"}`}>
                   {block.rows.map((row, rIdx) => (
                     <tr
                       key={rIdx}
@@ -1220,8 +1220,8 @@ const FormattedChatMessage: React.FC<{
                             ? "bg-zinc-900/35 hover:bg-zinc-800/50 transition-colors"
                             : "hover:bg-zinc-800/40 transition-colors"
                           : rIdx % 2 === 1
-                          ? "bg-slate-50/60 hover:bg-slate-100/60 transition-colors"
-                          : "hover:bg-slate-50/80 transition-colors"
+                          ? "bg-[#f8fbff]/80 hover:bg-[#eef4ff]/75 transition-colors"
+                          : "hover:bg-[#f4f8ff] transition-colors"
                       }
                     >
                       {row.map((cell, cIdx) => {
@@ -1231,7 +1231,7 @@ const FormattedChatMessage: React.FC<{
                             key={cIdx}
                             dir="rtl"
                             className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
-                              isDark ? "text-zinc-200 border-zinc-800/70" : "text-slate-700 border-slate-100"
+                              isDark ? "text-zinc-200 border-zinc-800/70" : "text-slate-700 border-[#edf2fb]"
                             } ${
                               align === "center"
                                 ? "text-center"
@@ -1256,7 +1256,7 @@ const FormattedChatMessage: React.FC<{
         const trimmed = line.trim();
 
         if (trimmed === "---" || trimmed === "***" || trimmed === "___" || trimmed === "–--" || trimmed === "- - -") {
-          return <hr key={bIdx} className={`my-2.5 border-t ${isDark ? "border-zinc-800" : "border-slate-200"}`} />;
+          return <hr key={bIdx} className={`my-2.5 border-t ${isDark ? "border-zinc-800" : "border-[#e3edfc]"}`} />;
         }
 
         const headingMatch = line.match(/^(\s*)(#{1,6})\s+(.+)$/);
@@ -1269,7 +1269,7 @@ const FormattedChatMessage: React.FC<{
                 key={bIdx}
                 dir="rtl"
                 className={`font-bold text-[15.5px] sm:text-[16px] mt-5 mb-2 pb-1.5 border-b text-right ${
-                  isDark ? "text-white border-white/[0.08]" : "text-slate-950 border-slate-200"
+                  isDark ? "text-white border-white/[0.08]" : "text-slate-950 border-[#dbe7fb]"
                 }`}
               >
                 {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
@@ -1282,7 +1282,7 @@ const FormattedChatMessage: React.FC<{
                 key={bIdx}
                 dir="rtl"
                 className={`font-bold text-[14.5px] sm:text-[15px] mt-4 mb-1.5 text-right ${
-                  isDark ? "text-white" : "text-slate-900"
+                  isDark ? "text-white" : "text-[#0f2957]"
                 }`}
               >
                 {parseInlineChatContent(title, isDark, onSpeak, onCopy, onCreateCard)}
@@ -2295,7 +2295,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       className={
         embedded
           ? `flex-1 h-full w-full flex items-center justify-center p-2 sm:p-4 md:p-6 select-none overflow-hidden ${
-              isDarkChat ? "bg-[#0B0D10]" : "bg-slate-100"
+              isDarkChat ? "bg-[#0B0D10]" : "bg-gradient-to-b from-[#f4f8ff] via-[#f8fbff] to-[#eef4ff]"
             }`
           : `fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/55 backdrop-blur-xs select-none ${enableChatAnimations ? "animate-fadeIn" : ""}`
       }
@@ -2415,7 +2415,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         } rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
           isDarkChat
             ? "bg-[#121417] border-white/[0.08] text-[#F3F4F6]"
-            : "bg-white border-slate-200/90 text-slate-900"
+            : "bg-white border-[#dbe7fb] text-slate-900"
         }`}
         onClick={(e) => {
           e.stopPropagation();
@@ -2425,7 +2425,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {/* MINIMAL TOP HEADER (NO MODEL NAME) */}
         <div
           className={`px-4 sm:px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0 relative ${
-            isDarkChat ? "bg-[#121417]" : "bg-[#f8fafc] border-b border-slate-200/80"
+            isDarkChat ? "bg-[#121417]" : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-b border-[#e2ecfc]"
           }`}
         >
           {/* Right (RTL start): Sky-blue waveform icon + Title */}
@@ -2566,7 +2566,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {card.frontText && (
           <div
             className={`mx-3.5 sm:mx-5 mb-2 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shrink-0 select-text ${
-              isDarkChat ? "bg-[#1B1E23] border-white/[0.07]" : "bg-[#f8fafc] border-slate-200/80"
+              isDarkChat ? "bg-[#1B1E23] border-white/[0.07]" : "bg-gradient-to-l from-[#f4f8ff] to-[#f9fbff] border-[#dbe8fe]"
             }`}
           >
             {/* Right (RTL start): Pin + Sky-blue circular Play button */}
@@ -2793,7 +2793,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         <div
           ref={chatScrollContainerRef}
           className={`flex-1 overflow-y-auto px-3.5 sm:px-5 py-3 select-text ${
-            isDarkChat ? "bg-[#121417]" : "bg-white"
+            isDarkChat ? "bg-[#121417]" : "bg-gradient-to-b from-white via-[#fcfdff] to-[#f8fbff]"
           }`}
         >
           {messages.length === 0 ? (
@@ -2821,11 +2821,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       className={`px-3.5 py-2.5 rounded-2xl border transition-colors flex items-center justify-between gap-2 text-right cursor-pointer group ${
                         isDarkChat
                           ? "bg-[#1B1E23] hover:bg-[#23272E] border-white/[0.07] hover:border-[#67C6EE]/40 text-slate-100"
-                          : "bg-[#f8fafc] hover:bg-[#f1f6ff] border-slate-200/90 hover:border-[#c7dbfe] text-slate-800"
+                          : "bg-gradient-to-l from-[#f8fbff] to-white hover:from-[#eef4ff] hover:to-[#f5f9ff] border-[#e1ecfc] hover:border-[#bfd6fe] text-slate-800"
                       }`}
                     >
                       <span className="text-xs font-medium truncate">{qp.label}</span>
-                      <ChevronLeft className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:-translate-x-0.5 ${isDarkChat ? "text-[#67C6EE]" : "text-slate-400"}`} />
+                      <ChevronLeft className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:-translate-x-0.5 ${isDarkChat ? "text-[#67C6EE]" : "text-[#3b76e1]/75 group-hover:text-[#004ac6]"}`} />
                     </button>
                   ))}
                 </div>
@@ -2842,7 +2842,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     className={`px-3.5 py-1.5 font-medium text-xs rounded-full border transition-colors cursor-pointer flex items-center gap-1.5 ${
                       isDarkChat
                         ? "bg-[#1B1E23] hover:bg-[#23272E] text-slate-300 border-white/[0.08]"
-                        : "bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200"
+                        : "bg-[#f8fbff] hover:bg-[#eef4ff] text-slate-600 border-[#dce8fb]"
                     }`}
                   >
                     <ChevronUp className="w-3.5 h-3.5" />
@@ -2860,7 +2860,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         className={`max-w-[84%] sm:max-w-[75%] px-4 py-2.5 rounded-2xl text-[14px] sm:text-[14.5px] leading-relaxed font-semibold whitespace-pre-wrap text-right ${
                           isDarkChat
                             ? "bg-[#67C6EE] text-[#0E171D]"
-                            : "bg-[#eef4ff] border border-[#d8e5ff] text-slate-900"
+                            : "bg-gradient-to-br from-[#eff5ff] to-[#e4eeff] border border-[#cfe0ff] text-slate-900"
                         }`}
                       >
                         {msg.content}
@@ -2886,7 +2886,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           : "bg-rose-50/80 border-rose-200 text-rose-950"
                         : isDarkChat
                           ? "bg-[#1B1E23] border-white/[0.07] text-[#E2E8F0]"
-                          : "bg-white border-slate-200 text-slate-800"
+                          : "bg-gradient-to-b from-white to-[#fafcff] border-[#e3ecfa] shadow-[0_1px_4px_rgba(0,74,198,0.03)] text-slate-800"
                     }`}
                   >
                     <FormattedChatMessage
@@ -2954,7 +2954,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {/* BOTTOM COMPOSER AREA (MATCHING SKY-BLUE ON CHARCOAL MOCKUP) */}
         <div
           className={`px-3.5 sm:px-5 pb-3.5 pt-2 shrink-0 relative ${
-            isDarkChat ? "bg-[#121417]" : "bg-[#f8fafc] border-t border-slate-200/80"
+            isDarkChat ? "bg-[#121417]" : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-t border-[#e2ecfc]"
           }`}
         >
           {/* Quick Prompts Popup Menu */}
@@ -3084,7 +3084,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     : "bg-[#e8f0fe] border-[#c7dbfe] text-[#004ac6]"
                   : isDarkChat
                     ? "bg-[#1B1E23] hover:bg-[#23272E] border-white/[0.08] text-slate-200"
-                    : "bg-white hover:bg-slate-50 border-slate-200 text-slate-700"
+                    : "bg-white hover:bg-[#f1f6ff] border-[#dbe7fb] hover:border-[#bfd6fe] text-slate-700"
               }`}
             >
               <Zap className="w-3.5 h-3.5 fill-current" />
@@ -3136,7 +3136,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             className={`rounded-[24px] border transition-colors px-3 py-1.5 flex items-end gap-2 ${
               isDarkChat
                 ? "bg-[#1B1E23] border-white/[0.14] focus-within:border-[#67C6EE]/70"
-                : "bg-white border-slate-200 focus-within:border-[#004ac6]"
+                : "bg-white border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_1px_3px_rgba(0,74,198,0.04)]"
             }`}
           >
             <textarea
