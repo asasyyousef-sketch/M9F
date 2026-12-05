@@ -184,25 +184,6 @@ const TEMP_DARK_QUOTE_COLORS: TempDarkColorPreset[] = [
   { hex: "#FDBA74", name: "مشمشي دافئ", textClass: "text-[#FDBA74]", dotClass: "bg-[#FDBA74]" }
 ];
 
-const TEMP_DARK_BOLD_COLORS: TempDarkColorPreset[] = [
-  { hex: "#FFFFFF", name: "أبيض ناصع", textClass: "text-[#FFFFFF]", dotClass: "bg-[#FFFFFF]" },
-  { hex: "#F8FAFC", name: "أبيض ثلجي", textClass: "text-[#F8FAFC]", dotClass: "bg-[#F8FAFC]" },
-  { hex: "#DCEEFF", name: "أبيض مزرق", textClass: "text-[#DCEEFF]", dotClass: "bg-[#DCEEFF]" },
-  { hex: "#7DD3FC", name: "سماوي فاتح", textClass: "text-[#7DD3FC]", dotClass: "bg-[#7DD3FC]" },
-  { hex: "#93C5FD", name: "أزرق هادئ", textClass: "text-[#93C5FD]", dotClass: "bg-[#93C5FD]" },
-  { hex: "#6EE7B7", name: "نعناعي ناعم", textClass: "text-[#6EE7B7]", dotClass: "bg-[#6EE7B7]" },
-  { hex: "#C4B5FD", name: "بنفسجي هادئ", textClass: "text-[#C4B5FD]", dotClass: "bg-[#C4B5FD]" },
-  { hex: "#FDBA74", name: "مشمشي دافئ", textClass: "text-[#FDBA74]", dotClass: "bg-[#FDBA74]" }
-];
-
-const TEMP_DARK_BODY_COLORS: TempDarkColorPreset[] = [
-  { hex: "#CBD5E1", name: "رمادي مريح", textClass: "text-[#CBD5E1]", dotClass: "bg-[#CBD5E1]" },
-  { hex: "#D4D4D8", name: "رمادي محايد", textClass: "text-[#D4D4D8]", dotClass: "bg-[#D4D4D8]" },
-  { hex: "#E2E8F0", name: "فاتح (الحالي)", textClass: "text-[#E2E8F0]", dotClass: "bg-[#E2E8F0]" },
-  { hex: "#F1F5F9", name: "قريب للأبيض", textClass: "text-[#F1F5F9]", dotClass: "bg-[#F1F5F9]" },
-  { hex: "#FFFFFF", name: "أبيض ناصع", textClass: "text-[#FFFFFF]", dotClass: "bg-[#FFFFFF]" }
-];
-
 interface DarkColorClasses {
   bodyClass: string;
   boldClass: string;
@@ -1516,25 +1497,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       return "#7DD3FC";
     }
   });
-  const [tempDarkBoldHex, setTempDarkBoldHex] = useState<string>(() => {
-    try {
-      return localStorage.getItem("temp_dark_bold_color") || "#FFFFFF";
-    } catch {
-      return "#FFFFFF";
-    }
-  });
-  const [tempDarkBodyHex, setTempDarkBodyHex] = useState<string>(() => {
-    try {
-      return localStorage.getItem("temp_dark_body_color") || "#CBD5E1";
-    } catch {
-      return "#CBD5E1";
-    }
-  });
 
   const activeDarkColorClasses: DarkColorClasses = {
     quoteClass: TEMP_DARK_QUOTE_COLORS.find((c) => c.hex === tempDarkQuoteHex)?.textClass || "text-[#7DD3FC]",
-    boldClass: TEMP_DARK_BOLD_COLORS.find((c) => c.hex === tempDarkBoldHex)?.textClass || "text-[#FFFFFF]",
-    bodyClass: TEMP_DARK_BODY_COLORS.find((c) => c.hex === tempDarkBodyHex)?.textClass || "text-[#CBD5E1]"
+    boldClass: "text-[#FFFFFF]",
+    bodyClass: "text-[#E2E8F0]"
   };
 
   const toggleChatTheme = () => {
@@ -3498,21 +3465,17 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   <div className={`pt-3 border-t space-y-3 ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <span className="text-xs font-semibold block">تجربة ألوان النص في الوضع الداكن (مؤقت)</span>
+                        <span className="text-xs font-semibold block">تجربة لون تمييز الكلمات في الوضع الداكن (مؤقت)</span>
                         <p className={`text-[11px] mt-0.5 ${isDarkChat ? "text-[#9AA3AF]" : "text-slate-500"}`}>
-                          جرّب الألوان على المحادثة واختر الدرجة التي تريح عينك لنثبّتها ونزيل هذا القسم لاحقاً
+                          اختر لوناً واحداً مريحاً لعينك لنثبّته ونزيل هذا القسم لاحقاً
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => {
                           setTempDarkQuoteHex("#7DD3FC");
-                          setTempDarkBoldHex("#FFFFFF");
-                          setTempDarkBodyHex("#CBD5E1");
                           try {
                             localStorage.setItem("temp_dark_quote_color", "#7DD3FC");
-                            localStorage.setItem("temp_dark_bold_color", "#FFFFFF");
-                            localStorage.setItem("temp_dark_body_color", "#CBD5E1");
                           } catch {}
                         }}
                         className={`text-[11px] px-2.5 py-1 rounded-lg border shrink-0 cursor-pointer transition-colors ${
@@ -3536,10 +3499,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                       <span className={activeDarkColorClasses.bodyClass}> وتُستخدم يومياً في المطاعم.</span>
                     </div>
 
-                    {/* Quoted Words Color Swatches */}
+                    {/* Single Color Swatches */}
                     <div>
                       <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? "text-slate-300" : "text-slate-700"}`}>
-                        لون الكلمات المقتبسة ("word"): <span className="font-mono text-[10.5px] opacity-80" dir="ltr">{tempDarkQuoteHex}</span>
+                        اللون المختار: <span className="font-mono text-[10.5px] opacity-80" dir="ltr">{tempDarkQuoteHex}</span>
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {TEMP_DARK_QUOTE_COLORS.map((preset) => (
@@ -3552,68 +3515,6 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                             }}
                             className={`px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
                               tempDarkQuoteHex === preset.hex
-                                ? isDarkChat
-                                  ? "bg-[#67C6EE]/15 border-[#67C6EE] text-white font-semibold"
-                                  : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
-                                : isDarkChat
-                                  ? "bg-[#121417] border-white/[0.08] text-slate-300 hover:border-white/25"
-                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                            }`}
-                          >
-                            <span className={`w-3 h-3 rounded-full shrink-0 border border-black/20 ${preset.dotClass}`} />
-                            <span>{preset.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Bold Important Words Swatches */}
-                    <div>
-                      <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? "text-slate-300" : "text-slate-700"}`}>
-                        لون الكلمات العريضة (Important Bold): <span className="font-mono text-[10.5px] opacity-80" dir="ltr">{tempDarkBoldHex}</span>
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {TEMP_DARK_BOLD_COLORS.map((preset) => (
-                          <button
-                            key={preset.hex}
-                            type="button"
-                            onClick={() => {
-                              setTempDarkBoldHex(preset.hex);
-                              try { localStorage.setItem("temp_dark_bold_color", preset.hex); } catch {}
-                            }}
-                            className={`px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
-                              tempDarkBoldHex === preset.hex
-                                ? isDarkChat
-                                  ? "bg-[#67C6EE]/15 border-[#67C6EE] text-white font-semibold"
-                                  : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
-                                : isDarkChat
-                                  ? "bg-[#121417] border-white/[0.08] text-slate-300 hover:border-white/25"
-                                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                            }`}
-                          >
-                            <span className={`w-3 h-3 rounded-full shrink-0 border border-black/20 ${preset.dotClass}`} />
-                            <span>{preset.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Regular Body Text Swatches */}
-                    <div>
-                      <span className={`text-[11px] font-semibold block mb-1.5 ${isDarkChat ? "text-slate-300" : "text-slate-700"}`}>
-                        لون النص العادي: <span className="font-mono text-[10.5px] opacity-80" dir="ltr">{tempDarkBodyHex}</span>
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {TEMP_DARK_BODY_COLORS.map((preset) => (
-                          <button
-                            key={preset.hex}
-                            type="button"
-                            onClick={() => {
-                              setTempDarkBodyHex(preset.hex);
-                              try { localStorage.setItem("temp_dark_body_color", preset.hex); } catch {}
-                            }}
-                            className={`px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 cursor-pointer transition-colors ${
-                              tempDarkBodyHex === preset.hex
                                 ? isDarkChat
                                   ? "bg-[#67C6EE]/15 border-[#67C6EE] text-white font-semibold"
                                   : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6] font-semibold"
