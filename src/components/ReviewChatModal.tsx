@@ -1596,54 +1596,67 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           content: m.content
         }));
 
+      const isFreeSessionPayload = Boolean(
+        isFreeMode ||
+        (!mediaContext && !challengeContext && !(card as any).isSpokenChallenge && !card.frontText?.trim())
+      );
+
       const res = await fetch("/api/ai/review-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          card: {
-            id: card.id,
-            frontText: card.frontText,
-            backText: card.backText,
-            translationHint: card.translationHint,
-            correctArticle: card.correctArticle,
-            pluralText: card.pluralText,
-            frontLang: card.frontLang,
-            backLang: card.backLang
-          },
-          previousCards: (previousCards || []).slice(-5).map((c) => ({
-            frontText: c.frontText,
-            backText: c.backText,
-            translationHint: c.translationHint,
-            correctArticle: c.correctArticle
-          })),
-          nextCards: (nextCards || []).slice(0, 5).map((c) => ({
-            frontText: c.frontText,
-            backText: c.backText,
-            translationHint: c.translationHint,
-            correctArticle: c.correctArticle
-          })),
-          folderInfo: {
-            name: folderInfo?.name || (mediaContext ? mediaContext.mediaTitle : "مجموعة البطاقات"),
-            description: folderInfo?.description || (mediaContext ? `مقطع ${mediaContext.mediaType === 'audio' ? 'صوتي' : 'فيديو'}` : ""),
-            targetLanguage: card.frontLang || folderInfo?.targetLanguage || "de",
-            sourceLanguage: card.backLang || folderInfo?.sourceLanguage || "ar"
-          },
-          mediaInfo: mediaContext ? {
-            id: mediaContext.mediaId,
-            title: mediaContext.mediaTitle,
-            originalName: mediaContext.originalName,
-            type: mediaContext.mediaType,
-            duration: mediaContext.duration,
-            cueStartTime: mediaContext.cueStartTime,
-            cueEndTime: mediaContext.cueEndTime
-          } : undefined,
-          challengeContext: challengeContext || ((card as any).isSpokenChallenge ? {
-            isChallengeMode: true,
-            grammarFocus: (card as any).grammarFocus,
-            cefrLevel: (card as any).cefrLevel,
-            vocabularyUsed: (card as any).vocabularyUsed
-          } : undefined),
-          isFreeMode: Boolean(isFreeMode || (!mediaContext && !challengeContext && !(card as any).isSpokenChallenge && !card.frontText?.trim())),
+          ...(isFreeSessionPayload
+            ? {
+                isFreeMode: true,
+                targetLanguage: card.frontLang || folderInfo?.targetLanguage || "de",
+                sourceLanguage: card.backLang || folderInfo?.sourceLanguage || "ar"
+              }
+            : {
+                card: {
+                  id: card.id,
+                  frontText: card.frontText,
+                  backText: card.backText,
+                  translationHint: card.translationHint,
+                  correctArticle: card.correctArticle,
+                  pluralText: card.pluralText,
+                  frontLang: card.frontLang,
+                  backLang: card.backLang
+                },
+                previousCards: (previousCards || []).slice(-5).map((c) => ({
+                  frontText: c.frontText,
+                  backText: c.backText,
+                  translationHint: c.translationHint,
+                  correctArticle: c.correctArticle
+                })),
+                nextCards: (nextCards || []).slice(0, 5).map((c) => ({
+                  frontText: c.frontText,
+                  backText: c.backText,
+                  translationHint: c.translationHint,
+                  correctArticle: c.correctArticle
+                })),
+                folderInfo: {
+                  name: folderInfo?.name || (mediaContext ? mediaContext.mediaTitle : "مجموعة البطاقات"),
+                  description: folderInfo?.description || (mediaContext ? `مقطع ${mediaContext.mediaType === 'audio' ? 'صوتي' : 'فيديو'}` : ""),
+                  targetLanguage: card.frontLang || folderInfo?.targetLanguage || "de",
+                  sourceLanguage: card.backLang || folderInfo?.sourceLanguage || "ar"
+                },
+                mediaInfo: mediaContext ? {
+                  id: mediaContext.mediaId,
+                  title: mediaContext.mediaTitle,
+                  originalName: mediaContext.originalName,
+                  type: mediaContext.mediaType,
+                  duration: mediaContext.duration,
+                  cueStartTime: mediaContext.cueStartTime,
+                  cueEndTime: mediaContext.cueEndTime
+                } : undefined,
+                challengeContext: challengeContext || ((card as any).isSpokenChallenge ? {
+                  isChallengeMode: true,
+                  grammarFocus: (card as any).grammarFocus,
+                  cefrLevel: (card as any).cefrLevel,
+                  vocabularyUsed: (card as any).vocabularyUsed
+                } : undefined),
+                isFreeMode: false
+              }),
           chatHistory: historyPayload,
           message: query,
           includeImages: shouldIncludeImages,

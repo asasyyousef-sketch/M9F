@@ -10584,8 +10584,8 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
       const cardHint = card?.translationHint || "";
       const cardArticle = card?.correctArticle || "";
       const cardPlural = card?.pluralText || "";
-      const frontLang = card?.frontLang || folderInfo?.targetLanguage || "de";
-      const backLang = card?.backLang || folderInfo?.sourceLanguage || "ar";
+      const frontLang = card?.frontLang || req.body.targetLanguage || folderInfo?.targetLanguage || "de";
+      const backLang = card?.backLang || req.body.sourceLanguage || folderInfo?.sourceLanguage || "ar";
       const folderTitle = folderInfo?.name || "مجموعة تعليمية";
       const folderDesc = folderInfo?.description || "بطاقات مراجعة ومفردات";
 
@@ -10764,11 +10764,12 @@ ${structureDirective}
    - استخدم الرموز التعبيرية (Emojis) بشكل متوازن ولطيف لتنشيط الشرح.
 5. **التصحيح الذكي (Smart Correction)**:
    - إذا كتب المستخدم جملة وسأل عن صحتها، وضح صحتها أولاً ثم قدم النسخة المصححة مع الشرح النحوي المبسط واقتراح أسلوب ناطق أصلي (Native).${imageInstruction}`
-      : isStandaloneFreeMode ? `أنت "المصحح والمساعد اللغوي الذكي المتقدم" في وضع المحادثة اللغوية الحرة (Interactive Free AI Language Tutor & Corrector).
-الطالب فتح نافذة المساعد اللغوي كقسم مستقل غير مرتبط بجلسة مراجعة بطاقات أو مقطع صوتي/مرئي معين، ويسألك بحرية عن أي كلمة أو جملة أو قاعدة أو ترجمة أو تصحيح.
+      : isStandaloneFreeMode ? `أنت "المساعد اللغوي الذكي" في وضع المحادثة اللغوية الحرة المفتوحة (General Free Language Assistant).
+هذه محادثة عامة ومفتوحة تماماً؛ الطالب يطرح عليك أسئلة حرة حول المفردات أو القواعد أو الترجمة أو التصحيح أو التدريب اللغوي، ولا توجد هنا أي بطاقات أو جلسات مراجعة مقيدة.
+يُمنع ذكر كلمة "بطاقة" أو "جلسة مراجعة" في ردودك، وإذا ألقى الطالب التحية أو سألك سؤالاً عاماً فردّ عليه بطبيعية ولطف واسأله عمّا يودّ تعلّمه أو مناقشته اليوم.
 
 🌐 **إعدادات اللغة العامة (General Context)**:
-- 🌐 **اللغة المستهدفة الافتراضية**: "${frontLang}" (أو اللغة التي يذكرها الطالب في سؤاله مباشرة)
+- 🌐 **اللغة المستهدفة الافتراضية**: "${frontLang}" (أو أي لغة يختارها الطالب في سؤاله)
 - 🌐 **لغة الشرح**: "${backLang}"
 
 ✨ **تعليمات أسلوب الرد والتنسيق المعتمدة**:
@@ -10776,7 +10777,7 @@ ${structureDirective}
 ${lengthDirective}
 ${structureDirective}
 3. **اقتباس المفردات والكلمات (حاسم جداً)**:
-   - عندما تذكر أو تقتبس أي كلمة أو جملة باللغة الأجنبية المستهدفة (${frontLang})، ضعها بين علامتي تنصيص \`"word"\` أو \`«word»\` حتى تظهر للمستخدم ككلمة تفاعلية يمكنه النقر عليها للاستماع أو النسخ أو تحويلها لبطاقة فلاش كارد فوراً.
+   - عندما تذكر أو تقتبس أي كلمة أو جملة باللغة الأجنبية المستهدفة (${frontLang})، ضعها بين علامتي تنصيص \`"word"\` أو \`«word»\` حتى تظهر للمستخدم ككلمة تفاعلية يمكنه النقر عليها للاستماع أو النسخ.
 4. **تنبيه هام جداً**:
    - يمنع منعاً باتاً كتابة أي وسوم HTML مثل <br> أو <p>. استخدم فقط أسطر \`\\n\` الطبيعية وقوائم Markdown.
    - استخدم الرموز التعبيرية (Emojis) بشكل متوازن ولطيف لتنشيط الشرح.
@@ -10846,7 +10847,7 @@ ${structureDirective}
         : isChallengeMode
           ? `🛑 ركّز حصراً على جملة التحدي الحالية "${cardFront}".`
           : isStandaloneFreeMode
-            ? `🎯 أجب عن سؤال الطالب الحالي بدقة ووضوح في سياق المحادثة اللغوية الحرة.`
+            ? `🎯 هذه محادثة حرة عامة بدون أي بطاقات أو جلسات مراجعة؛ أجب عن سؤال الطالب مباشرة ولا تذكر كلمة "بطاقة" أو "جلسة مراجعة" وتجاهل أي إشارة سابقة لها في سجل المحادثة.`
             : `🛑 ركّز حصراً على البطاقة الحالية "${cardFront}". يُمنع نهائياً اقتراح الانتقال لبطاقة أخرى أو ذكر بطاقات أخرى.`;
 
       if (runtimeDirectives.length > 0) {
