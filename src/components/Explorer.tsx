@@ -1,6 +1,6 @@
 import React from "react";
 import { ChevronLeft, Folder, Volume2, Trash2, FolderPlus, Bell, User, Play, Plus, Search, Pencil, Menu, Home, Layers, BookOpen, RectangleVertical, CheckSquare, Scissors, Copy, X, Check, Clipboard, ListChecks, Sparkles, History, Headphones, DownloadCloud, Download, CheckCircle2, Loader2, VolumeX, FileAudio, Image as ImageIcon, FileImage, Minimize2, Maximize2, Share2, MoreVertical, ChevronDown, Info, Calendar, Send, Inbox, Film } from "lucide-react";
-import { Folder as FolderType, Flashcard, DirectShareItem, getSafeImageStyle, getCardSearchQuery, isGermanSentence, isImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard } from "../types";
+import { Folder as FolderType, Flashcard, DirectShareItem, getSafeImageStyle, getCardSearchQuery, isGermanSentence, isImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { FolderThumbnail, CardThumbnail } from "./ThumbnailStyles";
 import { speakClient, preloadTTS, preloadImage, fetchGradioAudioBlob, fetchAudioBlob } from "./Modals";
 import { ImageWithSkeleton, brokenImagesSet } from "./ReviewSession";
@@ -1032,8 +1032,9 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
         }
       }
 
+      const st3Param = isSupertonic3Voice(voice) ? buildSupertonic3QueryParams() : "";
       const voiceParam = `&voice=${encodeURIComponent(voice)}`;
-      const url = `/api/tts?text=${encodeURIComponent(text)}&lang=${lang}${voiceParam}`;
+      const url = `/api/tts?text=${encodeURIComponent(text)}&lang=${lang}${voiceParam}${st3Param}`;
       const res = await fetch(url);
       if (res.ok) {
         const cType = res.headers.get("content-type") || "";

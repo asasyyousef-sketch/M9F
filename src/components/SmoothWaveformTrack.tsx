@@ -110,7 +110,7 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
         if (showPlayhead && cursorX > 0.5) {
           ctx.fillStyle = isSky
             ? isSkyTheme
-              ? "rgba(165, 180, 252, 0.14)"
+              ? "rgba(94, 198, 242, 0.12)"
               : "rgba(56, 189, 248, 0.10)"
             : "rgba(52, 211, 153, 0.10)";
           ctx.fillRect(0, 0, cursorX, height);
@@ -124,15 +124,15 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
         const radius = Math.min(barW / 2, 2.5);
         const centerY = height / 2;
 
-        const passedColor = isSky ? (isSkyTheme ? "#A5B4FC" : "#38bdf8") : "#34d399";
+        const passedColor = isSky ? (isSkyTheme ? "#5EC6F2" : "#38bdf8") : "#34d399";
         const baseColor = isRecordingRef.current
           ? "rgba(251, 113, 133, 0.92)"
           : interactiveRef.current
           ? isSkyTheme
-            ? "rgba(164, 161, 184, 0.35)"
+            ? "rgba(148, 163, 184, 0.35)"
             : "rgba(71, 85, 105, 0.65)"
           : isSkyTheme
-          ? "rgba(164, 161, 184, 0.22)"
+          ? "rgba(148, 163, 184, 0.22)"
           : "rgba(30, 41, 59, 0.55)";
 
         // Batch 1: Active / passed bars (left of cursor)
@@ -299,10 +299,10 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
         className={`relative w-full h-16 sm:h-20 rounded-xl overflow-hidden select-none border transition-colors ${
           isSkyTheme
             ? isRecording
-              ? "bg-[#100E18] border-rose-500/45 cursor-default"
+              ? "bg-[#101215] border-rose-500/45 cursor-default"
               : interactive
-              ? "bg-[#100E18] border-indigo-300/15 hover:border-indigo-300/30 cursor-pointer"
-              : "bg-[#100E18]/70 border-indigo-300/10 cursor-default"
+              ? "bg-[#101215] border-white/[0.08] hover:border-white/[0.15] cursor-pointer"
+              : "bg-[#101215]/70 border-white/[0.05] cursor-default"
             : isRecording
             ? "bg-slate-950/85 border-rose-500/45 cursor-default"
             : interactive

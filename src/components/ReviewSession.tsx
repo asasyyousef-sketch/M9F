@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, Flag, Volume2, HelpCircle, RefreshCw, CheckCircle, AlertCircle, Timer, Award, Trophy, ArrowLeft, ArrowRight, Play, Pause, Eye, RotateCcw, ThumbsUp, ThumbsDown, Sparkles, ChevronRight, ChevronLeft, ChevronUp, ChevronDown, MoreHorizontal, Sliders, Shuffle, EyeOff, VolumeX, Clock, Layers, Pencil, Plus, Check, DownloadCloud, Image as ImageIcon, CheckCircle2, Loader2, Download, Minimize2, Maximize2, Repeat, Trash2, ArrowUp, ArrowDown, Music, Mic, Save, Square, Bot, MessageSquare, Activity, Search } from "lucide-react";
-import { Flashcard, Folder, ReviewMethod, getSafeImageStyle, getCardSearchQuery, SpeakingChallengeItem, sanitizeCardArticleAndSentence, isGermanSentence, isImageUrlBroken, markImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard } from "../types";
+import { Flashcard, Folder, ReviewMethod, getSafeImageStyle, getCardSearchQuery, SpeakingChallengeItem, sanitizeCardArticleAndSentence, isGermanSentence, isImageUrlBroken, markImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { speakClient, preloadTTS, ttsCache, stopActiveAudio, fadeAndStopAudio, preloadImage, imageCache, invalidateImageCache, playPiperLocalWasm, playGradioClientAudio } from "./Modals";
 import { motion, AnimatePresence, MotionConfig } from "motion/react";
 import { ReviewChatModal } from "./ReviewChatModal";
@@ -3948,8 +3948,9 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
       return;
     }
 
+    const isSt3 = isSupertonic3Voice(effectiveVoice);
     const ttsExecutionMode = localStorage.getItem("settings_tts_execution_mode") || "server";
-    if (ttsExecutionMode === "local" || effectiveVoice === "webspeech" || effectiveVoice === "browser_speech" || effectiveVoice === "local") {
+    if (!isSt3 && (ttsExecutionMode === "local" || effectiveVoice === "webspeech" || effectiveVoice === "browser_speech" || effectiveVoice === "local")) {
       if (effectiveVoice === "webspeech" || effectiveVoice === "browser_speech") {
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
@@ -3977,9 +3978,10 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
       return;
     }
 
-    const cacheKey = effectiveVoice ? `${cleanText}_${effectiveLang}_${effectiveVoice}` : `${cleanText}_${effectiveLang}`;
+    const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
+    const cacheKey = effectiveVoice ? `${cleanText}_${effectiveLang}_${effectiveVoice}${st3Param}` : `${cleanText}_${effectiveLang}`;
     const voiceParam = effectiveVoice ? `&voice=${encodeURIComponent(effectiveVoice)}` : "";
-    const ttsApiUrl = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${effectiveLang}${voiceParam}`;
+    const ttsApiUrl = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${effectiveLang}${voiceParam}${st3Param}`;
 
     const playAudioElement = (url: string, isCache = false) => {
       const audio = new Audio(url);
@@ -3999,8 +4001,8 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
           const fallbackUrl = `${ttsApiUrl}&_t=${Date.now()}`;
           playAudioElement(fallbackUrl, false);
         } else {
-          // If a specific voice failed on network/decode, fallback to Google TTS so user never experiences silence
-          if (effectiveVoice !== "google") {
+          // If a specific voice failed on network/decode, fallback to Google TTS (never silently override explicit Supertonic 3)
+          if (effectiveVoice !== "google" && !isSt3) {
             const fallbackGoogleUrl = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${effectiveLang}&voice=google`;
             const fbAudio = new Audio(fallbackGoogleUrl);
             currentAudioRef.current = fbAudio;

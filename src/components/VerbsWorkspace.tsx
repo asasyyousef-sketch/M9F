@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Menu, ArrowLeft, ChevronLeft, ChevronRight, Search, X, Loader2, Sparkles } from "lucide-react";
+import { SUPERTONIC3_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 
 export interface VerbForms {
   ich: string;
@@ -793,12 +794,20 @@ export const ALL_AVAILABLE_MODELS: AIModelOption[] = [
 export interface SiteVoiceOption {
   id: string;
   name: string;
-  category: "google" | "piper" | "gradio" | "system";
+  category: "supertonic3" | "google" | "piper" | "gradio" | "system";
   badge: string;
   description: string;
 }
 
 export const SITE_SUPPORTED_VOICES: SiteVoiceOption[] = [
+  // Supertonic 3 Neural Voices (31 languages, 44.1kHz)
+  ...SUPERTONIC3_VOICES.map((v) => ({
+    id: v.voiceKey,
+    name: `${v.name} (Supertonic 3 · ${v.gender === "female" ? "أنثوي" : "ذكوري"})`,
+    category: "supertonic3" as const,
+    badge: "Supertonic 3 ⚡",
+    description: v.description
+  })),
   // Google TTS
   {
     id: "google",
@@ -1175,7 +1184,7 @@ export function VerbsWorkspace({ onToggleSidebar, onBackToLibrary }: VerbsWorksp
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = "de-DE";
       utterance.rate = 0.9;
-      if (voiceUri && !voiceUri.startsWith("de_DE-") && voiceUri !== "google" && !voiceUri.startsWith("gradio:")) {
+      if (voiceUri && !isSupertonic3Voice(voiceUri) && !voiceUri.startsWith("de_DE-") && voiceUri !== "google" && !voiceUri.startsWith("gradio:")) {
         const found = window.speechSynthesis.getVoices().find((v) => v.voiceURI === voiceUri);
         if (found) utterance.voice = found;
       }
@@ -1200,12 +1209,14 @@ export function VerbsWorkspace({ onToggleSidebar, onBackToLibrary }: VerbsWorksp
     }
 
     const voiceVal = selectedVoiceUri || "google";
-    const isServerVoice = voiceVal === "google" || voiceVal.startsWith("de_DE-") || voiceVal.startsWith("gradio:");
+    const isSt3 = isSupertonic3Voice(voiceVal);
+    const isServerVoice = isSt3 || voiceVal === "google" || voiceVal.startsWith("de_DE-") || voiceVal.startsWith("gradio:");
 
     if (isServerVoice) {
       try {
         setIsPlayingTestVoice(true);
-        const ttsUrl = `/api/tts?text=${encodeURIComponent(text.trim())}&lang=de&voice=${encodeURIComponent(voiceVal)}`;
+        const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
+        const ttsUrl = `/api/tts?text=${encodeURIComponent(text.trim())}&lang=de&voice=${encodeURIComponent(voiceVal)}${st3Param}`;
         const audio = new Audio(ttsUrl);
         currentAudioRef.current = audio;
         audio.playbackRate = 0.95;
@@ -1213,15 +1224,15 @@ export function VerbsWorkspace({ onToggleSidebar, onBackToLibrary }: VerbsWorksp
         audio.onended = () => setIsPlayingTestVoice(false);
         audio.onerror = () => {
           setIsPlayingTestVoice(false);
-          fallbackWebSpeech(text, voiceVal);
+          if (!isSt3) fallbackWebSpeech(text, voiceVal);
         };
 
         await audio.play();
         return;
       } catch (audioErr) {
-        console.warn("[Verbs Audio] Server audio stream failed, falling back to WebSpeech:", audioErr);
+        console.warn("[Verbs Audio] Server audio stream failed:", audioErr);
         setIsPlayingTestVoice(false);
-        fallbackWebSpeech(text, voiceVal);
+        if (!isSt3) fallbackWebSpeech(text, voiceVal);
         return;
       }
     }
@@ -1822,6 +1833,14 @@ export function VerbsWorkspace({ onToggleSidebar, onBackToLibrary }: VerbsWorksp
                   onChange={(e) => setSelectedVoiceUri(e.target.value)}
                   className="w-full text-xs rounded-xl border border-neutral-300 focus:border-[#FFC700] focus:ring-1 focus:ring-[#FFC700] py-2 px-3 bg-white outline-none font-sans"
                 >
+                  <optgroup label="⚡ Supertonic 3 (أحدث إصدار · 31 لغة · 44.1kHz)">
+                    {SITE_SUPPORTED_VOICES.filter(v => v.category === "supertonic3").map(v => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </optgroup>
+
                   <optgroup label="🌐 محرك Google TTS (سريع ومستقر جداً)">
                     <option value="google">Google Translate TTS (صوت جوجل الألماني القياسي السريع)</option>
                   </optgroup>

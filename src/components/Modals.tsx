@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Search, Image as ImageIcon, Volume2, Link as LinkIcon, Plus, Check, ChevronDown, FolderOpen, HelpCircle, Trash2, Folder as LucideFolder, FileText, Pencil, Headphones, BookOpen, Copy, Move, Key, Timer, History, Download, Sparkles, Square, Activity, Share2, Send } from "lucide-react";
-import { Folder, Flashcard, ReviewMethod, getSafeImageStyle, sanitizeCardArticleAndSentence } from "../types";
+import { Folder, Flashcard, ReviewMethod, getSafeImageStyle, sanitizeCardArticleAndSentence, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { LivePiperSandboxModal } from "./LivePiperSandboxModal";
 
 export { LivePiperSandboxModal };
@@ -178,15 +178,21 @@ export const fadeAndStopAudio = (audio: HTMLAudioElement) => {
   const isFadeEnabled = localStorage.getItem("settings_audio_fade_enabled") !== "false";
 
   try {
+    audio.onplay = null;
     audio.onended = null;
     audio.onerror = null;
   } catch (e) {}
 
-  if (!isFadeEnabled) {
+  const releaseAudio = () => {
     try {
       audio.pause();
-      audio.src = "";
+      audio.removeAttribute("src");
+      audio.load();
     } catch (e) {}
+  };
+
+  if (!isFadeEnabled) {
+    releaseAudio();
     return;
   }
 
@@ -206,22 +212,15 @@ export const fadeAndStopAudio = (audio: HTMLAudioElement) => {
 
         if (newVolume <= 0 || currentStep >= steps) {
           clearInterval(intervalId);
-          audio.pause();
-          audio.src = "";
+          releaseAudio();
         }
       } catch (err) {
         clearInterval(intervalId);
-        try {
-          audio.pause();
-          audio.src = "";
-        } catch (e) {}
+        releaseAudio();
       }
     }, fadeInterval);
   } catch (e) {
-    try {
-      audio.pause();
-      audio.src = "";
-    } catch (err) {}
+    releaseAudio();
   }
 };
 
@@ -461,9 +460,11 @@ export const fetchAudioBlob = async (text: string, lang: string, voice?: string)
   }
 
   // 2. Fetch from backend /api/tts
+  const isSt3 = isSupertonic3Voice(effectiveVoice);
+  const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
   const voiceParam = effectiveVoice ? `&voice=${encodeURIComponent(effectiveVoice)}` : "";
   const gradioParam = isGradioVoice ? `&gradioUrl=${encodeURIComponent(gradioUrl)}` : "";
-  const url = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${lang}${voiceParam}${gradioParam}`;
+  const url = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${lang}${voiceParam}${gradioParam}${st3Param}`;
 
   try {
     const response = await fetch(url);
@@ -507,7 +508,9 @@ export const preloadTTS = async (text: string, lang: string, voice?: string): Pr
     effectiveVoice.startsWith("gradio_") ||
     ["ryan", "serena", "vivian", "aiden", "eric", "dylan", "uncle_fu", "ono_anna", "sohee"].includes(effectiveVoice.toLowerCase());
 
-  const cacheKey = effectiveVoice ? `${cleanText}_${lang}_${effectiveVoice}` : `${cleanText}_${lang}`;
+  const isSt3 = isSupertonic3Voice(effectiveVoice);
+  const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
+  const cacheKey = effectiveVoice ? `${cleanText}_${lang}_${effectiveVoice}${st3Param}` : `${cleanText}_${lang}`;
   if (ttsCache[cacheKey]) {
     return ttsCache[cacheKey];
   }
@@ -515,7 +518,7 @@ export const preloadTTS = async (text: string, lang: string, voice?: string): Pr
   const gradioUrl = localStorage.getItem("settings_gradio_tts_url") || "http://192.168.0.159:7860";
   const voiceParam = effectiveVoice ? `&voice=${encodeURIComponent(effectiveVoice)}` : "";
   const gradioParam = isGradioVoice ? `&gradioUrl=${encodeURIComponent(gradioUrl)}` : "";
-  const url = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${lang}${voiceParam}${gradioParam}`;
+  const url = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${lang}${voiceParam}${gradioParam}${st3Param}`;
 
   // Try retrieving from persistent Cache Storage first
   try {
@@ -584,7 +587,7 @@ export const preloadTTS = async (text: string, lang: string, voice?: string): Pr
   }
 
   const ttsExecutionMode = localStorage.getItem("settings_tts_execution_mode") || "server";
-  if (!isGradioVoice && ttsExecutionMode === "local") {
+  if (!isGradioVoice && !isSt3 && ttsExecutionMode === "local") {
     return "";
   }
 
@@ -1189,13 +1192,15 @@ export const speakClient = async (text: string, lang: string, voice?: string) =>
     effectiveVoice.startsWith("gradio_") ||
     ["ryan", "serena", "vivian", "aiden", "eric", "dylan", "uncle_fu", "ono_anna", "sohee"].includes(effectiveVoice.toLowerCase());
 
-  const cacheKey = effectiveVoice ? `${cleanText}_${lang}_${effectiveVoice}` : `${cleanText}_${lang}`;
+  const isSt3 = isSupertonic3Voice(effectiveVoice);
+  const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
+  const cacheKey = effectiveVoice ? `${cleanText}_${lang}_${effectiveVoice}${st3Param}` : `${cleanText}_${lang}`;
   const voiceParam = effectiveVoice ? `&voice=${encodeURIComponent(effectiveVoice)}` : "";
-  const baseUrl = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${lang}${voiceParam}`;
+  const baseUrl = `/api/tts?text=${encodeURIComponent(cleanText)}&lang=${lang}${voiceParam}${st3Param}`;
 
   // 1. Check in-memory ttsCache first (instant playback for previously generated/regenerated audio)
   const memoryCached = effectiveVoice
-    ? (ttsCache[cacheKey] || ttsCache[`${cleanText}_${langShort}_${effectiveVoice}`])
+    ? (ttsCache[cacheKey] || (!isSt3 ? ttsCache[`${cleanText}_${langShort}_${effectiveVoice}`] : undefined))
     : ttsCache[`${cleanText}_${lang}`];
   if (memoryCached) {
     try {
@@ -1253,8 +1258,8 @@ export const speakClient = async (text: string, lang: string, voice?: string) =>
   // 4. Retrieve TTS execution mode (default: "server" for fast server-side neural synthesis)
   const ttsExecutionMode = localStorage.getItem("settings_tts_execution_mode") || "server";
 
-  // Handle local client-side Piper synthesis directly in browser
-  if (ttsExecutionMode === "local" || effectiveVoice === "webspeech" || effectiveVoice === "browser_speech" || effectiveVoice === "local") {
+  // Handle local client-side Piper synthesis directly in browser (never intercept Supertonic 3)
+  if (!isSt3 && (ttsExecutionMode === "local" || effectiveVoice === "webspeech" || effectiveVoice === "browser_speech" || effectiveVoice === "local")) {
     if (effectiveVoice === "webspeech" || effectiveVoice === "browser_speech") {
       playBrowserSynthesis(cleanText, lang);
     } else {

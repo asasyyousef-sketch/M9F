@@ -5,8 +5,119 @@ import {
   Copy, Check, Volume2, ArrowLeft, BookOpen, ChevronDown, ChevronUp,
   RotateCcw, RotateCw, Award, Zap, HelpCircle, FileText, CheckCheck, Lightbulb, MessageSquare,
   Sliders, Settings, X, Bot, User, UserCheck, Users, ChevronLeft, ChevronRight, Languages,
-  Edit3, Search, Image, Link2, Loader2, Maximize2, CheckSquare, Info, Layers
+  Edit3, Search, Image, Link2, Loader2, CheckSquare, Info, Layers,
+  MoreHorizontal, Sun, Moon, RefreshCw, Mic, MicOff
 } from "lucide-react";
+import {
+  DEFAULT_TEMP_DARK_SELECTION,
+  resolveDarkTheme,
+  type TempDarkSelection
+} from "./tempDarkChatThemes";
+
+import { CorrectorSession, CorrectorMessage, CorrectorAnalysis, Folder, Flashcard, Persona, PersonaReply, ExercisePersona, ExerciseChecklistItem, isImageUrlBroken, markImageUrlBroken, SUPERTONIC3_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
+import { ReviewChatModal } from "./ReviewChatModal";
+
+type DarkThemePalette = ReturnType<typeof resolveDarkTheme>;
+
+// Global per-session candidate cache & anti-broken-image probing helpers
+const personaQueryCandidatesCache = new Map<string, string[]>();
+
+const probeImageUrlWorks = (url: string, timeoutMs = 4200): Promise<boolean> => {
+  if (!url || isImageUrlBroken(url)) return Promise.resolve(false);
+  if (typeof window === "undefined") return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const img = new window.Image();
+    img.referrerPolicy = "no-referrer";
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(false);
+    }, timeoutMs);
+    img.onload = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (img.naturalWidth > 0) {
+        resolve(true);
+      } else {
+        markImageUrlBroken(url);
+        resolve(false);
+      }
+    };
+    img.onerror = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      markImageUrlBroken(url);
+      resolve(false);
+    };
+    img.src = url;
+  });
+};
+
+const fetchCandidateUrlsForQuery = async (query: string): Promise<string[]> => {
+  const cleanQ = (query || "").trim();
+  if (!cleanQ) return [];
+
+  const cached = (personaQueryCandidatesCache.get(cleanQ) || []).filter((u) => !isImageUrlBroken(u));
+  if (cached.length > 0) {
+    personaQueryCandidatesCache.set(cleanQ, cached);
+    return cached;
+  }
+
+  const collected: string[] = [];
+  const pushValid = (raw?: string | null) => {
+    if (!raw || typeof raw !== "string") return;
+    const u = raw.trim();
+    if (!u.startsWith("http") || isImageUrlBroken(u) || collected.includes(u)) return;
+    collected.push(u);
+  };
+
+  try {
+    const res = await fetch(`/api/images?q=${encodeURIComponent(cleanQ)}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Array.isArray(data.hits)) {
+        for (const h of data.hits) {
+          pushValid(h?.webformatURL || h?.largeImageURL || h?.url || h?.image || h?.previewURL);
+        }
+      }
+    }
+  } catch {}
+
+  if (collected.length < 3) {
+    try {
+      const res2 = await fetch(`/api/duckduckgo-images?q=${encodeURIComponent(cleanQ)}`);
+      if (res2.ok) {
+        const data2 = await res2.json();
+        if (data2 && Array.isArray(data2.results)) {
+          for (const r of data2.results) {
+            pushValid(r?.image || r?.thumbnail);
+          }
+        }
+      }
+    } catch {}
+  }
+
+  if (collected.length > 0) {
+    personaQueryCandidatesCache.set(cleanQ, collected);
+  }
+  return collected;
+};
+
+const pickFirstWorkingImageForQuery = async (
+  query: string,
+  excludeUrls?: Set<string>
+): Promise<string | null> => {
+  const candidates = await fetchCandidateUrlsForQuery(query);
+  const filtered = candidates.filter((u) => !isImageUrlBroken(u) && !(excludeUrls && excludeUrls.has(u)));
+  for (const cand of filtered.slice(0, 6)) {
+    const ok = await probeImageUrlWorks(cand);
+    if (ok) return cand;
+  }
+  return null;
+};
 
 // Realistic Portrait Photo Fallbacks for Personas
 const DEFAULT_AVATAR_PHOTOS = [
@@ -24,10 +135,10 @@ const PersonaAvatarDisplay: React.FC<{
   name?: string;
   sizeClass?: string;
 }> = ({ avatar, name, sizeClass = "w-11 h-11 text-2xl" }) => {
-  const [imgError, setImgError] = useState(false);
+  const [imgError, setImgError] = useState(() => Boolean(avatar && isImageUrlBroken(avatar)));
 
   useEffect(() => {
-    setImgError(false);
+    setImgError(Boolean(avatar && isImageUrlBroken(avatar)));
   }, [avatar]);
 
   const isImg = avatar && (avatar.startsWith("http://") || avatar.startsWith("https://") || avatar.startsWith("data:image/"));
@@ -36,8 +147,18 @@ const PersonaAvatarDisplay: React.FC<{
       <img
         src={avatar}
         alt={name || "Persona Avatar"}
-        className={`${sizeClass} rounded-full object-cover border border-slate-200 shadow-2xs shrink-0 bg-slate-100`}
-        onError={() => setImgError(true)}
+        referrerPolicy="no-referrer"
+        className={`${sizeClass} rounded-full object-cover border border-white/15 shadow-2xs shrink-0 bg-slate-800`}
+        onError={() => {
+          if (avatar) markImageUrlBroken(avatar);
+          setImgError(true);
+        }}
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth === 0) {
+            if (avatar) markImageUrlBroken(avatar);
+            setImgError(true);
+          }
+        }}
       />
     );
   }
@@ -47,8 +168,6 @@ const PersonaAvatarDisplay: React.FC<{
     </div>
   );
 };
-import { CorrectorSession, CorrectorMessage, CorrectorAnalysis, Folder, Flashcard, Persona, PersonaReply, ExercisePersona, ExerciseChecklistItem } from "../types";
-import { ReviewChatModal } from "./ReviewChatModal";
 
 interface AICorrectorWorkspaceProps {
   onToggleSidebar?: () => void;
@@ -119,7 +238,7 @@ const DEFAULT_PERSONAS: Persona[] = [
   }
 ];
 
-// Persona Reply Message Card Component with Image Carousel Gallery
+// Persona Reply Message (Clean Unboxed Canvas Layout with Inline Controls & Photo Panel Trigger)
 const PersonaMessageCard: React.FC<{
   msg: CorrectorMessage;
   personas: any[];
@@ -129,45 +248,33 @@ const PersonaMessageCard: React.FC<{
   onSaveFlashcards?: (msgId: string, analysis: CorrectorAnalysis) => void;
   autoSlideInterval?: number;
   onCreateCard?: (text: string) => Promise<void> | void;
-}> = ({ msg, personas, onSpeak, onCopy, isCopied, onSaveFlashcards, autoSlideInterval = 0, onCreateCard }) => {
-  const [currentImgIndex, setCurrentImgIndex] = useState(0);
+  onOpenChat?: (text: string) => void;
+  isDark?: boolean;
+  darkTheme?: DarkThemePalette;
+  showSpeakerLabel?: boolean;
+  isMediaSelected?: boolean;
+  isMediaOpen?: boolean;
+  onSelectMedia?: (msgId: string) => void;
+  isLatestPersonaMsg?: boolean;
+}> = ({
+  msg,
+  personas,
+  onSpeak,
+  onCopy,
+  isCopied,
+  onCreateCard,
+  onOpenChat,
+  isDark = false,
+  darkTheme,
+  showSpeakerLabel = false,
+  isMediaSelected = false,
+  isMediaOpen = false,
+  onSelectMedia,
+  isLatestPersonaMsg = false,
+}) => {
   const [showArabicTranslation, setShowArabicTranslation] = useState(false);
-  const [showFullScreenImage, setShowFullScreenImage] = useState<string | null>(null);
-  const [originalHeight, setOriginalHeight] = useState<number | null>(null);
-  const textContainerRef = useRef<HTMLDivElement | null>(null);
 
   const reply = msg.personaReply;
-
-  // Auto-slide carousel images timer effect (resets on manual or automatic flip)
-  useEffect(() => {
-    if (!autoSlideInterval || autoSlideInterval <= 0 || !reply?.imageUrls || reply.imageUrls.length <= 1) return;
-    const timer = setInterval(() => {
-      setCurrentImgIndex((prev) => (prev < reply.imageUrls!.length - 1 ? prev + 1 : 0));
-    }, autoSlideInterval);
-    return () => clearInterval(timer);
-  }, [autoSlideInterval, reply?.imageUrls, currentImgIndex]);
-
-  useLayoutEffect(() => {
-    if (!textContainerRef.current || showArabicTranslation) return;
-
-    const el = textContainerRef.current;
-    const updateHeight = () => {
-      if (el.offsetHeight > 0) {
-        setOriginalHeight(el.offsetHeight);
-      }
-    };
-
-    updateHeight();
-
-    const resizeObserver = new ResizeObserver(() => {
-      updateHeight();
-    });
-    resizeObserver.observe(el);
-
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, [reply?.replyText, showArabicTranslation]);
   if (!reply) return null;
 
   const matchedPersona = personas?.find(
@@ -178,29 +285,219 @@ const PersonaMessageCard: React.FC<{
 
   const displayAvatar = matchedPersona?.avatar || reply.personaAvatar || "🎭";
   const displayName = matchedPersona?.name || reply.personaName || "الشخصية";
-  const displayJob = matchedPersona?.job || reply.personaJob;
 
-  const imageUrls = reply.imageUrls || [];
+  const rawImageUrls = reply.imageUrls || [];
+  const imageUrls = rawImageUrls.filter((u) => Boolean(u) && !isImageUrlBroken(u));
   const imageQueries = reply.imageQueries || [];
+  const hasAnyMedia = imageUrls.length > 0 || (rawImageUrls.length === 0 && imageQueries.length > 0);
+  const isFetchingMedia = rawImageUrls.length === 0 && imageQueries.length > 0;
 
-  // Gesture / Swipe Sensitivity logic matching global app setting
+  return (
+    <div className="space-y-2 group/persona">
+      {/* Optional Speaker Kicker (Shown in Multi-Character Exercises) */}
+      {showSpeakerLabel && (
+        <div className="flex items-center gap-2 pb-0.5" dir="auto">
+          <PersonaAvatarDisplay avatar={displayAvatar} name={displayName} sizeClass="w-6 h-6 text-xs" />
+          <span className={`text-xs font-semibold ${isDark ? (darkTheme?.surface.mutedText || "text-slate-400") : "text-slate-500"}`}>
+            {displayName}
+          </span>
+        </div>
+      )}
+
+      {/* Unboxed Reply Prose Directly on Canvas */}
+      <div
+        dir={showArabicTranslation ? "rtl" : "auto"}
+        className={`font-normal text-[15px] leading-[1.75] text-start transition-colors duration-150 ${
+          isDark ? (darkTheme?.bodyText.bodyClass || "text-[#E5E7EB]") : "text-slate-800"
+        }`}
+      >
+        <FormattedText
+          text={showArabicTranslation && reply.replyTextArabic ? reply.replyTextArabic : reply.replyText}
+          isDark={isDark}
+          darkTheme={darkTheme}
+          onSpeak={(t) => onSpeak(t, msg.targetLanguage)}
+          onCopy={(t) => onCopy(t, msg.id)}
+          onCreateCard={onCreateCard}
+          onOpenChat={onOpenChat}
+        />
+      </div>
+
+      {/* Unboxed Action Toolbar Below Text */}
+      <div
+        dir="ltr"
+        className={`flex items-center gap-3 pt-0.5 transition-opacity duration-150 ${
+          isLatestPersonaMsg || (isMediaSelected && isMediaOpen) || showArabicTranslation
+            ? "opacity-100"
+            : "opacity-35 group-hover/persona:opacity-100"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() =>
+            onSpeak(
+              showArabicTranslation && reply.replyTextArabic ? reply.replyTextArabic : reply.replyText,
+              msg.targetLanguage
+            )
+          }
+          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+            isDark ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"
+          }`}
+          title="استماع للرد"
+        >
+          <Volume2 className="w-4 h-4" />
+        </button>
+
+        {reply.replyTextArabic && (
+          <button
+            type="button"
+            onClick={() => setShowArabicTranslation((prev) => !prev)}
+            className={`p-1 rounded-lg transition-colors cursor-pointer ${
+              showArabicTranslation
+                ? isDark
+                  ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]")
+                  : "text-[#004ac6]"
+                : isDark
+                  ? "text-slate-400 hover:text-white"
+                  : "text-slate-500 hover:text-[#004ac6]"
+            }`}
+            title={showArabicTranslation ? "عرض النص الأصلي" : "ترجمة للعربية"}
+          >
+            <Languages className="w-4 h-4" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onCopy(reply.replyText, msg.id)}
+          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+            isDark ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"
+          }`}
+          title="نسخ النص"
+        >
+          {isCopied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+        </button>
+
+        {hasAnyMedia && onSelectMedia && (
+          <>
+            <span className={`h-3.5 w-px ${isDark ? "bg-white/[0.14]" : "bg-slate-200"}`} aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => onSelectMedia(msg.id)}
+              dir="rtl"
+              className={`inline-flex items-center gap-1.5 text-xs font-medium transition-opacity cursor-pointer hover:opacity-80 ${
+                isDark
+                  ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]")
+                  : "text-[#004ac6]"
+              }`}
+              title="عرض صور الرد في اللوحة الجانبية"
+            >
+              {isFetchingMedia ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : (
+                <Image className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>صور الرد</span>
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// Dedicated Side/Sheet Gallery Panel for Response Photos ("صور الرد")
+const ResponseMediaPanel: React.FC<{
+  msg: CorrectorMessage | null;
+  onClose: () => void;
+  onSpeak: (text: string, lang?: string) => void;
+  onBrokenImage?: (msgId: string, failedUrl: string, failedIndex: number) => void;
+  isDark: boolean;
+  darkTheme?: DarkThemePalette;
+  autoSlideInterval?: number;
+}> = ({ msg, onClose, onSpeak, onBrokenImage, isDark, darkTheme, autoSlideInterval = 0 }) => {
+  const [currentImgIndex, setCurrentImgIndex] = useState(0);
+  const [showFullScreenImage, setShowFullScreenImage] = useState<string | null>(null);
+  const [localBrokenUrls, setLocalBrokenUrls] = useState<Record<string, boolean>>({});
+  const reportedUrlsRef = useRef<Set<string>>(new Set());
+
+  const reply = msg?.personaReply;
+  const rawImageUrls = reply?.imageUrls || [];
+  const rawImageQueries = reply?.imageQueries || [];
+  const validEntries = rawImageUrls
+    .map((url, origIdx) => ({ url, query: rawImageQueries[origIdx] || "", origIdx }))
+    .filter((entry) => Boolean(entry.url) && !isImageUrlBroken(entry.url) && !localBrokenUrls[entry.url]);
+  const imageUrls = validEntries.map((e) => e.url);
+
+  const reportBrokenUrl = (failedUrl: string, origIdx: number) => {
+    if (!failedUrl || !msg?.id) return;
+    markImageUrlBroken(failedUrl);
+    setLocalBrokenUrls((prev) => (prev[failedUrl] ? prev : { ...prev, [failedUrl]: true }));
+    if (showFullScreenImage === failedUrl) {
+      setShowFullScreenImage(null);
+    }
+    const reportKey = `${msg.id}::${failedUrl}`;
+    if (!reportedUrlsRef.current.has(reportKey)) {
+      reportedUrlsRef.current.add(reportKey);
+      onBrokenImage?.(msg.id, failedUrl, origIdx);
+    }
+  };
+
+  useEffect(() => {
+    setCurrentImgIndex(0);
+    setShowFullScreenImage(null);
+    setLocalBrokenUrls({});
+    reportedUrlsRef.current.clear();
+  }, [msg?.id]);
+
+  // Proactively validate all loaded URLs in background so broken images skip & heal before display
+  useEffect(() => {
+    if (!msg?.id || rawImageUrls.length === 0 || typeof window === "undefined") return;
+    let cancelled = false;
+    rawImageUrls.forEach((url, origIdx) => {
+      if (!url) return;
+      if (isImageUrlBroken(url)) {
+        reportBrokenUrl(url, origIdx);
+        return;
+      }
+      const probe = new window.Image();
+      probe.referrerPolicy = "no-referrer";
+      probe.onload = () => {
+        if (!cancelled && probe.naturalWidth === 0) {
+          reportBrokenUrl(url, origIdx);
+        }
+      };
+      probe.onerror = () => {
+        if (!cancelled) {
+          reportBrokenUrl(url, origIdx);
+        }
+      };
+      probe.src = url;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [msg?.id, rawImageUrls.join("|")]);
+
+  useEffect(() => {
+    if (currentImgIndex >= imageUrls.length && imageUrls.length > 0) {
+      setCurrentImgIndex(0);
+    }
+  }, [imageUrls.length, currentImgIndex]);
+
+  useEffect(() => {
+    if (!autoSlideInterval || autoSlideInterval <= 0 || imageUrls.length <= 1) return;
+    const timer = setInterval(() => {
+      setCurrentImgIndex((prev) => (prev < imageUrls.length - 1 ? prev + 1 : 0));
+    }, autoSlideInterval);
+    return () => clearInterval(timer);
+  }, [autoSlideInterval, imageUrls.length, currentImgIndex]);
+
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const mouseStartX = useRef<number | null>(null);
-  const mouseStartY = useRef<number | null>(null);
-  const isDragging = useRef<boolean>(false);
-  const swipeTriggered = useRef<boolean>(false);
-  const gestureDirection = useRef<'none' | 'horizontal' | 'vertical'>('none');
-  const lastTapRef = useRef<number>(0);
-
-  // Fullscreen gesture refs
-  const fsTouchStartX = useRef<number | null>(null);
-  const fsTouchStartY = useRef<number | null>(null);
-  const fsMouseStartX = useRef<number | null>(null);
-  const fsMouseStartY = useRef<number | null>(null);
-  const isFsDragging = useRef<boolean>(false);
-  const fsSwipeTriggered = useRef<boolean>(false);
-  const fsGestureDirection = useRef<'none' | 'horizontal' | 'vertical'>('none');
+  const isDragging = useRef(false);
+  const swipeTriggered = useRef(false);
+  const gestureDirection = useRef<"none" | "horizontal" | "vertical">("none");
 
   const getSensitivity = () => {
     if (typeof window === "undefined") return 40;
@@ -218,426 +515,263 @@ const PersonaMessageCard: React.FC<{
     setCurrentImgIndex((prev) => (prev > 0 ? prev - 1 : imageUrls.length - 1));
   };
 
-  const handleDoubleClickOrTap = () => {
-    setShowFullScreenImage(imageUrls[currentImgIndex]);
-  };
-
-  // Card Touch gesture handlers (Horizontal swipe to cycle images, double-tap for zoom)
   const handleTouchStart = (e: React.TouchEvent) => {
-    const touch = e.touches[0];
-    touchStartX.current = touch.clientX;
-    touchStartY.current = touch.clientY;
+    touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
     swipeTriggered.current = false;
-    gestureDirection.current = 'none';
+    gestureDirection.current = "none";
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!touchStartX.current || !touchStartY.current || swipeTriggered.current) return;
-    const touch = e.touches[0];
-    const diffX = touch.clientX - touchStartX.current;
-    const diffY = touch.clientY - touchStartY.current;
+    const diffX = e.touches[0].clientX - touchStartX.current;
+    const diffY = e.touches[0].clientY - touchStartY.current;
     const sensitivity = getSensitivity();
 
-    if (gestureDirection.current === 'none') {
-      const absX = Math.abs(diffX);
-      const absY = Math.abs(diffY);
-      if (absX > 10 && absX > absY) {
-        gestureDirection.current = 'horizontal';
-      } else if (absY > 10 && absY > absX) {
-        // Allow vertical touch move to pass through natively for chat scrolling
-        gestureDirection.current = 'vertical';
+    if (gestureDirection.current === "none") {
+      if (Math.abs(diffX) > 10 && Math.abs(diffX) > Math.abs(diffY)) {
+        gestureDirection.current = "horizontal";
+      } else if (Math.abs(diffY) > 10) {
+        gestureDirection.current = "vertical";
       }
       return;
     }
 
-    if (gestureDirection.current === 'horizontal' && imageUrls.length > 1 && Math.abs(diffX) > sensitivity) {
+    if (gestureDirection.current === "horizontal" && Math.abs(diffX) > sensitivity) {
       swipeTriggered.current = true;
-      if (diffX > 0) {
-        handlePrevImg();
-      } else {
-        handleNextImg();
-      }
+      if (diffX > 0) handlePrevImg();
+      else handleNextImg();
     }
   };
 
-  const handleTouchEnd = () => {
-    touchStartX.current = null;
-    touchStartY.current = null;
-
-    // Fast double tap detection on image for touch screens
-    const now = Date.now();
-    if (!swipeTriggered.current && gestureDirection.current !== 'horizontal') {
-      if (lastTapRef.current && (now - lastTapRef.current) < 320) {
-        handleDoubleClickOrTap();
-        lastTapRef.current = 0;
-      } else {
-        lastTapRef.current = now;
-      }
-    }
-
-    gestureDirection.current = 'none';
-  };
-
-  // Card Mouse gesture handlers
   const handleMouseDown = (e: React.MouseEvent) => {
     mouseStartX.current = e.clientX;
-    mouseStartY.current = e.clientY;
     isDragging.current = true;
     swipeTriggered.current = false;
-    gestureDirection.current = 'none';
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging.current || !mouseStartX.current || !mouseStartY.current || swipeTriggered.current) return;
+    if (!isDragging.current || !mouseStartX.current || swipeTriggered.current) return;
     const diffX = e.clientX - mouseStartX.current;
-    const diffY = e.clientY - mouseStartY.current;
-    const sensitivity = getSensitivity();
-
-    if (gestureDirection.current === 'none') {
-      const absX = Math.abs(diffX);
-      const absY = Math.abs(diffY);
-      if (absX > 10 && absX > absY) {
-        gestureDirection.current = 'horizontal';
-      } else if (absY > 10 && absY > absX) {
-        gestureDirection.current = 'vertical';
-      }
-      return;
-    }
-
-    if (gestureDirection.current === 'horizontal' && imageUrls.length > 1 && Math.abs(diffX) > sensitivity) {
+    if (Math.abs(diffX) > getSensitivity()) {
       swipeTriggered.current = true;
-      if (diffX > 0) {
-        handlePrevImg();
-      } else {
-        handleNextImg();
-      }
+      if (diffX > 0) handlePrevImg();
+      else handleNextImg();
     }
   };
 
-  const handleMouseUp = () => {
-    isDragging.current = false;
-    mouseStartX.current = null;
-    mouseStartY.current = null;
-    gestureDirection.current = 'none';
-  };
+  if (!reply) return null;
 
-  // Full Screen Touch gesture handlers (Swipe DOWN to exit, Horizontal swipe to cycle images)
-  const handleFsTouchStart = (e: React.TouchEvent) => {
-    const touch = e.touches[0];
-    fsTouchStartX.current = touch.clientX;
-    fsTouchStartY.current = touch.clientY;
-    fsSwipeTriggered.current = false;
-    fsGestureDirection.current = 'none';
-  };
-
-  const handleFsTouchMove = (e: React.TouchEvent) => {
-    if (!fsTouchStartX.current || !fsTouchStartY.current || fsSwipeTriggered.current) return;
-    const touch = e.touches[0];
-    const diffX = touch.clientX - fsTouchStartX.current;
-    const diffY = touch.clientY - fsTouchStartY.current;
-    const sensitivity = getSensitivity();
-
-    if (fsGestureDirection.current === 'none') {
-      const absX = Math.abs(diffX);
-      const absY = Math.abs(diffY);
-      if (absX > 8 || absY > 8) {
-        fsGestureDirection.current = absX > absY ? 'horizontal' : 'vertical';
-      }
-      return;
-    }
-
-    if (fsGestureDirection.current === 'vertical') {
-      // Swiping DOWN exits full screen
-      if (diffY > sensitivity * 1.3) {
-        fsSwipeTriggered.current = true;
-        setShowFullScreenImage(null);
-      }
-    } else if (fsGestureDirection.current === 'horizontal') {
-      if (imageUrls.length > 1 && Math.abs(diffX) > sensitivity) {
-        fsSwipeTriggered.current = true;
-        if (diffX > 0) {
-          handlePrevImg();
-        } else {
-          handleNextImg();
-        }
-      }
-    }
-  };
-
-  const handleFsTouchEnd = () => {
-    fsTouchStartX.current = null;
-    fsTouchStartY.current = null;
-    fsGestureDirection.current = 'none';
-  };
-
-  // Full Screen Mouse gesture handlers
-  const handleFsMouseDown = (e: React.MouseEvent) => {
-    fsMouseStartX.current = e.clientX;
-    fsMouseStartY.current = e.clientY;
-    isFsDragging.current = true;
-    fsSwipeTriggered.current = false;
-    fsGestureDirection.current = 'none';
-  };
-
-  const handleFsMouseMove = (e: React.MouseEvent) => {
-    if (!isFsDragging.current || !fsMouseStartX.current || !fsMouseStartY.current || fsSwipeTriggered.current) return;
-    const diffX = e.clientX - fsMouseStartX.current;
-    const diffY = e.clientY - fsMouseStartY.current;
-    const sensitivity = getSensitivity();
-
-    if (fsGestureDirection.current === 'none') {
-      const absX = Math.abs(diffX);
-      const absY = Math.abs(diffY);
-      if (absX > 8 || absY > 8) {
-        fsGestureDirection.current = absX > absY ? 'horizontal' : 'vertical';
-      }
-      return;
-    }
-
-    if (fsGestureDirection.current === 'vertical') {
-      // Swiping DOWN exits full screen
-      if (diffY > sensitivity * 1.3) {
-        fsSwipeTriggered.current = true;
-        setShowFullScreenImage(null);
-      }
-    } else if (fsGestureDirection.current === 'horizontal') {
-      if (imageUrls.length > 1 && Math.abs(diffX) > sensitivity) {
-        fsSwipeTriggered.current = true;
-        if (diffX > 0) {
-          handlePrevImg();
-        } else {
-          handleNextImg();
-        }
-      }
-    }
-  };
-
-  const handleFsMouseUp = () => {
-    isFsDragging.current = false;
-    fsMouseStartX.current = null;
-    fsMouseStartY.current = null;
-    fsGestureDirection.current = 'none';
-  };
+  const activeEntry = validEntries[currentImgIndex] || validEntries[0];
+  const activeQuery = activeEntry?.query || "";
+  const activeUrl = activeEntry?.url || "";
+  const isFetching = rawImageUrls.length === 0 && rawImageQueries.length > 0;
 
   return (
-    <div className="space-y-4">
-      {/* Persona Info Header */}
-      <div dir="auto" className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
-        <div className="flex items-center gap-2.5">
-          <PersonaAvatarDisplay avatar={displayAvatar} name={displayName} sizeClass="w-10 h-10 text-lg" />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-900 text-sm sm:text-base">{displayName}</span>
-            </div>
-            {displayJob && (
-              <p className="text-xs font-normal text-slate-500 mt-0.5">{displayJob}</p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {reply.replyTextArabic && (
-            <button
-              onClick={() => setShowArabicTranslation(!showArabicTranslation)}
-              className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium border ${
-                showArabicTranslation
-                  ? "bg-blue-50 text-blue-700 border-blue-200"
-                  : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
-              }`}
-              title={showArabicTranslation ? "عرض النص الأصلي باللغة المستهدفة" : "عرض الترجمة والتوضيح بالعربية"}
-            >
-              <Languages className="w-3.5 h-3.5 text-blue-600" />
-              <span>{showArabicTranslation ? "النص الأصلي" : "الترجمة"}</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => onSpeak(reply.replyText, msg.targetLanguage)}
-            className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium bg-slate-50 border border-slate-200"
-            title="استماع لنطق الرد"
-          >
-            <Volume2 className="w-3.5 h-3.5 text-blue-600" />
-            <span className="hidden sm:inline">استماع</span>
-          </button>
-
-          <button
-            onClick={() => onCopy(reply.replyText, msg.id)}
-            className="px-2.5 py-1.5 hover:bg-slate-100 text-slate-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium bg-slate-50 border border-slate-200"
-            title="نسخ النص"
-          >
-            {isCopied ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="text-emerald-700 font-semibold hidden sm:inline">تم النسخ</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5 text-slate-500" />
-                <span className="hidden sm:inline">نسخ</span>
-              </>
-            )}
-          </button>
-        </div>
+    <div className="flex flex-col h-full">
+      {/* Top Row: "صور الرد" + Collapse Chevron */}
+      <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 shrink-0">
+        <span className={`text-[13.5px] font-semibold ${isDark ? "text-slate-200" : "text-slate-800"}`}>
+          صور الرد
+        </span>
+        <button
+          type="button"
+          onClick={onClose}
+          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+            isDark ? "text-slate-400 hover:text-white hover:bg-white/[0.07]" : "text-slate-500 hover:text-slate-900 hover:bg-slate-200/60"
+          }`}
+          title="إخفاء صور الرد"
+        >
+          <ChevronDown className="w-4 h-4" />
+        </button>
       </div>
 
-      {/* Main Content Area: Reply Text cleanly on card surface, Image Gallery side-by-side without inner scroll trap */}
-      <div className={`flex flex-col ${imageUrls.length > 0 ? "md:flex-row md:items-start" : ""} gap-4`}>
-        {/* Reply Text */}
-        <div
-          ref={textContainerRef}
-          dir={showArabicTranslation ? "rtl" : "auto"}
-          style={{
-            minHeight: originalHeight ? `${originalHeight}px` : undefined,
-          }}
-          className="order-1 md:order-2 flex-1 w-full py-1 text-slate-800 font-normal text-[15px] sm:text-base leading-[1.75] text-start transition-colors duration-200"
-        >
-          {showArabicTranslation ? (
-            <div className="animate-fade-in">
-              <FormattedText text={reply.replyTextArabic} onSpeak={(t) => onSpeak(t, msg.targetLanguage)} onCopy={(t) => onCopy(t, msg.id)} onCreateCard={onCreateCard} />
-            </div>
-          ) : (
-            <FormattedText text={reply.replyText} onSpeak={(t) => onSpeak(t, msg.targetLanguage)} onCopy={(t) => onCopy(t, msg.id)} onCreateCard={onCreateCard} />
-          )}
-        </div>
-
-        {/* Image Gallery Carousel */}
-        {imageUrls.length > 0 && (
-          <div className="order-2 md:order-1 w-full md:w-64 lg:w-72 shrink-0 flex flex-col justify-center">
-            <div 
-              className="relative w-full h-60 sm:h-64 md:h-auto md:aspect-square rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-xs group select-none touch-pan-y cursor-pointer"
+      {/* Main Square Image Frame */}
+      <div className="px-5 pb-5 flex-1 flex flex-col justify-center min-h-0">
+        {isFetching ? (
+          <div
+            className={`w-full aspect-square rounded-2xl border flex flex-col items-center justify-center gap-2.5 ${
+              isDark ? "bg-white/[0.03] border-white/[0.08] text-slate-400" : "bg-slate-100 border-slate-200 text-slate-500"
+            }`}
+          >
+            <Loader2 className={`w-6 h-6 animate-spin ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"}`} />
+            <span className="text-xs font-medium">جاري جلب الصور التوضيحية...</span>
+          </div>
+        ) : imageUrls.length > 0 && activeUrl ? (
+          <div className="space-y-3">
+            <div
+              className={`relative w-full aspect-square rounded-2xl overflow-hidden border shadow-sm select-none touch-pan-y cursor-pointer ${
+                isDark ? "bg-black/40 border-white/[0.08]" : "bg-slate-100 border-slate-200"
+              }`}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
-              onTouchEnd={handleTouchEnd}
+              onTouchEnd={() => {
+                touchStartX.current = null;
+                touchStartY.current = null;
+                gestureDirection.current = "none";
+              }}
               onMouseDown={handleMouseDown}
               onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              onMouseLeave={() => { isDragging.current = false; mouseStartX.current = null; }}
-              onDoubleClick={handleDoubleClickOrTap}
+              onMouseUp={() => {
+                isDragging.current = false;
+                mouseStartX.current = null;
+              }}
+              onMouseLeave={() => {
+                isDragging.current = false;
+                mouseStartX.current = null;
+              }}
+              onDoubleClick={() => setShowFullScreenImage(activeUrl)}
+              title="انقر مرتين للتكبير"
             >
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.img
-                  key={currentImgIndex}
-                  src={imageUrls[currentImgIndex]}
-                  alt={`صورة توضيحية لرد ${reply.personaName}`}
-                  initial={{ opacity: 0, scale: 0.95 }}
+                  key={`${msg?.id}-${activeUrl}`}
+                  src={activeUrl}
+                  alt={activeQuery || `صورة توضيحية لرد ${reply.personaName}`}
+                  referrerPolicy="no-referrer"
+                  onError={() => reportBrokenUrl(activeUrl, activeEntry.origIdx)}
+                  onLoad={(e) => {
+                    if (e.currentTarget.naturalWidth === 0) {
+                      reportBrokenUrl(activeUrl, activeEntry.origIdx);
+                    }
+                  }}
+                  initial={{ opacity: 0.25, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ duration: 0.28, ease: "easeOut" }}
+                  exit={{ opacity: 0.25, scale: 0.98 }}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
                   className="w-full h-full object-cover pointer-events-none absolute inset-0"
                 />
               </AnimatePresence>
 
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-slate-950/20 pointer-events-none" />
+              {/* Subtle Bottom Contrast Scrim */}
+              <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/55 via-black/15 to-transparent pointer-events-none" />
 
-              {/* Modern Dot Pagination Bar */}
-              {imageUrls.length > 1 && (
-                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 shadow-lg z-10 transition-all">
-                  {imageUrls.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCurrentImgIndex(idx);
-                      }}
-                      className={`transition-all duration-300 rounded-full cursor-pointer focus:outline-none ${
-                        idx === currentImgIndex
-                          ? "w-5 h-2 bg-white shadow-xs"
-                          : "w-2 h-2 bg-white/40 hover:bg-white/80 active:scale-125"
-                      }`}
-                      title={`عرض الصورة ${idx + 1} من ${imageUrls.length}`}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-
-
-      {showFullScreenImage && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fade-in select-none touch-pan-y"
-          onClick={() => setShowFullScreenImage(null)}
-        >
-          <div 
-            className="relative max-w-4xl w-full max-h-[calc(var(--app-vh)*92)] overflow-hidden rounded-3xl shadow-2xl border border-white/20 flex flex-col items-center bg-slate-900 cursor-pointer"
-            onClick={(e) => e.stopPropagation()}
-            onTouchStart={handleFsTouchStart}
-            onTouchMove={handleFsTouchMove}
-            onTouchEnd={handleFsTouchEnd}
-            onMouseDown={handleFsMouseDown}
-            onMouseMove={handleFsMouseMove}
-            onMouseUp={handleFsMouseUp}
-            onMouseLeave={() => { isFsDragging.current = false; fsMouseStartX.current = null; }}
-          >
-            <div className="relative w-full h-[calc(var(--app-vh)*80)] flex items-center justify-center overflow-hidden">
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.img 
-                  key={currentImgIndex}
-                  src={imageUrls[currentImgIndex] || showFullScreenImage} 
-                  alt="عرض الصورة بالكامل" 
-                  initial={{ opacity: 0, scale: 0.94 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.94 }}
-                  transition={{ duration: 0.28, ease: "easeOut" }}
-                  className="max-w-full max-h-[calc(var(--app-vh)*80)] object-contain pointer-events-none select-none p-2 absolute" 
-                />
-              </AnimatePresence>
-            </div>
-            {imageQueries[currentImgIndex] && (
-              <div className="w-full bg-slate-950/95 p-3 text-center border-t border-white/10" dir="ltr">
-                <span className="font-mono text-xs sm:text-sm text-purple-300 font-bold">
-                  🔍 {imageQueries[currentImgIndex]}
-                </span>
-              </div>
-            )}
-
-            {/* Modern Dot Pagination Bar in full screen view */}
-            {imageUrls.length > 1 && (
-              <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex items-center justify-center gap-2 px-3.5 py-2 rounded-full bg-black/75 backdrop-blur-md border border-white/20 shadow-xl z-20">
-                {imageUrls.map((_, idx) => (
+              {/* Centered Bottom Pagination Pill: < 1 / 3 > */}
+              {imageUrls.length > 0 && (
+                <div
+                  dir="ltr"
+                  className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium tabular-nums shadow-lg z-10"
+                >
                   <button
-                    key={idx}
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setCurrentImgIndex(idx);
+                      handlePrevImg();
                     }}
-                    className={`transition-all duration-300 rounded-full cursor-pointer focus:outline-none ${
-                      idx === currentImgIndex
-                        ? "w-6 h-2.5 bg-white shadow-md ring-2 ring-white/40"
-                        : "w-2.5 h-2.5 bg-white/40 hover:bg-white/80 active:scale-125"
-                    }`}
-                    title={`عرض الصورة ${idx + 1} من ${imageUrls.length}`}
-                  />
-                ))}
+                    disabled={imageUrls.length <= 1}
+                    className="p-0.5 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer transition-colors"
+                    title="الصورة السابقة"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="min-w-[34px] text-center">
+                    {currentImgIndex + 1} / {imageUrls.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleNextImg();
+                    }}
+                    disabled={imageUrls.length <= 1}
+                    className="p-0.5 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer transition-colors"
+                    title="الصورة التالية"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Caption Row Under Image */}
+            <div className="flex items-center justify-between gap-2 text-xs px-0.5">
+              <span className={`truncate ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+                صورة {currentImgIndex + 1} من {imageUrls.length}
+              </span>
+              {activeQuery && (
+                <button
+                  type="button"
+                  onClick={() => onSpeak(activeQuery, msg?.targetLanguage)}
+                  dir="ltr"
+                  className={`font-medium truncate max-w-[65%] cursor-pointer hover:underline ${
+                    isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"
+                  }`}
+                  title="انقر للاستماع"
+                >
+                  {activeQuery}
+                </button>
+              )}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Fullscreen Lightbox Modal */}
+      {showFullScreenImage && (
+        <div
+          className="fixed inset-0 z-[1000] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 select-none"
+          onClick={() => setShowFullScreenImage(null)}
+        >
+          <div
+            className="relative max-w-4xl w-full max-h-[calc(var(--app-vh)*92)] overflow-hidden rounded-3xl shadow-2xl border border-white/15 flex flex-col items-center bg-[#0d1014]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative w-full h-[calc(var(--app-vh)*78)] flex items-center justify-center overflow-hidden">
+              <img
+                src={activeUrl || showFullScreenImage}
+                alt={activeQuery || "عرض الصورة بالكامل"}
+                referrerPolicy="no-referrer"
+                onError={() => {
+                  const target = activeUrl || showFullScreenImage;
+                  if (target) reportBrokenUrl(target, activeEntry?.origIdx ?? currentImgIndex);
+                }}
+                onLoad={(e) => {
+                  if (e.currentTarget.naturalWidth === 0) {
+                    const target = activeUrl || showFullScreenImage;
+                    if (target) reportBrokenUrl(target, activeEntry?.origIdx ?? currentImgIndex);
+                  }
+                }}
+                className="max-w-full max-h-[calc(var(--app-vh)*78)] object-contain p-3"
+              />
+            </div>
+
+            {imageUrls.length > 1 && (
+              <div
+                dir="ltr"
+                className="mb-3 flex items-center gap-3 px-4 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-xs font-medium tabular-nums"
+              >
+                <button type="button" onClick={handlePrevImg} className="p-1 hover:bg-white/15 rounded-full cursor-pointer">
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span>{currentImgIndex + 1} / {imageUrls.length}</span>
+                <button type="button" onClick={handleNextImg} className="p-1 hover:bg-white/15 rounded-full cursor-pointer">
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {activeQuery && (
+              <div className="w-full bg-black/60 p-3 text-center border-t border-white/10" dir="ltr">
+                <span className="text-xs sm:text-sm text-[#67C6EE] font-medium">{activeQuery}</span>
               </div>
             )}
 
             <div className="absolute top-3 left-3 flex items-center gap-2 z-20">
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSpeak(showArabicTranslation ? reply.replyTextArabic || reply.replyText : reply.replyText, msg.targetLanguage);
-                }}
-                className="h-9 px-3 rounded-full bg-slate-950/80 hover:bg-purple-900/90 text-white flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-white/20 shadow-lg active:scale-95 text-xs font-bold"
-                title="استماع لنطق رد الشخصية المتعلق بالصور"
+                onClick={() => onSpeak(reply.replyText, msg?.targetLanguage)}
+                className="h-9 px-3 rounded-full bg-black/75 hover:bg-black text-white flex items-center gap-1.5 cursor-pointer border border-white/15 text-xs font-medium"
               >
-                <Volume2 className="w-4 h-4 text-purple-300 shrink-0" />
+                <Volume2 className="w-4 h-4 text-[#67C6EE]" />
                 <span>استماع</span>
               </button>
-
               <button
                 type="button"
                 onClick={() => setShowFullScreenImage(null)}
-                className="w-9 h-9 rounded-full bg-slate-950/80 hover:bg-slate-950 text-white flex items-center justify-center transition-all cursor-pointer border border-white/20 shadow-lg active:scale-90"
+                className="w-9 h-9 rounded-full bg-black/75 hover:bg-black text-white flex items-center justify-center cursor-pointer border border-white/15"
                 title="إغلاق"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -688,7 +822,9 @@ const QuotedTextInteractiveSpan: React.FC<{
   onCopy?: (text: string) => void;
   onCreateCard?: (text: string) => Promise<void> | void;
   onOpenChat?: (text: string) => void;
-}> = ({ quotedText, onSpeak, onCopy, onCreateCard, onOpenChat }) => {
+  isDark?: boolean;
+  darkTheme?: DarkThemePalette;
+}> = ({ quotedText, onSpeak, onCopy, onCreateCard, onOpenChat, isDark = false, darkTheme }) => {
   const [showTooltip, setShowTooltip] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isCreatingCard, setIsCreatingCard] = useState(false);
@@ -787,10 +923,14 @@ const QuotedTextInteractiveSpan: React.FC<{
             setShowTooltip((prev) => !prev);
           }
         }}
-        className={`font-medium cursor-pointer transition-colors duration-150 rounded px-0.5 underline decoration-dashed underline-offset-4 ${
+        className={`font-medium cursor-pointer transition-colors duration-150 rounded px-0.5 underline underline-offset-4 ${
           showTooltip
-            ? "text-blue-700 bg-blue-50 decoration-blue-600 font-semibold"
-            : "text-slate-900 decoration-blue-400/60 hover:text-blue-700 hover:bg-blue-50/70"
+            ? isDark
+              ? `${darkTheme?.quoteWord.quoteActiveClass || "text-[#67C6EE] bg-[#67C6EE]/15 decoration-[#67C6EE]"} font-semibold`
+              : "text-[#004ac6] bg-blue-50 decoration-[#004ac6] font-semibold"
+            : isDark
+              ? `${darkTheme?.quoteWord.quoteTextClass || "text-white decoration-[#67C6EE]/70 hover:text-[#67C6EE]"}`
+              : "text-slate-900 decoration-[#004ac6]/55 hover:text-[#004ac6] hover:bg-blue-50/70"
         }`}
         title="انقر أو اضغط مطولاً للاستماع والنسخ وإضافة بطاقة"
         dir="auto"
@@ -889,7 +1029,9 @@ const parseInlineContent = (
   onSpeak?: (text: string) => void,
   onCopy?: (text: string) => void,
   onCreateCard?: (text: string) => Promise<void> | void,
-  onOpenChat?: (text: string) => void
+  onOpenChat?: (text: string) => void,
+  isDark: boolean = false,
+  darkTheme?: DarkThemePalette
 ): React.ReactNode => {
   const regex = /(""(.*?)""|"([^"\n]+)"|«([^»]+)»|„([^“]+)“|“([^”]+)”|`([^`]+)`|\*\*(.*?)\*\*)/g;
   const parts: React.ReactNode[] = [];
@@ -912,26 +1054,36 @@ const parseInlineContent = (
       match[8];
 
     if (fullMatch.startsWith('""') && fullMatch.endsWith('""')) {
-      // Excluded: Double double-quotes for tashkeel diacritics - plain text without bubble popup
       parts.push(
-        <span key={match.index} className="font-medium text-slate-900" dir="ltr">
+        <span
+          key={match.index}
+          className={`font-medium ${isDark ? (darkTheme?.quoteWord.doubleQuoteClass || "text-slate-200") : "text-slate-900"}`}
+          dir="ltr"
+        >
           {innerContent}
         </span>
       );
     } else if (fullMatch.startsWith("**") && fullMatch.endsWith("**")) {
       parts.push(
-        <strong key={match.index} className="font-bold text-slate-900">
+        <strong key={match.index} className={`font-bold ${isDark ? (darkTheme?.headingBold.h2AndBoldClass || "text-white") : "text-slate-900"}`}>
           {innerContent}
         </strong>
       );
     } else if (fullMatch.startsWith("`") && fullMatch.endsWith("`")) {
       parts.push(
-        <code key={match.index} className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-800 font-mono text-xs sm:text-sm border border-slate-200" dir="ltr">
+        <code
+          key={match.index}
+          className={`px-1.5 py-0.5 rounded-md font-mono text-xs sm:text-sm border ${
+            isDark
+              ? `bg-white/[0.06] border-white/[0.1] ${darkTheme?.subAccent.codeClass || "text-blue-300"}`
+              : "bg-slate-100 text-slate-800 border-slate-200"
+          }`}
+          dir="ltr"
+        >
           {innerContent}
         </code>
       );
     } else if (innerContent && innerContent.trim().length > 0) {
-      // Single pair quoted text ("word", «word», „word“, “word”) -> Interactive with popup
       parts.push(
         <QuotedTextInteractiveSpan
           key={match.index}
@@ -940,6 +1092,8 @@ const parseInlineContent = (
           onCopy={onCopy}
           onCreateCard={onCreateCard}
           onOpenChat={onOpenChat}
+          isDark={isDark}
+          darkTheme={darkTheme}
         />
       );
     } else {
@@ -1085,7 +1239,9 @@ const FormattedText: React.FC<{
   onCopy?: (text: string) => void;
   onCreateCard?: (text: string) => Promise<void> | void;
   onOpenChat?: (text: string) => void;
-}> = ({ text, className = "", onSpeak, onCopy, onCreateCard, onOpenChat }) => {
+  isDark?: boolean;
+  darkTheme?: DarkThemePalette;
+}> = ({ text, className = "", onSpeak, onCopy, onCreateCard, onOpenChat, isDark = false, darkTheme }) => {
   if (!text) return null;
 
   // Normalize HTML <br> tags into standard line breaks (\n)
@@ -1097,17 +1253,31 @@ const FormattedText: React.FC<{
   const blocks = parseCorrectorMarkdownBlocks(rawLines);
 
   return (
-    <div dir="auto" className={`space-y-2 text-slate-800 font-normal leading-[1.75] text-start ${className}`}>
+    <div
+      dir="auto"
+      className={`space-y-2 font-normal leading-[1.75] text-start ${
+        isDark ? (darkTheme?.bodyText.bodyClass || "text-slate-200") : "text-slate-800"
+      } ${className}`}
+    >
       {blocks.map((block, bIdx) => {
-        // Render Markdown Table with auto-fitted columns and smooth slim horizontal scroll
         if (block.type === "table") {
           return (
             <div
               key={bIdx}
-              className="w-full my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white max-w-full table-scrollbar-light pb-0.5 touch-pan-x"
+              className={`w-full my-3 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-pan-x ${
+                isDark
+                  ? (darkTheme?.tableImage.tableBoxClass || "bg-[#15181D] border-white/[0.08]")
+                  : "border-slate-200 bg-white table-scrollbar-light"
+              }`}
             >
               <table className="w-max min-w-full text-xs sm:text-sm text-start border-collapse">
-                <thead className="bg-slate-50 text-slate-900 border-b border-slate-200 font-semibold">
+                <thead
+                  className={`border-b font-semibold ${
+                    isDark
+                      ? (darkTheme?.tableImage.tableHeadClass || "bg-white/[0.04] text-slate-200 border-white/[0.08]")
+                      : "bg-slate-50 text-slate-900 border-slate-200"
+                  }`}
+                >
                   <tr>
                     {block.headers.map((h, hIdx) => {
                       const align = block.alignments[hIdx] || "auto";
@@ -1115,7 +1285,9 @@ const FormattedText: React.FC<{
                         <th
                           key={hIdx}
                           dir="auto"
-                          className={`px-3.5 py-2.5 whitespace-nowrap border-l border-slate-200 last:border-l-0 ${
+                          className={`px-3.5 py-2.5 whitespace-nowrap border-l last:border-l-0 ${
+                            isDark ? (darkTheme?.tableImage.tableHeadCellBorderClass || "border-white/[0.08]") : "border-slate-200"
+                          } ${
                             align === "center"
                               ? "text-center"
                               : align === "left"
@@ -1125,17 +1297,21 @@ const FormattedText: React.FC<{
                               : "text-start"
                           }`}
                         >
-                          {parseInlineContent(h, onSpeak, onCopy, onCreateCard, onOpenChat)}
+                          {parseInlineContent(h, onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}
                         </th>
                       );
                     })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className={`divide-y ${isDark ? (darkTheme?.tableImage.tableDividerClass || "divide-white/[0.06]") : "divide-slate-100"}`}>
                   {block.rows.map((row, rIdx) => (
                     <tr
                       key={rIdx}
-                      className={rIdx % 2 === 1 ? "bg-slate-50/40 hover:bg-blue-50/40 transition-colors" : "bg-white hover:bg-blue-50/40 transition-colors"}
+                      className={
+                        isDark
+                          ? (rIdx % 2 === 1 ? (darkTheme?.tableImage.tableRowAltClass || "bg-white/[0.02]") : "bg-transparent")
+                          : (rIdx % 2 === 1 ? "bg-slate-50/40 hover:bg-blue-50/40 transition-colors" : "bg-white hover:bg-blue-50/40 transition-colors")
+                      }
                     >
                       {row.map((cell, cIdx) => {
                         const align = block.alignments[cIdx] || "auto";
@@ -1143,7 +1319,11 @@ const FormattedText: React.FC<{
                           <td
                             key={cIdx}
                             dir="auto"
-                            className={`px-3.5 py-2.5 whitespace-nowrap text-slate-700 border-l border-slate-100 last:border-l-0 ${
+                            className={`px-3.5 py-2.5 whitespace-nowrap border-l last:border-l-0 ${
+                              isDark
+                                ? (darkTheme?.tableImage.tableCellClass || "text-slate-300 border-white/[0.06]")
+                                : "text-slate-700 border-slate-100"
+                            } ${
                               align === "center"
                                 ? "text-center"
                                 : align === "left"
@@ -1153,7 +1333,7 @@ const FormattedText: React.FC<{
                                 : "text-start"
                             }`}
                           >
-                            {parseInlineContent(cell, onSpeak, onCopy, onCreateCard, onOpenChat)}
+                            {parseInlineContent(cell, onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}
                           </td>
                         );
                       })}
@@ -1168,44 +1348,61 @@ const FormattedText: React.FC<{
         const line = block.line;
         const trimmed = line.trim();
 
-        // 1. Horizontal Rule (---, ***, ___)
+        // 1. Horizontal Rule
         if (trimmed === "---" || trimmed === "***" || trimmed === "___" || trimmed === "–--") {
-          return <hr key={bIdx} className="my-3 border-t border-slate-200" />;
+          return <hr key={bIdx} className={`my-3 border-t ${isDark ? (darkTheme?.surface.subtleBorder || "border-white/[0.08]") : "border-slate-200"}`} />;
         }
 
-        // 2. Bullet lists (- item, * item, • item)
+        // 2. Bullet lists
         const bulletMatch = trimmed.match(/^([-*•])\s+(.+)$/);
         if (bulletMatch) {
           return (
-            <div key={bIdx} dir="auto" className="flex items-start gap-2.5 my-1 pr-2 pl-1 text-slate-800 text-start">
-              <span className="text-blue-600 font-bold shrink-0 mt-0.5">•</span>
-              <div className="flex-1">{parseInlineContent(bulletMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat)}</div>
+            <div key={bIdx} dir="auto" className="flex items-start gap-2.5 my-1 pr-2 pl-1 text-start">
+              <span className={`font-bold shrink-0 mt-0.5 ${isDark ? (darkTheme?.subAccent.bulletClass || "text-blue-400") : "text-[#004ac6]"}`}>•</span>
+              <div className="flex-1">{parseInlineContent(bulletMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}</div>
             </div>
           );
         }
 
-        // 3. Numbered lists (1. item, 2. item, etc.)
+        // 3. Numbered lists
         const numMatch = trimmed.match(/^(\d+[\.\)])\s+(.+)$/);
         if (numMatch) {
           return (
-            <div key={bIdx} dir="auto" className="flex items-start gap-2.5 my-1 pr-2 pl-1 text-slate-800 text-start">
-              <span className="text-blue-700 font-semibold shrink-0 text-xs mt-1 bg-blue-50 px-1.5 py-0.5 rounded-md border border-blue-100 tabular-nums">{numMatch[1]}</span>
-              <div className="flex-1">{parseInlineContent(numMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat)}</div>
+            <div key={bIdx} dir="auto" className="flex items-start gap-2.5 my-1 pr-2 pl-1 text-start">
+              <span
+                className={`font-semibold shrink-0 text-xs mt-1 px-1.5 py-0.5 rounded-md border tabular-nums ${
+                  isDark
+                    ? `bg-white/[0.05] border-white/[0.1] ${darkTheme?.subAccent.codeClass || "text-blue-300"}`
+                    : "text-[#004ac6] bg-[#eef4ff] border-[#cfe0ff]"
+                }`}
+              >
+                {numMatch[1]}
+              </span>
+              <div className="flex-1">{parseInlineContent(numMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}</div>
             </div>
           );
         }
 
-        // 4. Heading lines (# title, ## title, ### title)
+        // 4. Heading lines
         const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
         if (headingMatch) {
+          const isH3 = headingMatch[1].length === 3;
           return (
-            <div key={bIdx} dir="auto" className="font-bold text-slate-900 mt-3 mb-1 text-base sm:text-lg text-start">
-              {parseInlineContent(headingMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat)}
+            <div
+              key={bIdx}
+              dir="auto"
+              className={`font-bold mt-3 mb-1 text-start ${
+                isH3
+                  ? `text-sm sm:text-base ${isDark ? (darkTheme?.subAccent.h3Class || "text-blue-300") : "text-[#004ac6]"}`
+                  : `text-base sm:text-lg ${isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"}`
+              }`}
+            >
+              {parseInlineContent(headingMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}
             </div>
           );
         }
 
-        // 5. Empty line (paragraph gap)
+        // 5. Empty line
         if (trimmed === "") {
           return <div key={bIdx} className="h-1" />;
         }
@@ -1213,7 +1410,7 @@ const FormattedText: React.FC<{
         // 6. Regular text line
         return (
           <div key={bIdx} dir="auto" className="min-h-[1.2em] text-start">
-            {parseInlineContent(line, onSpeak, onCopy, onCreateCard, onOpenChat)}
+            {parseInlineContent(line, onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}
           </div>
         );
       })}
@@ -1470,7 +1667,9 @@ const ExerciseChecklistWidget: React.FC<{
 const StickyExerciseHeaderBar: React.FC<{
   session: CorrectorSession;
   onToggleStep: (stepId: string) => void;
-}> = ({ session, onToggleStep }) => {
+  isDark?: boolean;
+  darkTheme?: DarkThemePalette;
+}> = ({ session, onToggleStep, isDark = false, darkTheme }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isFullSentenceExpanded, setIsFullSentenceExpanded] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
@@ -1510,68 +1709,95 @@ const StickyExerciseHeaderBar: React.FC<{
 
   return (
     <>
-      <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 text-slate-900 font-sans text-right animate-fade-in">
-        {/* Header Row */}
-        <div className="flex items-stretch select-none">
-          {/* Step Counter Badge */}
+      <div
+        className={`border-b overflow-hidden shrink-0 text-right ${
+          isDark
+            ? `${darkTheme?.surface.shellBg || "bg-[#0F1318]"} ${darkTheme?.surface.subtleBorder || "border-white/[0.08]"} text-slate-100`
+            : "bg-slate-50/70 border-slate-200/80 text-slate-900"
+        }`}
+      >
+        {/* Sleek Quiet Exercise Bar */}
+        <div className="px-4 sm:px-6 py-2 flex items-center justify-between gap-2.5 select-none">
           <button
             type="button"
             onClick={() => {
               setIsExpanded(!isExpanded);
               setIsFullSentenceExpanded(false);
             }}
-            className="flex items-center justify-center gap-1 shrink-0 bg-blue-50/80 hover:bg-blue-100/80 px-3.5 py-2.5 text-xs font-mono font-semibold text-blue-700 border-l border-slate-200 transition-colors cursor-pointer tabular-nums"
-            title="اضغط لعرض خطوات التمرين"
+            className={`px-2 py-0.5 rounded-lg text-xs font-mono font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer tabular-nums ${
+              isDark
+                ? "text-[#67C6EE] hover:bg-white/[0.06]"
+                : "text-[#004ac6] hover:bg-[#e8f0fe]"
+            }`}
+            title="عرض خطوات التمرين"
           >
-            <span>#{isAllDone ? totalCount : activeStepNum}</span>
-            <span className="text-slate-400">/</span>
-            <span className="text-slate-600">{totalCount}</span>
-            <ChevronDown className={`w-3.5 h-3.5 mr-0.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+            <span>{isAllDone ? totalCount : activeStepNum}/{totalCount}</span>
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
           </button>
 
-          {/* Sentence Text Area */}
           <div
             onClick={() => {
               setIsFullSentenceExpanded(!isFullSentenceExpanded);
               setIsExpanded(false);
             }}
-            className="min-w-0 flex-1 cursor-pointer hover:bg-slate-50 px-3.5 py-2.5 transition-colors flex items-center justify-between gap-2"
+            className="min-w-0 flex-1 cursor-pointer"
             title={isFullSentenceExpanded ? "اضغط لتقليص النص" : "اضغط لعرض كامل النص"}
           >
             {isAllDone ? (
-              <span className="text-xs sm:text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <span className="text-xs sm:text-[13px] font-semibold text-emerald-500 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>اكتمل التمرين بنجاح</span>
               </span>
             ) : activeStep ? (
-              <span className={`text-slate-800 font-medium text-xs sm:text-sm leading-snug transition-all ${
-                isFullSentenceExpanded ? "whitespace-normal break-words" : "truncate block"
-              }`}>
+              <span
+                className={`font-medium text-[13px] leading-snug ${
+                  isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"
+                } ${isFullSentenceExpanded ? "whitespace-normal break-words block" : "truncate block"}`}
+              >
                 {activeStep.objective}
               </span>
             ) : (
-              <p className="text-xs sm:text-sm font-medium text-slate-600 truncate">
+              <p className={`text-[13px] font-medium truncate ${isDark ? "text-slate-300" : "text-slate-700"}`}>
                 {session.exerciseContext || "تمرين تفاعلي"}
               </p>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowInfoModal(true)}
+            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+              isDark ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-400 hover:text-[#004ac6] hover:bg-white"
+            }`}
+            title="تفاصيل السيناريو والشخصيات"
+          >
+            <Info className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Dropdown Tray: Sentences & Steps + Info Button */}
+        {/* Dropdown Tray */}
         {isExpanded && (
-          <div className="p-3.5 bg-white border-t border-slate-200 max-h-[calc(var(--app-vh)*70)] overflow-y-auto space-y-3 shadow-sm">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <span className="text-xs sm:text-sm font-bold text-slate-900">قائمة خطوات التمرين</span>
+          <div
+            className={`p-3 border-t max-h-[calc(var(--app-vh)*55)] overflow-y-auto space-y-2.5 ${
+              isDark ? `${darkTheme?.surface.drawerBg || "bg-[#12151B]"} ${darkTheme?.surface.subtleBorder || "border-white/[0.08]"}` : "bg-white border-[#dbe8fe]"
+            }`}
+          >
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/20">
+              <span className="text-xs font-bold">خطوات التمرين</span>
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   setShowInfoModal(true);
                 }}
-                className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5"
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  isDark
+                    ? "bg-white/[0.06] hover:bg-white/[0.1] text-blue-300"
+                    : "bg-[#f1f6ff] hover:bg-[#e5efff] text-[#004ac6]"
+                }`}
               >
                 <Info className="w-3.5 h-3.5" />
-                <span>تفاصيل السيناريو والشخصيات</span>
+                <span>تفاصيل السيناريو</span>
               </button>
             </div>
             <ExerciseChecklistWidget session={session} onToggleStep={onToggleStep} />
@@ -1955,27 +2181,37 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }
   };
 
-  const fetchImagesForQueries = async (queries: string[]): Promise<string[]> => {
-    if (!queries || queries.length === 0) return [];
+  const fetchAlignedImagesForQueries = async (
+    queries: string[]
+  ): Promise<{ imageUrls: string[]; imageQueries: string[] }> => {
+    if (!queries || queries.length === 0) return { imageUrls: [], imageQueries: [] };
+    const validQueries = queries.map((q) => (q || "").trim()).filter(Boolean);
+    if (validQueries.length === 0) return { imageUrls: [], imageQueries: [] };
     try {
-      const urls: string[] = [];
-      for (const query of queries) {
-        if (!query || !query.trim()) continue;
-        const res = await fetch(`/api/images?q=${encodeURIComponent(query.trim())}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.hits && data.hits.length > 0) {
-            const hit = data.hits[0];
-            const imgUrl = hit.webformatURL || hit.largeImageURL || hit.url || hit.image;
-            if (imgUrl) urls.push(imgUrl);
+      const pairs = await Promise.all(
+        validQueries.map(async (query) => {
+          try {
+            const workingUrl = await pickFirstWorkingImageForQuery(query);
+            return workingUrl ? { url: workingUrl, query } : null;
+          } catch {
+            return null;
           }
-        }
-      }
-      return urls;
+        })
+      );
+      const validPairs = pairs.filter((p): p is { url: string; query: string } => Boolean(p));
+      return {
+        imageUrls: validPairs.map((p) => p.url),
+        imageQueries: validPairs.map((p) => p.query)
+      };
     } catch (err) {
-      console.error("Error fetching images for persona queries:", err);
-      return [];
+      console.error("Error fetching aligned images for persona queries:", err);
+      return { imageUrls: [], imageQueries: [] };
     }
+  };
+
+  const fetchImagesForQueries = async (queries: string[]): Promise<string[]> => {
+    const res = await fetchAlignedImagesForQueries(queries);
+    return res.imageUrls;
   };
 
   const handleSavePersona = (personaData: Partial<Persona> | null) => {
@@ -2078,11 +2314,88 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }
   };
 
-  // Settings State
+  // Settings & Language Assistant Unified Theme State
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showMobileSettingsMenu, setShowMobileSettingsMenu] = useState(false);
   const [showSimplePersonaModal, setShowSimplePersonaModal] = useState(false);
   const [showSessionsModal, setShowSessionsModal] = useState(false);
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const [isComposerMenuOpen, setIsComposerMenuOpen] = useState(false);
+  const [activeMediaMsgId, setActiveMediaMsgId] = useState<string | null>(null);
+  const [isMediaPanelOpen, setIsMediaPanelOpen] = useState<boolean>(true);
+  const [isMobileMediaSheetOpen, setIsMobileMediaSheetOpen] = useState<boolean>(false);
+  const [isListeningMic, setIsListeningMic] = useState(false);
+  const speechRecRef = useRef<any>(null);
+  const [composerMode, setComposerMode] = useState<"persona" | "correct" | "chat">("persona");
+  const [showSpecialChars, setShowSpecialChars] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("ai_corrector_show_special_chars") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const [chatTheme, setChatTheme] = useState<"light" | "dark">(() => {
+    try {
+      const saved = localStorage.getItem("settings_review_chat_theme_v2");
+      if (saved === "dark" || saved === "light") return saved;
+    } catch {}
+    return "dark";
+  });
+  const isDarkChat = chatTheme === "dark";
+
+  const [tempDarkSelection, setTempDarkSelection] = useState<TempDarkSelection>(() => {
+    try {
+      const saved = localStorage.getItem("temp_dark_style_selection_v1");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && parsed.presetId) {
+          return { ...DEFAULT_TEMP_DARK_SELECTION, ...parsed };
+        }
+      }
+    } catch {}
+    return DEFAULT_TEMP_DARK_SELECTION;
+  });
+  const activeDarkTheme = resolveDarkTheme(tempDarkSelection);
+
+  const toggleChatTheme = () => {
+    const next = isDarkChat ? "light" : "dark";
+    setChatTheme(next);
+    try {
+      localStorage.setItem("settings_review_chat_theme_v2", next);
+      window.dispatchEvent(new Event("app_settings_changed"));
+    } catch {}
+  };
+
+  useEffect(() => {
+    const syncAssistantTheme = () => {
+      try {
+        const savedTheme = localStorage.getItem("settings_review_chat_theme_v2");
+        if (savedTheme === "dark" || savedTheme === "light") {
+          setChatTheme(savedTheme);
+        }
+        const savedSel = localStorage.getItem("temp_dark_style_selection_v1");
+        if (savedSel) {
+          const parsed = JSON.parse(savedSel);
+          if (parsed && typeof parsed === "object" && parsed.presetId) {
+            setTempDarkSelection({ ...DEFAULT_TEMP_DARK_SELECTION, ...parsed });
+          }
+        }
+      } catch {}
+    };
+    window.addEventListener("app_settings_changed", syncAssistantTheme);
+    window.addEventListener("storage", syncAssistantTheme);
+    return () => {
+      window.removeEventListener("app_settings_changed", syncAssistantTheme);
+      window.removeEventListener("storage", syncAssistantTheme);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("ai_corrector_show_special_chars", String(showSpecialChars));
+    } catch {}
+  }, [showSpecialChars]);
   const [showNewChatModal, setShowNewChatModal] = useState(false);
   const [selectedChatType, setSelectedChatType] = useState<"free" | "exercise">("free");
   const [selectedPersonaForNewChat, setSelectedPersonaForNewChat] = useState<string>("");
@@ -2381,6 +2694,196 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const visibleMessages = allSessionMessages.slice(Math.max(0, totalMsgsCount - visibleMessagesCount));
   const hasMoreMessages = totalMsgsCount > visibleMessagesCount;
 
+  const mediaEligibleMessages = allSessionMessages.filter((m) => {
+    if (!m.personaReply) return false;
+    const rawUrls = m.personaReply.imageUrls || [];
+    const validUrls = rawUrls.filter((u) => Boolean(u) && !isImageUrlBroken(u));
+    const isStillFetching = rawUrls.length === 0 && (m.personaReply.imageQueries?.length || 0) > 0;
+    return validUrls.length > 0 || isStillFetching;
+  });
+  const latestMediaMsg = mediaEligibleMessages[mediaEligibleMessages.length - 1] || null;
+  const activeMediaMessage =
+    (activeMediaMsgId
+      ? mediaEligibleMessages.find((m) => m.id === activeMediaMsgId)
+      : null) || latestMediaMsg;
+  const latestPersonaMsgId =
+    [...allSessionMessages].reverse().find((m) => Boolean(m.personaReply))?.id || null;
+
+  const handleBrokenMediaImage = (msgId: string, failedUrl: string, failedIndex: number) => {
+    if (!msgId || !failedUrl) return;
+    markImageUrlBroken(failedUrl);
+
+    let targetQuery = "";
+    let existingUrls: string[] = [];
+
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== activeSessionId) return s;
+        return {
+          ...s,
+          messages: s.messages.map((m) => {
+            if (m.id !== msgId || !m.personaReply) return m;
+            const curUrls = m.personaReply.imageUrls || [];
+            const curQueries = m.personaReply.imageQueries || [];
+            existingUrls = curUrls;
+            const idx = curUrls.indexOf(failedUrl);
+            const resolvedIdx = idx >= 0 ? idx : failedIndex;
+            targetQuery = curQueries[resolvedIdx] || "";
+
+            const cleanQ = targetQuery.trim();
+            const cachedList = cleanQ
+              ? (personaQueryCandidatesCache.get(cleanQ) || []).filter(
+                  (u) => !isImageUrlBroken(u) && !curUrls.includes(u)
+                )
+              : [];
+            const immediateReplacement = cachedList[0] || null;
+
+            if (immediateReplacement && idx >= 0) {
+              const nextUrls = [...curUrls];
+              nextUrls[idx] = immediateReplacement;
+              return {
+                ...m,
+                personaReply: {
+                  ...m.personaReply,
+                  imageUrls: nextUrls
+                }
+              };
+            }
+
+            const nextUrls = curUrls.filter((u) => u !== failedUrl && !isImageUrlBroken(u));
+            const nextQueries =
+              curQueries.length === curUrls.length
+                ? curQueries.filter((_, qIdx) => {
+                    const u = curUrls[qIdx];
+                    return Boolean(u) && u !== failedUrl && !isImageUrlBroken(u);
+                  })
+                : curQueries;
+
+            return {
+              ...m,
+              personaReply: {
+                ...m.personaReply,
+                imageUrls: nextUrls,
+                imageQueries: nextQueries
+              }
+            };
+          })
+        };
+      })
+    );
+
+    // Try asynchronously finding a fresh working replacement if cache didn't have one
+    if (targetQuery.trim()) {
+      const cleanQ = targetQuery.trim();
+      const exclude = new Set<string>([...existingUrls, failedUrl]);
+      pickFirstWorkingImageForQuery(cleanQ, exclude).then((replacementUrl) => {
+        if (!replacementUrl) return;
+        setSessions((prev) =>
+          prev.map((s) => ({
+            ...s,
+            messages: s.messages.map((m) => {
+              if (m.id !== msgId || !m.personaReply) return m;
+              const curUrls = m.personaReply.imageUrls || [];
+              if (curUrls.includes(replacementUrl) || isImageUrlBroken(replacementUrl)) return m;
+              const curQueries = m.personaReply.imageQueries || [];
+              const nextUrls = [...curUrls, replacementUrl];
+              const nextQueries = curQueries.includes(cleanQ) ? curQueries : [...curQueries, cleanQ];
+              return {
+                ...m,
+                personaReply: {
+                  ...m.personaReply,
+                  imageUrls: nextUrls,
+                  imageQueries: nextQueries
+                }
+              };
+            })
+          }))
+        );
+      });
+    }
+  };
+
+  const handleToggleSelectMedia = (msgId: string) => {
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+    if (isMobile) {
+      setActiveMediaMsgId(msgId);
+      setIsMobileMediaSheetOpen(true);
+      return;
+    }
+    if (activeMediaMessage?.id === msgId && isMediaPanelOpen) {
+      setIsMediaPanelOpen(false);
+    } else {
+      setActiveMediaMsgId(msgId);
+      setIsMediaPanelOpen(true);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (speechRecRef.current) {
+        try {
+          speechRecRef.current.abort();
+        } catch {}
+      }
+    };
+  }, []);
+
+  const handleToggleMicDictation = () => {
+    if (isListeningMic && speechRecRef.current) {
+      try {
+        speechRecRef.current.stop();
+      } catch {}
+      setIsListeningMic(false);
+      return;
+    }
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setCardToastMessage("الإملاء الصوتي غير مدعوم في هذا المتصفح");
+      setTimeout(() => setCardToastMessage(null), 3000);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      const targetLangCode = activeSession?.targetLanguage || targetLanguage;
+      const langLocaleMap: Record<string, string> = {
+        German: "de-DE",
+        English: "en-US",
+        French: "fr-FR",
+        Spanish: "es-ES",
+        Italian: "it-IT",
+        Turkish: "tr-TR",
+        Arabic: "ar-SA",
+      };
+      recognition.lang =
+        composerMode === "chat"
+          ? "ar-SA"
+          : langLocaleMap[targetLangCode] || "de-DE";
+      recognition.continuous = false;
+      recognition.interimResults = true;
+
+      const baseText = inputText.trim();
+      recognition.onstart = () => setIsListeningMic(true);
+      recognition.onresult = (event: any) => {
+        let transcript = "";
+        for (let i = 0; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        const combined = baseText ? `${baseText} ${transcript}` : transcript;
+        setInputText(combined);
+      };
+      recognition.onerror = () => setIsListeningMic(false);
+      recognition.onend = () => setIsListeningMic(false);
+
+      speechRecRef.current = recognition;
+      recognition.start();
+    } catch {
+      setIsListeningMic(false);
+    }
+  };
+
   // 1. When switching sessions: reset visible message limit to 10 and scroll INSTANTLY to bottom
   useEffect(() => {
     if (!activeSessionId) return;
@@ -2388,6 +2891,9 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     if (prevSessionIdRef.current !== activeSessionId) {
       prevSessionIdRef.current = activeSessionId;
       setVisibleMessagesCount(10);
+      setActiveMediaMsgId(null);
+      setIsMediaPanelOpen(true);
+      setIsComposerMenuOpen(false);
       prevMessagesLengthRef.current = totalMsgsCount;
 
       // Snap scroll to bottom instantly without sliding down from top
@@ -2638,11 +3144,9 @@ ${personaInstruction}
 
       const data = await res.json();
       if (data.success && data.personaReply) {
-        // Fetch images for query prompts if available
-        let imageUrls: string[] = [];
-        if (data.personaReply.imageSearchQueries && Array.isArray(data.personaReply.imageSearchQueries)) {
-          imageUrls = await fetchImagesForQueries(data.personaReply.imageSearchQueries);
-        }
+        const imageQueries: string[] = Array.isArray(data.personaReply.imageSearchQueries)
+          ? data.personaReply.imageSearchQueries
+          : [];
 
         const replyPId = data.personaReply?.personaId?.trim();
         const replyPName = data.personaReply?.personaName?.trim().toLowerCase();
@@ -2666,8 +3170,8 @@ ${personaInstruction}
           personaName: matchedPersona?.name || data.personaReply.personaName || primaryPersona?.name,
           personaAvatar: matchedPersona?.avatar || data.personaReply.personaAvatar || primaryPersona?.avatar || "🎭",
           personaJob: matchedPersona?.job || data.personaReply.personaJob || primaryPersona?.job,
-          imageUrls,
-          imageQueries: data.personaReply.imageSearchQueries || []
+          imageUrls: [],
+          imageQueries
         };
 
         const updatedChecklist = data.personaReply?.updatedChecklist || data.updatedChecklist || exChecklist;
@@ -2695,6 +3199,34 @@ ${personaInstruction}
             };
           })
         );
+
+        if (imageQueries.length > 0) {
+          setActiveMediaMsgId(aiMsg.id);
+          setIsMediaPanelOpen(true);
+          fetchAlignedImagesForQueries(imageQueries).then(({ imageUrls: fetchedUrls, imageQueries: alignedQueries }) => {
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === sessionId
+                  ? {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === aiMsg.id && m.personaReply
+                          ? {
+                              ...m,
+                              personaReply: {
+                                ...m.personaReply,
+                                imageUrls: fetchedUrls,
+                                imageQueries: alignedQueries
+                              }
+                            }
+                          : m
+                      )
+                    }
+                  : s
+              )
+            );
+          });
+        }
 
         if ((autoSpeak || localStorage.getItem("ai_corrector_auto_speak") === "true") && updatedPersonaReply.replyText) {
           handleSpeakText(updatedPersonaReply.replyText, langCode);
@@ -3018,11 +3550,9 @@ ${personaInstruction}
       const modelDisplayName = data.aiModelName || getFriendlyModelName(activeModelForButton);
 
       if (data.sendMode === "persona" && data.personaReply) {
-        // Fetch images for query prompts if available
-        let imageUrls: string[] = [];
-        if (data.personaReply.imageSearchQueries && Array.isArray(data.personaReply.imageSearchQueries)) {
-          imageUrls = await fetchImagesForQueries(data.personaReply.imageSearchQueries);
-        }
+        const imageQueries: string[] = Array.isArray(data.personaReply.imageSearchQueries)
+          ? data.personaReply.imageSearchQueries
+          : [];
 
         let matchedExPersona: any = null;
         if (currentSession.chatType === "exercise" && currentSession.exercisePersonas?.length) {
@@ -3049,8 +3579,8 @@ ${personaInstruction}
           personaName: matchedExPersona?.name || data.personaReply.personaName || activePersona.name,
           personaAvatar: matchedExPersona?.avatar || data.personaReply.personaAvatar || activePersona.avatar || "🎭",
           personaJob: matchedExPersona?.job || data.personaReply.personaJob || activePersona.job,
-          imageUrls,
-          imageQueries: data.personaReply.imageSearchQueries || []
+          imageUrls: [],
+          imageQueries
         };
 
         const updatedChecklist = data.personaReply?.updatedChecklist || data.updatedChecklist || currentSession.exerciseChecklist;
@@ -3079,6 +3609,34 @@ ${personaInstruction}
               : s
           )
         );
+
+        if (imageQueries.length > 0) {
+          setActiveMediaMsgId(aiMsg.id);
+          setIsMediaPanelOpen(true);
+          fetchAlignedImagesForQueries(imageQueries).then(({ imageUrls: fetchedUrls, imageQueries: alignedQueries }) => {
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === currentSessionId
+                  ? {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === aiMsg.id && m.personaReply
+                          ? {
+                              ...m,
+                              personaReply: {
+                                ...m.personaReply,
+                                imageUrls: fetchedUrls,
+                                imageQueries: alignedQueries
+                              }
+                            }
+                          : m
+                      )
+                    }
+                  : s
+              )
+            );
+          });
+        }
 
         if (autoSpeak) {
           handleSpeakText(aiMsg.text, currentLang);
@@ -3289,18 +3847,26 @@ ${personaInstruction}
       }
     }
 
-    // Cancel existing audio playback
+    // Cancel existing audio playback without triggering spurious error events on src reset
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
     if (currentAudioRef.current) {
-      currentAudioRef.current.pause();
-      currentAudioRef.current.src = "";
+      const prevAudio = currentAudioRef.current;
+      prevAudio.onerror = null;
+      prevAudio.onended = null;
+      prevAudio.onplay = null;
+      prevAudio.pause();
+      prevAudio.removeAttribute("src");
+      try {
+        prevAudio.load();
+      } catch {}
       currentAudioRef.current = null;
     }
 
-    // Check if Google Translate TTS or Piper Neural Model or API route audio
+    // Check if Supertonic 3, Google Translate TTS, or Piper Neural Model or API route audio
     const isPiperOrGoogle =
+      isSupertonic3Voice(voiceToUse) ||
       voiceToUse === "google" ||
       voiceToUse === "google_tts" ||
       voiceToUse?.startsWith("de_") ||
@@ -3335,16 +3901,27 @@ ${personaInstruction}
 
     if (isPiperOrGoogle) {
       const voiceParam = `&voice=${encodeURIComponent(voiceToUse)}`;
-      const ttsApiUrl = `/api/tts?text=${encodeURIComponent(textToSpeak)}&lang=${langShort}${voiceParam}`;
+      const st3Param = isSupertonic3Voice(voiceToUse) ? buildSupertonic3QueryParams() : "";
+      const ttsApiUrl = `/api/tts?text=${encodeURIComponent(textToSpeak)}&lang=${langShort}${voiceParam}${st3Param}`;
 
       const audio = new Audio(ttsApiUrl);
       audio.playbackRate = speechRate;
       currentAudioRef.current = audio;
 
+      audio.onended = () => {
+        if (currentAudioRef.current === audio) {
+          currentAudioRef.current = null;
+        }
+      };
       audio.onerror = (e) => {
+        if (currentAudioRef.current !== audio) return;
+        currentAudioRef.current = null;
         console.error("TTS audio playback failed for chosen voice:", voiceToUse, e);
       };
       audio.play().catch((err) => {
+        if (currentAudioRef.current !== audio) return;
+        if (err && typeof err === "object" && (err as any).name === "AbortError") return;
+        currentAudioRef.current = null;
         console.error("TTS audio play failed for chosen voice:", voiceToUse, err);
       });
       return;
@@ -3527,853 +4104,1282 @@ ${personaInstruction}
   const currentLangObj = LANGUAGES.find((l) => l.code === (activeSession?.targetLanguage || targetLanguage)) || LANGUAGES[0];
 
   return (
-    <div className="flex-1 h-full flex flex-col bg-[#f8fafc] overflow-hidden select-text relative" dir="rtl">
-      {/* Toast Alert Notification for Card Creation */}
+    <div
+      className={`flex-1 h-full w-full flex items-center justify-center p-2 sm:p-4 md:p-5 select-text overflow-hidden relative ${
+        isDarkChat ? activeDarkTheme.surface.outerBg : "bg-gradient-to-b from-[#f4f8ff] via-[#f8fbff] to-[#eef4ff]"
+      }`}
+      dir="rtl"
+      onClick={() => {
+        if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
+        if (isComposerMenuOpen) setIsComposerMenuOpen(false);
+      }}
+    >
+      {/* Toast Alert Notification */}
       {cardToastMessage && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2 text-xs sm:text-sm font-semibold">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[1000001] bg-emerald-600 text-white px-4 py-2 rounded-xl shadow-lg flex items-center gap-2 text-xs font-semibold">
+          <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
           <span>{cardToastMessage}</span>
         </div>
       )}
-      {/* 1. TOP HEADER BAR - CLEAN */}
-      <header className="bg-white border-b border-slate-200 px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 z-10">
-        <div className="flex items-center gap-1.5 shrink-0">
-          {onToggleSidebar && (
-            <button
-              onClick={onToggleSidebar}
-              className="md:hidden p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-              title="القائمة"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          )}
 
-          {/* Active Conversation Title */}
-          <button
-            type="button"
-            onClick={() => setShowSessionsModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 hover:bg-slate-100 text-slate-900 rounded-xl transition-all cursor-pointer group shrink-0 active:scale-95"
-            title="انقر لعرض وإدارة المحادثات المخزنة"
-          >
-            <MessageSquare className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <h2 className="font-bold text-slate-900 text-sm sm:text-base group-hover:text-[#2563EB] transition-colors whitespace-nowrap">
-              {activeSession?.title || "محادثة جديدة"}
-            </h2>
-            <ChevronDown className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] shrink-0 transition-colors" />
-          </button>
-        </div>
-
-        {/* Left Actions: Settings Button */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={() => setShowMobileSettingsMenu(true)}
-            className="p-2 text-slate-700 hover:text-[#2563EB] hover:bg-slate-100 rounded-xl cursor-pointer transition-colors shrink-0"
-            title="إعدادات المحادثة والنماذج والصوت"
-          >
-            <Sliders className="w-5 h-5" />
-          </button>
-        </div>
-      </header>
-
-      {/* Sticky Pinned Exercise Header Bar for Steps & Context Visibility */}
-      {activeSession && (
-        <StickyExerciseHeaderBar session={activeSession} onToggleStep={handleToggleChecklistStep} />
-      )}
-
-      {/* 2. CHAT CANVAS MESSAGES */}
-      <div 
-        ref={chatContainerRef}
-        onScroll={handleChatScroll}
-        className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 select-text"
+      {/* MAIN STUDIO SHELL MATCHING MOCKUP */}
+      <div
+        className={`w-full max-w-6xl h-full max-h-[880px] rounded-2xl sm:rounded-[26px] shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
+          isDarkChat
+            ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} text-[#F3F4F6]`
+            : "bg-white border-[#dbe7fb] text-slate-900"
+        }`}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
+          if (isComposerMenuOpen) setIsComposerMenuOpen(false);
+        }}
       >
-        {/* Load 10 Earlier Messages Button */}
-        {hasMoreMessages && (
-          <div className="flex justify-center py-2 animate-fade-in">
+        {/* 1. MINIMAL FULL-WIDTH TOP HEADER */}
+        <header
+          className={`px-4 sm:px-6 h-14 flex items-center justify-between gap-3 border-b shrink-0 relative ${
+            isDarkChat
+              ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}`
+              : "bg-white border-slate-200/80"
+          }`}
+        >
+          {/* Right (RTL start): Mobile Menu + Persona Avatar/Name + Session Switcher */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            {onToggleSidebar && (
+              <button
+                type="button"
+                onClick={onToggleSidebar}
+                className={`md:hidden w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
+                  isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.06]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+                }`}
+                title="القائمة"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+            )}
+
             <button
-              onClick={handleLoadMoreMessages}
-              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 hover:text-[#2563EB] font-semibold text-xs rounded-full border border-slate-200 hover:border-blue-300 transition-all cursor-pointer flex items-center gap-1.5 active:scale-95"
-              title="تحميل 10 رسائل سابقة"
+              type="button"
+              onClick={() => setShowSimplePersonaModal(true)}
+              className={`flex items-center gap-2.5 min-w-0 rounded-full py-1 px-1.5 -mr-1.5 transition-colors cursor-pointer ${
+                isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-200/50"
+              }`}
+              title="تغيير الشخصية"
             >
-              <ChevronUp className="w-4 h-4 text-[#2563EB]" />
-              <span>عرض 10 رسائل أقدم ({totalMsgsCount - visibleMessagesCount} متبقية)</span>
+              <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-8 h-8 text-sm" />
+              <span className={`font-bold text-[14.5px] sm:text-[15px] truncate max-w-[140px] sm:max-w-[200px] ${
+                isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+              }`}>
+                {activePersona.name.split(" (")[0]}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowSessionsModal(true)}
+              className={`flex items-center gap-1 min-w-0 rounded-xl px-2 py-1 transition-colors cursor-pointer group ${
+                isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-200/50"
+              }`}
+              title="عرض وتبديل المحادثات المخزنة"
+            >
+              <span className={`text-xs sm:text-[13px] font-medium truncate max-w-[160px] sm:max-w-[260px] ${
+                isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"
+              }`}>
+                {activeSession?.chatType === "exercise"
+                  ? (activeSession?.exerciseTitle || activeSession?.title || `تمرين بـ${currentLangObj.label}`)
+                  : `محادثة حرة بـ${currentLangObj.label}`}
+              </span>
+              <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                isDarkChat ? "text-slate-400 group-hover:text-white" : "text-slate-400 group-hover:text-[#004ac6]"
+              }`} />
             </button>
           </div>
-        )}
 
-        {visibleMessages.length === 0 && !loading && (
-          <div className="flex flex-col items-center justify-center h-full min-h-[320px] text-center space-y-4 max-w-md mx-auto my-auto p-6 bg-white rounded-3xl border border-slate-200 shadow-xs animate-fade-in">
-            <div className="w-16 h-16 rounded-2xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center text-3xl">
-              <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-12 h-12 text-2xl" />
-            </div>
-            <div className="space-y-1.5">
-              <h3 className="font-bold text-slate-900 text-base">محادثة جديدة</h3>
-              <p className="text-xs sm:text-sm text-slate-600 font-normal leading-relaxed">
-                أنت الآن تتحدث مع <span className="font-bold text-slate-900">{activePersona.name}</span> ({activePersona.job || "مساعد لغوي"}).
-                <br />
-                اكتب أي نص باللغة <span className="font-semibold text-slate-800">{currentLangObj.label}</span> بالأسفل للتصحيح أو المحادثة.
-              </p>
-            </div>
+          {/* Left (RTL end): New Chat (+) + Overflow Menu (...) */}
+          <div className="flex items-center gap-1 shrink-0 relative">
             <button
               type="button"
               onClick={() => {
                 setSelectedPersonaForNewChat(activePersonaId || personas[0]?.id || "");
                 setShowNewChatModal(true);
               }}
-              className="mt-1 px-5 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95"
+              title="محادثة جديدة"
+              className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+                isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.07]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+              }`}
             >
-              <Plus className="w-4 h-4" />
-              <span>بدء محادثة جديدة</span>
+              <Plus className="w-4.5 h-4.5" />
             </button>
-          </div>
-        )}
 
-        {visibleMessages.map((msg) => {
-          const isUser = msg.sender === "user";
-          const hasAnalysis = !!msg.analysis;
-
-          const msgIdxInAll = allSessionMessages.findIndex((m) => m.id === msg.id);
-          const nextAiMsg = msgIdxInAll >= 0 ? allSessionMessages[msgIdxInAll + 1] : null;
-          const hasValidAiReply = Boolean(
-            nextAiMsg &&
-            nextAiMsg.sender === "ai" &&
-            (nextAiMsg.personaReply || nextAiMsg.chatReply || nextAiMsg.analysis)
-          );
-
-          const isInContextMemory = isUser
-            ? hasValidAiReply
-            : Boolean(msg.personaReply || msg.chatReply || msg.analysis);
-
-          return (
-            <div
-              key={msg.id}
-              className={`flex flex-col ${isUser ? "items-start" : "items-end"} animate-fade-in`}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsHeaderMenuOpen((prev) => !prev);
+                if (isComposerMenuOpen) setIsComposerMenuOpen(false);
+              }}
+              title="المزيد من الخيارات"
+              className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+                isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.07]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+              }`}
             >
-              <div className="flex items-center gap-2 mb-1.5 px-1 flex-wrap">
-                <span className="text-xs font-medium text-slate-500 tabular-nums">{msg.timestamp}</span>
-                <span className="text-xs font-bold text-slate-800">
-                  {isUser ? "أنت" : (msg.aiModelName || getFriendlyModelName(selectedModel))}
-                </span>
+              <MoreHorizontal className="w-4.5 h-4.5" />
+            </button>
 
-                {/* CONTEXT MEMORY STATUS */}
-                {isInContextMemory ? (
-                  <span
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500"
-                    title="مشمولة في سجل ذاكرة الذكاء"
+            {/* Header Overflow Dropdown */}
+            <AnimatePresence>
+              {isHeaderMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                  transition={{ duration: 0.12 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`absolute top-full left-0 mt-1.5 w-60 rounded-2xl border shadow-2xl p-1.5 z-40 space-y-0.5 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
+                      : "bg-white border-slate-200 text-slate-800"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      setShowSessionsModal(true);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
+                    }`}
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-                    <span>في الذاكرة</span>
-                  </span>
-                ) : (
-                  <span
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400"
-                    title="غير مشمولة في سجل الذاكرة"
+                    <span className="flex items-center gap-2.5">
+                      <MessageSquare className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      <span>المحادثات المخزنة</span>
+                    </span>
+                    <span className={`text-[11px] tabular-nums ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>
+                      {sessions.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      setShowSimplePersonaModal(true);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
+                    }`}
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300 inline-block" />
-                    <span>خارج السجل</span>
-                  </span>
-                )}
-              </div>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Users className={`w-3.5 h-3.5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      <span className="truncate">الشخصية ({activePersona.name})</span>
+                    </span>
+                  </button>
 
-              {/* USER MESSAGE BUBBLE */}
-              {isUser && (() => {
-                const correctionData: CorrectorAnalysis | null =
-                  nextAiMsg?.personaReply?.userCorrection ||
-                  nextAiMsg?.analysis ||
-                  null;
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      setShowLangLevelModal(true);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Languages className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      <span>اللغة والمستوى</span>
+                    </span>
+                    <span className={`text-[11px] ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>
+                      {currentLangObj.label} • {targetLevel}
+                    </span>
+                  </button>
 
-                const hasCorrectionContent =
-                  correctionData &&
-                  (correctionData.correctedText || correctionData.explanationAr || correctionData.nativeVersion || correctionData.score !== undefined);
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      setShowMobileSettingsMenu(true);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
+                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
+                    }`}
+                  >
+                    <Sliders className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                    <span>الإعدادات والنماذج</span>
+                  </button>
 
-                return (
-                  <div className="flex flex-col items-start gap-2 max-w-[88%] sm:max-w-[75%]">
-                    {/* Message Bubble */}
-                    <div 
-                      className={`w-full ${
-                        msg.sendMode === "correct"
-                          ? "bg-emerald-700"
-                          : "bg-[#2563EB]"
-                      } text-white p-4 rounded-3xl rounded-tr-xs shadow-xs text-[15px] font-normal leading-[1.7] whitespace-pre-wrap ${
-                        activeSession?.targetLanguage === "Arabic" ? "text-right" : "text-left"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleChatTheme();
+                      setIsHeaderMenuOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
+                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
+                    }`}
+                  >
+                    {isDarkChat ? (
+                      <Sun className={`w-3.5 h-3.5 ${activeDarkTheme.buttonAccent.accentTextClass}`} />
+                    ) : (
+                      <Moon className="w-3.5 h-3.5 text-[#004ac6]" />
+                    )}
+                    <span>{isDarkChat ? "الوضع النهاري" : "الوضع الداكن"}</span>
+                  </button>
+
+                  {activeSession && allSessionMessages.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderMenuOpen(false);
+                        setSessions((prev) =>
+                          prev.map((s) => (s.id === activeSession.id ? { ...s, messages: [] } : s))
+                        );
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
+                        isDarkChat ? "text-rose-400 hover:bg-rose-500/10" : "text-rose-600 hover:bg-rose-50"
                       }`}
-                      dir={activeSession?.targetLanguage === "Arabic" ? "rtl" : "ltr"}
                     >
-                      <div className="flex items-center justify-between gap-1.5 mb-1.5 text-xs font-medium text-white/90">
-                        <div className="flex items-center gap-1.5">
-                          {msg.sendMode === "persona" ? (
-                            (() => {
-                              const matchedPersonaForMsg = [...(activeSession?.exercisePersonas || []), ...personas].find(
-                                (p) =>
-                                  (msg.personaReply?.personaId && p.id === msg.personaReply.personaId) ||
-                                  (msg.personaReply?.personaName && p.name.trim().toLowerCase() === msg.personaReply.personaName.trim().toLowerCase())
-                              );
-                              const pName = matchedPersonaForMsg?.name || msg.personaReply?.personaName || activePersona.name;
-                              const pAvatar = matchedPersonaForMsg?.avatar || msg.personaReply?.personaAvatar || activePersona.avatar || "🧑‍🏫";
-                              return (
-                                <span className="flex items-center gap-1.5 text-white/90">
-                                  <UserCheck className="w-3.5 h-3.5 text-white/80" />
-                                  <span>موجه إلى {pName}</span>
-                                  <PersonaAvatarDisplay avatar={pAvatar} name={pName} sizeClass="w-3.5 h-3.5 text-[10px]" />
-                                </span>
-                              );
-                            })()
-                          ) : msg.sendMode === "correct" ? (
-                            <span className="flex items-center gap-1 text-white/90">
-                              <CheckCheck className="w-3.5 h-3.5" /> طلب تصحيح
-                            </span>
-                          ) : (
-                            <span className="flex items-center gap-1 text-white/90">
-                              <MessageSquare className="w-3.5 h-3.5" /> سؤال واستفسار
-                            </span>
-                          )}
-                        </div>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>مسح المحادثة</span>
+                    </button>
+                  )}
 
-                        {!isInContextMemory && !loading && (
-                          <span 
-                            className="bg-rose-900/70 text-rose-100 p-1 rounded-full border border-rose-300/40 inline-flex items-center justify-center"
-                            title="تعذر الحصول على رد"
-                          >
-                            <AlertCircle className="w-3.5 h-3.5 text-rose-200" />
-                          </span>
-                        )}
-                      </div>
-                      {msg.text}
+                  {onBackToLibrary && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderMenuOpen(false);
+                        onBackToLibrary();
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
+                        isDarkChat ? "hover:bg-white/[0.06] text-slate-300" : "hover:bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>العودة للمكتبة</span>
+                    </button>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </header>
+
+        {/* 2. SPLIT WORKSPACE BODY: CHAT COLUMN (RIGHT IN RTL) + RESPONSE PHOTOS PANEL (LEFT IN RTL) */}
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+          {/* MAIN CHAT COLUMN */}
+          <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+            {/* Pinned Active Exercise Card (Only when in Exercise Mode) */}
+            {activeSession && (
+              <StickyExerciseHeaderBar
+                session={activeSession}
+                onToggleStep={handleToggleChecklistStep}
+                isDark={isDarkChat}
+                darkTheme={activeDarkTheme}
+              />
+            )}
+
+            {/* CHAT MESSAGES BODY */}
+            <div
+              ref={chatContainerRef}
+              onScroll={handleChatScroll}
+              className={`flex-1 overflow-y-auto px-4 sm:px-8 py-5 select-text ${
+                isDarkChat ? activeDarkTheme.surface.shellBg : "bg-white"
+              }`}
+            >
+              {visibleMessages.length === 0 && !loading ? (
+                <div className="min-h-full flex flex-col items-center justify-center py-8 text-center">
+                  <div className="max-w-sm space-y-3 flex flex-col items-center">
+                    <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-14 h-14 text-2xl" />
+                    <div className="space-y-1">
+                      <p className={`text-[15px] font-semibold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                        تحدث مع {activePersona.name.split(" (")[0]} بـ{currentLangObj.label}
+                      </p>
+                      <p className={`text-xs ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                        اكتب رسالتك في الأسفل للبدء فوراً
+                      </p>
                     </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-5 py-1">
+                  {/* Load 10 Earlier Messages Button */}
+                  {hasMoreMessages && (
+                    <div className="flex justify-center pb-1">
+                      <button
+                        type="button"
+                        onClick={handleLoadMoreMessages}
+                        className={`px-3.5 py-1.5 font-medium text-xs rounded-full border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                          isDarkChat
+                            ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} text-slate-300 ${activeDarkTheme.surface.cardBorder}`
+                            : "bg-[#f8fbff] hover:bg-[#eef4ff] text-slate-600 border-[#dce8fb]"
+                        }`}
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                        <span>عرض 10 رسائل أقدم ({totalMsgsCount - visibleMessagesCount} متبقية)</span>
+                      </button>
+                    </div>
+                  )}
 
-                    {/* Correction Button Pill (Labeled & Readable) */}
-                    {hasCorrectionContent && (() => {
-                      const score = correctionData.score;
-                      const isHigh = score !== undefined ? score >= 85 : !correctionData.hasErrors;
-                      const isMedium = score !== undefined ? score >= 65 && score < 85 : false;
+                  {visibleMessages.map((msg) => {
+                    const isUser = msg.sender === "user";
+                    const hasAnalysis = !!msg.analysis;
 
-                      const btnBgClass = isHigh
-                        ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200"
-                        : isMedium
-                        ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200"
-                        : "bg-rose-50 hover:bg-rose-100 text-rose-900 border-rose-200";
+                    const msgIdxInAll = allSessionMessages.findIndex((m) => m.id === msg.id);
+                    const nextAiMsg = msgIdxInAll >= 0 ? allSessionMessages[msgIdxInAll + 1] : null;
+                    const hasValidAiReply = Boolean(
+                      nextAiMsg &&
+                      nextAiMsg.sender === "ai" &&
+                      (nextAiMsg.personaReply || nextAiMsg.chatReply || nextAiMsg.analysis)
+                    );
 
-                      const iconColorClass = isHigh
-                        ? "text-emerald-600"
-                        : isMedium
-                        ? "text-amber-600"
-                        : "text-rose-600";
+                    const isInContextMemory = isUser
+                      ? hasValidAiReply
+                      : Boolean(msg.personaReply || msg.chatReply || msg.analysis);
 
-                      const scoreBadgeBg = isHigh
-                        ? "bg-emerald-600"
-                        : isMedium
-                        ? "bg-amber-500"
-                        : "bg-rose-500";
+                    if (isUser) {
+                      const correctionData: CorrectorAnalysis | null =
+                        nextAiMsg?.personaReply?.userCorrection ||
+                        nextAiMsg?.analysis ||
+                        null;
+
+                      const hasCorrectionContent =
+                        correctionData &&
+                        (correctionData.correctedText || correctionData.explanationAr || correctionData.nativeVersion || correctionData.score !== undefined);
 
                       return (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setActiveCorrectionModalData({
-                              corr: correctionData,
-                              msgId: msg.id,
-                              userText: msg.text,
-                              targetLanguage: activeSession?.targetLanguage || targetLanguage
-                            })
-                          }
-                          className={`inline-flex items-center gap-2 px-3 py-1.5 ${btnBgClass} border rounded-xl text-xs font-semibold cursor-pointer transition-all active:scale-95`}
-                          title="عرض تقرير تحليل وتصحيح هذه الجملة"
-                        >
-                          <Sparkles className={`w-3.5 h-3.5 ${iconColorClass} shrink-0`} />
-                          <span>عرض التصحيح</span>
-                          {score !== undefined && (
-                            <span className={`px-1.5 py-0.5 rounded-full text-[11px] text-white font-bold tabular-nums ${scoreBadgeBg}`}>
-                              {score}%
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })()}
-
-                    {/* ORPHANED FAILED MESSAGE ACTION BUTTONS */}
-                    {!isInContextMemory && !loading && (
-                      <div className="flex items-center gap-2 pt-1 animate-fade-in">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const textToResend = msg.text;
-                            const targetSendMode = msg.sendMode || "persona";
-                            handleSendMessage(targetSendMode, textToResend, undefined, msg.id);
-                          }}
-                          className="p-2 bg-[#2563EB] hover:bg-blue-700 text-white rounded-xl transition-all cursor-pointer active:scale-95 flex items-center justify-center"
-                          title="إعادة الإرسال الآن"
-                        >
-                          <RotateCw className="w-4 h-4" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setInputText(msg.text);
-                            setEditingMessageId(msg.id);
-                            textareaRef.current?.focus();
-                          }}
-                          className="p-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95"
-                          title="تعديل الرسالة وإعادة إرسالها"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSessions((prev) =>
-                              prev.map((s) => {
-                                if (s.id !== activeSessionId) return s;
-                                const idx = s.messages.findIndex((m) => m.id === msg.id);
-                                const filtered = s.messages.filter((m, i) => {
-                                  if (m.id === msg.id) return false;
-                                  if (idx >= 0 && i === idx + 1 && m.id.startsWith("msg-error-")) return false;
-                                  return true;
-                                });
-                                return { ...s, messages: filtered };
-                              })
-                            );
-                          }}
-                          className="p-2 bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95"
-                          title="حذف الرسالة المعلقة"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {/* AI MESSAGE CARD */}
-              {!isUser && (
-                <div dir="auto" className="w-full max-w-2xl bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-4 text-start">
-                  {/* If Persona Reply */}
-                  {msg.personaReply && (
-                    <PersonaMessageCard
-                      msg={msg}
-                      personas={[...(activeSession?.exercisePersonas || []), ...personas]}
-                      onSpeak={handleSpeakText}
-                      onCopy={handleCopyText}
-                      isCopied={copiedId === msg.id}
-                      onSaveFlashcards={handleCreateFlashcardsFromAnalysis}
-                      autoSlideInterval={autoSlideInterval}
-                      onCreateCard={handleMakeCardFromQuotedText}
-                    />
-                  )}
-
-                  {/* If Chat Reply */}
-                  {msg.chatReply && (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                        <span className="text-sm font-bold text-[#2563EB] flex items-center gap-1.5">
-                          <MessageSquare className="w-4 h-4 text-[#2563EB]" />
-                          {msg.chatReply.title || "رد وتوضيح المساعد"}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => handleSpeakText(msg.chatReply!.replyText, msg.targetLanguage)}
-                            className="p-1.5 hover:bg-slate-100 text-slate-600 rounded-lg transition-colors cursor-pointer"
-                            title="نطق الإجابة"
-                          >
-                            <Volume2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleCopyText(msg.chatReply!.replyText, msg.id)}
-                            className="p-1.5 hover:bg-slate-100 text-slate-600 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-semibold"
-                            title="نسخ النص"
-                          >
-                            {copiedId === msg.id ? (
-                              <>
-                                <Check className="w-4 h-4 text-emerald-600" />
-                                <span className="hidden sm:inline">تم النسخ</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-4 h-4" />
-                                <span className="hidden sm:inline">نسخ</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                      <div dir="auto" className="text-slate-800 font-normal text-[15px] sm:text-base leading-[1.75] text-start">
-                        <FormattedText text={msg.chatReply.replyText} onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)} onCopy={(t) => handleCopyText(t, msg.id)} onCreateCard={handleMakeCardFromQuotedText} onOpenChat={handleOpenSentenceChat} />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* If simple message without analysis, chatReply, or personaReply */}
-                  {!hasAnalysis && !msg.chatReply && !msg.personaReply && (
-                    <div dir="auto" className="text-slate-800 text-[15px] sm:text-base leading-[1.75] font-normal text-start">
-                      <FormattedText text={msg.text} onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)} onCopy={(t) => handleCopyText(t, msg.id)} onCreateCard={handleMakeCardFromQuotedText} onOpenChat={handleOpenSentenceChat} />
-                    </div>
-                  )}
-
-                  {/* RICH ANALYSIS BREAKDOWN CARD (FLATTENED HIERARCHY) */}
-                  {hasAnalysis && msg.analysis && (
-                    <div className="space-y-4">
-                      {/* Top Header Score Badge & Actions */}
-                      <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
-                        <div className="flex items-center gap-3">
+                        <div key={msg.id} className="flex flex-col items-start gap-1">
                           <div
-                            className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-base text-white tabular-nums ${
-                              msg.analysis.score >= 85
-                                ? "bg-emerald-600"
-                                : msg.analysis.score >= 65
-                                ? "bg-amber-500"
-                                : "bg-rose-500"
+                            dir={activeSession?.targetLanguage === "Arabic" ? "rtl" : "auto"}
+                            className={`max-w-[84%] sm:max-w-[72%] px-4 py-1.5 rounded-[20px] text-[14px] sm:text-[14.5px] leading-relaxed font-medium whitespace-pre-wrap ${
+                              activeSession?.targetLanguage === "Arabic" ? "text-right" : "text-start"
+                            } ${
+                              isDarkChat
+                                ? activeDarkTheme.userBubble.bubbleClass
+                                : "bg-[#eef4ff] text-slate-900"
                             }`}
                           >
-                            {msg.analysis.score}
+                            {msg.text}
                           </div>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-slate-900 text-base">
-                                {msg.analysis.gradeLabel}
-                              </span>
-                              <Award className="w-4 h-4 text-amber-500" />
-                            </div>
-                            <p className="text-xs text-slate-500 font-normal">
-                              تقييم التعبير باللغة {currentLangObj.label}
-                            </p>
-                          </div>
-                        </div>
 
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => handleSpeakText(msg.analysis!.correctedText, msg.targetLanguage)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer"
-                            title="استماع للنص المصحح"
-                          >
-                            <Volume2 className="w-4 h-4 text-[#2563EB]" />
-                            <span className="hidden sm:inline">نطق النص</span>
-                          </button>
+                          {/* Colored Score Only Indicator (Click to open details) */}
+                          {hasCorrectionContent && (() => {
+                            const rawScore = correctionData?.score;
+                            const displayScore =
+                              typeof rawScore === "number" && !Number.isNaN(rawScore)
+                                ? Math.max(0, Math.min(100, Math.round(rawScore)))
+                                : correctionData?.hasErrors
+                                ? 70
+                                : 100;
+                            const scoreColorClass =
+                              displayScore >= 85
+                                ? isDarkChat
+                                  ? "bg-emerald-500/20 text-emerald-400"
+                                  : "bg-emerald-100 text-emerald-700"
+                                : displayScore >= 65
+                                ? isDarkChat
+                                  ? "bg-amber-500/20 text-amber-400"
+                                  : "bg-amber-100 text-amber-700"
+                                : isDarkChat
+                                ? "bg-rose-500/20 text-rose-400"
+                                : "bg-rose-100 text-rose-700";
 
-                          <button
-                            onClick={() => handleOpenSentenceChat(msg.analysis!.correctedText || msg.text, msg.analysis?.explanationAr || msg.analysis?.grammarSummaryAr)}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-blue-700 text-white font-semibold text-xs rounded-xl transition-all active:scale-95 cursor-pointer"
-                            title="مناقشة هذه الجملة بالتفصيل"
-                          >
-                            <MessageSquare className="w-4 h-4 text-white/90" />
-                            <span>شات للجملة</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Clean Corrected Text */}
-                      <div className="p-4 bg-emerald-50/50 border border-emerald-200/80 rounded-2xl space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                            <CheckCheck className="w-4 h-4 text-emerald-600" />
-                            التصحيح النهائي:
-                          </span>
-                          <button
-                            onClick={() => handleCopyText(msg.analysis!.correctedText, msg.id)}
-                            className="p-1 hover:bg-emerald-100 text-emerald-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-semibold"
-                            title="نسخ النص المصحح"
-                          >
-                            {copiedId === msg.id ? (
-                              <>
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                <span className="hidden sm:inline">تم النسخ</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5" />
-                                <span className="hidden sm:inline">نسخ</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <p 
-                          className={`text-slate-900 font-medium text-base leading-[1.75] whitespace-pre-wrap ${
-                            msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
-                          }`}
-                          dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
-                          style={{ wordBreak: "break-word" }}
-                        >
-                          {msg.analysis.correctedText}
-                        </p>
-                      </div>
-
-                      {/* Corrections List Breakdown */}
-                      {msg.analysis.hasErrors && msg.analysis.corrections.length > 0 ? (
-                        <div className="space-y-2">
-                          <h4 className="text-xs font-bold text-slate-700 flex items-center gap-1.5 pr-1">
-                            <AlertCircle className="w-4 h-4 text-rose-500" />
-                            تفاصيل التصحيح ({msg.analysis.corrections.length}):
-                          </h4>
-
-                          <div className="space-y-2">
-                            {msg.analysis.corrections.map((corr, idx) => (
-                              <div
-                                key={idx}
-                                className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2 text-xs"
+                            return (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setActiveCorrectionModalData({
+                                    corr: correctionData,
+                                    msgId: msg.id,
+                                    userText: msg.text,
+                                    targetLanguage: activeSession?.targetLanguage || targetLanguage
+                                  })
+                                }
+                                className={`inline-flex items-center justify-center px-2 py-0.5 rounded-lg text-[11px] font-bold tabular-nums cursor-pointer transition-opacity hover:opacity-85 ${scoreColorClass}`}
+                                title="عرض التصحيح"
                               >
-                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                  <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
-                                    <span className={`line-through text-rose-700 font-medium bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200/60 ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}>
-                                      {corr.originalSegment}
-                                    </span>
-                                    <span className="text-slate-400 font-bold">➔</span>
-                                    <span className={`text-emerald-800 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60 ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}>
-                                      {corr.correctedSegment}
-                                    </span>
-                                  </div>
+                                {displayScore}
+                              </button>
+                            );
+                          })()}
 
-                                  <span className="text-xs font-medium bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
-                                    {corr.type === "grammar"
-                                      ? "قواعد"
-                                      : corr.type === "spelling"
-                                      ? "إملاء"
-                                      : corr.type === "vocabulary"
-                                      ? "مفردات"
-                                      : "أسلوب"}
+                          {/* Failed / Unanswered Message Actions */}
+                          {!isInContextMemory && !loading && (
+                            <div className="flex items-center gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const textToResend = msg.text;
+                                  const targetSendMode = msg.sendMode || "persona";
+                                  handleSendMessage(targetSendMode, textToResend, undefined, msg.id);
+                                }}
+                                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                                  isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                                }`}
+                                title="إعادة الإرسال الآن"
+                              >
+                                <RotateCw className="w-3 h-3" />
+                                <span>إعادة إرسال</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInputText(msg.text);
+                                  setEditingMessageId(msg.id);
+                                  textareaRef.current?.focus();
+                                }}
+                                className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+                                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                                }`}
+                                title="تعديل"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSessions((prev) =>
+                                    prev.map((s) => {
+                                      if (s.id !== activeSessionId) return s;
+                                      const idx = s.messages.findIndex((m) => m.id === msg.id);
+                                      const filtered = s.messages.filter((m, i) => {
+                                        if (m.id === msg.id) return false;
+                                        if (idx >= 0 && i === idx + 1 && m.id.startsWith("msg-error-")) return false;
+                                        return true;
+                                      });
+                                      return { ...s, messages: filtered };
+                                    })
+                                  );
+                                }}
+                                className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+                                  isDarkChat ? "text-rose-400 hover:bg-rose-500/10" : "text-rose-600 hover:bg-rose-50"
+                                }`}
+                                title="حذف"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    const isErrorMsg = Boolean(
+                      msg.id.startsWith("msg-error-") ||
+                      msg.text.startsWith("⚠️")
+                    );
+
+                    // 1) Persona Reply -> Unboxed Direct Canvas Layout matching Mockup
+                    if (msg.personaReply) {
+                      return (
+                        <div key={msg.id} className="w-full py-0.5">
+                          <PersonaMessageCard
+                            msg={msg}
+                            personas={[...(activeSession?.exercisePersonas || []), ...personas]}
+                            onSpeak={handleSpeakText}
+                            onCopy={handleCopyText}
+                            isCopied={copiedId === msg.id}
+                            onSaveFlashcards={handleCreateFlashcardsFromAnalysis}
+                            autoSlideInterval={autoSlideInterval}
+                            onCreateCard={handleMakeCardFromQuotedText}
+                            onOpenChat={handleOpenSentenceChat}
+                            isDark={isDarkChat}
+                            darkTheme={activeDarkTheme}
+                            showSpeakerLabel={
+                              activeSession?.chatType === "exercise" &&
+                              (activeSession?.exercisePersonas?.length || 0) > 1
+                            }
+                            isMediaSelected={activeMediaMessage?.id === msg.id}
+                            isMediaOpen={isMediaPanelOpen}
+                            onSelectMedia={handleToggleSelectMedia}
+                            isLatestPersonaMsg={msg.id === latestPersonaMsgId}
+                          />
+                        </div>
+                      );
+                    }
+
+                    // 2) Chat Q&A Reply -> Clean Unboxed Editorial Canvas
+                    if (msg.chatReply) {
+                      return (
+                        <div key={msg.id} dir="auto" className="w-full space-y-2 text-start py-0.5">
+                          {msg.chatReply.title && (
+                            <div className={`text-sm font-bold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                              {msg.chatReply.title}
+                            </div>
+                          )}
+
+                          <div className={`text-[15px] leading-[1.75] ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-800"}`}>
+                            <FormattedText
+                              text={msg.chatReply.replyText}
+                              isDark={isDarkChat}
+                              darkTheme={activeDarkTheme}
+                              onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                              onCopy={(t) => handleCopyText(t, msg.id)}
+                              onCreateCard={handleMakeCardFromQuotedText}
+                              onOpenChat={handleOpenSentenceChat}
+                            />
+                          </div>
+
+                          <div dir="ltr" className="flex items-center gap-3 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSpeakText(msg.chatReply!.replyText, msg.targetLanguage)}
+                              className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-100"
+                              }`}
+                              title="نطق الإجابة"
+                            >
+                              <Volume2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyText(msg.chatReply!.replyText, msg.id)}
+                              className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-100"
+                              }`}
+                              title="نسخ النص"
+                            >
+                              {copiedId === msg.id ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    // 3) Error or Structured Analysis Report
+                    return (
+                      <div
+                        key={msg.id}
+                        dir="auto"
+                        className={`w-full rounded-2xl border px-4 sm:px-6 py-4 sm:py-5 space-y-3.5 text-start ${
+                          isErrorMsg
+                            ? isDarkChat
+                              ? "bg-rose-950/25 border-rose-500/35 text-rose-100"
+                              : "bg-rose-50/80 border-rose-200 text-rose-950"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                              : "bg-gradient-to-b from-white to-[#fafcff] border-[#e3ecfa] shadow-[0_1px_4px_rgba(0,74,198,0.03)] text-slate-800"
+                        }`}
+                      >
+                        {!hasAnalysis && (
+                          <FormattedText
+                            text={msg.text}
+                            isDark={isDarkChat}
+                            darkTheme={activeDarkTheme}
+                            onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                            onCopy={(t) => handleCopyText(t, msg.id)}
+                            onCreateCard={handleMakeCardFromQuotedText}
+                            onOpenChat={handleOpenSentenceChat}
+                          />
+                        )}
+
+                        {hasAnalysis && msg.analysis && (
+                          <div className="space-y-4">
+                            <div
+                              className={`flex items-center justify-between pb-3 border-b flex-wrap gap-2 ${
+                                isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <span
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm text-white tabular-nums ${
+                                    msg.analysis.score >= 85
+                                      ? "bg-emerald-600"
+                                      : msg.analysis.score >= 65
+                                      ? "bg-amber-500"
+                                      : "bg-rose-500"
+                                  }`}
+                                >
+                                  {msg.analysis.score}
+                                </span>
+                                <div>
+                                  <span className={`font-bold text-sm sm:text-base block ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                                    {msg.analysis.gradeLabel}
+                                  </span>
+                                  <span className={`text-[11.5px] ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                                    تصحيح {currentLangObj.label}
                                   </span>
                                 </div>
+                              </div>
 
-                                {corr.reasonAr && (
-                                  <div className="border-t border-slate-200/80 pt-2 text-slate-700 font-normal leading-[1.7] text-xs sm:text-sm">
-                                    <FormattedText text={corr.reasonAr} onCreateCard={handleMakeCardFromQuotedText} />
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSpeakText(msg.analysis!.correctedText, msg.targetLanguage)}
+                                  className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+                                    isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.06]" : "text-slate-600 hover:text-[#004ac6] hover:bg-slate-100"
+                                  }`}
+                                  title="استماع للنص المصحح"
+                                >
+                                  <Volume2 className="w-4 h-4" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyText(msg.analysis!.correctedText, msg.id)}
+                                  className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+                                    isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.06]" : "text-slate-600 hover:text-[#004ac6] hover:bg-slate-100"
+                                  }`}
+                                  title="نسخ التصحيح"
+                                >
+                                  {copiedId === msg.id ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleOpenSentenceChat(
+                                      msg.analysis!.correctedText || msg.text,
+                                      msg.analysis?.explanationAr || msg.analysis?.grammarSummaryAr
+                                    )
+                                  }
+                                  className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                    isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                                  }`}
+                                  title="مناقشة هذه الجملة مع المساعد اللغوي"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
+                                  <span>شات للجملة</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div
+                              className={`p-3.5 rounded-xl border space-y-1 ${
+                                isDarkChat
+                                  ? "bg-emerald-500/[0.07] border-emerald-500/25"
+                                  : "bg-emerald-50/60 border-emerald-200/80"
+                              }`}
+                            >
+                              <span className={`text-[11.5px] font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
+                                <CheckCheck className="w-3.5 h-3.5" />
+                                <span>الصياغة الصحيحة</span>
+                              </span>
+                              <p
+                                className={`font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
+                                  msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
+                                } ${isDarkChat ? "text-white" : "text-slate-900"}`}
+                                dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                                style={{ wordBreak: "break-word" }}
+                              >
+                                {msg.analysis.correctedText}
+                              </p>
+                            </div>
+
+                            {msg.analysis.hasErrors && msg.analysis.corrections.length > 0 ? (
+                              <div className="space-y-2.5">
+                                <h4 className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-slate-800"}`}>
+                                  <span>تفاصيل التصحيح ({msg.analysis.corrections.length})</span>
+                                </h4>
+
+                                <div className={`divide-y ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "divide-slate-100"}`}>
+                                  {msg.analysis.corrections.map((corr, idx) => (
+                                    <div key={idx} className="py-2.5 first:pt-1 last:pb-0 space-y-1.5 text-xs">
+                                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                                        <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
+                                          <span className={`line-through font-medium ${isDarkChat ? "text-rose-400" : "text-rose-600"}`}>
+                                            {corr.originalSegment}
+                                          </span>
+                                          <span className={isDarkChat ? "text-slate-500" : "text-slate-400"}>➔</span>
+                                          <span className={`font-semibold ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
+                                            {corr.correctedSegment}
+                                          </span>
+                                        </div>
+
+                                        <span className={`text-[11px] font-medium ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                                          {corr.type === "grammar"
+                                            ? "قواعد"
+                                            : corr.type === "spelling"
+                                            ? "إملاء"
+                                            : corr.type === "vocabulary"
+                                            ? "مفردات"
+                                            : "أسلوب"}
+                                        </span>
+                                      </div>
+
+                                      {corr.reasonAr && (
+                                        <div className="text-xs sm:text-[13px] leading-relaxed">
+                                          <FormattedText
+                                            text={corr.reasonAr}
+                                            isDark={isDarkChat}
+                                            darkTheme={activeDarkTheme}
+                                            onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                                            onCopy={(t) => handleCopyText(t, msg.id)}
+                                            onCreateCard={handleMakeCardFromQuotedText}
+                                            onOpenChat={handleOpenSentenceChat}
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className={`text-xs font-medium flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
+                                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                <span>رسالتك سليمة لغوياً وخالية من الأخطاء.</span>
+                              </div>
+                            )}
+
+                            {msg.analysis.nativeVersion && (
+                              <div className={`pt-3 border-t space-y-1 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                                <span className={`text-xs font-bold block ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-[#004ac6]"}`}>
+                                  صياغة المتحدث الأصلي
+                                </span>
+                                <p
+                                  className={`font-medium text-[14.5px] leading-[1.7] whitespace-pre-wrap ${
+                                    msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
+                                  } ${isDarkChat ? "text-white" : "text-slate-900"}`}
+                                  dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                                >
+                                  {msg.analysis.nativeVersion}
+                                </p>
+                              </div>
+                            )}
+
+                            {msg.analysis.improvedExpressionText && (
+                              <div className={`pt-3 border-t space-y-1.5 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className={`text-xs font-bold ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-[#004ac6]"}`}>
+                                    تحسين التعبير
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSpeakText(msg.analysis!.improvedExpressionText!, msg.targetLanguage)}
+                                      className={`p-1 rounded-lg transition-colors cursor-pointer ${isDarkChat ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"}`}
+                                      title="نطق"
+                                    >
+                                      <Volume2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyText(msg.analysis!.improvedExpressionText!, `${msg.id}-improved`)}
+                                      className={`p-1 rounded-lg transition-colors cursor-pointer ${isDarkChat ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"}`}
+                                      title="نسخ"
+                                    >
+                                      {copiedId === `${msg.id}-improved` ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenSentenceChat(msg.analysis!.improvedExpressionText!, msg.analysis?.improvedExpressionExplanationAr)}
+                                      className={`p-1 rounded-lg transition-colors cursor-pointer ${isDarkChat ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"}`}
+                                      title="شات للجملة"
+                                    >
+                                      <MessageSquare className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <p
+                                  className={`font-semibold text-[14.5px] leading-[1.7] whitespace-pre-wrap ${
+                                    msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
+                                  } ${isDarkChat ? "text-white" : "text-slate-900"}`}
+                                  dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                                >
+                                  {msg.analysis.improvedExpressionText}
+                                </p>
+
+                                {msg.analysis.improvedExpressionExplanationAr && (
+                                  <FormattedText
+                                    text={msg.analysis.improvedExpressionExplanationAr}
+                                    className="text-xs sm:text-[13px]"
+                                    isDark={isDarkChat}
+                                    darkTheme={activeDarkTheme}
+                                    onCreateCard={handleMakeCardFromQuotedText}
+                                    onOpenChat={handleOpenSentenceChat}
+                                  />
+                                )}
+                              </div>
+                            )}
+
+                            {(msg.analysis.positiveFeedbackAr || msg.analysis.grammarSummaryAr) && (
+                              <div className={`pt-3 border-t grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                                {msg.analysis.positiveFeedbackAr && (
+                                  <div>
+                                    <span className={`font-bold block mb-1 ${isDarkChat ? activeDarkTheme.headingBold.h2AndBoldClass : "text-slate-900"}`}>
+                                      نقاط القوة
+                                    </span>
+                                    <FormattedText
+                                      text={msg.analysis.positiveFeedbackAr}
+                                      className="text-xs"
+                                      isDark={isDarkChat}
+                                      darkTheme={activeDarkTheme}
+                                      onCreateCard={handleMakeCardFromQuotedText}
+                                    />
+                                  </div>
+                                )}
+
+                                {msg.analysis.grammarSummaryAr && (
+                                  <div>
+                                    <span className={`font-bold block mb-1 ${isDarkChat ? activeDarkTheme.headingBold.h2AndBoldClass : "text-slate-900"}`}>
+                                      قاعدة هامة
+                                    </span>
+                                    <FormattedText
+                                      text={msg.analysis.grammarSummaryAr}
+                                      className="text-xs"
+                                      isDark={isDarkChat}
+                                      darkTheme={activeDarkTheme}
+                                      onCreateCard={handleMakeCardFromQuotedText}
+                                    />
                                   </div>
                                 )}
                               </div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-2xl text-xs font-semibold text-emerald-900 flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <span>ممتاز جداً! لم يتم العثور على أخطاء إملائية أو نحوية في تعبيرك.</span>
-                        </div>
-                      )}
+                            )}
 
-                      {/* Native Speaker Version */}
-                      {msg.analysis.nativeVersion && (
-                        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-1">
-                          <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                            <Lightbulb className="w-4 h-4 text-amber-500" />
-                            صياغة المتحدث الأصلي:
-                          </span>
-                          <p 
-                            className={`text-slate-900 font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
-                              msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
-                            }`}
-                            dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
-                          >
-                            {msg.analysis.nativeVersion}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Improved Expression Section */}
-                      {msg.analysis.improvedExpressionText && (
-                        <div className="p-4 bg-blue-50/40 border border-blue-200 rounded-2xl space-y-2">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                              <Sparkles className="w-4 h-4 text-[#2563EB]" />
-                              تحسين التعبير والصياغة:
-                            </span>
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() => handleSpeakText(msg.analysis!.improvedExpressionText!, msg.targetLanguage)}
-                                className="p-1.5 hover:bg-blue-100/70 text-slate-700 rounded-lg transition-colors cursor-pointer"
-                                title="نطق التعبير المحسن"
-                              >
-                                <Volume2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleCopyText(msg.analysis!.improvedExpressionText!, `${msg.id}-improved`)}
-                                className="p-1.5 hover:bg-blue-100/70 text-slate-700 rounded-lg transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1"
-                                title="نسخ التعبير المحسن"
-                              >
-                                {copiedId === `${msg.id}-improved` ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                    <span className="hidden sm:inline">تم النسخ</span>
-                                  </>
+                            {onImportCards && (
+                              <div className={`pt-2.5 border-t flex items-center justify-between flex-wrap gap-2 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                                {importedSessionId === msg.id ? (
+                                  <span className="text-xs font-semibold text-emerald-500 flex items-center gap-1.5">
+                                    <CheckCircle2 className="w-4 h-4" />
+                                    تمت إضافة البطاقات بنجاح
+                                  </span>
+                                ) : showFolderPickerForMsg === msg.id ? (
+                                  <div className="flex items-center gap-2 w-full flex-wrap">
+                                    <select
+                                      value={selectedTargetFolderId}
+                                      onChange={(e) => setSelectedTargetFolderId(e.target.value)}
+                                      className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none ${
+                                        isDarkChat
+                                          ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
+                                          : "bg-slate-50 text-slate-800 border-slate-200"
+                                      }`}
+                                    >
+                                      <option value="">المجلد الرئيسي (المكتبة)</option>
+                                      {folders.map((f) => (
+                                        <option key={f.id} value={f.id}>
+                                          {f.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!)}
+                                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+                                    >
+                                      حفظ الآن
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowFolderPickerForMsg(null)}
+                                      className={`px-2 py-1.5 text-xs font-medium cursor-pointer ${isDarkChat ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-slate-800"}`}
+                                    >
+                                      إلغاء
+                                    </button>
+                                  </div>
                                 ) : (
-                                  <>
-                                    <Copy className="w-3.5 h-3.5" />
-                                    <span className="hidden sm:inline">نسخ</span>
-                                  </>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (folders.length > 0) {
+                                        setShowFolderPickerForMsg(msg.id);
+                                      } else {
+                                        handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!);
+                                      }
+                                    }}
+                                    className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+                                      isDarkChat
+                                        ? `${activeDarkTheme.surface.shellBg} hover:bg-white/[0.06] ${activeDarkTheme.surface.cardBorder} text-slate-200`
+                                        : "bg-slate-50 hover:bg-[#eef4ff] border-slate-200 text-slate-700"
+                                    }`}
+                                  >
+                                    <BookOpen className="w-3.5 h-3.5" />
+                                    <span>حفظ الأخطاء كبطاقات</span>
+                                  </button>
                                 )}
-                              </button>
-                              <button
-                                onClick={() => handleOpenSentenceChat(msg.analysis!.improvedExpressionText!, msg.analysis?.improvedExpressionExplanationAr)}
-                                className="px-2.5 py-1 bg-[#2563EB] hover:bg-blue-700 text-white rounded-lg transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1"
-                                title="مناقشة هذه الجملة المحسنة"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5" />
-                                <span>شات للجملة</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          <p 
-                            className={`text-slate-900 font-semibold text-base leading-[1.7] whitespace-pre-wrap ${
-                              msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
-                            }`}
-                            dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
-                          >
-                            {msg.analysis.improvedExpressionText}
-                          </p>
-
-                          {msg.analysis.improvedExpressionExplanationAr && (
-                            <div className="text-xs sm:text-sm text-slate-700 font-normal leading-relaxed pt-2 border-t border-blue-200/60">
-                              <span className="font-semibold text-slate-900">سبب التحسين: </span>
-                              <FormattedText text={msg.analysis.improvedExpressionExplanationAr} onCreateCard={handleMakeCardFromQuotedText} />
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Positive Feedback & Grammar Tip */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                        {msg.analysis.positiveFeedbackAr && (
-                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                            <span className="font-bold text-slate-900 block mb-1">نقاط القوة:</span>
-                            <div className="text-slate-700 font-normal leading-relaxed">
-                              <FormattedText text={msg.analysis.positiveFeedbackAr} onCreateCard={handleMakeCardFromQuotedText} />
-                            </div>
-                          </div>
-                        )}
-
-                        {msg.analysis.grammarSummaryAr && (
-                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                            <span className="font-bold text-slate-900 block mb-1">قاعدة هامة:</span>
-                            <div className="text-slate-700 font-normal leading-relaxed">
-                              <FormattedText text={msg.analysis.grammarSummaryAr} onCreateCard={handleMakeCardFromQuotedText} />
-                            </div>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
+                    );
+                  })}
 
-                      {/* Flashcard Import Action Button */}
-                      {onImportCards && (
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
-                          {importedSessionId === msg.id ? (
-                            <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1.5">
-                              <CheckCircle2 className="w-4 h-4" />
-                              تمت إضافة البطاقات إلى مكتبتك بنجاح
-                            </span>
-                          ) : showFolderPickerForMsg === msg.id ? (
-                            <div className="flex items-center gap-2 w-full flex-wrap">
-                              <select
-                                value={selectedTargetFolderId}
-                                onChange={(e) => setSelectedTargetFolderId(e.target.value)}
-                                className="bg-slate-100 text-slate-800 text-xs font-semibold px-3 py-1.5 rounded-xl border border-slate-200 focus:outline-none"
-                              >
-                                <option value="">المجلد الرئيسي (المكتبة)</option>
-                                {folders.map((f) => (
-                                  <option key={f.id} value={f.id}>
-                                    {f.name}
-                                  </option>
-                                ))}
-                              </select>
-                              <button
-                                onClick={() => handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!)}
-                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
-                              >
-                                حفظ الآن
-                              </button>
-                              <button
-                                onClick={() => setShowFolderPickerForMsg(null)}
-                                className="px-2 py-1.5 text-slate-500 hover:text-slate-700 text-xs font-medium cursor-pointer"
-                              >
-                                إلغاء
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              onClick={() => {
-                                if (folders.length > 0) {
-                                  setShowFolderPickerForMsg(msg.id);
-                                } else {
-                                  handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!);
-                                }
-                              }}
-                              className="w-auto px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
-                              title="حفظ الأخطاء كبطاقات استذكار في المكتبة"
-                            >
-                              <BookOpen className="w-4 h-4 text-slate-200" />
-                              <span>حفظ الأخطاء كبطاقات استذكار</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
+                  {/* Minimal Loading Indicator */}
+                  {loading && (
+                    <div className={`flex items-center gap-2 text-xs font-medium py-1 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                      <RefreshCw className={`w-3.5 h-3.5 animate-spin ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      <span>جارٍ إعداد الإجابة...</span>
                     </div>
                   )}
+
+                  <div ref={chatEndRef} />
                 </div>
               )}
             </div>
-          );
-        })}
 
-        {/* LOADING INDICATOR */}
-        {loading && (
-          <div className="flex flex-col items-end animate-fade-in">
-            <div className="bg-white border border-slate-200 rounded-3xl p-4 shadow-2xs flex items-center gap-3">
-              <div className="w-5 h-5 rounded-full border-2 border-[#2563EB] border-t-transparent animate-spin" />
-              <span className="text-xs font-semibold text-slate-700">جاري المعالجة وإعداد الرد...</span>
-            </div>
-          </div>
-        )}
-
-        <div ref={chatEndRef} />
-      </div>
-
-      {/* 4. COMPOSER FLOATING INPUT BAR */}
-      <div className="p-3 sm:p-4 bg-white border-t border-slate-200 shadow-sm">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSendMessage("persona");
-          }}
-          className="max-w-5xl mx-auto flex flex-col gap-2"
-        >
-          {editingMessageId && (
-            <div className="flex items-center justify-between bg-blue-50 border border-blue-200 px-3.5 py-2 rounded-xl text-xs font-semibold text-blue-900 animate-fade-in">
-              <span className="flex items-center gap-1.5">
-                <Edit3 className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
-                <span>جاري تعديل الرسالة (سيتم تحديثها عند الإرسال)</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingMessageId(null);
-                  setInputText("");
-                }}
-                className="p-1 hover:bg-blue-100 rounded-lg text-[#2563EB] cursor-pointer transition-colors"
-                title="إلغاء التعديل"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-3.5">
-            <div className="relative flex-1">
-              <textarea
-                ref={textareaRef}
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                spellCheck={false}
-                autoCorrect="off"
-                autoCapitalize="off"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                    e.preventDefault();
-                    handleSendMessage("persona");
-                  }
-                }}
-                placeholder={`اكتب نصك باللغة ${currentLangObj.label} هنا...`}
-                rows={2}
-                disabled={loading}
-                dir={currentLangObj.code === "Arabic" ? "rtl" : "ltr"}
-                className={`w-full min-h-[72px] sm:min-h-[118px] sm:h-full bg-slate-50 focus:bg-white text-slate-900 font-normal text-[15px] sm:text-base p-3 sm:p-3.5 rounded-2xl border border-slate-300 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all resize-none placeholder:text-slate-400 placeholder:font-normal placeholder:text-xs sm:placeholder:text-sm leading-[1.7] ${
-                  currentLangObj.code === "Arabic" ? "text-right" : "text-left"
-                }`}
-              />
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex flex-row-reverse sm:flex-col gap-1.5 w-full sm:w-36 shrink-0 sm:justify-between">
-              {/* 1. Persona Reply / Exercise Send Button */}
-              {activeSession?.chatType === "exercise" ? (
-                <button
-                  type="button"
-                  disabled={!inputText.trim() || loading}
-                  onClick={(e) => handleButtonClick(e, "persona")}
-                  className="flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none"
-                  title="إرسال الرسالة ومتابعة سيناريو التمرين"
+            {/* 3. ULTRA-CLEAN COMPOSER PILL MATCHING MOCKUP */}
+            <div
+              className={`px-4 sm:px-7 pb-4 pt-1.5 shrink-0 relative ${
+                isDarkChat ? activeDarkTheme.surface.shellBg : "bg-white"
+              }`}
+            >
+              {/* Editing Banner */}
+              {editingMessageId && (
+                <div
+                  className={`flex items-center justify-between px-3 py-1.5 rounded-xl border text-xs font-medium mb-2 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} text-slate-200`
+                      : "bg-[#eef4ff] border-[#c7dbfe] text-[#004ac6]"
+                  }`}
                 >
-                  <Send className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">إرسال</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!inputText.trim() || loading}
-                  onTouchStart={() => handleButtonTouchStart("persona")}
-                  onTouchEnd={handleButtonTouchEnd}
-                  onTouchMove={handleButtonTouchEnd}
-                  onMouseDown={() => handleButtonTouchStart("persona")}
-                  onMouseUp={handleButtonTouchEnd}
-                  onMouseLeave={handleButtonTouchEnd}
-                  onClick={(e) => handleButtonClick(e, "persona")}
-                  onContextMenu={(e) => handleButtonContextMenu(e, "persona")}
-                  className="flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none"
-                  title={`الرد بشخصية (${activePersona.name}) - اضغط مطولاً لاختيار النموذج`}
-                >
-                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">لـ {activePersona.name}</span>
-                </button>
+                  <span className="flex items-center gap-1.5">
+                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                    <span>جاري تعديل الرسالة</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingMessageId(null);
+                      setInputText("");
+                    }}
+                    className="p-0.5 rounded-lg hover:bg-black/10 cursor-pointer"
+                    title="إلغاء التعديل"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               )}
 
-              {/* 2. Question Button */}
-              <button
-                type="button"
-                disabled={!inputText.trim() || loading}
-                onTouchStart={() => handleButtonTouchStart("chat")}
-                onTouchEnd={handleButtonTouchEnd}
-                onTouchMove={handleButtonTouchEnd}
-                onMouseDown={() => handleButtonTouchStart("chat")}
-                onMouseUp={handleButtonTouchEnd}
-                onMouseLeave={handleButtonTouchEnd}
-                onClick={(e) => handleButtonClick(e, "chat")}
-                onContextMenu={(e) => handleButtonContextMenu(e, "chat")}
-                className="flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 bg-[#2563EB] hover:bg-blue-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none"
-                title="طرح سؤال أو استفسار لغوي"
-              >
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                <span>سؤال</span>
-              </button>
+              {/* Expandable Special Characters Row */}
+              {showSpecialChars && (
+                <div dir="ltr" className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2">
+                  {(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).map((char) => (
+                    <button
+                      key={char}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => handleInsertChar(char)}
+                      className={`min-w-[30px] h-7 px-2 font-semibold text-xs rounded-lg border transition-colors cursor-pointer flex items-center justify-center font-mono select-none shrink-0 ${
+                        isDarkChat
+                          ? `${activeDarkTheme.surface.cardBg} hover:bg-white/[0.08] ${activeDarkTheme.surface.cardBorder} text-slate-200`
+                          : "bg-white hover:bg-[#eef4ff] border-[#dbe7fb] text-slate-800"
+                      }`}
+                      title={`إضافة الحرف '${char}'`}
+                    >
+                      {char}
+                    </button>
+                  ))}
+                </div>
+              )}
 
-              {/* 3. Correct Button */}
-              <button
-                type="button"
-                disabled={!inputText.trim() || loading}
-                onTouchStart={() => handleButtonTouchStart("correct")}
-                onTouchEnd={handleButtonTouchEnd}
-                onTouchMove={handleButtonTouchEnd}
-                onMouseDown={() => handleButtonTouchStart("correct")}
-                onMouseUp={handleButtonTouchEnd}
-                onMouseLeave={handleButtonTouchEnd}
-                onClick={(e) => handleButtonClick(e, "correct")}
-                onContextMenu={(e) => handleButtonContextMenu(e, "correct")}
-                className="flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none"
-                title="فحص وتصحيح النص"
-              >
-                <CheckCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>تصحيح</span>
-              </button>
-            </div>
-          </div>
+              {/* Quiet Non-Default Mode Indicator (Only shown when switched to Correct or Question mode) */}
+              {composerMode !== "persona" && (
+                <div className="flex items-center justify-between mb-2 px-1">
+                  <button
+                    type="button"
+                    onClick={() => setComposerMode("persona")}
+                    className={`inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                      isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"
+                    }`}
+                  >
+                    <span>
+                      {composerMode === "correct" ? "وضع: فحص وتصحيح الجملة" : "وضع: طرح سؤال لغوي"}
+                    </span>
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
-          {/* SPECIAL CHARS BAR (VISIBLE ON ALL SCREENS) + QUICK MODEL ACCESS HINT */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-            <div dir="ltr" className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar justify-start">
-              {(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).map((char) => (
+              {/* Floating "+" Composer Tools Popover */}
+              <AnimatePresence>
+                {isComposerMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                    transition={{ duration: 0.12 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className={`absolute bottom-full left-4 sm:left-7 mb-2 w-60 rounded-2xl border shadow-2xl p-1.5 z-40 space-y-0.5 ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
+                        : "bg-white border-slate-200 text-slate-800"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setComposerMode("persona");
+                        setIsComposerMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        composerMode === "persona"
+                          ? isDarkChat
+                            ? "bg-white/[0.08] text-white"
+                            : "bg-[#eef4ff] text-[#004ac6]"
+                          : isDarkChat
+                            ? "hover:bg-white/[0.05]"
+                            : "hover:bg-slate-100"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <UserCheck className={`w-3.5 h-3.5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                        <span className="truncate">
+                          {activeSession?.chatType === "exercise" ? "متابعة التمرين" : `محادثة مع ${activePersona.name.split(" (")[0]}`}
+                        </span>
+                      </span>
+                      {composerMode === "persona" && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setComposerMode("correct");
+                        setIsComposerMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        composerMode === "correct"
+                          ? isDarkChat
+                            ? "bg-white/[0.08] text-white"
+                            : "bg-[#eef4ff] text-[#004ac6]"
+                          : isDarkChat
+                            ? "hover:bg-white/[0.05]"
+                            : "hover:bg-slate-100"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <CheckCheck className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                        <span>فحص وتصحيح النص</span>
+                      </span>
+                      {composerMode === "correct" && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setComposerMode("chat");
+                        setIsComposerMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        composerMode === "chat"
+                          ? isDarkChat
+                            ? "bg-white/[0.08] text-white"
+                            : "bg-[#eef4ff] text-[#004ac6]"
+                          : isDarkChat
+                            ? "hover:bg-white/[0.05]"
+                            : "hover:bg-slate-100"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <MessageSquare className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                        <span>طرح سؤال لغوي</span>
+                      </span>
+                      {composerMode === "chat" && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+
+                    <div className={`my-1 border-t ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`} />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSpecialChars((p) => !p);
+                        setIsComposerMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-100"
+                      }`}
+                    >
+                      <span>الأحرف الخاصة ({(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).slice(0, 3).join("")})</span>
+                      <span className="text-[11px] opacity-70">{showSpecialChars ? "مفعل" : "مخفي"}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsComposerMenuOpen(false);
+                        setQuickMenuAction(composerMode);
+                        setShowQuickModelMenu(true);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-100"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Zap className="w-3.5 h-3.5 text-amber-400" />
+                        <span>تغيير نموذج الذكاء</span>
+                      </span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Single-Row Pill Form: [Mic/Send Circle] [Input Textarea] [+ Tools] */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSendMessage(composerMode);
+                }}
+                className={`rounded-full border transition-colors px-2 py-1.5 flex items-end gap-2 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} border-white/[0.14] ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                    : "bg-white border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_1px_3px_rgba(0,74,198,0.04)]"
+                }`}
+              >
+                {/* Primary Circular Action Button (Send when text typed, Mic dictation when empty) */}
+                {inputText.trim() || loading ? (
+                  <button
+                    type="submit"
+                    disabled={!inputText.trim() || loading}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                      inputText.trim() && !loading
+                        ? isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
+                          : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
+                        : isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
+                          : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                    }`}
+                    title={
+                      composerMode === "correct"
+                        ? "فحص وتصحيح"
+                        : composerMode === "chat"
+                        ? "إرسال السؤال"
+                        : `إرسال إلى ${activePersona.name}`
+                    }
+                  >
+                    {loading ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4 rtl:-scale-x-100" />
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleToggleMicDictation}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
+                      isListeningMic
+                        ? "bg-rose-500 text-white ring-4 ring-rose-500/25"
+                        : isDarkChat
+                          ? activeDarkTheme.buttonAccent.primaryBtnClass
+                          : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                    }`}
+                    title={isListeningMic ? "إيقاف التسجيل الصوتي" : "إملاء صوتي بالميكروفون"}
+                  >
+                    {isListeningMic ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  </button>
+                )}
+
+                <textarea
+                  ref={textareaRef}
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      if (inputText.trim() && !loading) {
+                        handleSendMessage(composerMode);
+                      }
+                    }
+                  }}
+                  placeholder={
+                    composerMode === "correct"
+                      ? `اكتب نصاً بـ${currentLangObj.label} لتصحيحه...`
+                      : composerMode === "chat"
+                      ? "اكتب سؤالك اللغوي..."
+                      : `اكتب بـ${currentLangObj.label}...`
+                  }
+                  rows={1}
+                  disabled={loading}
+                  dir={!inputText.trim() || currentLangObj.code === "Arabic" || composerMode === "chat" ? "rtl" : "ltr"}
+                  className={`flex-1 min-h-[36px] max-h-28 bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
+                    !inputText.trim() || currentLangObj.code === "Arabic" || composerMode === "chat" ? "text-right" : "text-left"
+                  } ${
+                    isDarkChat
+                      ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
+                      : "text-slate-900 placeholder:text-slate-400"
+                  }`}
+                />
+
+                {/* "+" Tools Menu Button inside Pill */}
                 <button
-                  key={char}
                   type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => handleInsertChar(char)}
-                  className="min-w-[32px] h-7 px-2 bg-slate-100 hover:bg-blue-50 hover:border-blue-400 border border-slate-200 text-slate-800 font-semibold text-xs rounded-lg transition-all active:scale-95 cursor-pointer flex items-center justify-center font-mono select-none shrink-0"
-                  title={`إضافة الحرف '${char}'`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsComposerMenuOpen((prev) => !prev);
+                    if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
+                  }}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                    isComposerMenuOpen
+                      ? isDarkChat
+                        ? "bg-white/[0.12] text-white"
+                        : "bg-[#eef4ff] text-[#004ac6]"
+                      : isDarkChat
+                        ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                        : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                  }`}
+                  title="تغيير الوضع، الأحرف الخاصة، والنماذج"
                 >
-                  {char}
+                  <Plus className="w-4.5 h-4.5" />
                 </button>
-              ))}
+              </form>
             </div>
-            <span className="hidden sm:inline text-[11px] text-slate-400 font-normal shrink-0">
-              اضغط مطولاً على أي زر إرسال لاختيار نموذج سريع
-            </span>
           </div>
-        </form>
+
+          {/* DEDICATED LEFT SIDE PANEL ("صور الرد") ON DESKTOP */}
+          {isMediaPanelOpen && activeMediaMessage && (
+            <aside
+              className={`hidden md:flex flex-col w-[300px] lg:w-[345px] shrink-0 border-s overflow-hidden ${
+                isDarkChat
+                  ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}`
+                  : "bg-[#f8fbff] border-[#e2ecfc]"
+              }`}
+            >
+              <ResponseMediaPanel
+                msg={activeMediaMessage}
+                onClose={() => setIsMediaPanelOpen(false)}
+                onSpeak={handleSpeakText}
+                onBrokenImage={handleBrokenMediaImage}
+                isDark={isDarkChat}
+                darkTheme={activeDarkTheme}
+                autoSlideInterval={autoSlideInterval}
+              />
+            </aside>
+          )}
+        </div>
       </div>
+
+      {/* MOBILE BOTTOM SHEET FOR "صور الرد" */}
+      <AnimatePresence>
+        {isMobileMediaSheetOpen && activeMediaMessage && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 md:hidden bg-black/70 backdrop-blur-xs flex items-end justify-center"
+            onClick={() => setIsMobileMediaSheetOpen(false)}
+          >
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-md rounded-t-3xl border-t shadow-2xl overflow-hidden max-h-[85vh] flex flex-col ${
+                isDarkChat
+                  ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}`
+                  : "bg-white border-slate-200"
+              }`}
+            >
+              <ResponseMediaPanel
+                msg={activeMediaMessage}
+                onClose={() => setIsMobileMediaSheetOpen(false)}
+                onSpeak={handleSpeakText}
+                onBrokenImage={handleBrokenMediaImage}
+                isDark={isDarkChat}
+                darkTheme={activeDarkTheme}
+                autoSlideInterval={autoSlideInterval}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 4.5. GENERAL SETTINGS & APP/PERSONA SETTINGS MENU MODAL */}
       {showMobileSettingsMenu && (
@@ -5942,6 +6948,14 @@ ${personaInstruction}
                     >
                       <option value="">تلقائي (صوت النظام الافتراضي للغة)</option>
 
+                      <optgroup label="⚡ Supertonic 3 (أحدث إصدار · 31 لغة · 44.1kHz)">
+                        {SUPERTONIC3_VOICES.map((v) => (
+                          <option key={v.voiceKey} value={v.voiceKey}>
+                            ⚡ {v.name} ({v.gender === "female" ? "أنثوي" : "ذكوري"})
+                          </option>
+                        ))}
+                      </optgroup>
+
                       <optgroup label="⚡ خدمات النطق المباشرة">
                         <option value="google">⚡ Google Translate TTS (خدمة سريعة لسيرفرات جوجل)</option>
                         <option value="webspeech">🌐 Web Speech API (نطق المتصفح المباشر)</option>
@@ -6066,7 +7080,7 @@ ${personaInstruction}
                       <span>تصحيح النص ضمن رد الشخصية</span>
                     </div>
                     <div className="text-xs text-slate-500 font-normal mt-0.5">
-                      إظهار زر عرض التصحيح اللغوي أسفل رسائلك أثناء الحوار
+                      إظهار درجة التصحيح الملونة أسفل رسائلك أثناء الحوار
                     </div>
                   </div>
                   <button

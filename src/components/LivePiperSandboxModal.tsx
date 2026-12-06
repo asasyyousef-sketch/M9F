@@ -33,7 +33,7 @@ import {
   Timer
 } from "lucide-react";
 import { configureOnnxRuntime, stopActiveAudio, addDiagnosticLog, playGradioClientAudio } from "./Modals";
-import { DEFAULT_GRADIO_VOICES, GRADIO_LANGUAGES } from "../types";
+import { DEFAULT_GRADIO_VOICES, GRADIO_LANGUAGES, SUPERTONIC3_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 
 // Comprehensive built-in catalog of Piper neural voices with direct HuggingFace links
 export const DEFAULT_PIPER_CATALOG = [
@@ -685,8 +685,9 @@ export const LivePiperSandboxModal: React.FC<LivePiperSandboxModalProps> = ({
         }
       }
 
-      // 2. Local Browser WASM (Piper Neural on-device)
-      if (ttsExecutionMode === "local" && modelToUse !== "google" && modelToUse !== "webspeech") {
+      // 2. Local Browser WASM (Piper Neural on-device - never intercept Supertonic 3)
+      const isSt3 = isSupertonic3Voice(modelToUse);
+      if (ttsExecutionMode === "local" && !isSt3 && modelToUse !== "google" && modelToUse !== "webspeech") {
         setCurrentPipelineStep(2);
         setPipelineStepDesc("2/4 تهيئة محرك WebAssembly ونواة ONNX Runtime...");
         await configureOnnxRuntime();
@@ -756,9 +757,11 @@ export const LivePiperSandboxModal: React.FC<LivePiperSandboxModalProps> = ({
         return;
       }
 
-      // Server-Side / Gradio Synthesis Flow
+      // Server-Side / Gradio / Supertonic 3 Synthesis Flow
       setCurrentPipelineStep(2);
-      if (modelToUse.startsWith("gradio:")) {
+      if (isSt3) {
+        setPipelineStepDesc("2/4 إرسال الطلب إلى محرك Supertonic 3 (ONNX 44.1kHz)...");
+      } else if (modelToUse.startsWith("gradio:")) {
         setPipelineStepDesc(`2/4 إرسال الطلب إلى سيرفر Gradio (${gradioTtsUrl})...`);
       } else {
         setPipelineStepDesc("2/4 إرسال طلب المعالجة العصبية إلى خادم Piper...");
@@ -767,10 +770,17 @@ export const LivePiperSandboxModal: React.FC<LivePiperSandboxModalProps> = ({
       const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
       const apiBase = isLocalhost ? "http://localhost:3000/api/tts" : "/api/tts";
       const gradioParam = modelToUse.startsWith("gradio:") ? `&gradioUrl=${encodeURIComponent(gradioTtsUrl)}` : "";
-      const url = `${apiBase}?text=${encodeURIComponent(textToSynthesize)}&lang=${langCode}&voice=${encodeURIComponent(modelToUse)}${gradioParam}&_t=${Date.now()}`;
+      const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
+      const url = `${apiBase}?text=${encodeURIComponent(textToSynthesize)}&lang=${langCode}&voice=${encodeURIComponent(modelToUse)}${gradioParam}${st3Param}&_t=${Date.now()}`;
 
       setCurrentPipelineStep(3);
-      setPipelineStepDesc(modelToUse.startsWith("gradio:") ? "3/4 معالجة الصوت بواسطة Qwen3-TTS واستلام الملف..." : "3/4 تنفيذ شبكة Piper العصبية واستخراج ذبذبات الصوت...");
+      setPipelineStepDesc(
+        isSt3
+          ? "3/4 تنفيذ Flow-Matching + Vocoder في Supertonic 3..."
+          : modelToUse.startsWith("gradio:")
+          ? "3/4 معالجة الصوت بواسطة Qwen3-TTS واستلام الملف..."
+          : "3/4 تنفيذ شبكة Piper العصبية واستخراج ذبذبات الصوت..."
+      );
 
       const res = await fetch(url);
       const endTime = performance.now();
@@ -996,20 +1006,24 @@ export const LivePiperSandboxModal: React.FC<LivePiperSandboxModalProps> = ({
         method: "DELETE"
       }).catch(() => null);
 
-      // 2. Delete from piper-tts-web memory & OPFS browser storage
-      try {
-        const piperWeb = await import("@mintplex-labs/piper-tts-web");
-        await piperWeb.remove(modelId as any).catch(() => null);
-      } catch (e) {}
-
+      // 2. Delete from OPFS browser storage safely without triggering NotFoundError in piper-tts-web
       try {
         if (typeof window !== "undefined" && "storage" in navigator && navigator.storage.getDirectory) {
           const root = await navigator.storage.getDirectory();
           const dir = await root.getDirectoryHandle("piper", { create: false }).catch(() => null);
           if (dir) {
-            await dir.removeEntry(`${modelId}.onnx`).catch(() => null);
-            await dir.removeEntry(`${modelId}.onnx.json`).catch(() => null);
+            const onnxFile = await dir.getFileHandle(`${modelId}.onnx`, { create: false }).catch(() => null);
+            if (onnxFile) await dir.removeEntry(`${modelId}.onnx`).catch(() => null);
+            const jsonFile = await dir.getFileHandle(`${modelId}.onnx.json`, { create: false }).catch(() => null);
+            if (jsonFile) await dir.removeEntry(`${modelId}.onnx.json`).catch(() => null);
           }
+        }
+      } catch (e) {}
+
+      try {
+        const piperWeb = await import("@mintplex-labs/piper-tts-web");
+        if (piperWeb?.TtsSession) {
+          piperWeb.TtsSession._instance = null;
         }
       } catch (e) {}
 
@@ -1371,6 +1385,13 @@ export const LivePiperSandboxModal: React.FC<LivePiperSandboxModalProps> = ({
                         onChange={(e) => setSelectedModel(e.target.value)}
                         className="w-full text-xs p-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 font-bold focus:border-blue-500 outline-none cursor-pointer"
                       >
+                        <optgroup label="⚡ Supertonic 3 (أحدث إصدار · 31 لغة · 44.1kHz)">
+                          {SUPERTONIC3_VOICES.map((sv) => (
+                            <option key={sv.voiceKey} value={sv.voiceKey}>
+                              ⚡ {sv.name} ({sv.gender === "female" ? "أنثوي" : "ذكوري"})
+                            </option>
+                          ))}
+                        </optgroup>
                         <optgroup label="🚀 أصوات سيرفر Gradio العصبي المحلي (Qwen3-TTS)">
                           {DEFAULT_GRADIO_VOICES.map((gv) => (
                             <option key={`gradio:${gv.id}`} value={`gradio:${gv.id}`}>

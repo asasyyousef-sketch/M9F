@@ -21,6 +21,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { authMiddleware, registerAuthRoutes, loadUsers, syncUsersWithSupabase } from "./serverAuth";
 import { registerWritingDuelRoutes, attachWritingDuelWebSocket } from "./serverWritingDuel";
 import { registerReelsRoutes } from "./serverReels";
+import { supertonic3Manager } from "./supertonic3Service";
 
 // ─── Crash & Unhandled Rejection Immunity ───────────────────────────────────────
 // Prevents server crashes from remote sockets (e.g. Gradio / Python / Whisper server disconnecting mid-stream)
@@ -6239,6 +6240,50 @@ When fixing an item:
     }
   }
 
+  // Piper C++ v1.2.0 crashes if phoneme_id_map contains any key with >1 Unicode codepoint (e.g. "aɪ", "aʊ")
+  const sanitizePiperModelJson = (jsonPath: string): boolean => {
+    try {
+      if (!fs.existsSync(jsonPath)) return false;
+      const raw = fs.readFileSync(jsonPath, "utf-8");
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.phoneme_id_map === "object" && parsed.phoneme_id_map !== null) {
+        let removed = 0;
+        for (const key of Object.keys(parsed.phoneme_id_map)) {
+          if (Array.from(key).length !== 1) {
+            delete parsed.phoneme_id_map[key];
+            removed++;
+          }
+        }
+        if (removed > 0) {
+          fs.writeFileSync(jsonPath, JSON.stringify(parsed, null, 2), "utf-8");
+          console.log(`[PiperSanitize] Stripped ${removed} multi-codepoint phoneme key(s) from ${path.basename(jsonPath)} for Piper v1.2.0 compatibility.`);
+          return true;
+        }
+      }
+    } catch (err) {
+      console.warn(`[PiperSanitize] Failed inspecting ${jsonPath}:`, err);
+    }
+    return false;
+  };
+
+  const sanitizeAllPiperModelJsons = (modelsDir: string): number => {
+    let fixedCount = 0;
+    try {
+      if (!fs.existsSync(modelsDir)) return 0;
+      const files = fs.readdirSync(modelsDir);
+      for (const file of files) {
+        if (file.endsWith(".onnx.json")) {
+          if (sanitizePiperModelJson(path.join(modelsDir, file))) {
+            fixedCount++;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("[PiperSanitize] Directory scan error:", err);
+    }
+    return fixedCount;
+  };
+
   // API Route - Get Piper TTS catalog and local models status
   const handleGetTtsCatalog = (req: express.Request, res: express.Response) => {
     const modelsDir = path.join(process.cwd(), "piper_models");
@@ -6508,6 +6553,7 @@ When fixing an item:
       const jsonPath = path.join(modelsDir, `${cleanId}.onnx.json`);
 
       if (fs.existsSync(onnxPath) && fs.statSync(onnxPath).size > 1024) {
+        sanitizePiperModelJson(jsonPath);
         return true;
       }
 
@@ -6536,6 +6582,7 @@ When fixing an item:
       if (resJson.ok) {
         const bufJson = Buffer.from(await resJson.arrayBuffer());
         fs.writeFileSync(jsonPath, bufJson);
+        sanitizePiperModelJson(jsonPath);
       }
 
       return fs.existsSync(onnxPath) && fs.statSync(onnxPath).size > 1024;
@@ -6725,6 +6772,7 @@ When fixing an item:
         }
 
         if (fs.existsSync(jsonPath) && fs.statSync(jsonPath).size > 10) {
+          sanitizePiperModelJson(jsonPath);
           const jsonStats = fs.statSync(jsonPath);
           jsonSizeBytes = jsonStats.size;
           jsonSizeKb = (jsonStats.size / 1024).toFixed(1) + " KB";
@@ -6919,6 +6967,12 @@ When fixing an item:
           console.error(`[PiperRepair] Error downloading model ${m.id}:`, dlErr);
         }
       }
+    }
+
+    // Sanitize all installed .onnx.json phoneme_id_map files for Piper v1.2.0 compatibility
+    const sanitizedCount = sanitizeAllPiperModelJsons(modelsDir);
+    if (sanitizedCount > 0) {
+      actionsTaken.push(`تمت مواءمة ${sanitizedCount} ملف إعدادات صوت (.onnx.json) مع محرك Piper v1.2.0`);
     }
 
     // 3. Test piper execution
@@ -7228,6 +7282,7 @@ When fixing an item:
     }
 
     private startProcess(piperExecutable: string, piperBinDir: string, modelPath: string): Promise<boolean> {
+      sanitizePiperModelJson(`${modelPath}.json`);
       return new Promise((resolve) => {
         try {
           console.log(`🚀 [PersistentPiper Engine] Initializing persistent Piper worker for model: ${path.basename(modelPath)} (Mode: ${this.mode})...`);
@@ -7261,26 +7316,38 @@ When fixing an item:
               isReady = true;
               console.log(`⚡ [PersistentPiper Engine] Model loaded into memory! Engine process warm & listening.`);
               resolve(true);
+            } else if (str.includes("[error]") || str.includes("terminate called")) {
+              console.warn(`[PersistentPiper Engine stderr] ${str.trim()}`);
             }
           });
 
           proc.on("error", (err: any) => {
             console.error("❌ [PersistentPiper Engine] Process error:", err);
-            this.closeProcess();
-            if (!isReady) resolve(false);
+            if (this.activeProc === proc) {
+              this.closeProcess();
+            }
+            if (!isReady) {
+              isReady = true;
+              resolve(false);
+            }
           });
 
           proc.on("close", (code: any) => {
             console.log(`ℹ️ [PersistentPiper Engine] Worker process ended (code ${code}).`);
-            this.closeProcess();
-            if (!isReady) resolve(false);
+            if (this.activeProc === proc) {
+              this.closeProcess();
+            }
+            if (!isReady) {
+              isReady = true;
+              resolve(false);
+            }
           });
 
           // Safety fallback timer if stderr doesn't emit expected init string fast enough
           setTimeout(() => {
             if (!isReady) {
               isReady = true;
-              resolve(!!this.activeProc);
+              resolve(this.activeProc === proc && !proc.killed);
             }
           }, 2000);
         } catch (err) {
@@ -7301,7 +7368,8 @@ When fixing an item:
         return;
       }
 
-      if (!this.activeProc || !this.activeProc.stdin || this.activeProc.killed) {
+      const expectedProc = this.activeProc;
+      if (!expectedProc || !expectedProc.stdin || expectedProc.killed) {
         job.resolve(null);
         this.isProcessing = false;
         this.processQueue();
@@ -7317,7 +7385,7 @@ When fixing an item:
           output_file: job.tempFile
         }) + "\n";
 
-        this.activeProc.stdin.write(jsonPayload);
+        expectedProc.stdin.write(jsonPayload);
 
         // Fast polling (every 30ms) for generated output WAV file
         let elapsed = 0;
@@ -7346,7 +7414,7 @@ When fixing an item:
             } catch (e) {}
           }
 
-          if (elapsed >= maxWaitMs || !this.activeProc) {
+          if (elapsed >= maxWaitMs || this.activeProc !== expectedProc || expectedProc.killed) {
             clearInterval(pollTimer);
             if (fs.existsSync(job.tempFile)) {
               try { fs.unlinkSync(job.tempFile); } catch (e) {}
@@ -7416,6 +7484,108 @@ When fixing an item:
     }
     const result = await persistentPiperManager.warmUp(modelPath);
     res.json({ ...result, ...persistentPiperManager.getStatus() });
+  });
+
+  // ==========================================
+  // ⚡ SUPERTONIC 3 (Supertone/supertonic-3 · 31 Languages ONNX TTS)
+  // ==========================================
+  app.get("/api/tts/supertonic3/status", (req, res) => {
+    res.json(supertonic3Manager.getInstalledSummary());
+  });
+
+  app.post("/api/tts/supertonic3/download", express.json(), async (req, res) => {
+    const force = Boolean(req.body?.force);
+    const current = supertonic3Manager.getInstalledSummary();
+    if (current.isInstalled && !force) {
+      return res.json({ success: true, alreadyInstalled: true, ...current });
+    }
+    // Run download asynchronously so large ONNX downloads (~398MB) don't hit HTTP request timeouts;
+    // frontend polls /api/tts/supertonic3/status for real-time progress.
+    void supertonic3Manager.downloadModels(force);
+    return res.json({
+      success: true,
+      started: true,
+      ...supertonic3Manager.getInstalledSummary()
+    });
+  });
+
+  app.delete("/api/tts/supertonic3/models", async (req, res) => {
+    try {
+      await supertonic3Manager.deleteModels();
+      res.json({ success: true, ...supertonic3Manager.getInstalledSummary() });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "تعذر حذف ملفات Supertonic 3" });
+    }
+  });
+
+  app.post("/api/tts/supertonic3/engine-mode", express.json(), (req, res) => {
+    const { mode, idleTimeoutSeconds } = req.body || {};
+    if (mode === "always_ready" || mode === "idle_120s") {
+      supertonic3Manager.setMode(mode, idleTimeoutSeconds);
+      return res.json({ success: true, ...supertonic3Manager.getInstalledSummary() });
+    }
+    return res.status(400).json({ error: "Invalid mode. Allowed: 'idle_120s' or 'always_ready'" });
+  });
+
+  app.post("/api/tts/supertonic3/engine-warmup", async (req, res) => {
+    const result = await supertonic3Manager.warmUp();
+    res.status(result.success ? 200 : 400).json({
+      ...result,
+      ...supertonic3Manager.getInstalledSummary()
+    });
+  });
+
+  app.post("/api/tts/supertonic3/engine-flush", async (req, res) => {
+    await supertonic3Manager.flush();
+    res.json({
+      success: true,
+      message: "تم تفريغ جلسات Supertonic 3 من الذاكرة بنجاح",
+      ...supertonic3Manager.getInstalledSummary()
+    });
+  });
+
+  app.post("/api/tts/supertonic3/synthesize", express.json(), async (req, res) => {
+    try {
+      const body = req.body || {};
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      if (!text) {
+        return res.status(400).json({ error: "النص المطلوب نطقه فارغ" });
+      }
+      const summary = supertonic3Manager.getInstalledSummary();
+      if (!summary.isInstalled) {
+        return res.status(404).json({
+          error: "حزمة Supertonic 3 غير منزّلة بعد على الخادم",
+          needsDownload: true,
+          missingFiles: summary.missingFiles
+        });
+      }
+      const result = await supertonic3Manager.synthesize({
+        text,
+        voice: body.voice || "M3",
+        langHint: body.langHint || body.lang || "auto",
+        langMode: body.langMode || "auto",
+        totalStep: body.totalStep,
+        speed: body.speed,
+        silenceDuration: body.silenceDuration,
+        mixVoice: body.mixEnabled ? body.mixVoice : undefined,
+        mixRatio: body.mixEnabled ? body.mixRatio : 0,
+        normalizeText: body.normalizeText !== false,
+        enableExpressionTags: body.enableExpressionTags !== false,
+        seed: body.seedMode === "fixed" ? Number(body.seed) : undefined
+      });
+      res.setHeader("Content-Type", "audio/wav");
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("X-Supertonic3-Duration", result.audioDurationSec.toFixed(2));
+      res.setHeader("X-Supertonic3-Time-Ms", String(result.processingTimeMs));
+      res.setHeader("X-Supertonic3-Lang", result.detectedLang);
+      return res.send(result.buffer);
+    } catch (err: any) {
+      console.error("[Supertonic 3 Synthesize Error]", err);
+      return res.status(500).json({
+        error: err?.message || "فشل توليد الصوت عبر Supertonic 3",
+        provider: "supertonic3"
+      });
+    }
   });
 
   const stripEmojis = (str: string): string => {
@@ -7896,6 +8066,73 @@ When fixing an item:
         }
       }
 
+      // 0.5. Supertonic 3 (Supertone/supertonic-3 · 31 Languages ONNX TTS)
+      const isSupertonic3Requested =
+        reqVoiceLower.startsWith("supertonic3:") ||
+        reqVoiceLower.startsWith("supertonic3_") ||
+        reqVoiceLower === "supertonic3" ||
+        req.query.provider === "supertonic3";
+
+      if (isSupertonic3Requested) {
+        const summary = supertonic3Manager.getInstalledSummary();
+        if (!summary.isInstalled) {
+          return res.status(404).json({
+            error: "حزمة Supertonic 3 غير منزّلة بعد على الخادم",
+            failedStepTitle: "فحص حزمة Supertonic 3 (ONNX Models + Voice Styles)",
+            errorReason: `الملفات المطلوبة لـ Supertonic 3 (${summary.missingFiles.length} من ${summary.totalFilesCount}) غير موجودة على السيرفر.`,
+            suggestedSolution: "افتح الإعدادات ← الصوت والنطق ← Supertonic 3 (أحدث إصدار) واضغط زر 'تنزيل الحزمة الكاملة'.",
+            needsDownload: true,
+            provider: "supertonic3"
+          });
+        }
+
+        try {
+          const voiceCode = (requestedVoice || "M3").replace(/^supertonic3[:_]?/i, "").trim() || "M3";
+          const st3Steps = req.query.st3_steps !== undefined ? Number(req.query.st3_steps) : 8;
+          const st3Speed = req.query.st3_speed !== undefined ? Number(req.query.st3_speed) : 1.05;
+          const st3Silence = req.query.st3_silence !== undefined ? Number(req.query.st3_silence) : 0.3;
+          const st3Lang = (req.query.st3_lang as string) || "auto";
+          const st3Norm = req.query.st3_norm !== "0";
+          const st3Tags = req.query.st3_tags !== "0";
+          const st3Mix = (req.query.st3_mix as string) || undefined;
+          const st3MixRatio = req.query.st3_mixRatio !== undefined ? Number(req.query.st3_mixRatio) : 0;
+          const st3Seed = req.query.st3_seed !== undefined && req.query.st3_seed !== "" ? Number(req.query.st3_seed) : undefined;
+
+          const st3Res = await supertonic3Manager.synthesize({
+            text: cleanText,
+            voice: voiceCode,
+            langHint: lang,
+            langMode: st3Lang,
+            totalStep: st3Steps,
+            speed: st3Speed,
+            silenceDuration: st3Silence,
+            mixVoice: st3Mix,
+            mixRatio: st3Mix ? st3MixRatio : 0,
+            normalizeText: st3Norm,
+            enableExpressionTags: st3Tags,
+            seed: st3Seed
+          });
+
+          res.setHeader("Content-Type", "audio/wav");
+          res.setHeader("X-Supertonic3-Duration", st3Res.audioDurationSec.toFixed(2));
+          res.setHeader("X-Supertonic3-Time-Ms", String(st3Res.processingTimeMs));
+          res.setHeader("X-Supertonic3-Lang", st3Res.detectedLang);
+          if (!bypassCache) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else {
+            res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          }
+          return res.send(st3Res.buffer);
+        } catch (st3Err: any) {
+          console.error("Supertonic 3 TTS generation failed:", st3Err);
+          return res.status(500).json({
+            error: `فشل توليد الصوت عبر محرك Supertonic 3: ${st3Err?.message || String(st3Err)}`,
+            provider: "supertonic3",
+            failedStepTitle: "تنفيذ شبكة Supertonic 3 العصبية (ONNX)"
+          });
+        }
+      }
+
       // Helper function to split text for Google Translate TTS (limit ~150 chars per request)
       function splitTextForGoogleTTS(textToSplit: string, maxLen = 150): string[] {
         if (textToSplit.length <= maxLen) return [textToSplit];
@@ -8132,6 +8369,7 @@ When fixing an item:
 
       // Step 4: Run Neural Generation Process (Primary: Persistent Warm Worker Engine; Fallback: Single Spawn)
       try {
+        sanitizePiperModelJson(piperModelJsonPath);
         let piperStderr = "";
         let piperExitCode: number | null = null;
         // Use system OS temporary directory (/tmp) for temporary WAV generation, deleted immediately after reading!

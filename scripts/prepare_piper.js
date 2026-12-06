@@ -69,6 +69,28 @@ async function preparePiper() {
     }
   ];
 
+  const sanitizePiperModelJson = (jsonPath) => {
+    try {
+      if (!fs.existsSync(jsonPath)) return;
+      const parsed = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
+      if (parsed && typeof parsed.phoneme_id_map === "object" && parsed.phoneme_id_map !== null) {
+        let removed = 0;
+        for (const key of Object.keys(parsed.phoneme_id_map)) {
+          if (Array.from(key).length !== 1) {
+            delete parsed.phoneme_id_map[key];
+            removed++;
+          }
+        }
+        if (removed > 0) {
+          fs.writeFileSync(jsonPath, JSON.stringify(parsed, null, 2), "utf-8");
+          console.log(`🔧 Stripped ${removed} multi-codepoint phoneme key(s) from ${path.basename(jsonPath)} for Piper v1.2.0 compatibility.`);
+        }
+      }
+    } catch (e) {
+      console.warn("⚠️ Sanitize warning for", jsonPath, e);
+    }
+  };
+
   for (const m of defaultModels) {
     const onnxPath = path.join(modelsDir, `${m.id}.onnx`);
     const jsonPath = path.join(modelsDir, `${m.id}.onnx.json`);
@@ -81,11 +103,13 @@ async function preparePiper() {
       try {
         const cmd = `curl -L -o "${onnxPath}" "${m.onnxUrl}" && curl -L -o "${jsonPath}" "${m.jsonUrl}"`;
         execSync(cmd, { stdio: "inherit" });
+        sanitizePiperModelJson(jsonPath);
         console.log(`✅ Default voice model ${m.id} downloaded.`);
       } catch (dlErr) {
         console.error(`⚠️ Failed to download model ${m.id} during build:`, dlErr);
       }
     } else {
+      sanitizePiperModelJson(jsonPath);
       console.log(`✅ Default voice model ${m.id} is already cached.`);
     }
   }

@@ -686,6 +686,293 @@ export const GRADIO_LANGUAGES = [
   { id: "russian", name: "🇷🇺 الروسية (Russian)", code: "ru" }
 ];
 
+// ============================================================================
+// ⚡ Supertonic 3 (Supertone/supertonic-3 · 31 Languages ONNX TTS)
+// ============================================================================
+
+export type Supertonic3VoiceId =
+  | "F1" | "F2" | "F3" | "F4" | "F5"
+  | "M1" | "M2" | "M3" | "M4" | "M5";
+
+export interface Supertonic3VoiceInfo {
+  id: Supertonic3VoiceId;
+  voiceKey: string;
+  name: string;
+  arabicLabel: string;
+  gender: "female" | "male";
+  tone: string;
+  description: string;
+  sampleTextDe: string;
+  sampleTextEn: string;
+  sampleTextAr: string;
+}
+
+export const SUPERTONIC3_VOICES: Supertonic3VoiceInfo[] = [
+  {
+    id: "M1",
+    voiceKey: "supertonic3:M1",
+    name: "Alex (M1)",
+    arabicLabel: "أليكس · ذكوري حيوي وواضح",
+    gender: "male",
+    tone: "حيوي ونشيط",
+    description: "صوت ذكوري نقي بطاقة عالية ونبرة واضحة مثالية للمحادثات.",
+    sampleTextDe: "Hallo! Ich bin Alex und freue mich darauf, heute Deutsch zu üben.",
+    sampleTextEn: "Hello! I am Alex, ready to practice clear and expressive speech.",
+    sampleTextAr: "مرحباً! أنا أليكس، جاهز لتجربة النطق فائق الوضوح."
+  },
+  {
+    id: "M2",
+    voiceKey: "supertonic3:M2",
+    name: "James (M2)",
+    arabicLabel: "جيمس · ذكوري عميق ورزين",
+    gender: "male",
+    tone: "عميق وهادئ",
+    description: "صوت ذكوري عميق وهادئ ذو حضور متزن مناسب للشرح والقراءة.",
+    sampleTextDe: "Guten Tag. Mein Name ist James und wir lernen heute neue Wörter.",
+    sampleTextEn: "Good day. My name is James, and let us take a steady look at this topic.",
+    sampleTextAr: "أهلاً بك. هذا صوت جيمس العميق والهادئ للقراءة والشرح."
+  },
+  {
+    id: "M3",
+    voiceKey: "supertonic3:M3",
+    name: "Robert (M3)",
+    arabicLabel: "روبرت · ذكوري إعلامي واثق",
+    gender: "male",
+    tone: "إعلامي رصين",
+    description: "الصوت الرسمي الافتراضي في Supertonic 3؛ موثوق ومتقن التقديم.",
+    sampleTextDe: "Willkommen! Hier spricht Robert mit einer klaren und natürlichen Stimme.",
+    sampleTextEn: "Welcome! This is Robert delivering clear, studio-quality speech.",
+    sampleTextAr: "أهلاً بكم! معكم روبرت، الصوت الرسمي عالي الدقة في سوبرتونيك 3."
+  },
+  {
+    id: "M4",
+    voiceKey: "supertonic3:M4",
+    name: "Sam (M4)",
+    arabicLabel: "سام · ذكوري لطيف وشاب",
+    gender: "male",
+    tone: "ودود ومريح",
+    description: "صوت ذكوري دافئ ومريح للأذن بأسلوب شبابي طبيعي.",
+    sampleTextDe: "Hey! Ich heiße Sam. Lass uns zusammen einen neuen Satz lernen.",
+    sampleTextEn: "Hey there, I am Sam. Let us practice a few natural phrases together.",
+    sampleTextAr: "أهلاً صديقي! أنا سام، دعنا نتدرب على الجمل بأسلوب طبيعي."
+  },
+  {
+    id: "M5",
+    voiceKey: "supertonic3:M5",
+    name: "Daniel (M5)",
+    arabicLabel: "دانيال · ذكوري دافئ وسردي",
+    gender: "male",
+    tone: "هادئ وسردي",
+    description: "صوت دافئ ومنخفض الوتيرة مثالي للقصص والنصوص الطويلة.",
+    sampleTextDe: "Es war einmal ein ruhiger Morgen in Berlin, an dem alles begann.",
+    sampleTextEn: "It was a quiet morning when the story gently began to unfold.",
+    sampleTextAr: "في صباح هادئ، تبدأ القصة بنبرة دافئة ومريحة للاستماع."
+  },
+  {
+    id: "F1",
+    voiceKey: "supertonic3:F1",
+    name: "Sarah (F1)",
+    arabicLabel: "سارة · أنثوي هادئ ومتزن",
+    gender: "female",
+    tone: "هادئ ومنخفض",
+    description: "صوت أنثوي رصين وهادئ بنبرة منخفضة قليلاً وثابتة.",
+    sampleTextDe: "Hallo, ich bin Sarah. Hören Sie sich diesen Satz ganz in Ruhe an.",
+    sampleTextEn: "Hello, I am Sarah. Listen closely to the calm rhythm of this sentence.",
+    sampleTextAr: "مرحباً، أنا سارة. استمع إلى هذا النص بنبرة هادئة ومتزنة."
+  },
+  {
+    id: "F2",
+    voiceKey: "supertonic3:F2",
+    name: "Lily (F2)",
+    arabicLabel: "ليلي · أنثوي مشرق وحيوي",
+    gender: "female",
+    tone: "مشرق ومرح",
+    description: "صوت أنثوي شاب ومفعم بالحيوية والبهجة.",
+    sampleTextDe: "Hallo! Ich bin Lily und freue mich riesig auf unsere Übung heute!",
+    sampleTextEn: "Hi! I am Lily, and I am super excited to practice with you today!",
+    sampleTextAr: "أهلاً! أنا ليلي، متحمسة جداً لتدريب النطق اليوم!"
+  },
+  {
+    id: "F3",
+    voiceKey: "supertonic3:F3",
+    name: "Jessica (F3)",
+    arabicLabel: "جيسيكا · أنثوي إذاعي احترافي",
+    gender: "female",
+    tone: "إذاعي واضح",
+    description: "صوت أنثوي واضح ومخارج حروف دقيقة بأسلوب المذيعين المحترفين.",
+    sampleTextDe: "Guten Tag, hier ist Jessica. Achten Sie auf die genaue Aussprache.",
+    sampleTextEn: "Good afternoon, this is Jessica with crisp broadcast pronunciation.",
+    sampleTextAr: "طاب يومكم، معكم جيسيكا بنطق واضح واحترافي."
+  },
+  {
+    id: "F4",
+    voiceKey: "supertonic3:F4",
+    name: "Olivia (F4)",
+    arabicLabel: "أوليفيا · أنثوي واثق ومعبر",
+    gender: "female",
+    tone: "واثق ومعبر",
+    description: "صوت أنثوي قوي الحضور ومعبّر لإبراز المعاني والمشاعر.",
+    sampleTextDe: "Ich bin Olivia. Mit klarer Betonung klingt jeder Satz lebendiger.",
+    sampleTextEn: "I am Olivia, bringing strong expression and confidence to every line.",
+    sampleTextAr: "أنا أوليفيا، أقدم لك نطقاً معبراً وواضحاً لكل عبارة."
+  },
+  {
+    id: "F5",
+    voiceKey: "supertonic3:F5",
+    name: "Emily (F5)",
+    arabicLabel: "إيميلي · أنثوي ناعم ولطيف",
+    gender: "female",
+    tone: "لطيف وناعم",
+    description: "صوت أنثوي ناعم ولطيف مريح جداً للاستماع المتكرر.",
+    sampleTextDe: "Hallo, ich heiße Emily. Schön, dass wir heute gemeinsam lernen.",
+    sampleTextEn: "Hello, my name is Emily. It is lovely to study together with you today.",
+    sampleTextAr: "أهلاً بك، أنا إيميلي. يسعدني أن نتعلم معاً بهذه النبرة اللطيفة."
+  }
+];
+
+export const SUPERTONIC3_LANGUAGES: Array<{ code: string; label: string; nativeName: string }> = [
+  { code: "auto", label: "✨ كشف تلقائي ذكي (31 لغة)", nativeName: "Auto Detect" },
+  { code: "de", label: "🇩🇪 الألمانية (German)", nativeName: "Deutsch" },
+  { code: "en", label: "🇺🇸 الإنجليزية (English)", nativeName: "English" },
+  { code: "ar", label: "🇸🇦 العربية (Arabic)", nativeName: "العربية" },
+  { code: "fr", label: "🇫🇷 الفرنسية (French)", nativeName: "Français" },
+  { code: "es", label: "🇪🇸 الإسبانية (Spanish)", nativeName: "Español" },
+  { code: "it", label: "🇮🇹 الإيطالية (Italian)", nativeName: "Italiano" },
+  { code: "tr", label: "🇹🇷 التركية (Turkish)", nativeName: "Türkçe" },
+  { code: "ru", label: "🇷🇺 الروسية (Russian)", nativeName: "Русский" },
+  { code: "ja", label: "🇯🇵 اليابانية (Japanese)", nativeName: "日本語" },
+  { code: "ko", label: "🇰🇷 الكورية (Korean)", nativeName: "한국어" },
+  { code: "pt", label: "🇵🇹 البرتغالية (Portuguese)", nativeName: "Português" },
+  { code: "nl", label: "🇳🇱 الهولندية (Dutch)", nativeName: "Nederlands" },
+  { code: "pl", label: "🇵🇱 البولندية (Polish)", nativeName: "Polski" },
+  { code: "sv", label: "🇸🇪 السويدية (Swedish)", nativeName: "Svenska" },
+  { code: "da", label: "🇩🇰 الدنماركية (Danish)", nativeName: "Dansk" },
+  { code: "el", label: "🇬🇷 اليونانية (Greek)", nativeName: "Ελληνικά" },
+  { code: "hi", label: "🇮🇳 الهندية (Hindi)", nativeName: "हिन्दी" },
+  { code: "uk", label: "🇺🇦 الأوكرانية (Ukrainian)", nativeName: "Українська" },
+  { code: "vi", label: "🇻🇳 الفيتنامية (Vietnamese)", nativeName: "Tiếng Việt" },
+  { code: "id", label: "🇮🇩 الإندونيسية (Indonesian)", nativeName: "Bahasa Indonesia" },
+  { code: "cs", label: "🇨🇿 التشيكية (Czech)", nativeName: "Čeština" },
+  { code: "ro", label: "🇷🇴 الرومانية (Romanian)", nativeName: "Română" },
+  { code: "hu", label: "🇭🇺 المجرية (Hungarian)", nativeName: "Magyar" },
+  { code: "fi", label: "🇫🇮 الفنلندية (Finnish)", nativeName: "Suomi" },
+  { code: "bg", label: "🇧🇬 البلغارية (Bulgarian)", nativeName: "Български" },
+  { code: "hr", label: "🇭🇷 الكرواتية (Croatian)", nativeName: "Hrvatski" },
+  { code: "sk", label: "🇸🇰 السلوفاكية (Slovak)", nativeName: "Slovenčina" },
+  { code: "sl", label: "🇸🇮 السلوفينية (Slovenian)", nativeName: "Slovenščina" },
+  { code: "et", label: "🇪🇪 الإستونية (Estonian)", nativeName: "Eesti" },
+  { code: "lt", label: "🇱🇹 الليتوانية (Lithuanian)", nativeName: "Lietuvių" },
+  { code: "lv", label: "🇱🇻 اللاتفية (Latvian)", nativeName: "Latviešu" }
+];
+
+export const SUPERTONIC3_EXPRESSION_TAGS = [
+  { tag: "<laugh>", label: "ضحكة", icon: "😄" },
+  { tag: "<breath>", label: "نفَس", icon: "🌬️" },
+  { tag: "<sigh>", label: "تنهيدة", icon: "😮‍💨" }
+] as const;
+
+export interface Supertonic3Config {
+  totalStep: number;
+  speed: number;
+  silenceDuration: number;
+  langMode: string;
+  mixEnabled: boolean;
+  mixVoice: Supertonic3VoiceId;
+  mixRatio: number;
+  normalizeText: boolean;
+  enableExpressionTags: boolean;
+  seedMode: "random" | "fixed";
+  seed: number;
+}
+
+export const DEFAULT_SUPERTONIC3_CONFIG: Supertonic3Config = {
+  totalStep: 8,
+  speed: 1.05,
+  silenceDuration: 0.3,
+  langMode: "auto",
+  mixEnabled: false,
+  mixVoice: "F3",
+  mixRatio: 0.35,
+  normalizeText: true,
+  enableExpressionTags: true,
+  seedMode: "random",
+  seed: 42
+};
+
+export const SUPERTONIC3_CONFIG_STORAGE_KEY = "settings_supertonic3_config";
+
+export function isSupertonic3Voice(voice?: string | null): boolean {
+  if (!voice) return false;
+  const lower = voice.trim().toLowerCase();
+  return lower.startsWith("supertonic3:") || lower.startsWith("supertonic3_") || lower === "supertonic3";
+}
+
+export function extractSupertonic3VoiceId(voice?: string | null): Supertonic3VoiceId {
+  if (!voice) return "M3";
+  const cleaned = voice.replace(/^supertonic3[:_]?/i, "").trim().toUpperCase();
+  const validIds: Supertonic3VoiceId[] = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"];
+  return validIds.includes(cleaned as Supertonic3VoiceId) ? (cleaned as Supertonic3VoiceId) : "M3";
+}
+
+export function getSupertonic3Config(): Supertonic3Config {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const raw = window.localStorage.getItem(SUPERTONIC3_CONFIG_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          ...DEFAULT_SUPERTONIC3_CONFIG,
+          ...parsed,
+          totalStep: Math.max(2, Math.min(16, Number(parsed.totalStep) || DEFAULT_SUPERTONIC3_CONFIG.totalStep)),
+          speed: Math.max(0.7, Math.min(1.5, Number(parsed.speed) || DEFAULT_SUPERTONIC3_CONFIG.speed)),
+          silenceDuration: Math.max(0, Math.min(1.0, Number(parsed.silenceDuration ?? DEFAULT_SUPERTONIC3_CONFIG.silenceDuration))),
+          mixRatio: Math.max(0, Math.min(1, Number(parsed.mixRatio ?? DEFAULT_SUPERTONIC3_CONFIG.mixRatio))),
+          seed: Number.isFinite(Number(parsed.seed)) ? Number(parsed.seed) : DEFAULT_SUPERTONIC3_CONFIG.seed
+        };
+      }
+    }
+  } catch {}
+  return { ...DEFAULT_SUPERTONIC3_CONFIG };
+}
+
+export function saveSupertonic3Config(partial: Partial<Supertonic3Config>): Supertonic3Config {
+  const next: Supertonic3Config = {
+    ...getSupertonic3Config(),
+    ...partial
+  };
+  next.totalStep = Math.max(2, Math.min(16, Math.round(next.totalStep)));
+  next.speed = Math.max(0.7, Math.min(1.5, Math.round(next.speed * 100) / 100));
+  next.silenceDuration = Math.max(0, Math.min(1.0, Math.round(next.silenceDuration * 100) / 100));
+  next.mixRatio = Math.max(0, Math.min(1, Math.round(next.mixRatio * 100) / 100));
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(SUPERTONIC3_CONFIG_STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event("app_settings_changed"));
+    }
+  } catch {}
+  return next;
+}
+
+export function buildSupertonic3QueryParams(overrides?: Partial<Supertonic3Config>): string {
+  const cfg = { ...getSupertonic3Config(), ...(overrides || {}) };
+  const params = new URLSearchParams();
+  params.set("st3_steps", String(cfg.totalStep));
+  params.set("st3_speed", String(cfg.speed));
+  params.set("st3_silence", String(cfg.silenceDuration));
+  params.set("st3_lang", cfg.langMode || "auto");
+  params.set("st3_norm", cfg.normalizeText ? "1" : "0");
+  params.set("st3_tags", cfg.enableExpressionTags ? "1" : "0");
+  if (cfg.mixEnabled && cfg.mixVoice) {
+    params.set("st3_mix", cfg.mixVoice);
+    params.set("st3_mixRatio", String(cfg.mixRatio));
+  }
+  if (cfg.seedMode === "fixed") {
+    params.set("st3_seed", String(cfg.seed));
+  }
+  return `&${params.toString()}`;
+}
+
+
 export interface SubtitleCue {
   id: string;
   startTime: number; // in seconds (e.g. 1.25)

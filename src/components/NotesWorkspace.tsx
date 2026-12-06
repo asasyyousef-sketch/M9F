@@ -43,7 +43,7 @@ import {
   Replace,
   RotateCw
 } from "lucide-react";
-import { NoteItem, PaperStyle } from "../types";
+import { NoteItem, PaperStyle, SUPERTONIC3_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { ALL_AVAILABLE_MODELS, type AIModelOption } from "./AICorrectorWorkspace";
 import { useAuth } from "../context/AuthContext";
 
@@ -1530,8 +1530,13 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         // If already speaking and no explicit test text passed, toggle off / stop immediately
         if (isSpeakingSelection && !textToSpeak) {
           if (currentAudioRef.current) {
-            currentAudioRef.current.pause();
-            currentAudioRef.current.src = "";
+            const prevAudio = currentAudioRef.current;
+            prevAudio.onplay = null;
+            prevAudio.onended = null;
+            prevAudio.onerror = null;
+            prevAudio.pause();
+            prevAudio.removeAttribute("src");
+            try { prevAudio.load(); } catch {}
             currentAudioRef.current = null;
           }
           if ("speechSynthesis" in window) {
@@ -1543,8 +1548,13 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
 
         // Stop any current audio
         if (currentAudioRef.current) {
-          currentAudioRef.current.pause();
-          currentAudioRef.current.src = "";
+          const prevAudio = currentAudioRef.current;
+          prevAudio.onplay = null;
+          prevAudio.onended = null;
+          prevAudio.onerror = null;
+          prevAudio.pause();
+          prevAudio.removeAttribute("src");
+          try { prevAudio.load(); } catch {}
           currentAudioRef.current = null;
         }
         if ("speechSynthesis" in window) {
@@ -1592,8 +1602,10 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
           window.speechSynthesis.speak(utterance);
         };
 
-        // Determine if server-based Piper model or Google Translate TTS is chosen
+        // Determine if Supertonic 3, Piper model or Google Translate TTS is chosen
+        const isSt3 = isSupertonic3Voice(voice);
         const isPiperOrGoogle =
+          isSt3 ||
           voice === "google" ||
           voice === "google_tts" ||
           voice?.startsWith("de_") ||
@@ -1610,16 +1622,19 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         if (isPiperOrGoogle) {
           setIsSpeakingSelection(true);
 
-          // Language mismatch safety check
+          // Language mismatch safety check (Supertonic 3 natively supports 31 languages)
           let effectiveVoice = voice;
-          if (effectiveVoice.startsWith("de_") && langShort !== "de") {
-            effectiveVoice = langShort === "ar" ? "ar_JO-kareem-medium" : langShort === "en" ? "en_US-lessac-medium" : "google";
-          } else if (effectiveVoice.startsWith("ar_") && langShort !== "ar") {
-            effectiveVoice = langShort === "de" ? "de_DE-thorsten-medium" : langShort === "en" ? "en_US-lessac-medium" : "google";
+          if (!isSt3) {
+            if (effectiveVoice.startsWith("de_") && langShort !== "de") {
+              effectiveVoice = langShort === "ar" ? "ar_JO-kareem-medium" : langShort === "en" ? "en_US-lessac-medium" : "google";
+            } else if (effectiveVoice.startsWith("ar_") && langShort !== "ar") {
+              effectiveVoice = langShort === "de" ? "de_DE-thorsten-medium" : langShort === "en" ? "en_US-lessac-medium" : "google";
+            }
           }
 
+          const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
           const voiceParam = `&voice=${encodeURIComponent(effectiveVoice)}`;
-          const ttsUrl = `/api/tts?text=${encodeURIComponent(text)}&lang=${langShort}${voiceParam}`;
+          const ttsUrl = `/api/tts?text=${encodeURIComponent(text)}&lang=${langShort}${voiceParam}${st3Param}`;
 
           const audio = new Audio(ttsUrl);
           audio.playbackRate = rate;
@@ -1633,11 +1648,23 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
             currentAudioRef.current = null;
           };
           audio.onerror = () => {
+            if (isSt3) {
+              console.warn("Supertonic 3 TTS Audio failed cleanly without silent fallback");
+              setIsSpeakingSelection(false);
+              currentAudioRef.current = null;
+              return;
+            }
             console.warn("TTS Audio endpoint failed, falling back to Web Speech API");
             speakViaWebSpeech();
           };
 
           audio.play().catch((err) => {
+            if (isSt3) {
+              console.warn("Supertonic 3 audio playback rejected:", err);
+              setIsSpeakingSelection(false);
+              currentAudioRef.current = null;
+              return;
+            }
             console.warn("Audio playback rejected, falling back to Web Speech API:", err);
             speakViaWebSpeech();
           });
@@ -4065,6 +4092,46 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                     </div>
                   </div>
 
+                  {/* Supertonic 3 Neural Voices (31 languages, 44.1kHz) */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="text-[11px] font-extrabold text-cyan-900 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-cyan-600" />
+                      <span>Supertonic 3 (أحدث إصدار · 31 لغة · 44.1kHz):</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {SUPERTONIC3_VOICES.map((sv) => (
+                        <div
+                          key={sv.voiceKey}
+                          onClick={() => handleSelectVoiceModel(sv.voiceKey)}
+                          className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
+                            selectedVoiceModel === sv.voiceKey
+                              ? "bg-cyan-50 border-cyan-500 ring-2 ring-cyan-400/30"
+                              : "bg-slate-50/70 hover:bg-slate-100 border-slate-200"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="voice-model"
+                            checked={selectedVoiceModel === sv.voiceKey}
+                            onChange={() => handleSelectVoiceModel(sv.voiceKey)}
+                            className="mt-0.5 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-xs text-slate-900 flex items-center gap-1 truncate">
+                              <span>⚡ {sv.name}</span>
+                              <span className="text-[10px] font-semibold text-cyan-700">
+                                ({sv.gender === "female" ? "أنثوي" : "ذكوري"})
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                              {sv.description}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* Piper Neural Models for chosen language */}
                   {getPiperModelsForLang(testVoiceLang).length > 0 && (
                     <div className="space-y-1.5 pt-1">
@@ -4145,6 +4212,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                       <div className="pt-1">
                         <select
                           value={
+                            isSupertonic3Voice(selectedVoiceModel) ||
                             selectedVoiceModel.startsWith("de_") ||
                             selectedVoiceModel.startsWith("ar_") ||
                             selectedVoiceModel.startsWith("en_") ||

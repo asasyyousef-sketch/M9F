@@ -39,9 +39,26 @@ import {
   LayoutGrid,
   Smartphone,
   Upload,
-  FileJson
+  FileJson,
+  Sparkles,
+  Sliders,
+  Shuffle,
+  Layers
 } from "lucide-react";
-import { DEFAULT_GRADIO_VOICES, GRADIO_LANGUAGES } from "../types";
+import {
+  DEFAULT_GRADIO_VOICES,
+  GRADIO_LANGUAGES,
+  SUPERTONIC3_VOICES,
+  SUPERTONIC3_LANGUAGES,
+  SUPERTONIC3_EXPRESSION_TAGS,
+  Supertonic3Config,
+  DEFAULT_SUPERTONIC3_CONFIG,
+  getSupertonic3Config,
+  saveSupertonic3Config,
+  isSupertonic3Voice,
+  buildSupertonic3QueryParams,
+  SUPERTONIC3_CONFIG_STORAGE_KEY
+} from "../types";
 import { AccountsSettingsTab } from "./AccountsSettingsTab";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -78,6 +95,7 @@ type SettingsRoute =
   | "home"
   | "audio"
   | "audio_models"
+  | "audio_supertonic3"
   | "audio_gradio"
   | "audio_test"
   | "ai"
@@ -455,6 +473,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   const [isFlushingEngine, setIsFlushingEngine] = useState(false);
   const [engineFeedbackMsg, setEngineFeedbackMsg] = useState<string | null>(null);
 
+  // Supertonic 3 states
+  const [supertonic3Config, setSupertonic3Config] = useState<Supertonic3Config>(() =>
+    getSupertonic3Config()
+  );
+  const [supertonic3Status, setSupertonic3Status] = useState<{
+    version?: string;
+    isInstalled: boolean;
+    installedFilesCount: number;
+    totalFilesCount: number;
+    totalDiskMb: string;
+    expectedTotalMb: string;
+    missingFiles: string[];
+    downloadProgress: {
+      status: "idle" | "downloading" | "completed" | "error";
+      percent: number;
+      currentFile: string;
+      currentFileIndex: number;
+      totalFiles: number;
+      loadedMb: string;
+      totalMb: string;
+      error?: string;
+    };
+    engineStatus: {
+      isLoaded: boolean;
+      isLoading: boolean;
+      mode: "idle_120s" | "always_ready";
+      idleTimeoutSeconds: number;
+      idleRemainingSeconds: number | null;
+      lastSynthesisMs: number | null;
+      sampleRate: number;
+    };
+  } | null>(null);
+  const [isDownloadingSupertonic3, setIsDownloadingSupertonic3] = useState(false);
+  const [isWarmingSupertonic3, setIsWarmingSupertonic3] = useState(false);
+  const [isFlushingSupertonic3, setIsFlushingSupertonic3] = useState(false);
+  const [confirmDeleteSupertonic3, setConfirmDeleteSupertonic3] = useState(false);
+  const [supertonic3Feedback, setSupertonic3Feedback] = useState<{
+    type: "info" | "success" | "error";
+    text: string;
+  } | null>(null);
+  const [supertonic3PreviewVoice, setSupertonic3PreviewVoice] = useState<string>("M3");
+  const [supertonic3PreviewText, setSupertonic3PreviewText] = useState<string>(
+    "Hallo! Das ist Supertonic 3. <breath> Es unterstützt 31 Sprachen mit natürlicher Stimme."
+  );
+  const [isTestingSupertonic3Voice, setIsTestingSupertonic3Voice] = useState<string | null>(null);
+  const [supertonic3LastMetrics, setSupertonic3LastMetrics] = useState<{
+    timeMs?: string;
+    durationSec?: string;
+    lang?: string;
+  } | null>(null);
+
   // Image sandbox states
   const [testImgQuery, setTestImgQuery] = useState("nature");
   const [testImages, setTestImages] = useState<any[]>([]);
@@ -605,6 +674,192 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
       setRepairStatusMsg("تعذر الاتصال بخدمة الإصلاح: " + (err?.message || "خطأ"));
     } finally {
       setIsRepairingServer(false);
+    }
+  };
+
+  // Supertonic 3 Management & Synthesis Helpers
+  const updateSupertonic3ConfigState = (partial: Partial<Supertonic3Config>) => {
+    const next = saveSupertonic3Config(partial);
+    setSupertonic3Config(next);
+  };
+
+  const fetchSupertonic3Status = async () => {
+    try {
+      const res = await fetch("/api/tts/supertonic3/status");
+      if (res.ok) {
+        const data = await res.json();
+        setSupertonic3Status(data);
+        setIsDownloadingSupertonic3(data?.downloadProgress?.status === "downloading");
+        return data;
+      }
+    } catch {
+      // ignore network blips
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    const downloadingNow =
+      isDownloadingSupertonic3 ||
+      supertonic3Status?.downloadProgress?.status === "downloading";
+    if (!downloadingNow) return;
+
+    const timer = setInterval(async () => {
+      const data = await fetchSupertonic3Status();
+      if (data?.downloadProgress?.status === "completed") {
+        setIsDownloadingSupertonic3(false);
+        setSupertonic3Feedback({
+          type: "success",
+          text: "اكتمل تنزيل جميع ملفات Supertonic 3 (16/16) بنجاح وأصبح جاهزاً للاستخدام."
+        });
+      } else if (data?.downloadProgress?.status === "error") {
+        setIsDownloadingSupertonic3(false);
+        setSupertonic3Feedback({
+          type: "error",
+          text: data.downloadProgress.error || "تعذر إكمال تنزيل ملفات Supertonic 3"
+        });
+      }
+    }, 1200);
+
+    return () => clearInterval(timer);
+  }, [isDownloadingSupertonic3, supertonic3Status?.downloadProgress?.status]);
+
+  const handleDownloadSupertonic3 = async (force = false) => {
+    setSupertonic3Feedback(null);
+    setConfirmDeleteSupertonic3(false);
+    setIsDownloadingSupertonic3(true);
+    try {
+      const res = await fetch("/api/tts/supertonic3/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ force })
+      });
+      const data = await res.json();
+      setSupertonic3Status(data);
+      if (data.alreadyInstalled && !force) {
+        setIsDownloadingSupertonic3(false);
+        setSupertonic3Feedback({ type: "success", text: "الحزمة مثبتة ومكتملة بالفعل." });
+      }
+    } catch (e: any) {
+      setIsDownloadingSupertonic3(false);
+      setSupertonic3Feedback({
+        type: "error",
+        text: e?.message || "تعذر بدء تنزيل Supertonic 3"
+      });
+    }
+  };
+
+  const handleDeleteSupertonic3 = async () => {
+    setSupertonic3Feedback(null);
+    try {
+      const res = await fetch("/api/tts/supertonic3/models", { method: "DELETE" });
+      const data = await res.json();
+      setSupertonic3Status(data);
+      setConfirmDeleteSupertonic3(false);
+      setSupertonic3Feedback({ type: "info", text: "تم حذف ملفات Supertonic 3 وتحرير المساحة." });
+    } catch (e: any) {
+      setSupertonic3Feedback({ type: "error", text: e?.message || "تعذر الحذف" });
+    }
+  };
+
+  const handleChangeSupertonic3Mode = async (mode: "idle_120s" | "always_ready") => {
+    try {
+      const res = await fetch("/api/tts/supertonic3/engine-mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSupertonic3Status(data);
+      }
+    } catch {}
+  };
+
+  const handleWarmupSupertonic3 = async () => {
+    setIsWarmingSupertonic3(true);
+    setSupertonic3Feedback(null);
+    try {
+      const res = await fetch("/api/tts/supertonic3/engine-warmup", { method: "POST" });
+      const data = await res.json();
+      setSupertonic3Status(data);
+      if (res.ok && data.success) {
+        setSupertonic3Feedback({
+          type: "success",
+          text: `تمت تهيئة جلسات ONNX في الذاكرة خلال ${data.durationMs || 0}ms.`
+        });
+      } else {
+        setSupertonic3Feedback({
+          type: "error",
+          text: data.error || "تعذرت التهيئة — تأكد من تنزيل الحزمة أولاً."
+        });
+      }
+    } catch (e: any) {
+      setSupertonic3Feedback({ type: "error", text: e?.message || "خطأ أثناء التهيئة" });
+    } finally {
+      setIsWarmingSupertonic3(false);
+    }
+  };
+
+  const handleFlushSupertonic3 = async () => {
+    setIsFlushingSupertonic3(true);
+    try {
+      const res = await fetch("/api/tts/supertonic3/engine-flush", { method: "POST" });
+      const data = await res.json();
+      setSupertonic3Status(data);
+      setSupertonic3Feedback({ type: "info", text: "تم تفريغ ذاكرة Supertonic 3 بنجاح." });
+    } catch {} finally {
+      setIsFlushingSupertonic3(false);
+    }
+  };
+
+  const handlePreviewSupertonic3 = async (voiceId: string, customText?: string, langHint = "auto") => {
+    if (isTestingSupertonic3Voice) return;
+    stopActiveAudio();
+    setSupertonic3Feedback(null);
+    setIsTestingSupertonic3Voice(voiceId);
+    const textToSpeak = (customText || supertonic3PreviewText).trim();
+    if (!textToSpeak) {
+      setIsTestingSupertonic3Voice(null);
+      setSupertonic3Feedback({ type: "error", text: "اكتب نصاً لتشغيله عبر Supertonic 3." });
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/tts/supertonic3/synthesize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: textToSpeak,
+          voice: voiceId,
+          langHint,
+          ...supertonic3Config
+        })
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        setSupertonic3Feedback({
+          type: "error",
+          text: errJson.error || `تعذر توليد الصوت (HTTP ${res.status})`
+        });
+        setIsTestingSupertonic3Voice(null);
+        return;
+      }
+
+      const timeMs = res.headers.get("X-Supertonic3-Time-Ms") || undefined;
+      const durationSec = res.headers.get("X-Supertonic3-Duration") || undefined;
+      const detectedLang = res.headers.get("X-Supertonic3-Lang") || undefined;
+      setSupertonic3LastMetrics({ timeMs, durationSec, lang: detectedLang });
+      void fetchSupertonic3Status();
+
+      const blob = await res.blob();
+      const audio = new Audio(URL.createObjectURL(blob));
+      audio.onended = () => setIsTestingSupertonic3Voice(null);
+      audio.onerror = () => setIsTestingSupertonic3Voice(null);
+      await audio.play();
+    } catch (e: any) {
+      setIsTestingSupertonic3Voice(null);
+      setSupertonic3Feedback({ type: "error", text: e?.message || "خطأ أثناء تشغيل العينة" });
     }
   };
 
@@ -1026,16 +1281,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
           const dir = await root.getDirectoryHandle("piper", { create: false }).catch(() => null);
           if (dir) {
             const onnxFile = await dir.getFileHandle(`${modelId}.onnx`, { create: false }).catch(() => null);
-            if (onnxFile) await onnxFile.remove();
+            if (onnxFile) await dir.removeEntry(`${modelId}.onnx`).catch(() => {});
             const jsonFile = await dir.getFileHandle(`${modelId}.onnx.json`, { create: false }).catch(() => null);
-            if (jsonFile) await jsonFile.remove();
+            if (jsonFile) await dir.removeEntry(`${modelId}.onnx.json`).catch(() => {});
           }
         }
       } catch {}
 
       try {
         const piperWeb = await import("@mintplex-labs/piper-tts-web");
-        if (piperWeb?.remove) await piperWeb.remove(modelId as any).catch(() => {});
+        if (piperWeb?.TtsSession) {
+          piperWeb.TtsSession._instance = null;
+        }
       } catch {}
 
       setDownloadProgressMap((prev) => {
@@ -1073,12 +1330,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
         if (typeof window !== "undefined" && "storage" in navigator && navigator.storage.getDirectory) {
           const root = await navigator.storage.getDirectory();
           const dir = await root.getDirectoryHandle("piper", { create: false }).catch(() => null);
-          if (dir) await dir.remove({ recursive: true }).catch(() => {});
+          if (dir) await root.removeEntry("piper", { recursive: true }).catch(() => {});
         }
       } catch {}
       try {
         const piperWeb = await import("@mintplex-labs/piper-tts-web");
-        if (piperWeb?.flush) await piperWeb.flush().catch(() => {});
+        if (piperWeb?.TtsSession) {
+          piperWeb.TtsSession._instance = null;
+        }
       } catch {}
 
       setDownloadProgressMap({});
@@ -1210,6 +1469,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
         : "classic"
     );
     setPiperStandbyMode((localStorage.getItem("settings_piper_standby_mode") as "idle_60s" | "always_ready") || "idle_60s");
+    setSupertonic3Config(getSupertonic3Config());
 
     const savedScale = localStorage.getItem("settings_site_scale");
     const initialScale = savedScale ? parseInt(savedScale, 10) : 100;
@@ -1235,6 +1495,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
 
       if (Object.values(downloadingIds).some(Boolean) || isDownloadingCustom) {
         setRoute("audio_models");
+      } else if (isDownloadingSupertonic3 || supertonic3Status?.downloadProgress?.status === "downloading") {
+        setRoute("audio_supertonic3");
       } else if (isPreloadingLocal) {
         setRoute("audio");
       } else {
@@ -1244,6 +1506,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
       calculateCacheStats();
       fetchCatalog();
       fetchPiperEngineStatus();
+      fetchSupertonic3Status();
     }
   }, [isOpen]);
 
@@ -1282,6 +1545,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     settings_general_animations: String(enableGeneralAnimations),
     settings_media_player_theme: mediaPlayerTheme,
     settings_piper_standby_mode: piperStandbyMode,
+    [SUPERTONIC3_CONFIG_STORAGE_KEY]: JSON.stringify(supertonic3Config)
   });
 
   const handleDownloadSettingsJson = () => {
@@ -1406,6 +1670,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     localStorage.setItem("settings_secondary_piper_model_ar", secondaryModelAr);
     localStorage.setItem("settings_secondary_piper_model_en", secondaryModelEn);
     localStorage.setItem("settings_media_player_theme", mediaPlayerTheme);
+    saveSupertonic3Config(supertonic3Config);
     saveSecondarySectionsVisibility(secondarySections);
     window.dispatchEvent(new Event("app_settings_changed"));
     onClose();
@@ -1417,7 +1682,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
   };
 
   const handleBack = () => {
-    if (route === "audio_models" || route === "audio_gradio" || route === "audio_test") {
+    if (
+      route === "audio_models" ||
+      route === "audio_supertonic3" ||
+      route === "audio_gradio" ||
+      route === "audio_test"
+    ) {
       setRoute("audio");
     } else {
       setRoute("home");
@@ -1555,10 +1825,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     }
 
     if (
-      ttsExecutionMode === "local" ||
-      modelToUse === "webspeech" ||
-      modelToUse === "browser_speech" ||
-      modelToUse === "local"
+      !isSupertonic3Voice(modelToUse) &&
+      (ttsExecutionMode === "local" ||
+        modelToUse === "webspeech" ||
+        modelToUse === "browser_speech" ||
+        modelToUse === "local")
     ) {
       setTtsStatus("playing");
       if (modelToUse === "webspeech" || modelToUse === "browser_speech") {
@@ -1603,13 +1874,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     }
 
     try {
+      const st3Params = isSupertonic3Voice(modelToUse) ? buildSupertonic3QueryParams() : "";
       const url = `/api/tts?text=${encodeURIComponent(textToSpeak.trim())}&lang=${langToUse}&voice=${encodeURIComponent(
         modelToUse
-      )}&_t=${Date.now()}`;
-      const isDownloadedInCatalog = catalogModels.some((m) => m.id === modelToUse && m.isDownloaded);
+      )}${st3Params}&_t=${Date.now()}`;
+      const isDownloadedInCatalog = isSupertonic3Voice(modelToUse)
+        ? Boolean(supertonic3Status?.isInstalled)
+        : catalogModels.some((m) => m.id === modelToUse && m.isDownloaded);
       setServerTtsStepInfo({
         status: isDownloadedInCatalog ? "found" : "downloading",
-        msg: isDownloadedInCatalog
+        msg: isSupertonic3Voice(modelToUse)
+          ? `جاري التوليد عبر Supertonic 3 (${modelToUse.replace(/^supertonic3:/i, "")})...`
+          : isDownloadedInCatalog
           ? `جاري توليد الصوت عبر (${modelToUse})...`
           : `جاري تنزيل (${modelToUse}) وتوليد الصوت...`
       });
@@ -1711,12 +1987,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
       { title: "حالة محرك Piper وتوفير الذاكرة", sectionLabel: "الصوت والنطق", keywords: "رام ذاكرة خمول تهيئة تفريغ standby", target: "audio" },
       { title: "التحميل المسبق للأصوات بالمراجعة", sectionLabel: "الصوت والنطق", keywords: "تحميل مسبق preload مراجعة", target: "audio" },
       { title: "إدارة وتنزيل نماذج Piper", sectionLabel: "الصوت والنطق", keywords: "تنزيل حذف نماذج موديلات صوت مخصص huggingface", target: "audio_models" },
+      { title: "Supertonic 3 (أحدث إصدار · 31 لغة)", sectionLabel: "الصوت والنطق", keywords: "supertonic 3 سوبرتونيك دمج خلط تخصيص onnx تعبيرات laugh breath", target: "audio_supertonic3" },
       { title: "سيرفر الصوت الخارجي Gradio", sectionLabel: "الصوت والنطق", keywords: "gradio qwen3 lan رابط عنوان", target: "audio_gradio" },
       { title: "تجربة النطق المباشر والمعمل", sectionLabel: "الصوت والنطق", keywords: "اختبار معمل تجربة نطق sandbox", target: "audio_test" },
       { title: "مزود الذكاء الاصطناعي ومفاتيح API", sectionLabel: "الذكاء الاصطناعي", keywords: "gemini groq api key مفتاح ذكاء", target: "ai" },
       { title: "التصحيح اللغوي التلقائي بالمحادثات", sectionLabel: "الذكاء الاصطناعي", keywords: "تصحيح تلقائي محادثة شخصيات", target: "ai" },
       { title: "حجم وتكبير الواجهة", sectionLabel: "المظهر والواجهة", keywords: "تكبير حجم الخط واجهة مقياس scale zoom", target: "appearance" },
-      { title: "ثيم ومظهر مشغل الصوتيات", sectionLabel: "المظهر والواجهة", keywords: "ثيم مظهر مشغل صوتيات فيديو بنفسجي ليلي ذهبي نيلي انعم كلاسيكي", target: "appearance" },
+      { title: "ثيم ومظهر مشغل الصوتيات", sectionLabel: "المظهر والواجهة", keywords: "ثيم مظهر مشغل صوتيات فيديو فحمي سماوي انعم كلاسيكي", target: "appearance" },
       { title: "الحركات والفتح الفوري للذكاء", sectionLabel: "المظهر والواجهة", keywords: "انيميشن حركة سرعة فتح فوري 0 ثانية", target: "appearance" },
       { title: "إظهار وإخفاء أقسام القائمة الجانبية", sectionLabel: "المظهر والواجهة", keywords: "اقسام قائمة مصحح وسائط كتابات شادوينج", target: "appearance" },
       { title: "محرك البحث عن الصور", sectionLabel: "البحث عن الصور", keywords: "صور duckduckgo pixabay بحث", target: "images" },
@@ -1813,6 +2090,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     home: "الإعدادات",
     audio: "الصوت والنطق",
     audio_models: "نماذج الأصوات (Piper)",
+    audio_supertonic3: "Supertonic 3 (أحدث إصدار)",
     audio_gradio: "سيرفر Gradio الخارجي",
     audio_test: "تجربة النطق المباشر",
     ai: "الذكاء الاصطناعي",
@@ -1845,6 +2123,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
           onChange={(e) => onChangeVal(e.target.value)}
           className="max-w-[240px] sm:max-w-[300px] flex-1 text-xs px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-semibold focus:border-[#004ac6] focus:bg-white outline-none"
         >
+          <optgroup label="⚡ Supertonic 3 (أحدث إصدار · 31 لغة)">
+            {SUPERTONIC3_VOICES.map((sv) => (
+              <option key={sv.voiceKey} value={sv.voiceKey}>
+                ⚡ {sv.name} · {sv.gender === "female" ? "أنثوي" : "ذكوري"} ({sv.tone})
+                {supertonic3Status?.isInstalled ? " · جاهز" : ""}
+              </option>
+            ))}
+          </optgroup>
           <optgroup label="سيرفر Gradio المحلي">
             {DEFAULT_GRADIO_VOICES.map((v) => (
               <option key={`gradio:${v.id}`} value={`gradio:${v.id}`}>
@@ -1867,10 +2153,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
             {value !== "google" &&
               value !== "webspeech" &&
               !value.startsWith("gradio:") &&
+              !isSupertonic3Voice(value) &&
               !catalogModels.some((m) => m.id === value) && <option value={value}>{value}</option>}
           </optgroup>
         </select>
       </div>
+
+      {isSupertonic3Voice(value) && (
+        <div className="flex items-center justify-between gap-2 pr-6">
+          <span className="text-[11px] font-medium text-indigo-700">
+            Supertonic 3 · {supertonic3Config.totalStep} خطوات · {supertonic3Config.speed.toFixed(2)}x
+            {supertonic3Config.mixEnabled ? ` · دمج مع ${supertonic3Config.mixVoice}` : ""}
+          </span>
+          <button
+            type="button"
+            onClick={() => setRoute("audio_supertonic3")}
+            className="text-[11px] font-bold text-[#004ac6] hover:underline cursor-pointer"
+          >
+            تخصيص الإعدادات ←
+          </button>
+        </div>
+      )}
 
       {value.startsWith("gradio:") && (
         <div className="flex items-center justify-between gap-3 pr-6">
@@ -2041,9 +2344,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                       title="المظهر والواجهة"
                       value={`التكبير ${siteScale}% · مشغل الصوت: ${
                         mediaPlayerTheme === "sky_studio"
-                          ? "بنفسجي ليلي وذهبي"
+                          ? "فحمي سماوي"
                           : mediaPlayerTheme === "sky_minimal"
-                            ? "بنفسجي صافي"
+                            ? "فحمي صافي"
                             : "كلاسيكي"
                       } · ${visibleSecondaryCount} أقسام`}
                       onClick={() => setRoute("appearance")}
@@ -2101,6 +2404,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
             <div className="space-y-5">
               {/* Sub-pages first: direct Android access */}
               <SettingsGroup title="الأقسام الفرعية">
+                <AndroidNavRow
+                  icon={<Sparkles className="w-5 h-5" />}
+                  iconBg="bg-violet-50 text-violet-600"
+                  title="Supertonic 3 (أحدث إصدار · 31 لغة)"
+                  value={
+                    supertonic3Status?.downloadProgress?.status === "downloading"
+                      ? `جاري التنزيل ${supertonic3Status.downloadProgress.percent}% (${supertonic3Status.downloadProgress.loadedMb})`
+                      : supertonic3Status?.isInstalled
+                      ? `جاهز (${supertonic3Status.totalDiskMb} MB) · ${supertonic3Config.totalStep} خطوات · ${supertonic3Config.speed.toFixed(2)}x`
+                      : `غير منزّل · اضغط للتنزيل (~${supertonic3Status?.expectedTotalMb || "398"} MB)`
+                  }
+                  onClick={() => setRoute("audio_supertonic3")}
+                />
                 <AndroidNavRow
                   icon={<DownloadCloud className="w-5 h-5" />}
                   iconBg="bg-blue-50 text-[#004ac6]"
@@ -2782,6 +3098,624 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
             </div>
           )}
 
+          {/* ================= SUB-PAGE: SUPERTONIC 3 STUDIO ================= */}
+          {route === "audio_supertonic3" && (
+            <div className="space-y-5">
+              {/* 1. Package Status & Download Manager */}
+              <SettingsGroup title="حزمة Supertonic 3 الرسمية (Supertone/supertonic-3)">
+                <div className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-extrabold text-slate-900">
+                          Supertonic 3 ONNX (99M · 31 لغة · 44.1 kHz)
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                            supertonic3Status?.isInstalled
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {supertonic3Status?.isInstalled ? "مثبّت وجاهز ✓" : "يتطلب التنزيل"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        أحدث إصدار يدعم العربية والألمانية والإنجليزية و28 لغة أخرى، مع دمج الأصوات والعلامات التعبيرية.
+                      </p>
+                      <div className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                        الملفات: {supertonic3Status?.installedFilesCount ?? 0} /{" "}
+                        {supertonic3Status?.totalFilesCount ?? 16} · الحجم:{" "}
+                        {supertonic3Status?.isInstalled
+                          ? `${supertonic3Status.totalDiskMb} MB`
+                          : `~${supertonic3Status?.expectedTotalMb || "398.0"} MB`}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      {!supertonic3Status?.isInstalled ? (
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadSupertonic3(false)}
+                          disabled={
+                            isDownloadingSupertonic3 ||
+                            supertonic3Status?.downloadProgress?.status === "downloading"
+                          }
+                          className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {isDownloadingSupertonic3 ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <DownloadCloud className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {isDownloadingSupertonic3 ? "جاري التنزيل..." : "تنزيل الحزمة الكاملة"}
+                          </span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadSupertonic3(true)}
+                            disabled={isDownloadingSupertonic3}
+                            className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${isDownloadingSupertonic3 ? "animate-spin" : ""}`} />
+                            <span>تحديث / إصلاح</span>
+                          </button>
+                          {confirmDeleteSupertonic3 ? (
+                            <button
+                              type="button"
+                              onClick={handleDeleteSupertonic3}
+                              className="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              تأكيد الحذف؟
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSupertonic3(true)}
+                              className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                              title="حذف ملفات Supertonic 3"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {(isDownloadingSupertonic3 ||
+                    supertonic3Status?.downloadProgress?.status === "downloading") &&
+                    supertonic3Status?.downloadProgress && (
+                      <div className="p-3 rounded-xl bg-violet-50 border border-violet-200 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-bold text-violet-800 gap-2">
+                          <span className="truncate" dir="ltr">
+                            {supertonic3Status.downloadProgress.currentFile} (
+                            {supertonic3Status.downloadProgress.currentFileIndex}/
+                            {supertonic3Status.downloadProgress.totalFiles})
+                          </span>
+                          <span className="tabular-nums shrink-0" dir="ltr">
+                            {supertonic3Status.downloadProgress.loadedMb} /{" "}
+                            {supertonic3Status.downloadProgress.totalMb} (
+                            {supertonic3Status.downloadProgress.percent}%)
+                          </span>
+                        </div>
+                        <div className="w-full h-2 bg-violet-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-violet-600 transition-all duration-300"
+                            style={{
+                              width: `${Math.max(2, Math.min(100, supertonic3Status.downloadProgress.percent))}%`
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                  {supertonic3Feedback && (
+                    <div
+                      className={`p-3 rounded-xl text-xs font-bold flex items-center justify-between gap-2 ${
+                        supertonic3Feedback.type === "error"
+                          ? "bg-rose-50 text-rose-800 border border-rose-200"
+                          : supertonic3Feedback.type === "success"
+                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          : "bg-slate-100 text-slate-800"
+                      }`}
+                    >
+                      <span>{supertonic3Feedback.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSupertonic3Feedback(null)}
+                        className="cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Engine Memory & Warm-up */}
+                <div className="px-4 py-3 space-y-2.5 bg-slate-50/60">
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="text-xs">
+                      <span className="font-bold text-slate-800">حالة الذاكرة (ONNX Sessions): </span>
+                      <span
+                        className={`font-bold ${
+                          supertonic3Status?.engineStatus?.isLoaded
+                            ? "text-emerald-600"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {supertonic3Status?.engineStatus?.isLoaded
+                          ? "محمّل وجاهز فوراً"
+                          : "غير محمّل (يُحمّل تلقائياً عند الطلب)"}
+                      </span>
+                    </div>
+                    <SegmentedControl
+                      value={supertonic3Status?.engineStatus?.mode || "idle_120s"}
+                      onChange={(val) => handleChangeSupertonic3Mode(val)}
+                      options={[
+                        { value: "idle_120s", label: "توفير RAM (120ث)" },
+                        { value: "always_ready", label: "استعداد دائم" }
+                      ]}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleWarmupSupertonic3}
+                      disabled={!supertonic3Status?.isInstalled || isWarmingSupertonic3}
+                      className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-violet-400 text-xs font-bold text-slate-800 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Zap className={`w-3.5 h-3.5 text-violet-600 ${isWarmingSupertonic3 ? "animate-pulse" : ""}`} />
+                      <span>{isWarmingSupertonic3 ? "جاري التهيئة..." : "تهيئة مسبقة في الذاكرة"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFlushSupertonic3}
+                      disabled={!supertonic3Status?.engineStatus?.isLoaded || isFlushingSupertonic3}
+                      className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-rose-400 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Cpu className="w-3.5 h-3.5 text-slate-500" />
+                      <span>تفريغ RAM</span>
+                    </button>
+                  </div>
+                </div>
+              </SettingsGroup>
+
+              {/* 2. 10 Preset Speakers */}
+              <SettingsGroup title={`المتحدثون الرسميون (${SUPERTONIC3_VOICES.length})`}>
+                <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {SUPERTONIC3_VOICES.map((v) => {
+                    const isPlayingThis = isTestingSupertonic3Voice === v.id;
+                    const isDePrimary = primaryModelDe === v.voiceKey;
+                    const isArPrimary = primaryModelAr === v.voiceKey;
+                    const isEnPrimary = primaryModelEn === v.voiceKey;
+                    return (
+                      <div
+                        key={v.id}
+                        className={`p-3 rounded-xl border space-y-2 transition-colors ${
+                          supertonic3PreviewVoice === v.id
+                            ? "border-violet-400 bg-violet-50/40"
+                            : "border-slate-200/80 bg-slate-50/60"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                              <span>{v.name}</span>
+                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/70 text-slate-700">
+                                {v.tone}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                              {v.arabicLabel}
+                            </div>
+                          </div>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0 ${
+                              v.gender === "female"
+                                ? "bg-pink-100 text-pink-700"
+                                : "bg-sky-100 text-sky-700"
+                            }`}
+                          >
+                            {v.gender === "female" ? "أنثوي" : "ذكوري"}
+                          </span>
+                        </div>
+
+                        <p className="text-[11px] text-slate-500 leading-relaxed">{v.description}</p>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSupertonic3PreviewVoice(v.id);
+                              handlePreviewSupertonic3(v.id, v.sampleTextDe, "de");
+                            }}
+                            disabled={!supertonic3Status?.isInstalled || (isTestingSupertonic3Voice !== null && !isPlayingThis)}
+                            className={`flex-1 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 ${
+                              isPlayingThis
+                                ? "bg-violet-600 text-white"
+                                : "bg-white border border-slate-200 text-violet-700 hover:bg-violet-50"
+                            }`}
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>{isPlayingThis ? "جاري النطق..." : "استماع"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSupertonic3PreviewVoice(v.id)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              supertonic3PreviewVoice === v.id
+                                ? "bg-violet-600 text-white border-violet-600"
+                                : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            تجربة
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleSetPrimaryModel("de", v.voiceKey)}
+                            className={`py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              isDePrimary
+                                ? "bg-amber-500 text-white border-amber-500"
+                                : "bg-white border-slate-200 text-slate-700 hover:border-amber-400"
+                            }`}
+                          >
+                            🇩🇪 ألماني
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSetPrimaryModel("ar", v.voiceKey)}
+                            className={`py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              isArPrimary
+                                ? "bg-amber-500 text-white border-amber-500"
+                                : "bg-white border-slate-200 text-slate-700 hover:border-amber-400"
+                            }`}
+                          >
+                            🇸🇦 عربي
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSetPrimaryModel("en", v.voiceKey)}
+                            className={`py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              isEnPrimary
+                                ? "bg-amber-500 text-white border-amber-500"
+                                : "bg-white border-slate-200 text-slate-700 hover:border-amber-400"
+                            }`}
+                          >
+                            🇺🇸 إنجليزي
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </SettingsGroup>
+
+              {/* 3. Full Customizations */}
+              <SettingsGroup
+                title="التخصيصات المتقدمة للنطق"
+                action={
+                  <button
+                    type="button"
+                    onClick={() => updateSupertonic3ConfigState({ ...DEFAULT_SUPERTONIC3_CONFIG })}
+                    className="text-xs font-bold text-[#004ac6] hover:underline cursor-pointer"
+                  >
+                    استعادة الافتراضي
+                  </button>
+                }
+              >
+                {/* Voice Mixing / Style Blending */}
+                <div className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        <Layers className="w-4 h-4 text-violet-600" />
+                        <span>دمج وخلط صوتين (Voice Style Blending)</span>
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        مزج نبرة المتحدث الأساسي مع متحدث ثانٍ لإنتاج بصمة صوتية فريدة
+                      </div>
+                    </div>
+                    <AndroidSwitch
+                      checked={supertonic3Config.mixEnabled}
+                      onChange={(val) => updateSupertonic3ConfigState({ mixEnabled: val })}
+                      ariaLabel="دمج صوتين"
+                      activeColorClass="bg-violet-600"
+                    />
+                  </div>
+
+                  {supertonic3Config.mixEnabled && (
+                    <div className="p-3 rounded-xl bg-violet-50/60 border border-violet-200/80 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-bold text-slate-700">الصوت الثانوي للخلط</span>
+                        <select
+                          value={supertonic3Config.mixVoice}
+                          onChange={(e) =>
+                            updateSupertonic3ConfigState({ mixVoice: e.target.value as any })
+                          }
+                          className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-slate-800 outline-none focus:border-violet-500"
+                        >
+                          {SUPERTONIC3_VOICES.map((sv) => (
+                            <option key={sv.id} value={sv.id}>
+                              {sv.name} ({sv.gender === "female" ? "أنثوي" : "ذكوري"} · {sv.tone})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-xs font-bold text-violet-800 tabular-nums">
+                          <span>نسبة المزج: الأساسي {Math.round((1 - supertonic3Config.mixRatio) * 100)}%</span>
+                          <span>الثانوي ({supertonic3Config.mixVoice}) {Math.round(supertonic3Config.mixRatio * 100)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.05}
+                          max={0.95}
+                          step={0.05}
+                          value={supertonic3Config.mixRatio}
+                          onChange={(e) =>
+                            updateSupertonic3ConfigState({ mixRatio: parseFloat(e.target.value) })
+                          }
+                          className="w-full accent-violet-600 cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Denoising Steps */}
+                <div className="px-4 py-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        <Sliders className="w-4 h-4 text-[#004ac6]" />
+                        <span>جودة ودقة التوليد (Denoising Steps)</span>
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        قيم أعلى = نقاء وجودة أعلى، قيم أقل = سرعة استجابة فورية
+                      </div>
+                    </div>
+                    <span className="text-xs font-black text-[#004ac6] tabular-nums shrink-0">
+                      {supertonic3Config.totalStep} خطوات
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={2}
+                    max={16}
+                    step={1}
+                    value={supertonic3Config.totalStep}
+                    onChange={(e) =>
+                      updateSupertonic3ConfigState({ totalStep: parseInt(e.target.value, 10) })
+                    }
+                    className="w-full accent-[#004ac6] cursor-pointer"
+                  />
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { v: 4, l: "سريع (4)" },
+                      { v: 8, l: "متوازن (8)" },
+                      { v: 12, l: "احترافي (12)" },
+                      { v: 16, l: "أقصى دقة (16)" }
+                    ].map((preset) => (
+                      <button
+                        key={preset.v}
+                        type="button"
+                        onClick={() => updateSupertonic3ConfigState({ totalStep: preset.v })}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                          supertonic3Config.totalStep === preset.v
+                            ? "bg-[#004ac6] text-white border-[#004ac6]"
+                            : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                        }`}
+                      >
+                        {preset.l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Speed Slider */}
+                <div className="px-4 py-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-slate-800">سرعة الكلام (Speed)</span>
+                    <span className="text-xs font-black text-[#004ac6] tabular-nums" dir="ltr">
+                      {supertonic3Config.speed.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.7}
+                    max={1.5}
+                    step={0.05}
+                    value={supertonic3Config.speed}
+                    onChange={(e) =>
+                      updateSupertonic3ConfigState({ speed: parseFloat(e.target.value) })
+                    }
+                    className="w-full accent-[#004ac6] cursor-pointer"
+                  />
+                </div>
+
+                {/* Silence Duration between chunks */}
+                <div className="px-4 py-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm font-bold text-slate-800">فترة الوقفة بين الجمل الطويلة</div>
+                      <div className="text-xs text-slate-500">الصمت المضاف تلقائياً بين مقاطع النص</div>
+                    </div>
+                    <span className="text-xs font-black text-[#004ac6] tabular-nums" dir="ltr">
+                      {supertonic3Config.silenceDuration.toFixed(2)}s
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.0}
+                    max={1.0}
+                    step={0.05}
+                    value={supertonic3Config.silenceDuration}
+                    onChange={(e) =>
+                      updateSupertonic3ConfigState({ silenceDuration: parseFloat(e.target.value) })
+                    }
+                    className="w-full accent-[#004ac6] cursor-pointer"
+                  />
+                </div>
+
+                {/* Language Mode (31 languages + auto) */}
+                <div className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-800">لغة النطق (31 لغة مدعومة)</div>
+                    <div className="text-xs text-slate-500">كشف تلقائي ذكي أو فرض لغة معينة</div>
+                  </div>
+                  <select
+                    value={supertonic3Config.langMode}
+                    onChange={(e) => updateSupertonic3ConfigState({ langMode: e.target.value })}
+                    className="max-w-[240px] text-xs px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 font-bold text-slate-800 outline-none focus:border-[#004ac6]"
+                  >
+                    {SUPERTONIC3_LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Expression Tags */}
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-800">العلامات التعبيرية (&lt;laugh&gt;, &lt;breath&gt;, &lt;sigh&gt;)</div>
+                    <div className="text-xs text-slate-500">تفعيل الضحك والتنفس الطبيعي داخل النصوص</div>
+                  </div>
+                  <AndroidSwitch
+                    checked={supertonic3Config.enableExpressionTags}
+                    onChange={(val) => updateSupertonic3ConfigState({ enableExpressionTags: val })}
+                    ariaLabel="تفعيل العلامات التعبيرية"
+                  />
+                </div>
+
+                {/* Text Normalization */}
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-slate-800">تطبيع النص التلقائي (Text Normalization)</div>
+                    <div className="text-xs text-slate-500">تنظيف الرموز وعلامات الترقيم وتوحيد النص قبل النطق</div>
+                  </div>
+                  <AndroidSwitch
+                    checked={supertonic3Config.normalizeText}
+                    onChange={(val) => updateSupertonic3ConfigState({ normalizeText: val })}
+                    ariaLabel="تطبيع النص"
+                  />
+                </div>
+
+                {/* Seed Mode */}
+                <div className="px-4 py-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        <Shuffle className="w-4 h-4 text-slate-600" />
+                        <span>ثبات النتيجة (Seed)</span>
+                      </div>
+                      <div className="text-xs text-slate-500">عشوائي لتنويع الأداء أو ثابت لتكرار نفس الأداء تماماً</div>
+                    </div>
+                    <SegmentedControl
+                      value={supertonic3Config.seedMode}
+                      onChange={(val) => updateSupertonic3ConfigState({ seedMode: val })}
+                      options={[
+                        { value: "random", label: "عشوائي" },
+                        { value: "fixed", label: "ثابت (Seed)" }
+                      ]}
+                    />
+                  </div>
+                  {supertonic3Config.seedMode === "fixed" && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-600">قيمة Seed:</span>
+                      <input
+                        type="number"
+                        value={supertonic3Config.seed}
+                        onChange={(e) =>
+                          updateSupertonic3ConfigState({ seed: parseInt(e.target.value, 10) || 42 })
+                        }
+                        className="w-28 text-xs font-mono px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 outline-none focus:border-[#004ac6]"
+                      />
+                    </div>
+                  )}
+                </div>
+              </SettingsGroup>
+
+              {/* 4. Interactive Preview Studio */}
+              <SettingsGroup title="تجربة التخصيصات الحالية مباشرة">
+                <div className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-slate-700">إدراج تعبير صوتي:</span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {SUPERTONIC3_EXPRESSION_TAGS.map((t) => (
+                        <button
+                          key={t.tag}
+                          type="button"
+                          onClick={() =>
+                            setSupertonic3PreviewText((prev) => `${prev.trim()} ${t.tag} `)
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-violet-100 text-slate-800 text-xs font-bold cursor-pointer"
+                        >
+                          {t.icon} {t.label} ({t.tag})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={3}
+                    value={supertonic3PreviewText}
+                    onChange={(e) => setSupertonic3PreviewText(e.target.value)}
+                    placeholder="اكتب نصاً بأي من الـ 31 لغة (ألماني، عربي، إنجليزي...)"
+                    className="w-full text-sm px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 focus:border-violet-500 focus:bg-white outline-none"
+                  />
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={supertonic3PreviewVoice}
+                      onChange={(e) => setSupertonic3PreviewVoice(e.target.value)}
+                      className="flex-1 text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 font-bold text-slate-800 outline-none focus:border-violet-500"
+                    >
+                      {SUPERTONIC3_VOICES.map((sv) => (
+                        <option key={sv.id} value={sv.id}>
+                          {sv.name} · {sv.arabicLabel}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handlePreviewSupertonic3(supertonic3PreviewVoice)}
+                      disabled={
+                        !supertonic3Status?.isInstalled ||
+                        isTestingSupertonic3Voice !== null ||
+                        !supertonic3PreviewText.trim()
+                      }
+                      className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span>
+                        {isTestingSupertonic3Voice ? "جاري التوليد..." : "توليد وتشغيل الآن"}
+                      </span>
+                    </button>
+                  </div>
+
+                  {supertonic3LastMetrics && (
+                    <div className="flex items-center gap-3 text-[11px] font-bold text-slate-600 tabular-nums">
+                      <span>المدة الصوتية: {supertonic3LastMetrics.durationSec || "-"}s</span>
+                      <span>·</span>
+                      <span>زمن المعالجة: {supertonic3LastMetrics.timeMs || "-"}ms</span>
+                      <span>·</span>
+                      <span>اللغة: {supertonic3LastMetrics.lang || "auto"}</span>
+                    </div>
+                  )}
+                </div>
+              </SettingsGroup>
+            </div>
+          )}
+
           {/* ================= SUB-PAGE: GRADIO SERVER ================= */}
           {route === "audio_gradio" && (
             <div className="space-y-5">
@@ -3005,6 +3939,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                       }}
                       className="flex-1 text-xs px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 font-bold outline-none focus:border-[#004ac6]"
                     >
+                      <optgroup label="⚡ Supertonic 3 (أحدث إصدار · 31 لغة)">
+                        {SUPERTONIC3_VOICES.map((sv) => (
+                          <option key={sv.voiceKey} value={sv.voiceKey}>
+                            ⚡ {sv.name} · {sv.tone}
+                            {supertonic3Status?.isInstalled ? " · جاهز" : " · غير منزّل"}
+                          </option>
+                        ))}
+                      </optgroup>
                       <optgroup label="محركات مباشرة">
                         <option value="google">Google TTS</option>
                         <option value="webspeech">صوت المتصفح</option>
@@ -3257,7 +4199,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
               <SettingsGroup title="ثيم مشغل الصوتيات والوسائط">
                 <div className="p-4 space-y-3">
                   <div className="text-xs text-slate-500 leading-relaxed">
-                    اختر تصميم مشغل الصوتيات والفيديو بالكامل؛ يمكنك التبديل للمظهر البنفسجي الليلي والذهبي الأنظف والأكثر هدوءاً أو البقاء على التصميم الكلاسيكي الحالي.
+                    اختر تصميم مشغل الصوتيات والفيديو بالكامل؛ يمكنك التبديل للمظهر الفحمي السماوي الأنظف والأكثر هدوءاً أو البقاء على التصميم الكلاسيكي الحالي.
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {(
@@ -3272,19 +4214,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                         },
                         {
                           id: "sky_studio",
-                          title: "بنفسجي ليلي وذهبي (استوديو)",
-                          desc: "بنفسجي ليلي أنيق، لمسات نيلية وذهبية وبطاقة نص الحوار",
-                          bg: "bg-[#14121F]",
-                          accent: "bg-[#A5B4FC]",
-                          card: "bg-[#191724] border-indigo-300/20"
+                          title: "فحمي سماوي (استوديو)",
+                          desc: "فحمي أنيق، زر تشغيل سماوي وبطاقة نص الحوار",
+                          bg: "bg-[#111317]",
+                          accent: "bg-[#5EC6F2]",
+                          card: "bg-[#181B20] border-white/10"
                         },
                         {
                           id: "sky_minimal",
-                          title: "بنفسجي ليلي صافي (بسيط وناعم)",
-                          desc: "خلفية بنفسجية داكنة صافية بدون إطارات زائدة وتركيز أعلى",
-                          bg: "bg-[#111019]",
-                          accent: "bg-[#A5B4FC]",
-                          card: "bg-[#111019] border-transparent"
+                          title: "فحمي صافي (بسيط وناعم)",
+                          desc: "خلفية صافية هادئة بدون إطارات زائدة وتركيز أعلى",
+                          bg: "bg-[#121316]",
+                          accent: "bg-[#5EC6F2]",
+                          card: "bg-[#121316] border-transparent"
                         }
                       ] as const
                     ).map((opt) => {

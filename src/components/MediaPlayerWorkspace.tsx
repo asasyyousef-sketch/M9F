@@ -5253,8 +5253,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       className={`flex-1 flex flex-col h-full min-h-0 overflow-hidden ${
         isPlayerOpen && currentFile && isSkyTheme
           ? isSkyMinimal
-            ? "bg-[#111019] text-slate-100 font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
-            : "bg-[#0E0D15] text-slate-100 font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
+            ? "bg-[#121316] text-slate-100 font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
+            : "bg-[#101215] text-slate-100 font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
           : "bg-slate-50 text-slate-800 font-sans"
       }`}
       dir="rtl"
@@ -5307,7 +5307,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         <header
           className={`px-4 sm:px-6 py-2.5 flex items-center justify-between shrink-0 ${
             isSkyTheme
-              ? "bg-[#14121F] border-b border-indigo-300/15 text-white"
+              ? "bg-[#121418] border-b border-white/[0.06] text-white"
               : "bg-white border-b border-slate-200 shadow-xs"
           }`}
         >
@@ -5316,7 +5316,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               <button
                 onClick={onToggleSidebar}
                 className={`md:hidden p-2 rounded-xl transition-colors cursor-pointer ${
-                  isSkyTheme ? "text-slate-300 hover:bg-indigo-400/[0.1]" : "text-slate-600 hover:bg-slate-100"
+                  isSkyTheme ? "text-slate-300 hover:bg-white/[0.06]" : "text-slate-600 hover:bg-slate-100"
                 }`}
                 title="القائمة"
               >
@@ -5329,7 +5329,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               onClick={handleBackToFileManager}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-colors cursor-pointer ${
                 isSkyTheme
-                  ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-white"
+                  ? "bg-white/[0.06] hover:bg-white/[0.11] text-white"
                   : activeBookContext
                   ? "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 shadow-2xs"
                   : "bg-slate-100 hover:bg-slate-200 text-slate-800"
@@ -5337,9 +5337,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               title={activeBookContext ? `العودة لصفحة الكتاب (${activeBookContext.pageNumber || activeBookContext.pageIndex + 1})` : "العودة لمكتبة الوسائط"}
             >
               {activeBookContext ? (
-                <BookOpen className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#A5B4FC]" : "text-amber-700"}`} />
+                <BookOpen className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-700"}`} />
               ) : (
-                <ChevronRight className={`w-4 h-4 ${isSkyTheme ? "text-[#A5B4FC]" : ""}`} />
+                <ChevronRight className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : ""}`} />
               )}
               <span>
                 {activeBookContext
@@ -5348,12 +5348,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               </span>
             </button>
 
-            <div className={`hidden sm:flex items-center gap-2 pr-3 mr-1 min-w-0 ${isSkyTheme ? "border-r border-indigo-300/15" : "border-r border-slate-200"}`}>
+            <div className={`hidden sm:flex items-center gap-2 pr-3 mr-1 min-w-0 ${isSkyTheme ? "border-r border-white/[0.08]" : "border-r border-slate-200"}`}>
               <h1 className={`text-xs sm:text-sm font-bold truncate max-w-[200px] md:max-w-xs ${isSkyTheme ? "text-white" : "text-slate-900 font-black"}`}>
                 {currentFile.title}
               </h1>
               {isSkyTheme && currentPlaylistPosition && (
-                <span className="text-[11px] text-[#A4A1B8] font-mono tabular-nums shrink-0" dir="ltr">
+                <span className="text-[11px] text-[#8E96A0] font-mono tabular-nums shrink-0" dir="ltr">
                   {currentPlaylistPosition.index} / {currentPlaylistPosition.total}
                 </span>
               )}
@@ -5366,7 +5366,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             <div
               className={`hidden sm:flex items-center gap-1 rounded-lg p-0.5 ${
                 isSkyTheme
-                  ? "bg-indigo-400/[0.06] border border-indigo-300/15"
+                  ? "bg-white/[0.05] border border-white/[0.08]"
                   : "bg-slate-100 border border-slate-200/90 shadow-2xs"
               }`}
             >
@@ -5377,8 +5377,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 className={`h-7 w-7 rounded-md flex items-center justify-center transition-all cursor-pointer relative ${
                   isSkyTheme
                     ? isSub1Active
-                      ? "bg-[#A5B4FC]/20 text-[#A5B4FC]"
-                      : "text-slate-400 hover:text-white hover:bg-indigo-400/[0.1]"
+                      ? "bg-[#5EC6F2]/20 text-[#5EC6F2]"
+                      : "text-slate-400 hover:text-white hover:bg-white/[0.06]"
                     : isSub1Active
                     ? "bg-amber-500 text-slate-950 font-black shadow-xs ring-1 ring-amber-400"
                     : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/80"
@@ -5391,7 +5391,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <span
                     className={`absolute -bottom-1 -right-1 text-[7.5px] font-mono font-black leading-none px-0.5 rounded ${
                       isSkyTheme
-                        ? isSub1Active ? "bg-[#A5B4FC] text-[#0F0E1A]" : "bg-indigo-300/15 text-slate-300"
+                        ? isSub1Active ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-white/15 text-slate-300"
                         : isSub1Active ? "bg-slate-950 text-amber-400" : "bg-slate-300 text-slate-600"
                     }`}
                   >
@@ -5407,8 +5407,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 className={`h-7 w-7 rounded-md flex items-center justify-center transition-all cursor-pointer relative ${
                   isSkyTheme
                     ? isSub2Active
-                      ? "bg-[#FCD34D]/20 text-[#FCD34D]"
-                      : "text-slate-400 hover:text-white hover:bg-indigo-400/[0.1]"
+                      ? "bg-[#5EC6F2]/20 text-[#5EC6F2]"
+                      : "text-slate-400 hover:text-white hover:bg-white/[0.06]"
                     : isSub2Active
                     ? "bg-emerald-600 text-white font-black shadow-xs ring-1 ring-emerald-400"
                     : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/80"
@@ -5421,7 +5421,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <span
                     className={`absolute -bottom-1 -right-1 text-[7.5px] font-mono font-black leading-none px-0.5 rounded ${
                       isSkyTheme
-                        ? isSub2Active ? "bg-[#FCD34D] text-[#0F0E1A]" : "bg-indigo-300/15 text-slate-300"
+                        ? isSub2Active ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-white/15 text-slate-300"
                         : isSub2Active ? "bg-black text-emerald-300" : "bg-slate-300 text-slate-600"
                     }`}
                   >
@@ -5436,7 +5436,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               onClick={() => setShowPlayerThemeModal(true)}
               className={`h-8 w-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                 isSkyTheme
-                  ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-[#A5B4FC]"
+                  ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#5EC6F2]"
                   : "bg-slate-100 hover:bg-slate-200 text-slate-600"
               }`}
               title="ثيم وإعدادات مشغل الصوتيات"
@@ -5452,15 +5452,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-colors cursor-pointer border ${
                 isSkyTheme
                   ? showTranscriptPanel
-                    ? "bg-[#A5B4FC]/15 text-[#A5B4FC] border-[#A5B4FC]/30"
-                    : "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-slate-200 border-indigo-300/15"
+                    ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border-[#5EC6F2]/30"
+                    : "bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border-white/[0.08]"
                   : showTranscriptPanel
                   ? "bg-blue-50 text-[#0056f6] border-blue-300 shadow-2xs"
                   : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
               }`}
               title={showTranscriptPanel ? "إخفاء لوحة الجمل والترجمة" : "إظهار لوحة الجمل والترجمة"}
             >
-              <FileText className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#A5B4FC]" : "text-[#0056f6]"}`} />
+              <FileText className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-[#0056f6]"}`} />
               <span>لوحة الجمل</span>
             </button>
           </div>
@@ -5551,13 +5551,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 : isImmersiveMode
                 ? isSkyTheme
                   ? isSkyMinimal
-                    ? "fixed inset-0 z-50 bg-[#111019] flex flex-col w-full h-full max-h-[100dvh] px-3 sm:px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] overflow-hidden text-white"
-                    : "fixed inset-0 z-50 bg-[#0E0D15] flex flex-col w-full h-full max-h-[100dvh] px-2.5 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] overflow-hidden text-white"
+                    ? "fixed inset-0 z-50 bg-[#121316] flex flex-col w-full h-full max-h-[100dvh] px-3 sm:px-5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] overflow-hidden text-white"
+                    : "fixed inset-0 z-50 bg-[#101215] flex flex-col w-full h-full max-h-[100dvh] px-2.5 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] overflow-hidden text-white"
                   : "fixed inset-0 z-50 bg-slate-950 flex flex-col w-full h-full max-h-[100dvh] p-2 sm:p-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] overflow-hidden text-white"
                 : isSkyTheme
                 ? isSkyMinimal
-                  ? "bg-[#111019] rounded-2xl p-2.5 sm:p-4 text-white overflow-hidden"
-                  : "bg-[#14121F] rounded-2xl p-2.5 sm:p-3.5 text-white border border-indigo-300/15 overflow-hidden"
+                  ? "bg-[#121316] rounded-2xl p-2.5 sm:p-4 text-white overflow-hidden"
+                  : "bg-[#14171C] rounded-2xl p-2.5 sm:p-3.5 text-white border border-white/[0.07] overflow-hidden"
                 : "bg-slate-900 rounded-xl p-2 sm:p-2.5 text-white shadow-2xl border border-slate-800 overflow-hidden"
             }
           >
@@ -5565,7 +5565,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             {isImmersiveMode && !isFullscreen && isSkyTheme && (
               <div
                 className={`flex items-center justify-between gap-2 pb-2 mb-1.5 shrink-0 select-none ${
-                  isSkyStudio ? "border-b border-indigo-300/10" : ""
+                  isSkyStudio ? "border-b border-white/[0.06]" : ""
                 }`}
                 onClick={(e) => e.stopPropagation()}
               >
@@ -5574,7 +5574,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={handleBackToFileManager}
-                    className="w-8 h-8 rounded-xl bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] active:scale-95 text-[#A5B4FC] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    className="w-8 h-8 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] active:scale-95 text-[#5EC6F2] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                     title={activeBookContext ? `العودة للكتاب (ص ${activeBookContext.pageNumber || activeBookContext.pageIndex + 1})` : "الرجوع لمكتبة الوسائط"}
                   >
                     {activeBookContext ? (
@@ -5589,12 +5589,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       {currentFile.title || currentFile.originalName}
                     </h2>
                     {currentPlaylistPosition && (
-                      <span className="text-xs text-[#A4A1B8] font-mono tabular-nums shrink-0" dir="ltr">
+                      <span className="text-xs text-[#9AA3AF] font-mono tabular-nums shrink-0" dir="ltr">
                         {currentPlaylistPosition.index} / {currentPlaylistPosition.total}
                       </span>
                     )}
                     {isSkyStudio && activeTrack?.label && (
-                      <span className="hidden xs:inline text-[11px] text-[#736F88] truncate max-w-[110px]">
+                      <span className="hidden xs:inline text-[11px] text-[#7D8590] truncate max-w-[110px]">
                         · {activeTrack.label}
                       </span>
                     )}
@@ -5607,7 +5607,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleToggleFullscreen}
-                      className="w-8 h-8 rounded-xl text-[#A4A1B8] hover:text-white hover:bg-indigo-400/[0.1] flex items-center justify-center transition-colors cursor-pointer"
+                      className="w-8 h-8 rounded-xl text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer"
                       title="ملء الشاشة (F)"
                     >
                       <Maximize2 className="w-4 h-4" />
@@ -5622,8 +5622,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     }}
                     className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                       showTranscriptPanel
-                        ? "text-[#A5B4FC] bg-[#A5B4FC]/10"
-                        : "text-[#A4A1B8] hover:text-white hover:bg-indigo-400/[0.1]"
+                        ? "text-[#5EC6F2] bg-[#5EC6F2]/10"
+                        : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
                     }`}
                     title={showTranscriptPanel ? "إخفاء نص الحوار" : "إظهار نص الحوار"}
                   >
@@ -5634,7 +5634,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowPlayerThemeModal(true)}
-                      className="w-8 h-8 rounded-xl text-[#A4A1B8] hover:text-[#A5B4FC] hover:bg-indigo-400/[0.1] flex items-center justify-center transition-colors cursor-pointer"
+                      className="w-8 h-8 rounded-xl text-[#9AA3AF] hover:text-[#5EC6F2] hover:bg-white/[0.06] flex items-center justify-center transition-colors cursor-pointer"
                       title="ثيم وإعدادات المشغل"
                     >
                       <Settings className="w-4 h-4" />
@@ -5650,8 +5650,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       }}
                       className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                         showTopOptionsMenu
-                          ? "bg-[#A5B4FC] text-[#0F0E1A]"
-                          : "text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1]"
+                          ? "bg-[#5EC6F2] text-[#0E171D]"
+                          : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.06]"
                       }`}
                       title="خيارات"
                     >
@@ -5661,7 +5661,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     {showTopOptionsMenu && (
                       <div
                         ref={topOptionsMenuRef}
-                        className="absolute left-0 top-full mt-1.5 z-50 min-w-[215px] bg-[#1E1B2E] rounded-2xl p-1.5 shadow-2xl animate-scaleUp text-right border border-indigo-300/20"
+                        className="absolute left-0 top-full mt-1.5 z-50 min-w-[215px] bg-[#1B1E24] rounded-2xl p-1.5 shadow-2xl animate-scaleUp text-right border border-white/[0.09]"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
@@ -5671,13 +5671,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             setShowTopOptionsMenu(false);
                             setShowPlayerThemeModal(true);
                           }}
-                          className="w-full px-3 py-2 hover:bg-indigo-400/[0.1] text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
+                          className="w-full px-3 py-2 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
                         >
                           <div className="flex items-center gap-2">
-                            <Palette className="w-4 h-4 text-[#A5B4FC]" />
+                            <Palette className="w-4 h-4 text-[#5EC6F2]" />
                             <span>ثيم المشغل</span>
                           </div>
-                          <span className="text-[10px] text-[#FCD34D]">
+                          <span className="text-[10px] text-[#5EC6F2]">
                             {isSkyMinimal ? "صافي" : "استوديو"}
                           </span>
                         </button>
@@ -5693,13 +5693,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 setSidePanelView("transcript");
                                 setShowTopOptionsMenu(false);
                               }}
-                              className="w-full px-3 py-2 hover:bg-indigo-400/[0.1] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                              className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
                             >
-                              <Search className="w-4 h-4 text-[#A5B4FC]" />
+                              <Search className="w-4 h-4 text-[#5EC6F2]" />
                               <span>بحث في النص</span>
                             </button>
                             <div className="px-2 py-1.5 flex items-center justify-between gap-1 text-xs">
-                              <span className="text-[#A4A1B8] text-[11px] px-1">سرعة</span>
+                              <span className="text-[#9AA3AF] text-[11px] px-1">سرعة</span>
                               <div className="flex items-center gap-1">
                                 {[0.75, 1, 1.25, 1.5].map((r) => (
                                   <button
@@ -5707,7 +5707,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     type="button"
                                     onClick={() => handleSpeedChange(r)}
                                     className={`px-1.5 py-0.5 rounded-md font-mono text-[10.5px] cursor-pointer ${
-                                      playbackRate === r ? "bg-[#A5B4FC] text-[#0F0E1A] font-bold" : "bg-indigo-400/[0.08] text-slate-300"
+                                      playbackRate === r ? "bg-[#5EC6F2] text-[#0E171D] font-bold" : "bg-white/[0.06] text-slate-300"
                                     }`}
                                   >
                                     {r}x
@@ -5718,7 +5718,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           </>
                         )}
 
-                        <div className="my-1 border-t border-indigo-300/15" />
+                        <div className="my-1 border-t border-white/[0.07]" />
 
                         <button
                           type="button"
@@ -5726,13 +5726,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             e.stopPropagation();
                             handleToggleSubtitlesOverlay();
                           }}
-                          className="w-full px-3 py-2 hover:bg-indigo-400/[0.1] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
+                          className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
                         >
                           <div className="flex items-center gap-2">
-                            <Subtitles className={`w-4 h-4 ${showSubtitlesOverlay ? "text-[#A5B4FC]" : "text-slate-400"}`} />
+                            <Subtitles className={`w-4 h-4 ${showSubtitlesOverlay ? "text-[#5EC6F2]" : "text-slate-400"}`} />
                             <span>تفعيل الترجمة</span>
                           </div>
-                          <span className={`text-[10px] ${showSubtitlesOverlay ? "text-[#A5B4FC]" : "text-slate-400"}`}>
+                          <span className={`text-[10px] ${showSubtitlesOverlay ? "text-[#5EC6F2]" : "text-slate-400"}`}>
                             {showSubtitlesOverlay ? "مفعّلة" : "معطّلة"}
                           </span>
                         </button>
@@ -5745,14 +5745,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             setSidePanelView("subtitles");
                             setShowTopOptionsMenu(false);
                           }}
-                          className="w-full px-3 py-2 hover:bg-indigo-400/[0.1] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
+                          className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
                         >
                           <div className="flex items-center gap-2">
-                            <Languages className="w-4 h-4 text-[#A5B4FC]" />
+                            <Languages className="w-4 h-4 text-[#5EC6F2]" />
                             <span>المسارات</span>
                           </div>
                           {activeTrack && (
-                            <span className="text-[10px] text-[#A4A1B8] max-w-[75px] truncate">
+                            <span className="text-[10px] text-[#9AA3AF] max-w-[75px] truncate">
                               {activeTrack.label}
                             </span>
                           )}
@@ -5765,9 +5765,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             setShowSubtitleStyleModal(true);
                             setShowTopOptionsMenu(false);
                           }}
-                          className="w-full px-3 py-2 hover:bg-indigo-400/[0.1] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                          className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
                         >
-                          <Sliders className="w-4 h-4 text-[#A5B4FC]" />
+                          <Sliders className="w-4 h-4 text-[#5EC6F2]" />
                           <span>تخصيص الستايل</span>
                         </button>
 
@@ -5778,9 +5778,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             setShowSubtitleUploadModal(true);
                             setShowTopOptionsMenu(false);
                           }}
-                          className="w-full px-3 py-2 hover:bg-indigo-400/[0.1] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                          className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
                         >
-                          <Upload className="w-4 h-4 text-[#A5B4FC]" />
+                          <Upload className="w-4 h-4 text-[#5EC6F2]" />
                           <span>رفع ترجمة (SRT/VTT)</span>
                         </button>
 
@@ -5792,16 +5792,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               setShowTranslateModal(true);
                               setShowTopOptionsMenu(false);
                             }}
-                            className="w-full px-3 py-2 hover:bg-indigo-400/[0.1] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                            className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
                           >
-                            <Sparkles className="w-4 h-4 text-[#FCD34D]" />
+                            <Sparkles className="w-4 h-4 text-[#5EC6F2]" />
                             <span>ترجمة بالذكاء الاصطناعي</span>
                           </button>
                         )}
 
                         {currentFile.type === "audio" && (
                           <>
-                            <div className="my-1 border-t border-indigo-300/15" />
+                            <div className="my-1 border-t border-white/[0.07]" />
                             <button
                               type="button"
                               onClick={(e) => {
@@ -5809,9 +5809,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 setShowTopOptionsMenu(false);
                                 audioBgInputRef.current?.click();
                               }}
-                              className="w-full px-3 py-2 hover:bg-indigo-400/[0.1] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                              className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
                             >
-                              <ImageIcon className="w-4 h-4 text-[#A5B4FC]" />
+                              <ImageIcon className="w-4 h-4 text-[#5EC6F2]" />
                               <span>{currentAudioBgUrl ? "تغيير صورة الخلفية" : "رفع صورة خلفية للموقف"}</span>
                             </button>
                             {currentAudioBgUrl && (
@@ -5910,14 +5910,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       ? "flex-1 relative bg-black overflow-hidden flex items-center justify-center min-h-0 w-full h-full cursor-pointer select-none touch-none"
                       : isImmersiveMode
                       ? isSkyTheme
-                        ? `flex-1 relative rounded-2xl bg-[#15131F] overflow-hidden flex items-center justify-center min-h-0 group ${isSkyStudio ? "border border-indigo-300/10" : ""} cursor-pointer select-none touch-none`
+                        ? `flex-1 relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center min-h-0 group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
                         : "flex-1 relative rounded-lg bg-black overflow-hidden flex items-center justify-center min-h-0 group border border-slate-800/80 shadow-2xl cursor-pointer select-none touch-none"
                       : currentFile.type === "audio"
                       ? isSkyTheme
-                        ? `relative rounded-2xl bg-[#15131F] overflow-hidden flex items-center justify-center aspect-video w-full max-h-[440px] group ${isSkyStudio ? "border border-indigo-300/10" : ""} cursor-pointer select-none touch-none`
+                        ? `relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center aspect-video w-full max-h-[440px] group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
                         : "relative rounded-lg bg-black overflow-hidden flex items-center justify-center aspect-video w-full max-h-[440px] group border border-slate-800 shadow-inner cursor-pointer select-none touch-none"
                       : isSkyTheme
-                      ? `relative rounded-2xl bg-[#15131F] overflow-hidden flex items-center justify-center min-h-[260px] sm:min-h-[380px] group ${isSkyStudio ? "border border-indigo-300/10" : ""} cursor-pointer select-none touch-none`
+                      ? `relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center min-h-[260px] sm:min-h-[380px] group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
                       : "relative rounded-lg bg-black overflow-hidden flex items-center justify-center min-h-[260px] sm:min-h-[380px] group border border-slate-800 shadow-inner cursor-pointer select-none touch-none"
                   }
                 >
@@ -6067,7 +6067,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               ref={topOptionsMenuRef}
                               className={`absolute left-0 top-full mt-2 z-50 min-w-[205px] backdrop-blur-md rounded-2xl p-1.5 shadow-2xl animate-scaleUp text-right shadow-black/80 ${
                                 isSkyTheme
-                                  ? "bg-[#1E1B2E] border border-indigo-300/20"
+                                  ? "bg-[#1B1E24] border border-white/[0.09]"
                                   : "bg-slate-900/98 border-0 ring-1 ring-white/10"
                               }`}
                               onClick={(e) => e.stopPropagation()}
@@ -6082,12 +6082,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between cursor-pointer border-0 ${
                                   isSkyTheme
-                                    ? "hover:bg-indigo-400/[0.1] text-[#FCD34D] hover:text-white"
+                                    ? "hover:bg-white/[0.06] text-[#7DD3FC] hover:text-white"
                                     : "hover:bg-slate-800 text-sky-300 hover:text-sky-200"
                                 }`}
                               >
                                 <div className="flex items-center gap-2">
-                                  <Palette className={`w-4 h-4 ${isSkyTheme ? "text-[#A5B4FC]" : "text-sky-400"}`} />
+                                  <Palette className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"}`} />
                                   <span>ثيم ومظهر المشغل</span>
                                 </div>
                               </button>
@@ -6101,21 +6101,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between cursor-pointer border-0 ${
                                   isSkyTheme
-                                    ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
+                                    ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
                                     : "hover:bg-slate-800 text-slate-200 hover:text-white"
                                 }`}
                               >
                                 <div className="flex items-center gap-2">
-                                  <Subtitles className={`w-4 h-4 ${showSubtitlesOverlay ? (isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-400") : "text-slate-400"}`} />
+                                  <Subtitles className={`w-4 h-4 ${showSubtitlesOverlay ? (isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400") : "text-slate-400"}`} />
                                   <span>تفعيل الترجمة</span>
                                 </div>
                                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                                   showSubtitlesOverlay
                                     ? isSkyTheme
-                                      ? "bg-[#A5B4FC]/15 text-[#A5B4FC]"
+                                      ? "bg-[#5EC6F2]/15 text-[#7DD3FC]"
                                       : "bg-emerald-500/20 text-emerald-300"
                                     : isSkyTheme
-                                      ? "bg-indigo-400/[0.08] text-slate-400"
+                                      ? "bg-white/[0.06] text-slate-400"
                                       : "bg-slate-800 text-slate-400"
                                 }`}>
                                   {showSubtitlesOverlay ? "مفعّلة" : "معطّلة"}
@@ -6133,16 +6133,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between cursor-pointer border-0 ${
                                   isSkyTheme
-                                    ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
+                                    ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
                                     : "hover:bg-slate-800 text-slate-200 hover:text-white"
                                 }`}
                               >
                                 <div className="flex items-center gap-2">
-                                  <Languages className={`w-4 h-4 ${isSkyTheme ? "text-[#A5B4FC]" : "text-blue-400"}`} />
+                                  <Languages className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
                                   <span>المسارات</span>
                                 </div>
                                 {activeTrack && (
-                                  <span className={`text-[10px] max-w-[80px] truncate ${isSkyTheme ? "text-[#FCD34D]/85" : "text-blue-300/80"}`}>
+                                  <span className={`text-[10px] max-w-[80px] truncate ${isSkyTheme ? "text-[#7DD3FC]/80" : "text-blue-300/80"}`}>
                                     {activeTrack.label}
                                   </span>
                                 )}
@@ -6158,15 +6158,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                                   isSkyTheme
-                                    ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
+                                    ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
                                     : "hover:bg-slate-800 text-slate-200 hover:text-white"
                                 }`}
                               >
-                                <Palette className={`w-4 h-4 ${isSkyTheme ? "text-[#A5B4FC]" : "text-amber-400"}`} />
+                                <Palette className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
                                 <span>تخصيص الستايل</span>
                               </button>
 
-                              <div className={`my-1 border-t ${isSkyTheme ? "border-indigo-300/15" : "border-slate-800/80"}`} />
+                              <div className={`my-1 border-t ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"}`} />
 
                               {/* 4. Upload Subtitle / رفع ترجمة */}
                               <button
@@ -6178,11 +6178,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                                   isSkyTheme
-                                    ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
+                                    ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
                                     : "hover:bg-slate-800 text-slate-200 hover:text-white"
                                 }`}
                               >
-                                <Upload className={`w-4 h-4 ${isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-400"}`} />
+                                <Upload className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
                                 <span>رفع ترجمة (SRT/VTT)</span>
                               </button>
 
@@ -6197,11 +6197,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                   }}
                                   className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                                     isSkyTheme
-                                      ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
+                                      ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
                                       : "hover:bg-slate-800 text-slate-200 hover:text-white"
                                   }`}
                                 >
-                                  <Sparkles className={`w-4 h-4 ${isSkyTheme ? "text-[#FCD34D]" : "text-purple-400"}`} />
+                                  <Sparkles className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
                                   <span>ترجمة بالذكاء الاصطناعي</span>
                                 </button>
                               )}
@@ -6209,7 +6209,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               {/* 6. Audio Scene Background Image (50%) */}
                               {currentFile.type === "audio" && (
                                 <>
-                                  <div className={`my-1 border-t ${isSkyTheme ? "border-indigo-300/15" : "border-slate-800/80"}`} />
+                                  <div className={`my-1 border-t ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"}`} />
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -6219,11 +6219,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     }}
                                     className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                                       isSkyTheme
-                                        ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
+                                        ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
                                         : "hover:bg-slate-800 text-slate-200 hover:text-white"
                                     }`}
                                   >
-                                    <ImageIcon className={`w-4 h-4 ${isSkyTheme ? "text-[#A5B4FC]" : "text-emerald-400"}`} />
+                                    <ImageIcon className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
                                     <span>{currentAudioBgUrl ? "تغيير صورة الخلفية" : "رفع صورة خلفية للموقف"}</span>
                                   </button>
                                   {currentAudioBgUrl && (
@@ -6633,9 +6633,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         isImmersiveMode ? "absolute inset-0" : "relative w-full aspect-video max-h-[440px]"
                       } flex flex-col items-center justify-center overflow-hidden ${
                         currentAudioBgUrl
-                          ? isSkyTheme ? "bg-[#14121F]" : "bg-black"
+                          ? isSkyTheme ? "bg-[#14171B]" : "bg-black"
                           : isSkyTheme
-                          ? "bg-[#15131F]"
+                          ? "bg-[#15181E]"
                           : "bg-linear-to-b from-slate-900 via-slate-900/90 to-slate-950"
                       } pointer-events-none`}
                     >
@@ -6664,7 +6664,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               } border-2 ${isSkyTheme ? "" : "shadow-lg shadow-purple-500/20"}`
                         } rounded-full ${
                           isSkyTheme
-                            ? "border-[#A5B4FC]/30 bg-[#1E1B2E]"
+                            ? "border-[#5EC6F2]/30 bg-[#1B2028]"
                             : "border-slate-700/80 bg-linear-to-tr from-purple-600/85 via-indigo-600/85 to-blue-600/85"
                         } flex items-center justify-center transition-transform ${
                           isPlaying ? "animate-spin" : ""
@@ -6676,7 +6676,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             currentAudioBgUrl ? "w-4 h-4" : "w-7 h-7"
                           } rounded-full flex items-center justify-center ${
                             isSkyTheme
-                              ? "bg-[#14121F] border border-indigo-300/15 text-[#A5B4FC]"
+                              ? "bg-[#12151A] border border-white/10 text-[#5EC6F2]"
                               : "bg-slate-900/90 border border-slate-700/80 text-purple-300"
                           }`}
                         >
@@ -6790,7 +6790,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     isFullscreen
                       ? `absolute bottom-3 inset-x-3 sm:bottom-6 sm:inset-x-8 md:inset-x-16 lg:inset-x-24 z-40 ${
                           isSkyTheme
-                            ? "bg-[#15131F]/95 border border-indigo-300/15 rounded-2xl"
+                            ? "bg-[#15181E]/95 border border-white/[0.1] rounded-2xl"
                             : "bg-slate-900/95 border border-slate-700/80 rounded-xl shadow-2xl"
                         } backdrop-blur-md p-2.5 sm:p-3 space-y-2 transition-all duration-300 ease-out ${
                           showFullscreenControls
@@ -6818,15 +6818,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         className={`w-full rounded-full relative overflow-hidden ${
                           isSkyTheme
                             ? isSkyMinimal
-                              ? "h-[3px] bg-[#2C2840]"
-                              : "h-1 bg-[#2C2840]"
+                              ? "h-[3px] bg-[#262A33]"
+                              : "h-1 bg-[#2A2F38]"
                             : "h-2 bg-slate-700/70"
                         }`}
                       >
                         {/* 1. Buffered Stream Track */}
                         <div
                           className={`h-full rounded-full absolute left-0 top-0 pointer-events-none transition-all duration-300 ${
-                            isSkyTheme ? "bg-indigo-300/15" : "bg-slate-500/40"
+                            isSkyTheme ? "bg-white/15" : "bg-slate-500/40"
                           }`}
                           style={{ width: `${bufferedPercent}%` }}
                         />
@@ -6848,7 +6848,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 key={cue.id}
                                 style={{ left: `${cuePercent}%` }}
                                 className={`h-full absolute top-0 pointer-events-none z-10 ${
-                                  isSkyStudio ? "w-[1.5px] bg-indigo-200/35" : "w-[2px] bg-amber-400/80"
+                                  isSkyStudio ? "w-[1.5px] bg-white/45" : "w-[2px] bg-amber-400/80"
                                 }`}
                                 title={cue.text}
                               />
@@ -6859,7 +6859,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <div
                           className={`h-full rounded-full absolute left-0 top-0 pointer-events-none ${
                             isSkyTheme
-                              ? "bg-[#A5B4FC]"
+                              ? "bg-[#5EC6F2]"
                               : "bg-linear-to-r from-blue-500 via-indigo-500 to-purple-500 shadow-xs"
                           }`}
                           style={{ width: `${duration > 0 ? (currentTime / duration) * 100 : 0}%` }}
@@ -6870,7 +6870,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       <div
                         className={`rounded-full absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none transition-transform duration-100 ${
                           isSkyTheme
-                            ? `w-3 h-3 bg-[#A5B4FC] ${isScrubbing ? "scale-125 ring-4 ring-[#A5B4FC]/25" : "scale-100"}`
+                            ? `w-3 h-3 bg-[#5EC6F2] ${isScrubbing ? "scale-125 ring-4 ring-[#5EC6F2]/25" : "scale-100"}`
                             : `w-3.5 h-3.5 bg-white border-2 border-indigo-600 shadow-md shadow-black/60 ${
                                 isScrubbing ? "scale-125 ring-4 ring-indigo-500/30" : "scale-0 group-hover:scale-100"
                               }`
@@ -6902,8 +6902,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             )}
 
                             {currentFile.type === "audio" && (
-                              <div className="w-full py-1 bg-[#191724] border border-indigo-300/15 rounded-lg text-center shrink-0">
-                                <span className="font-mono text-xs font-bold text-[#A5B4FC] tabular-nums">
+                              <div className="w-full py-1 bg-[#181B22] border border-white/10 rounded-lg text-center shrink-0">
+                                <span className="font-mono text-xs font-bold text-[#5EC6F2] tabular-nums">
                                   {formatSecondsToTime(hoverTime)}
                                 </span>
                               </div>
@@ -6924,11 +6924,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                     {/* Timeline Info Bar (Time elapsed / Duration) */}
                     {isSkyTheme ? (
-                      <div className="flex items-center justify-between text-[11.5px] text-[#A4A1B8] font-mono tabular-nums pt-0.5">
-                        <span className="text-[#E4E3EE] font-medium">{formatSecondsToTime(currentTime)}</span>
+                      <div className="flex items-center justify-between text-[11.5px] text-[#9AA3AF] font-mono tabular-nums pt-0.5">
+                        <span className="text-[#E5E7EB] font-medium">{formatSecondsToTime(currentTime)}</span>
                         <div className="flex items-center gap-2 text-[10.5px]">
-                          {playbackRate !== 1 && <span className="text-[#A5B4FC] font-semibold">{playbackRate}x</span>}
-                          {isLooping && <span className="text-[#A5B4FC] font-semibold">تكرار</span>}
+                          {playbackRate !== 1 && <span className="text-[#5EC6F2] font-semibold">{playbackRate}x</span>}
+                          {isLooping && <span className="text-[#5EC6F2] font-semibold">تكرار</span>}
                         </div>
                         <span>{formatSecondsToTime(duration)}</span>
                       </div>
@@ -6955,7 +6955,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => skipSeconds(-5)}
-                          className="relative w-10 h-10 rounded-full flex items-center justify-center text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1] active:scale-95 transition-all cursor-pointer"
+                          className="relative w-10 h-10 rounded-full flex items-center justify-center text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] active:scale-95 transition-all cursor-pointer"
                           title="تراجع 5 ثواني"
                         >
                           <RotateCcw className="w-5 h-5 stroke-[1.8]" />
@@ -6965,7 +6965,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={togglePlay}
-                          className="w-12 h-12 rounded-full bg-[#A5B4FC] hover:bg-[#C7D2FE] active:scale-95 text-[#0F0E1A] flex items-center justify-center transition-all cursor-pointer"
+                          className="w-12 h-12 rounded-full bg-[#5EC6F2] hover:bg-[#77D2F7] active:scale-95 text-[#0E171D] flex items-center justify-center transition-all cursor-pointer"
                           title={isPlaying ? "إيقاف مؤقت (Space)" : "تشغيل (Space)"}
                         >
                           {isPlaying ? (
@@ -6978,7 +6978,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => skipSeconds(5)}
-                          className="relative w-10 h-10 rounded-full flex items-center justify-center text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1] active:scale-95 transition-all cursor-pointer"
+                          className="relative w-10 h-10 rounded-full flex items-center justify-center text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] active:scale-95 transition-all cursor-pointer"
                           title="تقديم 5 ثواني"
                         >
                           <RotateCw className="w-5 h-5 stroke-[1.8]" />
@@ -6986,7 +6986,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         </button>
                       </div>
                     ) : (
-                      /* SKY STUDIO TRANSPORT ROW (Matches Screenshot 1: Volume | Prev | -5s | Indigo Play | +5s | Next | 1x | Loop) */
+                      /* SKY STUDIO TRANSPORT ROW (Matches Screenshot 1: Volume | Prev | -5s | Sky Play | +5s | Next | 1x | Loop) */
                       <div className="flex items-center justify-between gap-1 sm:gap-2 px-1 sm:px-3 py-1 select-none relative">
                         <button
                           type="button"
@@ -6994,7 +6994,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             triggerSamsungVolumeBar();
                             toggleMute();
                           }}
-                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1] transition-colors cursor-pointer"
+                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
                           title="الصوت / كتم"
                         >
                           {isMuted || volume === 0 ? (
@@ -7007,7 +7007,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => jumpToPreviousSentence(true)}
-                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1] transition-colors cursor-pointer"
+                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
                           title="الجملة السابقة (↑ / [)"
                         >
                           <SkipBack className="w-4.5 h-4.5 fill-current" />
@@ -7016,7 +7016,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => skipSeconds(-5)}
-                          className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1] transition-colors cursor-pointer"
+                          className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
                           title="تراجع 5 ثواني"
                         >
                           <RotateCcw className="w-5 h-5 stroke-[1.8]" />
@@ -7026,7 +7026,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={togglePlay}
-                          className="w-11 h-11 rounded-full bg-[#A5B4FC] hover:bg-[#C7D2FE] active:scale-95 text-[#0F0E1A] flex items-center justify-center transition-all cursor-pointer shrink-0"
+                          className="w-11 h-11 rounded-full bg-[#5EC6F2] hover:bg-[#77D2F7] active:scale-95 text-[#0E171D] flex items-center justify-center transition-all cursor-pointer shrink-0"
                           title={isPlaying ? "إيقاف مؤقت (Space)" : "تشغيل (Space)"}
                         >
                           {isPlaying ? (
@@ -7039,7 +7039,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => skipSeconds(5)}
-                          className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1] transition-colors cursor-pointer"
+                          className="relative w-9 h-9 rounded-full flex items-center justify-center text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
                           title="تقديم 5 ثواني"
                         >
                           <RotateCw className="w-5 h-5 stroke-[1.8]" />
@@ -7049,7 +7049,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => jumpToNextSentence(true)}
-                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1] transition-colors cursor-pointer"
+                          className="w-9 h-9 rounded-full flex items-center justify-center text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
                           title="الجملة التالية (↓ / ])"
                         >
                           <SkipForward className="w-4.5 h-4.5 fill-current" />
@@ -7061,8 +7061,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             onClick={() => setShowSpeedMenu(!showSpeedMenu)}
                             className={`h-9 px-2 rounded-full text-xs font-mono font-semibold flex items-center justify-center transition-colors cursor-pointer ${
                               playbackRate !== 1 || showSpeedMenu
-                                ? "text-[#A5B4FC] bg-[#A5B4FC]/10"
-                                : "text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1]"
+                                ? "text-[#5EC6F2] bg-[#5EC6F2]/10"
+                                : "text-[#E5E7EB] hover:text-white hover:bg-white/[0.06]"
                             }`}
                             title="سرعة التشغيل"
                           >
@@ -7070,10 +7070,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           </button>
 
                           {showSpeedMenu && (
-                            <div className="absolute bottom-full mb-2 right-0 sm:left-1/2 sm:-translate-x-1/2 bg-[#1E1B2E] border border-indigo-300/20 rounded-2xl p-2 shadow-2xl z-50 min-w-[165px] animate-scaleUp">
-                              <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-indigo-300/15 text-[11px] font-bold text-slate-300">
+                            <div className="absolute bottom-full mb-2 right-0 sm:left-1/2 sm:-translate-x-1/2 bg-[#1B1E24] border border-white/[0.1] rounded-2xl p-2 shadow-2xl z-50 min-w-[165px] animate-scaleUp">
+                              <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-white/[0.08] text-[11px] font-bold text-slate-300">
                                 <span>سرعة التشغيل</span>
-                                <span className="text-[#A5B4FC] font-mono">{playbackRate}×</span>
+                                <span className="text-[#5EC6F2] font-mono">{playbackRate}×</span>
                               </div>
                               <div className="grid grid-cols-2 gap-1 font-mono text-xs">
                                 {PLAYBACK_SPEEDS.map((rate) => (
@@ -7086,8 +7086,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     }}
                                     className={`px-2 py-1.5 rounded-lg text-center transition-colors flex items-center justify-between cursor-pointer ${
                                       playbackRate === rate
-                                        ? "bg-[#A5B4FC] text-[#0F0E1A] font-bold"
-                                        : "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-slate-300"
+                                        ? "bg-[#5EC6F2] text-[#0E171D] font-bold"
+                                        : "bg-white/[0.05] hover:bg-white/[0.1] text-slate-300"
                                     }`}
                                   >
                                     <span>{rate === 1 ? "1.0x" : `${rate}x`}</span>
@@ -7104,8 +7104,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           onClick={() => setIsLooping(!isLooping)}
                           className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                             isLooping
-                              ? "text-[#A5B4FC] bg-[#A5B4FC]/15"
-                              : "text-[#E4E3EE] hover:text-white hover:bg-indigo-400/[0.1]"
+                              ? "text-[#5EC6F2] bg-[#5EC6F2]/15"
+                              : "text-[#E5E7EB] hover:text-white hover:bg-white/[0.06]"
                           }`}
                           title={isLooping ? "إلغاء التكرار" : "تكرار المقطع"}
                         >
@@ -7235,7 +7235,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           onClick={togglePlay}
                           className={`w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full active:scale-90 flex items-center justify-center transition-transform cursor-pointer ${
                             isSkyTheme
-                              ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
+                              ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
                               : "bg-gradient-to-tr from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-500/25"
                           }`}
                           title={isPlaying ? "إيقاف مؤقت (Space)" : "تشغيل (Space)"}
@@ -7405,8 +7405,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     } ${
                       isSkyTheme
                         ? isResizingSplit
-                          ? "bg-[#A5B4FC] shadow-[0_0_8px_rgba(165,180,252,0.55)]"
-                          : "bg-indigo-300/20 group-hover:bg-[#A5B4FC]/85"
+                          ? "bg-[#5EC6F2] shadow-[0_0_8px_rgba(94,198,242,0.55)]"
+                          : "bg-white/20 group-hover:bg-[#5EC6F2]/85"
                         : isResizingSplit
                         ? "bg-blue-400 shadow-[0_0_8px_rgba(96,165,250,0.55)]"
                         : "bg-slate-600/80 group-hover:bg-blue-400"
@@ -7432,17 +7432,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         ? isSkyTheme
                           ? isSkyMinimal
                             ? "shrink-0 self-stretch min-h-0 bg-transparent flex flex-col overflow-hidden"
-                            : "shrink-0 self-stretch min-h-0 bg-[#191724] border border-indigo-300/15 rounded-2xl flex flex-col overflow-hidden"
+                            : "shrink-0 self-stretch min-h-0 bg-[#181B20] border border-white/[0.07] rounded-2xl flex flex-col overflow-hidden"
                           : "shrink-0 self-stretch min-h-0 bg-slate-800/90 border border-slate-700/90 rounded-lg flex flex-col overflow-hidden shadow-lg"
                         : isSkyTheme
                         ? isSkyMinimal
                           ? "w-full flex-1 min-h-0 bg-transparent flex flex-col overflow-hidden"
-                          : "w-full flex-1 min-h-0 bg-[#191724] border border-indigo-300/15 rounded-2xl flex flex-col overflow-hidden"
+                          : "w-full flex-1 min-h-0 bg-[#181B20] border border-white/[0.07] rounded-2xl flex flex-col overflow-hidden"
                         : "w-full flex-1 min-h-0 bg-slate-800/90 border border-slate-700/90 rounded-lg flex flex-col overflow-hidden shadow-lg"
                       : isSkyTheme
                       ? isSkyMinimal
                         ? "lg:col-span-5 xl:col-span-4 bg-transparent flex flex-col h-[420px] sm:h-[480px] lg:h-full lg:min-h-[460px] overflow-hidden"
-                        : "lg:col-span-5 xl:col-span-4 bg-[#191724] border border-indigo-300/15 rounded-2xl flex flex-col h-[420px] sm:h-[480px] lg:h-full lg:min-h-[460px] overflow-hidden"
+                        : "lg:col-span-5 xl:col-span-4 bg-[#181B20] border border-white/[0.07] rounded-2xl flex flex-col h-[420px] sm:h-[480px] lg:h-full lg:min-h-[460px] overflow-hidden"
                       : "lg:col-span-5 xl:col-span-4 bg-slate-800/90 border border-slate-700/90 rounded-lg flex flex-col h-[420px] sm:h-[480px] lg:h-full lg:min-h-[460px] overflow-hidden shadow-lg animate-fadeIn"
                   }
                 >
@@ -7452,8 +7452,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       className={`px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 ${
                         isSkyTheme
                           ? isSkyMinimal
-                            ? "border-b border-indigo-300/10 bg-transparent"
-                            : "border-b border-indigo-300/10 bg-[#191724]"
+                            ? "border-b border-white/[0.06] bg-transparent"
+                            : "border-b border-white/[0.06] bg-[#181B20]"
                           : "border-b border-slate-700/80 bg-slate-800"
                       }`}
                     >
@@ -7461,14 +7461,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       <div className="flex items-center gap-1.5 min-w-0">
                         {sidePanelView === "style" ? (
                           <>
-                            <Palette className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-amber-400"}`} />
+                            <Palette className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
                             <span className="text-xs font-bold text-slate-100 truncate">
                               تخصيص الستايل
                             </span>
                           </>
                         ) : sidePanelView === "subtitles" ? (
                           <>
-                            <Languages className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-400"}`} />
+                            <Languages className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
                             <span className="text-xs font-bold text-slate-100 truncate">
                               خيارات ومسارات الترجمة
                             </span>
@@ -7503,8 +7503,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                 isSkyTheme
                                   ? showTranscriptSearch || subtitleSearchQuery
-                                    ? "text-[#A5B4FC] bg-[#A5B4FC]/10"
-                                    : "text-[#A4A1B8] hover:text-white hover:bg-indigo-400/[0.1]"
+                                    ? "text-[#5EC6F2] bg-[#5EC6F2]/10"
+                                    : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
                                   : showTranscriptSearch || subtitleSearchQuery
                                   ? "text-blue-400 bg-blue-950/60 border border-blue-500/30"
                                   : "text-slate-400 hover:text-slate-200 hover:bg-slate-700/70"
@@ -7519,7 +7519,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setSidePanelView("subtitles")}
-                                className="p-1.5 rounded-lg text-[#A5B4FC] hover:bg-indigo-400/[0.1] transition-colors cursor-pointer"
+                                className="p-1.5 rounded-lg text-[#5EC6F2] hover:bg-white/[0.06] transition-colors cursor-pointer"
                                 title="المسارات والتنزيل"
                               >
                                 <Download className="w-3.5 h-3.5" />
@@ -7536,8 +7536,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                 isSkyTheme
                                   ? autoScrollTranscript
-                                    ? "text-[#A5B4FC] bg-[#A5B4FC]/10"
-                                    : "text-[#A4A1B8] hover:text-white hover:bg-indigo-400/[0.1]"
+                                    ? "text-[#5EC6F2] bg-[#5EC6F2]/10"
+                                    : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
                                   : autoScrollTranscript
                                   ? "text-blue-400 bg-blue-950/60 border border-blue-500/30"
                                   : "text-slate-400 hover:text-slate-200 hover:bg-slate-700/70"
@@ -7562,8 +7562,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                                 isSkyTheme
                                   ? showCueTimestamps
-                                    ? "text-[#A5B4FC] bg-[#A5B4FC]/10"
-                                    : "text-[#A4A1B8] hover:text-white hover:bg-indigo-400/[0.1]"
+                                    ? "text-[#5EC6F2] bg-[#5EC6F2]/10"
+                                    : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
                                   : showCueTimestamps
                                   ? "text-amber-400 bg-amber-950/60 border border-amber-500/30"
                                   : "text-slate-400 hover:text-slate-200 hover:bg-slate-700/70"
@@ -7578,7 +7578,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setShowPlayerThemeModal(true)}
-                                className="p-1.5 rounded-lg transition-colors cursor-pointer text-[#A4A1B8] hover:text-white hover:bg-indigo-400/[0.1]"
+                                className="p-1.5 rounded-lg transition-colors cursor-pointer text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
                                 title="ثيم وإعدادات المشغل"
                               >
                                 <Settings className="w-3.5 h-3.5" />
@@ -7598,7 +7598,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             onClick={() => setSidePanelView("transcript")}
                             className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all flex items-center gap-1 cursor-pointer ${
                               isSkyTheme
-                                ? "bg-indigo-400/[0.1] hover:bg-indigo-400/[0.18] text-white"
+                                ? "bg-white/[0.08] hover:bg-white/[0.14] text-white"
                                 : "bg-slate-700 hover:bg-slate-600 text-slate-200"
                             }`}
                             title="العودة لقائمة الجمل والتفريغ"
@@ -7611,7 +7611,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         {!isSkyStudio && (
                           <button
                             onClick={() => setShowTranscriptPanel(false)}
-                            className="p-1.5 hover:bg-indigo-400/[0.12] text-slate-400 hover:text-white rounded-lg cursor-pointer transition-colors"
+                            className="p-1.5 hover:bg-white/[0.08] text-slate-400 hover:text-white rounded-lg cursor-pointer transition-colors"
                             title="إغلاق لوحة الجمل"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -7623,7 +7623,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                   {/* Panel Body */}
                   {sidePanelView === "style" ? (
-                    <div className={`flex-1 min-h-0 overflow-hidden flex flex-col ${isSkyTheme ? (isSkyMinimal ? "bg-[#111019]" : "bg-[#14121F]") : "bg-slate-900"}`}>
+                    <div className={`flex-1 min-h-0 overflow-hidden flex flex-col ${isSkyTheme ? (isSkyMinimal ? "bg-[#121316]" : "bg-[#14171C]") : "bg-slate-900"}`}>
                       <SubtitleStylePanel
                         primaryStyle={primarySubStyle}
                         secondaryStyle={secondarySubStyle}
@@ -7641,7 +7641,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       />
                     </div>
                   ) : sidePanelView === "subtitles" ? (
-                    <div className={`flex-1 min-h-0 overflow-hidden flex flex-col ${isSkyTheme ? (isSkyMinimal ? "bg-[#111019]" : "bg-[#14121F]") : "bg-slate-900"}`}>
+                    <div className={`flex-1 min-h-0 overflow-hidden flex flex-col ${isSkyTheme ? (isSkyMinimal ? "bg-[#121316]" : "bg-[#14171C]") : "bg-slate-900"}`}>
                       <SubtitleOptionsPanel
                         currentFile={currentFile}
                         activeTrackId={activeTrackId}
@@ -7677,7 +7677,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       {showTranscriptSearch && (
                         <div
                           className={`p-2 animate-fadeIn shrink-0 ${
-                            isSkyTheme ? "border-b border-indigo-300/10 bg-[#14121F]" : "border-b border-slate-700/60 bg-slate-850"
+                            isSkyTheme ? "border-b border-white/[0.06] bg-[#14171C]" : "border-b border-slate-700/60 bg-slate-850"
                           }`}
                         >
                           <div className="relative">
@@ -7690,7 +7690,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               onChange={(e) => setSubtitleSearchQuery(e.target.value)}
                               className={`w-full pl-7 pr-8 py-1.5 text-xs rounded-lg text-white placeholder-slate-500 focus:outline-hidden ${
                                 isSkyTheme
-                                  ? "bg-[#100E18] border border-indigo-300/15 focus:border-[#A5B4FC]"
+                                  ? "bg-[#101215] border border-white/[0.1] focus:border-[#5EC6F2]"
                                   : "bg-slate-900 border border-slate-700 focus:border-blue-500"
                               }`}
                             />
@@ -7711,7 +7711,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         ref={transcriptContainerRef}
                         className={`flex-1 overflow-y-auto ${
                           isSkyStudio
-                            ? "divide-y divide-indigo-300/[0.08] p-0"
+                            ? "divide-y divide-white/[0.05] p-0"
                             : isSkyMinimal
                             ? "px-1 py-1.5 space-y-2"
                             : "p-2 space-y-1.5"
@@ -7734,7 +7734,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 className={`px-3.5 py-1.5 rounded-lg text-xs font-black shadow-md transition-all cursor-pointer flex items-center gap-1.5 ${
                                   isSkyTheme
-                                    ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
+                                    ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
                                     : "bg-gradient-to-r from-amber-600 to-indigo-600 hover:from-amber-500 hover:to-indigo-500 text-white"
                                 }`}
                               >
@@ -7744,7 +7744,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <button
                                 onClick={() => setShowSubtitleUploadModal(true)}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                                  isSkyTheme ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-slate-200" : "bg-slate-700 hover:bg-slate-600 text-slate-200"
+                                  isSkyTheme ? "bg-white/[0.07] hover:bg-white/[0.12] text-slate-200" : "bg-slate-700 hover:bg-slate-600 text-slate-200"
                                 }`}
                               >
                                 + إضافة ترجمة يدوية
@@ -7771,9 +7771,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 className={`transition-colors duration-150 flex items-center justify-between gap-2.5 cursor-pointer group ${
                                   isSkyStudio
-                                    ? `px-3.5 py-2.5 ${isCurrent ? "bg-[#222030] text-white" : "hover:bg-indigo-400/[0.04] text-[#E4E3EE] hover:text-white"}`
+                                    ? `px-3.5 py-2.5 ${isCurrent ? "bg-[#222831] text-white" : "hover:bg-white/[0.03] text-[#D1D5DB] hover:text-white"}`
                                     : isSkyMinimal
-                                    ? `px-2 py-1.5 rounded-lg ${isCurrent ? "text-white" : "text-[#E4E3EE] hover:text-white"}`
+                                    ? `px-2 py-1.5 rounded-lg ${isCurrent ? "text-white" : "text-[#D1D5DB] hover:text-white"}`
                                     : `px-2.5 py-2 rounded-lg border ${
                                         isCurrent
                                           ? "bg-blue-600/25 border-blue-500/80 text-white shadow-xs"
@@ -7782,11 +7782,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }`}
                                 title="نقرة للانتقال • نقرتان لمحادثة الذكاء الاصطناعي مع الجملة"
                               >
-                                {/* Indigo crisp vertical bar indicator on active cue in Velvet themes */}
+                                {/* Sky-blue crisp vertical bar indicator on active cue in Sky themes */}
                                 {isSkyTheme && (
                                   <span
                                     className={`w-[3.5px] self-stretch rounded-full shrink-0 transition-opacity ${
-                                      isCurrent ? "bg-[#A5B4FC] opacity-100" : "bg-transparent opacity-0"
+                                      isCurrent ? "bg-[#5EC6F2] opacity-100" : "bg-transparent opacity-0"
                                     }`}
                                   />
                                 )}
@@ -7801,8 +7801,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0 transition-colors cursor-pointer border ${
                                       isSkyTheme
                                         ? isCurrent
-                                          ? "bg-[#A5B4FC] border-[#A5B4FC] text-[#0F0E1A]"
-                                          : "bg-indigo-400/[0.08] text-[#A5B4FC] border-indigo-300/15"
+                                          ? "bg-[#5EC6F2] border-[#5EC6F2] text-[#0E171D]"
+                                          : "bg-white/[0.05] text-[#5EC6F2] border-white/[0.08]"
                                         : isCurrent
                                         ? "bg-blue-600 border-blue-500 text-white shadow-xs"
                                         : "bg-slate-950 text-blue-400 group-hover:bg-blue-950 border-slate-800"
@@ -7823,7 +7823,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     className={`text-right ${
                                       isSkyTheme ? "text-[13px] sm:text-[13.5px]" : "text-xs"
                                     } leading-relaxed font-sans font-medium break-words ${
-                                      isCurrent ? "text-white font-semibold" : isSkyTheme ? "text-[#E4E3EE]" : "text-slate-200"
+                                      isCurrent ? "text-white font-semibold" : isSkyTheme ? "text-[#D1D5DB]" : "text-slate-200"
                                     }`}
                                   >
                                     <bdi dir={detectTextDirection(cue.text)}>{cue.text}</bdi>
@@ -7833,7 +7833,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                       dir="rtl"
                                       className={`text-right text-[11px] font-medium pt-0.5 break-words ${
                                         isSkyTheme
-                                          ? "text-[#FCD34D] border-t border-indigo-300/10"
+                                          ? "text-[#7DD3FC] border-t border-white/[0.06]"
                                           : "text-emerald-300 border-t border-slate-700/60"
                                       }`}
                                     >
@@ -7853,8 +7853,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center border-0 outline-none ${
                                       isSkyTheme
                                         ? isCurrent
-                                          ? "text-[#A4A1B8] hover:text-[#A5B4FC]"
-                                          : "text-[#736F88] hover:text-[#A5B4FC]"
+                                          ? "text-[#9AA3AF] hover:text-[#5EC6F2]"
+                                          : "text-[#6B7280] hover:text-[#5EC6F2]"
                                         : "text-slate-400 hover:text-purple-300 hover:bg-purple-500/20"
                                     }`}
                                     title="ممارسة الشادوينج والمحاكاة الصوتية (Shadowing)"
@@ -7868,10 +7868,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     className={`p-1 rounded-md transition-all cursor-pointer flex items-center justify-center border-0 outline-none ${
                                       cueOptionsMenuId === cue.id
                                         ? isSkyTheme
-                                          ? "bg-[#A5B4FC] text-[#0F0E1A]"
+                                          ? "bg-[#5EC6F2] text-[#0E171D]"
                                           : "bg-blue-600 text-white shadow-xs"
                                         : isSkyTheme
-                                        ? "opacity-50 group-hover:opacity-100 text-[#A4A1B8] hover:text-white hover:bg-indigo-400/[0.1]"
+                                        ? "opacity-50 group-hover:opacity-100 text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
                                         : "hover:bg-slate-700/60 text-slate-400 hover:text-white"
                                     }`}
                                     title="خيارات"
@@ -7890,7 +7890,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         <div
                           className={`p-2.5 flex items-center justify-between shrink-0 ${
                             isSkyTheme
-                              ? "border-t border-indigo-300/10 bg-[#191724]"
+                              ? "border-t border-white/[0.06] bg-[#181B20]"
                               : "border-t border-slate-700/80 bg-slate-800"
                           }`}
                         >
@@ -7898,11 +7898,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             onClick={handleAddNewCueAtCurrentTime}
                             className={`w-full py-1.5 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                               isSkyTheme
-                                ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-slate-200"
+                                ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200"
                                 : "bg-slate-700 hover:bg-slate-600 text-slate-200"
                             }`}
                           >
-                            <Plus className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#A5B4FC]" : "text-blue-400"}`} />
+                            <Plus className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
                             <span>إضافة سطر عند التوقيت الحالي ({formatSecondsToClock(currentTime)})</span>
                           </button>
                         </div>
@@ -7918,7 +7918,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               <div
                 className={`fixed z-[95] min-w-[155px] backdrop-blur-md rounded-2xl p-1.5 shadow-2xl animate-scaleUp text-right shadow-black/80 ${
                   isSkyTheme
-                    ? "bg-[#1E1B2E]/98 border border-indigo-300/20"
+                    ? "bg-[#1B1E24]/98 border border-white/[0.09]"
                     : "bg-slate-900/98 border-0 ring-1 ring-white/10"
                 } ${cueMenuAnchor.openAbove ? "origin-bottom" : "origin-top"}`}
                 style={{
@@ -7940,11 +7940,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   }}
                   className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
-                      ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
+                      ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
                       : "hover:bg-slate-800 text-slate-200 hover:text-white"
                   }`}
                 >
-                  <Edit2 className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-blue-400"}`} />
+                  <Edit2 className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
                   <span>تعديل</span>
                 </button>
 
@@ -7960,11 +7960,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   }}
                   className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
-                      ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
+                      ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
                       : "hover:bg-slate-800 text-slate-200 hover:text-white"
                   }`}
                 >
-                  <Copy className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-blue-400"}`} />
+                  <Copy className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
                   <span>نسخ</span>
                 </button>
 
@@ -7981,11 +7981,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   }}
                   className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
-                      ? "hover:bg-[#A5B4FC]/15 text-[#A5B4FC] hover:text-white"
+                      ? "hover:bg-[#5EC6F2]/15 text-[#7DD3FC] hover:text-white"
                       : "hover:bg-sky-500/20 text-sky-300 hover:text-sky-200"
                   }`}
                 >
-                  <Scissors className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-sky-400"}`} />
+                  <Scissors className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"}`} />
                   <span>تقطيع الجملة ✂️</span>
                 </button>
 
@@ -8001,11 +8001,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   }}
                   className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
-                      ? "hover:bg-[#A5B4FC]/15 text-[#A5B4FC] hover:text-white"
+                      ? "hover:bg-[#5EC6F2]/15 text-[#7DD3FC] hover:text-white"
                       : "hover:bg-purple-500/20 text-purple-300 hover:text-purple-200"
                   }`}
                 >
-                  <Mic className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-purple-400"}`} />
+                  <Mic className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
                   <span>شادوينج (Shadowing) 🎙️</span>
                 </button>
 
@@ -8021,11 +8021,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   }}
                   className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
-                      ? "hover:bg-[#FCD34D]/15 text-[#FCD34D] hover:text-white"
+                      ? "hover:bg-[#5EC6F2]/15 text-[#7DD3FC] hover:text-white"
                       : "hover:bg-emerald-500/20 text-emerald-300 hover:text-emerald-200"
                   }`}
                 >
-                  <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#FCD34D]" : "text-emerald-400"}`} />
+                  <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
                   <span>سؤال الذكاء 🤖</span>
                 </button>
 
@@ -8078,13 +8078,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 <div
                   className={`rounded-3xl max-w-sm w-full p-5 shadow-2xl text-white animate-scaleUp text-right ${
                     isSkyTheme
-                      ? `${isSkyMinimal ? "bg-[#111019]" : "bg-[#14121F]"} border border-indigo-300/15`
+                      ? `${isSkyMinimal ? "bg-[#121316]" : "bg-[#14171C]"} border border-white/[0.08]`
                       : "bg-slate-900 border border-slate-700"
                   }`}
                 >
                   <div
                     className={`flex items-center gap-3 pb-3 mb-4 border-b ${
-                      isSkyTheme ? "border-indigo-300/15" : "border-slate-800"
+                      isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
                     }`}
                   >
                     <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0 border border-rose-500/30">
@@ -8101,7 +8101,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <div
                     className={`p-3 rounded-xl mb-4 max-h-32 overflow-y-auto border ${
                       isSkyTheme
-                        ? "bg-[#100E18] border-indigo-300/15"
+                        ? "bg-[#101215] border-white/[0.08]"
                         : "bg-slate-950 border-slate-800"
                     }`}
                   >
@@ -8131,7 +8131,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       onClick={() => setCueToDelete(null)}
                       className={`py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
                         isSkyTheme
-                          ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-slate-300 hover:text-white border border-indigo-300/15"
+                          ? "bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white border border-white/[0.08]"
                           : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
                       }`}
                     >
@@ -8147,13 +8147,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 <div
                   className={`rounded-3xl max-w-sm w-full p-5 shadow-2xl text-white animate-scaleUp text-right ${
                     isSkyTheme
-                      ? `${isSkyMinimal ? "bg-[#111019]" : "bg-[#14121F]"} border border-indigo-300/15`
+                      ? `${isSkyMinimal ? "bg-[#121316]" : "bg-[#14171C]"} border border-white/[0.08]`
                       : "bg-slate-900 border border-slate-700"
                   }`}
                 >
                   <div
                     className={`flex items-center gap-3 pb-3 mb-4 border-b ${
-                      isSkyTheme ? "border-indigo-300/15" : "border-slate-800"
+                      isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
                     }`}
                   >
                     <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0 border border-rose-500/30">
@@ -8189,7 +8189,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       onClick={() => setTrackToDelete(null)}
                       className={`py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
                         isSkyTheme
-                          ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-slate-300 hover:text-white border border-indigo-300/15"
+                          ? "bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white border border-white/[0.08]"
                           : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
                       }`}
                     >
@@ -8229,7 +8229,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 }}
                 className={`fixed z-[10050] min-w-[225px] backdrop-blur-md rounded-2xl p-1.5 shadow-2xl shadow-black/80 text-right select-none ${
                   isSkyTheme
-                    ? "bg-[#1E1B2E]/95 border border-indigo-300/20"
+                    ? "bg-[#1B1E24]/95 border border-white/[0.09]"
                     : "bg-slate-900/95 border border-slate-700/80"
                 }`}
                 dir="rtl"
@@ -8241,10 +8241,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     audioBgInputRef.current?.click();
                   }}
                   className={`w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-100 flex items-center gap-2.5 transition-colors cursor-pointer ${
-                    isSkyTheme ? "hover:bg-indigo-400/[0.1]" : "hover:bg-slate-800"
+                    isSkyTheme ? "hover:bg-white/[0.07]" : "hover:bg-slate-800"
                   }`}
                 >
-                  <ImageIcon className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-emerald-400"}`} />
+                  <ImageIcon className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
                   <span>{currentAudioBgUrl ? "تغيير صورة الخلفية" : "رفع صورة خلفية للموقف"}</span>
                 </button>
                 {currentAudioBgUrl && (
@@ -8530,20 +8530,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           <div
             className={`rounded-3xl max-w-lg w-full p-6 shadow-2xl animate-scaleUp ${
               isSkyTheme
-                ? `${isSkyMinimal ? "bg-[#111019]" : "bg-[#14121F]"} border border-indigo-300/15 text-white`
+                ? `${isSkyMinimal ? "bg-[#121316]" : "bg-[#14171C]"} border border-white/[0.08] text-white`
                 : "bg-white border border-slate-200 text-slate-900"
             }`}
           >
             <div
               className={`flex items-center justify-between pb-4 border-b ${
-                isSkyTheme ? "border-indigo-300/15" : "border-slate-100"
+                isSkyTheme ? "border-white/[0.07]" : "border-slate-100"
               }`}
             >
               <div className="flex items-center gap-2.5">
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center ${
                     isSkyTheme
-                      ? "bg-[#A5B4FC]/15 text-[#A5B4FC] border border-[#A5B4FC]/25"
+                      ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border border-[#5EC6F2]/25"
                       : "bg-indigo-100 text-indigo-600"
                   }`}
                 >
@@ -8553,7 +8553,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <h3 className={`font-black text-base ${isSkyTheme ? "text-white" : "text-slate-900"}`}>
                     إضافة ترجمة للمقطع
                   </h3>
-                  <p className={`text-xs truncate max-w-[200px] sm:max-w-[260px] ${isSkyTheme ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                  <p className={`text-xs truncate max-w-[200px] sm:max-w-[260px] ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-500"}`}>
                     {currentFile.title}
                   </p>
                 </div>
@@ -8565,7 +8565,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   onClick={() => openStyleInSidebar("upload")}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                     isSkyTheme
-                      ? "bg-[#FCD34D]/12 hover:bg-[#FCD34D]/20 text-[#FCD34D] border border-[#FCD34D]/30"
+                      ? "bg-[#5EC6F2]/12 hover:bg-[#5EC6F2]/22 text-[#7DD3FC] border border-[#5EC6F2]/25"
                       : "bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200"
                   }`}
                   title="تخصيص ألوان وخطوط ومواقع الترجمة في اللوحة الجانبية"
@@ -8578,7 +8578,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   onClick={() => setShowSubtitleUploadModal(false)}
                   className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
                     isSkyTheme
-                      ? "hover:bg-indigo-400/10 text-[#A4A1B8] hover:text-white"
+                      ? "hover:bg-white/[0.07] text-[#9AA3AF] hover:text-white"
                       : "hover:bg-slate-100 text-slate-400 hover:text-slate-600"
                   }`}
                 >
@@ -8590,7 +8590,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             {/* Mode Switcher Tabs */}
             <div
               className={`grid grid-cols-4 gap-1 p-1 rounded-2xl text-[11px] font-bold my-4 ${
-                isSkyTheme ? "bg-[#100E18] border border-indigo-300/15" : "bg-slate-100"
+                isSkyTheme ? "bg-[#101215] border border-white/[0.06]" : "bg-slate-100"
               }`}
             >
               <button
@@ -8601,7 +8601,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 }}
                 className={`py-2 rounded-xl transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer ${
                   isSkyTheme
-                    ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A] font-black"
+                    ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-black"
                     : "bg-gradient-to-r from-amber-500 to-indigo-600 text-white"
                 }`}
               >
@@ -8613,10 +8613,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 className={`py-2 rounded-xl transition-all cursor-pointer ${
                   subtitleUploadMode === "file"
                     ? isSkyTheme
-                      ? "bg-[#191724] text-white border border-indigo-300/20"
+                      ? "bg-[#181B20] text-white border border-white/[0.08]"
                       : "bg-white text-slate-900 shadow-xs"
                     : isSkyTheme
-                    ? "text-[#A4A1B8] hover:text-white"
+                    ? "text-[#9AA3AF] hover:text-white"
                     : "text-slate-600"
                 }`}
               >
@@ -8627,10 +8627,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 className={`py-2 rounded-xl transition-all cursor-pointer ${
                   subtitleUploadMode === "paste"
                     ? isSkyTheme
-                      ? "bg-[#191724] text-white border border-indigo-300/20"
+                      ? "bg-[#181B20] text-white border border-white/[0.08]"
                       : "bg-white text-slate-900 shadow-xs"
                     : isSkyTheme
-                    ? "text-[#A4A1B8] hover:text-white"
+                    ? "text-[#9AA3AF] hover:text-white"
                     : "text-slate-600"
                 }`}
               >
@@ -8641,14 +8641,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 className={`py-2 rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer ${
                   subtitleUploadMode === "ai"
                     ? isSkyTheme
-                      ? "bg-[#191724] text-[#A5B4FC] border border-[#A5B4FC]/30"
+                      ? "bg-[#181B20] text-[#5EC6F2] border border-[#5EC6F2]/30"
                       : "bg-white text-indigo-600 shadow-xs"
                     : isSkyTheme
-                    ? "text-[#A4A1B8] hover:text-white"
+                    ? "text-[#9AA3AF] hover:text-white"
                     : "text-slate-600"
                 }`}
               >
-                <Sparkles className={`w-3 h-3 ${isSkyTheme ? "text-[#FCD34D]" : "text-indigo-500"}`} />
+                <Sparkles className={`w-3 h-3 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-500"}`} />
                 <span>AI Gemini</span>
               </button>
             </div>
@@ -8660,15 +8660,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   onClick={() => subtitleFileInputRef.current?.click()}
                   className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-colors ${
                     isSkyTheme
-                      ? "border-[#A5B4FC]/30 hover:border-[#A5B4FC] bg-[#191724] hover:bg-[#A5B4FC]/[0.08]"
+                      ? "border-[#5EC6F2]/30 hover:border-[#5EC6F2] bg-[#181B20] hover:bg-[#5EC6F2]/[0.06]"
                       : "border-indigo-200 hover:border-indigo-500 bg-indigo-50/40 hover:bg-indigo-50"
                   }`}
                 >
-                  <Subtitles className={`w-10 h-10 mx-auto mb-2 ${isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-500"}`} />
+                  <Subtitles className={`w-10 h-10 mx-auto mb-2 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-500"}`} />
                   <p className={`font-bold text-sm ${isSkyTheme ? "text-white" : "text-slate-800"}`}>
                     اضغط هنا لاختيار ملف ترجمة من جهازك
                   </p>
-                  <p className={`text-xs mt-1 ${isSkyTheme ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                  <p className={`text-xs mt-1 ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-500"}`}>
                     يدعم ملفات .SRT, .VTT, .SBV, .TXT
                   </p>
                 </div>
@@ -8679,7 +8679,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             {subtitleUploadMode === "paste" && (
               <div className="space-y-3">
                 <div>
-                  <label className={`block text-xs font-bold mb-1 ${isSkyTheme ? "text-[#E2E0F0]" : "text-slate-700"}`}>
+                  <label className={`block text-xs font-bold mb-1 ${isSkyTheme ? "text-slate-300" : "text-slate-700"}`}>
                     اسم مسار الترجمة:
                   </label>
                   <input
@@ -8689,14 +8689,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     onChange={(e) => setSubtitleTrackLabel(e.target.value)}
                     className={`w-full text-xs p-2.5 rounded-xl focus:outline-hidden ${
                       isSkyTheme
-                        ? "bg-[#100E18] border border-indigo-300/15 text-white placeholder-[#736F88] focus:border-[#A5B4FC]"
+                        ? "bg-[#101215] border border-white/[0.1] text-white placeholder-slate-500 focus:border-[#5EC6F2]"
                         : "border border-slate-200 focus:border-indigo-500"
                     }`}
                   />
                 </div>
 
                 <div>
-                  <label className={`block text-xs font-bold mb-1 ${isSkyTheme ? "text-[#E2E0F0]" : "text-slate-700"}`}>
+                  <label className={`block text-xs font-bold mb-1 ${isSkyTheme ? "text-slate-300" : "text-slate-700"}`}>
                     محتوى ملف الترجمة (تنسيق SRT / VTT أو مقاطع زمنية):
                   </label>
                   <textarea
@@ -8706,7 +8706,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     onChange={(e) => setPastedSubtitleText(e.target.value)}
                     className={`w-full text-xs font-mono p-3 rounded-xl focus:outline-hidden resize-none ${
                       isSkyTheme
-                        ? "bg-[#100E18] border border-indigo-300/15 text-white placeholder-[#736F88] focus:border-[#A5B4FC]"
+                        ? "bg-[#101215] border border-white/[0.1] text-white placeholder-slate-500 focus:border-[#5EC6F2]"
                         : "border border-slate-200 focus:border-indigo-500"
                     }`}
                   />
@@ -8717,7 +8717,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   disabled={!pastedSubtitleText.trim()}
                   className={`w-full py-2.5 rounded-xl font-bold text-xs transition-all disabled:opacity-50 cursor-pointer ${
                     isSkyTheme
-                      ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
+                      ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
                       : "bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20"
                   }`}
                 >
@@ -8732,7 +8732,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 <div
                   className={`p-3 rounded-xl text-xs leading-relaxed border ${
                     isSkyTheme
-                      ? "bg-[#191724] border-[#FCD34D]/25 text-[#FCD34D]"
+                      ? "bg-[#181B20] border-[#5EC6F2]/25 text-[#7DD3FC]"
                       : "bg-indigo-50 border-indigo-100 text-indigo-900"
                   }`}
                 >
@@ -8740,15 +8740,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 </div>
 
                 <div>
-                  <label className={`block text-xs font-bold mb-1 flex items-center justify-between ${isSkyTheme ? "text-[#E2E0F0]" : "text-slate-700"}`}>
+                  <label className={`block text-xs font-bold mb-1 flex items-center justify-between ${isSkyTheme ? "text-slate-300" : "text-slate-700"}`}>
                     <span className="flex items-center gap-1">
-                      <Bot className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-600"}`} />
+                      <Bot className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-600"}`} />
                       <span>نموذج الذكاء الاصطناعي (AI Model):</span>
                     </span>
                     <span
                       className={`text-[10px] font-mono px-2 py-0.5 rounded-md border ${
                         isSkyTheme
-                          ? "text-[#FCD34D] bg-[#100E18] border-[#FCD34D]/30"
+                          ? "text-[#5EC6F2] bg-[#101215] border-[#5EC6F2]/30"
                           : "text-indigo-600 bg-indigo-50 border-indigo-200"
                       }`}
                     >
@@ -8760,20 +8760,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     onChange={(e) => handleSelectAiModel(e.target.value)}
                     className={`w-full text-xs p-2.5 rounded-xl focus:outline-hidden ${
                       isSkyTheme
-                        ? "bg-[#100E18] border border-indigo-300/15 text-white focus:border-[#A5B4FC]"
+                        ? "bg-[#101215] border border-white/[0.1] text-white focus:border-[#5EC6F2]"
                         : "border border-slate-200 bg-white focus:border-indigo-500"
                     }`}
                   >
-                    <optgroup label="⚡ نماذج فائقة وموصى بها" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>
+                    <optgroup label="⚡ نماذج فائقة وموصى بها" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>
                       {ALL_AVAILABLE_MODELS.filter(m => !m.group || m.group === "general").map((m) => (
-                        <option key={m.key} value={m.key} className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>
+                        <option key={m.key} value={m.key} className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>
                           {m.name} - ({m.desc})
                         </option>
                       ))}
                     </optgroup>
-                    <optgroup label="🚀 نماذج الحصة اليومية العالية (500 RPD)" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>
+                    <optgroup label="🚀 نماذج الحصة اليومية العالية (500 RPD)" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>
                       {ALL_AVAILABLE_MODELS.filter(m => m.group === "high_quota").map((m) => (
-                        <option key={m.key} value={m.key} className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>
+                        <option key={m.key} value={m.key} className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>
                           {m.name} - ({m.desc})
                         </option>
                       ))}
@@ -8782,7 +8782,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 </div>
 
                 <div>
-                  <label className={`block text-xs font-bold mb-1 ${isSkyTheme ? "text-[#E2E0F0]" : "text-slate-700"}`}>
+                  <label className={`block text-xs font-bold mb-1 ${isSkyTheme ? "text-slate-300" : "text-slate-700"}`}>
                     لغة الترجمة المطلوبة:
                   </label>
                   <select
@@ -8790,21 +8790,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     onChange={(e) => setAiSubtitleLang(e.target.value)}
                     className={`w-full text-xs p-2.5 rounded-xl focus:outline-hidden ${
                       isSkyTheme
-                        ? "bg-[#100E18] border border-indigo-300/15 text-white focus:border-[#A5B4FC]"
+                        ? "bg-[#101215] border border-white/[0.1] text-white focus:border-[#5EC6F2]"
                         : "border border-slate-200 bg-white"
                     }`}
                   >
-                    <option value="ar" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>العربية (Arabic)</option>
-                    <option value="en" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>الإنجليزية (English)</option>
-                    <option value="fr" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>الفرنسية (Français)</option>
-                    <option value="de" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>الألمانية (Deutsch)</option>
-                    <option value="es" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>الإسبانية (Español)</option>
-                    <option value="tr" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>التركية (Türkçe)</option>
+                    <option value="ar" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>العربية (Arabic)</option>
+                    <option value="en" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>الإنجليزية (English)</option>
+                    <option value="fr" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>الفرنسية (Français)</option>
+                    <option value="de" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>الألمانية (Deutsch)</option>
+                    <option value="es" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>الإسبانية (Español)</option>
+                    <option value="tr" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>التركية (Türkçe)</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className={`block text-xs font-bold mb-1 ${isSkyTheme ? "text-[#E2E0F0]" : "text-slate-700"}`}>
+                  <label className={`block text-xs font-bold mb-1 ${isSkyTheme ? "text-slate-300" : "text-slate-700"}`}>
                     ملاحظات أو نص مساعد (اختياري):
                   </label>
                   <textarea
@@ -8814,7 +8814,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     onChange={(e) => setAiPromptHint(e.target.value)}
                     className={`w-full text-xs p-2.5 rounded-xl focus:outline-hidden resize-none ${
                       isSkyTheme
-                        ? "bg-[#100E18] border border-indigo-300/15 text-white placeholder-[#736F88] focus:border-[#A5B4FC]"
+                        ? "bg-[#101215] border border-white/[0.1] text-white placeholder-slate-500 focus:border-[#5EC6F2]"
                         : "border border-slate-200 focus:border-indigo-500"
                     }`}
                   />
@@ -8825,7 +8825,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   disabled={isAiGenerating}
                   className={`w-full py-2.5 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer ${
                     isSkyTheme
-                      ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
+                      ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
                       : "bg-linear-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white shadow-md shadow-indigo-600/20"
                   }`}
                 >
@@ -8855,20 +8855,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           <div
             className={`rounded-3xl max-w-lg w-full max-h-[calc(var(--app-vh)*90)] overflow-y-auto p-6 shadow-2xl text-white animate-scaleUp ${
               isSkyTheme
-                ? `${isSkyMinimal ? "bg-[#111019]" : "bg-[#14121F]"} border border-indigo-300/15`
+                ? `${isSkyMinimal ? "bg-[#121316]" : "bg-[#14171C]"} border border-white/[0.08]`
                 : "bg-slate-900 border border-slate-700"
             }`}
           >
             <div
               className={`flex items-center justify-between pb-3 mb-4 border-b ${
-                isSkyTheme ? "border-indigo-300/15" : "border-slate-800"
+                isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
               }`}
             >
               <div className="flex items-center gap-2.5">
                 <div
                   className={`w-8 h-8 rounded-xl flex items-center justify-center shadow-md ${
                     isSkyTheme
-                      ? "bg-[#A5B4FC]/15 text-[#FCD34D] border border-[#A5B4FC]/30"
+                      ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border border-[#5EC6F2]/30"
                       : "bg-linear-to-tr from-emerald-600 to-teal-600 text-white"
                   }`}
                 >
@@ -8876,7 +8876,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 </div>
                 <div>
                   <h3 className="font-black text-white text-sm">ترجمة مسار الترجمة بالذكاء الاصطناعي (Gemini)</h3>
-                  <p className={`text-[11px] ${isSkyTheme ? "text-[#A4A1B8]" : "text-slate-400"}`}>
+                  <p className={`text-[11px] ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>
                     لإنشاء ترجمة مزدوجة (ألماني + عربي) بالتوقيت الدقيق
                   </p>
                 </div>
@@ -8884,7 +8884,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               <button
                 onClick={() => setShowTranslateModal(false)}
                 className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                  isSkyTheme ? "text-[#A4A1B8] hover:text-white hover:bg-indigo-400/10" : "text-slate-400 hover:text-white"
+                  isSkyTheme ? "text-[#9AA3AF] hover:text-white hover:bg-white/[0.07]" : "text-slate-400 hover:text-white"
                 }`}
               >
                 <X className="w-4 h-4" />
@@ -8894,27 +8894,27 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             <div className="space-y-4">
               <div
                 className={`p-3 rounded-2xl border space-y-1 ${
-                  isSkyTheme ? "bg-[#191724] border-indigo-300/15" : "bg-slate-800/80 border-slate-700"
+                  isSkyTheme ? "bg-[#181B20] border-white/[0.07]" : "bg-slate-800/80 border-slate-700"
                 }`}
               >
-                <p className={`text-xs ${isSkyTheme ? "text-[#A4A1B8]" : "text-slate-400"}`}>المسار المصدر المختار للترجمة:</p>
+                <p className={`text-xs ${isSkyTheme ? "text-[#9AA3AF]" : "text-slate-400"}`}>المسار المصدر المختار للترجمة:</p>
                 <p className="text-sm font-bold text-white flex items-center gap-2">
-                  <Subtitles className={`w-4 h-4 ${isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-400"}`} />
+                  <Subtitles className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
                   <span>{activeTrack.label}</span>
-                  <span className={`text-[11px] ${isSkyTheme ? "text-[#A4A1B8]" : "text-slate-400"}`}>({activeTrack.cues.length} مقطع زمني)</span>
+                  <span className="text-[11px] text-slate-400">({activeTrack.cues.length} مقطع زمني)</span>
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center justify-between">
                   <span className="flex items-center gap-1">
-                    <Bot className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#A5B4FC]" : "text-emerald-400"}`} />
+                    <Bot className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
                     <span>نموذج الذكاء الاصطناعي (AI Model):</span>
                   </span>
                   <span
                     className={`text-[10px] font-mono px-2 py-0.5 rounded-md border ${
                       isSkyTheme
-                        ? "text-[#FCD34D] bg-[#100E18] border-[#FCD34D]/30"
+                        ? "text-[#5EC6F2] bg-[#101215] border-[#5EC6F2]/30"
                         : "text-emerald-400 bg-emerald-950/80 border-emerald-500/30"
                     }`}
                   >
@@ -8926,20 +8926,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   onChange={(e) => handleSelectAiModel(e.target.value)}
                   className={`w-full rounded-xl p-2.5 text-xs text-white focus:outline-hidden border ${
                     isSkyTheme
-                      ? "bg-[#100E18] border-indigo-300/15 focus:border-[#A5B4FC]"
+                      ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
                       : "bg-slate-800 border-slate-700 focus:border-emerald-500"
                   }`}
                 >
-                  <optgroup label="⚡ نماذج فائقة وموصى بها (Gemini / Groq)" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>
+                  <optgroup label="⚡ نماذج فائقة وموصى بها (Gemini / Groq)" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>
                     {ALL_AVAILABLE_MODELS.filter(m => !m.group || m.group === "general").map((m) => (
-                      <option key={m.key} value={m.key} className={isSkyTheme ? "bg-[#14121F] text-white" : "bg-slate-900 text-white"}>
+                      <option key={m.key} value={m.key} className={isSkyTheme ? "bg-[#14171C] text-white" : "bg-slate-900 text-white"}>
                         {m.name} - ({m.desc})
                       </option>
                     ))}
                   </optgroup>
-                  <optgroup label="🚀 نماذج الحصة اليومية العالية (500 RPD)" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>
+                  <optgroup label="🚀 نماذج الحصة اليومية العالية (500 RPD)" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>
                     {ALL_AVAILABLE_MODELS.filter(m => m.group === "high_quota").map((m) => (
-                      <option key={m.key} value={m.key} className={isSkyTheme ? "bg-[#14121F] text-white" : "bg-slate-900 text-white"}>
+                      <option key={m.key} value={m.key} className={isSkyTheme ? "bg-[#14171C] text-white" : "bg-slate-900 text-white"}>
                         {m.name} - ({m.desc})
                       </option>
                     ))}
@@ -8956,16 +8956,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   onChange={(e) => setTranslateTargetLang(e.target.value)}
                   className={`w-full rounded-xl p-2.5 text-xs text-white focus:outline-hidden border ${
                     isSkyTheme
-                      ? "bg-[#100E18] border-indigo-300/15 focus:border-[#A5B4FC]"
+                      ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
                       : "bg-slate-800 border-slate-700 focus:border-emerald-500"
                   }`}
                 >
-                  <option value="ar" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>🇸🇦 العربية (Arabic) - موصى بها للترجمة المزدوجة</option>
-                  <option value="en" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>🇬🇧 الإنجليزية (English)</option>
-                  <option value="de" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>🇩🇪 الألمانية (German)</option>
-                  <option value="fr" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>🇫🇷 الفرنسية (French)</option>
-                  <option value="es" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>🇪🇸 الإسبانية (Spanish)</option>
-                  <option value="tr" className={isSkyTheme ? "bg-[#14121F] text-white" : ""}>🇹🇷 التركية (Turkish)</option>
+                  <option value="ar" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>🇸🇦 العربية (Arabic) - موصى بها للترجمة المزدوجة</option>
+                  <option value="en" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>🇬🇧 الإنجليزية (English)</option>
+                  <option value="de" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>🇩🇪 الألمانية (German)</option>
+                  <option value="fr" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>🇫🇷 الفرنسية (French)</option>
+                  <option value="es" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>🇪🇸 الإسبانية (Spanish)</option>
+                  <option value="tr" className={isSkyTheme ? "bg-[#14171C] text-white" : ""}>🇹🇷 التركية (Turkish)</option>
                 </select>
               </div>
 
@@ -9002,13 +9002,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     }
                   }}
                   placeholder="مثال: ترجم بأسلوب مبسط ومناسب للمبتدئين، أو باللهجة العراقية، أو أضف شرحاً مختصراً للمصطلحات الصعبة..."
-                  className={`w-full rounded-xl p-2.5 text-xs text-white placeholder-[#736F88] focus:outline-hidden resize-y leading-relaxed border ${
+                  className={`w-full rounded-xl p-2.5 text-xs text-white placeholder-slate-500 focus:outline-hidden resize-y leading-relaxed border ${
                     isSkyTheme
-                      ? "bg-[#100E18] border-indigo-300/15 focus:border-[#A5B4FC]"
+                      ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
                       : "bg-slate-800 border-slate-700 focus:border-emerald-500"
                   }`}
                 />
-                <p className={`text-[10px] mt-1 ${isSkyTheme ? "text-[#A4A1B8]" : "text-slate-400"}`}>
+                <p className="text-[10px] text-slate-400 mt-1">
                   اتركه فارغاً للترجمة القياسية التلقائية، أو اكتب توجيهاً إضافياً يتحكم بأسلوب الترجمة دون التأثير على التوقيت.
                 </p>
               </div>
@@ -9016,15 +9016,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               <div
                 className={`rounded-2xl p-3.5 text-xs space-y-1 border ${
                   isSkyTheme
-                    ? "bg-[#191724] border-[#FCD34D]/25 text-[#FCD34D]"
+                    ? "bg-[#181B20] border-[#5EC6F2]/25 text-[#7DD3FC]"
                     : "bg-emerald-950/40 border-emerald-500/30 text-emerald-200"
                 }`}
               >
                 <p className="font-bold flex items-center gap-1.5">
-                  <Split className={`w-4 h-4 ${isSkyTheme ? "text-[#FCD34D]" : "text-emerald-400"}`} />
+                  <Split className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
                   <span>ميزة الترجمة المزدوجة التلقائية:</span>
                 </p>
-                <p className={`text-[11px] leading-relaxed ${isSkyTheme ? "text-[#A4A1B8]" : "text-emerald-300/80"}`}>
+                <p className={`text-[11px] leading-relaxed ${isSkyTheme ? "text-[#9AA3AF]" : "text-emerald-300/80"}`}>
                   سيقوم مودل Gemini بترجمة جميع مقاطع التوقيت مع المحافظة على التزامن بالمللي ثانية، وسيقوم المشغل تلقائياً بعرض النصين معاً (الأصلي الألماني والترجمة العربية تحت بعض).
                 </p>
               </div>
@@ -9035,7 +9035,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   disabled={isTranslatingTrack}
                   className={`flex-1 py-2.5 font-black text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer ${
                     isSkyTheme
-                      ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
+                      ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
                       : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white"
                   }`}
                 >
@@ -9056,7 +9056,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   disabled={isTranslatingTrack}
                   className={`px-4 py-2.5 font-bold text-xs rounded-xl transition-colors cursor-pointer ${
                     isSkyTheme
-                      ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-[#E2E0F0] border border-indigo-300/15"
+                      ? "bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 border border-white/[0.08]"
                       : "bg-slate-800 hover:bg-slate-700 text-slate-300"
                   }`}
                 >
@@ -9293,23 +9293,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           onClick={() => setShowPlayerThemeModal(false)}
         >
           <div
-            className={`w-full max-w-md border border-indigo-300/15 rounded-3xl shadow-2xl overflow-hidden text-white ${
-              isSkyMinimal ? "bg-[#111019]" : "bg-[#14121F]"
+            className={`w-full max-w-md border border-white/[0.1] rounded-3xl shadow-2xl overflow-hidden text-white ${
+              isSkyMinimal ? "bg-[#121316]" : "bg-[#14171C]"
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-indigo-300/15 bg-[#191724] flex items-center justify-between">
+            <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#181B20] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <Settings className="w-4 h-4 text-[#A5B4FC]" />
+                <Settings className="w-4 h-4 text-[#5EC6F2]" />
                 <div>
                   <h3 className="text-sm font-bold text-white">إعدادات ثيم ومظهر المشغل</h3>
-                  <p className="text-[11px] text-[#A4A1B8]">اختر التصميم الأنظف للفيديو والصوتيات والنوافذ التابعة أو ابقَ على الكلاسيكي</p>
+                  <p className="text-[11px] text-[#9AA3AF]">اختر التصميم الأنظف للفيديو والصوتيات والنوافذ التابعة أو ابقَ على الكلاسيكي</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPlayerThemeModal(false)}
-                className="p-1.5 rounded-lg text-[#A4A1B8] hover:text-white hover:bg-indigo-400/10 cursor-pointer transition-colors"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -9328,19 +9328,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   },
                   {
                     id: "sky_studio",
-                    title: "بنفسجي ليلي وذهبي (استوديو ناعم)",
-                    desc: "بنفسجي ليلي أنيق، زر تشغيل نيلي ولمسات ذهبية مريحة",
-                    bg: "bg-[#0E0D15]",
-                    accent: "bg-[#A5B4FC]",
-                    card: "bg-[#191724] border-indigo-300/20"
+                    title: "فحمي سماوي (استوديو ناعم)",
+                    desc: "فحمي أنيق، زر تشغيل سماوي، وبطاقة نص الحوار المرتبة",
+                    bg: "bg-[#101215]",
+                    accent: "bg-[#5EC6F2]",
+                    card: "bg-[#181B20] border-white/10"
                   },
                   {
                     id: "sky_minimal",
-                    title: "بنفسجي ليلي صافي (نظيف وبسيط)",
-                    desc: "خلفية بنفسجية داكنة هادئة بدون إطارات أو فواصل زائدة لتركيز كامل",
-                    bg: "bg-[#111019]",
-                    accent: "bg-[#A5B4FC]",
-                    card: "bg-[#111019] border-transparent"
+                    title: "فحمي صافي (نظيف وبسيط)",
+                    desc: "خلفية صافية هادئة بدون إطارات أو فواصل زائدة لتركيز كامل",
+                    bg: "bg-[#121316]",
+                    accent: "bg-[#5EC6F2]",
+                    card: "bg-[#121316] border-transparent"
                   }
                 ] as const
               ).map((opt) => {
@@ -9355,12 +9355,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     }}
                     className={`w-full p-3 rounded-2xl border text-right transition-all cursor-pointer flex items-center gap-3 ${
                       isSelected
-                        ? "bg-[#A5B4FC]/12 border-[#A5B4FC]/70"
-                        : "bg-[#100E18] hover:bg-indigo-400/[0.06] border-indigo-300/10"
+                        ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/70"
+                        : "bg-[#121418] hover:bg-white/[0.04] border-white/[0.07]"
                     }`}
                   >
                     {/* Mini Theme Swatch */}
-                    <div className={`w-16 h-12 rounded-xl p-1.5 flex flex-col justify-between border border-indigo-300/15 shrink-0 ${opt.bg}`}>
+                    <div className={`w-16 h-12 rounded-xl p-1.5 flex flex-col justify-between border border-white/10 shrink-0 ${opt.bg}`}>
                       <div className="flex items-center justify-between">
                         <span className="w-5 h-1 rounded-full bg-white/30" />
                         <span className={`w-3 h-3 rounded-full ${opt.accent}`} />
@@ -9373,19 +9373,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`text-xs font-bold ${isSelected ? "text-[#A5B4FC]" : "text-white"}`}>
+                        <span className={`text-xs font-bold ${isSelected ? "text-[#5EC6F2]" : "text-white"}`}>
                           {opt.title}
                         </span>
-                        {isSelected && <Check className="w-4 h-4 text-[#A5B4FC] shrink-0" />}
+                        {isSelected && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
                       </div>
-                      <p className="text-[11px] text-[#A4A1B8] mt-0.5 leading-snug">{opt.desc}</p>
+                      <p className="text-[11px] text-[#9AA3AF] mt-0.5 leading-snug">{opt.desc}</p>
                     </div>
                   </button>
                 );
               })}
 
               {/* Quick Companion Toggles */}
-              <div className="pt-2 border-t border-indigo-300/15 space-y-2">
+              <div className="pt-2 border-t border-white/[0.07] space-y-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -9395,10 +9395,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       localStorage.setItem("media_player_show_cue_timestamps", JSON.stringify(nextState));
                     } catch {}
                   }}
-                  className="w-full px-3 py-2 rounded-xl bg-[#100E18] border border-indigo-300/10 flex items-center justify-between text-xs cursor-pointer hover:bg-indigo-400/[0.06]"
+                  className="w-full px-3 py-2 rounded-xl bg-[#121418] border border-white/[0.07] flex items-center justify-between text-xs cursor-pointer hover:bg-white/[0.04]"
                 >
-                  <span className="text-[#E2E0F0] font-medium">إظهار توقيت الدقائق بجانب الجمل</span>
-                  <span className={`text-[11px] font-bold ${showCueTimestamps ? "text-[#FCD34D]" : "text-[#736F88]"}`}>
+                  <span className="text-slate-200 font-medium">إظهار توقيت الدقائق بجانب الجمل</span>
+                  <span className={`text-[11px] font-bold ${showCueTimestamps ? "text-[#5EC6F2]" : "text-[#7D8590]"}`}>
                     {showCueTimestamps ? "مفعل" : "مخفي"}
                   </span>
                 </button>
@@ -9409,19 +9409,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     setShowPlayerThemeModal(false);
                     setShowSubtitleStyleModal(true);
                   }}
-                  className="w-full px-3 py-2 rounded-xl bg-[#100E18] border border-indigo-300/10 flex items-center justify-between text-xs cursor-pointer hover:bg-indigo-400/[0.06]"
+                  className="w-full px-3 py-2 rounded-xl bg-[#121418] border border-white/[0.07] flex items-center justify-between text-xs cursor-pointer hover:bg-white/[0.04]"
                 >
-                  <span className="text-[#E2E0F0] font-medium">تخصيص خط وألوان الترجمة على الفيديو</span>
-                  <Palette className="w-3.5 h-3.5 text-[#FCD34D]" />
+                  <span className="text-slate-200 font-medium">تخصيص خط وألوان الترجمة على الفيديو</span>
+                  <Palette className="w-3.5 h-3.5 text-[#5EC6F2]" />
                 </button>
               </div>
             </div>
 
-            <div className="px-5 py-3 border-t border-indigo-300/15 bg-[#191724] flex justify-end">
+            <div className="px-5 py-3 border-t border-white/[0.08] bg-[#181B20] flex justify-end">
               <button
                 type="button"
                 onClick={() => setShowPlayerThemeModal(false)}
-                className="px-5 py-2 rounded-xl bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A] text-xs font-bold cursor-pointer transition-colors"
+                className="px-5 py-2 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] text-xs font-bold cursor-pointer transition-colors"
               >
                 تم
               </button>

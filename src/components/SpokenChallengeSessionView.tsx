@@ -18,7 +18,7 @@ import {
   Eye,
   Timer
 } from "lucide-react";
-import { Flashcard, SpeakingChallengeItem, DEFAULT_GRADIO_VOICES, isImageUrlBroken, markImageUrlBroken } from "../types";
+import { Flashcard, SpeakingChallengeItem, DEFAULT_GRADIO_VOICES, SUPERTONIC3_VOICES, isImageUrlBroken, markImageUrlBroken } from "../types";
 import { preloadImage, speakClient, stopActiveAudio } from "./Modals";
 import { ALL_AVAILABLE_MODELS } from "./AICorrectorWorkspace";
 import { motion } from "motion/react";
@@ -26,6 +26,13 @@ import { ReviewChatModal } from "./ReviewChatModal";
 import { UnifiedNavigationTrack } from "./UnifiedNavigationTrack";
 
 export const CHALLENGE_VOICE_OPTIONS = [
+  {
+    group: "⚡ Supertonic 3 (أحدث إصدار · 31 لغة)",
+    options: SUPERTONIC3_VOICES.map((v) => ({
+      id: v.voiceKey,
+      name: `${v.name} (${v.gender === "female" ? "أنثوي" : "ذكوري"})`
+    }))
+  },
   {
     group: "أصوات Gradio العصبية",
     options: DEFAULT_GRADIO_VOICES.map((v) => ({

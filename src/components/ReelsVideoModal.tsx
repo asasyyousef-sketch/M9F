@@ -38,7 +38,7 @@ import {
   Scan,
   MessageCircle,
 } from "lucide-react";
-import { Flashcard } from "../types";
+import { Flashcard, isSupertonic3Voice } from "../types";
 import { useAuth } from "../context/AuthContext";
 import { fetchAudioBlob } from "./Modals";
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
@@ -4813,8 +4813,15 @@ export const ReelsVideoModal: React.FC<ReelsVideoModalProps> = ({
           }
         } catch {}
 
-        // 3. Always fallback cleanly to Google TTS (never fails with missing Piper 404)
+        // 3. Fallback cleanly to Google TTS ONLY if configured voice is not explicit Supertonic 3
         try {
+          const voiceTarget = localStorage.getItem("settings_review_voice_target") || "primary";
+          const configuredVoice = voiceTarget === "secondary"
+            ? (localStorage.getItem(`settings_secondary_piper_model_${langShort}`) || localStorage.getItem("settings_secondary_piper_model") || "")
+            : (localStorage.getItem(`settings_primary_piper_model_${langShort}`) || localStorage.getItem("settings_primary_piper_model") || "");
+          if (isSupertonic3Voice(configuredVoice)) {
+            return null;
+          }
           const res = await fetch(googleFallbackUrl);
           if (res.ok) {
             const cType = res.headers.get("content-type") || "";

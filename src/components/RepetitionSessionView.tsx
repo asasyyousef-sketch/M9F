@@ -31,7 +31,7 @@ import {
   ChevronRight,
   Image as ImageIcon
 } from "lucide-react";
-import { Flashcard, getSafeImageStyle, getCardSearchQuery, sanitizeCardArticleAndSentence, isGermanSentence, isImageUrlBroken, markImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard } from "../types";
+import { Flashcard, getSafeImageStyle, getCardSearchQuery, sanitizeCardArticleAndSentence, isGermanSentence, isImageUrlBroken, markImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { preloadTTS, preloadImage, playPiperLocalWasm, fetchGradioAudioBlob, ttsCache, speakClient } from "./Modals";
 import { getSharedAudioContext, ImageWithSkeleton, brokenImagesSet, ddgImagesCache } from "./ReviewSession";
 import { ReviewChatModal } from "./ReviewChatModal";
@@ -491,14 +491,22 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
           }
         }
 
+        const isSt3 = isSupertonic3Voice(voiceKey);
+        const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
+
         // 2. TIER 2: Check memory cache (ttsCache) scoped strictly by voiceKey
         if (!url && !foundBlob) {
-          const cacheKeys = [
-            `${frontText}_${frontLang}_${voiceKey}`,
-            `${frontText}_${langShort}_${voiceKey}`,
-            `gradio:${voiceKey.replace(/^gradio[:_]/i, "")}_${frontText}_${frontLang}`,
-            `${frontText}_${frontLang}_gradio:${voiceKey.replace(/^gradio[:_]/i, "")}`
-          ];
+          const cacheKeys = isSt3
+            ? [
+                `${frontText}_${frontLang}_${voiceKey}${st3Param}`,
+                `${frontText}_${langShort}_${voiceKey}${st3Param}`
+              ]
+            : [
+                `${frontText}_${frontLang}_${voiceKey}`,
+                `${frontText}_${langShort}_${voiceKey}`,
+                `gradio:${voiceKey.replace(/^gradio[:_]/i, "")}_${frontText}_${frontLang}`,
+                `${frontText}_${frontLang}_gradio:${voiceKey.replace(/^gradio[:_]/i, "")}`
+              ];
 
           for (const k of cacheKeys) {
             if (ttsCache[k]) {
@@ -531,8 +539,8 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
               const cache = await caches.open(cName);
               // Direct URL lookup strictly matching the specific voice
               const directUrls = [
-                `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(voiceKey)}`,
-                `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(voiceKey)}`
+                `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(voiceKey)}${st3Param}`,
+                `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(voiceKey)}${st3Param}`
               ];
 
               for (const dUrl of directUrls) {
@@ -543,15 +551,15 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
                     foundBlob = b;
                     url = URL.createObjectURL(b);
                     // Populate memory cache with voice-scoped keys
-                    ttsCache[`${frontText}_${frontLang}_${voiceKey}`] = url;
-                    ttsCache[`${frontText}_${langShort}_${voiceKey}`] = url;
+                    ttsCache[`${frontText}_${frontLang}_${voiceKey}${st3Param}`] = url;
+                    ttsCache[`${frontText}_${langShort}_${voiceKey}${st3Param}`] = url;
                     break;
                   }
                 }
               }
 
               // If direct match didn't find, scan keys with EXACT URL search parameter matching (NO FUZZY SUBSTRING MATCHING)
-              if (!url) {
+              if (!url && !isSt3) {
                 const keys = await cache.keys();
                 for (const req of keys) {
                   try {
@@ -618,8 +626,8 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
           }
         }
 
-        // If user explicitly configured local Piper WASM execution mode
-        if (!url && !foundBlob && !isGradioVoice && ttsExecutionMode === "local") {
+        // If user explicitly configured local Piper WASM execution mode (never intercept Supertonic 3)
+        if (!url && !foundBlob && !isGradioVoice && !isSt3 && ttsExecutionMode === "local") {
           try {
             const piperWeb = await import("@mintplex-labs/piper-tts-web");
             if (piperWeb?.TtsSession?.WASM_LOCATIONS) {
@@ -798,9 +806,14 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
         ? (localStorage.getItem(`settings_secondary_piper_model_${langShort}`) || localStorage.getItem("settings_secondary_piper_model") || "google")
         : (localStorage.getItem(`settings_primary_piper_model_${langShort}`) || localStorage.getItem("settings_primary_piper_model") || (langShort === "de" ? "de_DE-thorsten-medium" : "en_US-lessac-medium"));
 
+      const isSt3 = isSupertonic3Voice(voiceKey);
+      const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
+
       // Clear memory cache keys strictly for this text and voice
-      const cacheKey = voiceKey ? `${frontText}_${frontLang}_${voiceKey}` : `${frontText}_${frontLang}`;
+      const cacheKey = voiceKey ? `${frontText}_${frontLang}_${voiceKey}${st3Param}` : `${frontText}_${frontLang}`;
       delete ttsCache[cacheKey];
+      delete ttsCache[`${frontText}_${langShort}_${voiceKey}${st3Param}`];
+      delete ttsCache[`${frontText}_${frontLang}_${voiceKey}`];
       delete ttsCache[`${frontText}_${langShort}_${voiceKey}`];
 
       // Clear persistent Cache Storage for this exact text and voice (Exact Match)
@@ -845,7 +858,7 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
       if (!newUrl) {
         // Fetch fresh audio from API with nocache and bypassCache parameters
         const voiceParam = voiceKey ? `&voice=${encodeURIComponent(voiceKey)}` : "";
-        const url = `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}${voiceParam}&bypassCache=true&_nocache=${Date.now()}`;
+        const url = `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}${voiceParam}${st3Param}&bypassCache=true&_nocache=${Date.now()}`;
         const res = await fetch(url);
         if (res.ok) {
           newBlob = await res.blob();
@@ -866,8 +879,8 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
         setLastSeekPoint(0);
 
         // Populate memory cache so folder / browse card instantly plays this exact regenerated audio for this voice
-        ttsCache[`${frontText}_${frontLang}_${voiceKey}`] = newUrl;
-        ttsCache[`${frontText}_${langShort}_${voiceKey}`] = newUrl;
+        ttsCache[`${frontText}_${frontLang}_${voiceKey}${st3Param}`] = newUrl;
+        ttsCache[`${frontText}_${langShort}_${voiceKey}${st3Param}`] = newUrl;
 
         // Persist to card-specific storage only if persistent HTTP URL (not temporary blob: URL)
         if (card.id) {
@@ -896,12 +909,17 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
             try {
               const cache = await caches.open("tts-audio-cache-v1");
               const headers = { "Content-Type": newBlob.type || "audio/wav" };
-              const urlsToCache = [
-                `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(voiceKey)}`,
-                `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(voiceKey)}`,
-                `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(cleanVoiceName)}`,
-                `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(cleanVoiceName)}`
-              ];
+              const urlsToCache = isSt3
+                ? [
+                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(voiceKey)}${st3Param}`,
+                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(voiceKey)}${st3Param}`
+                  ]
+                : [
+                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(voiceKey)}`,
+                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(voiceKey)}`,
+                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(cleanVoiceName)}`,
+                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(cleanVoiceName)}`
+                  ];
               for (const cUrl of urlsToCache) {
                 await cache.put(cUrl, new Response(newBlob.slice(0), { headers }));
               }
@@ -924,12 +942,17 @@ export const RepetitionSessionView: React.FC<RepetitionSessionViewProps> = ({
                 try {
                   const cache = await caches.open("tts-audio-cache-v1");
                   const headers = { "Content-Type": b.type || "audio/wav" };
-                  const urlsToCache = [
-                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(voiceKey)}`,
-                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(voiceKey)}`,
-                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(cleanVoiceName)}`,
-                    `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(cleanVoiceName)}`
-                  ];
+                  const urlsToCache = isSt3
+                    ? [
+                        `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(voiceKey)}${st3Param}`,
+                        `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(voiceKey)}${st3Param}`
+                      ]
+                    : [
+                        `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(voiceKey)}`,
+                        `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(voiceKey)}`,
+                        `/api/tts?text=${encodeURIComponent(frontText)}&lang=${frontLang}&voice=${encodeURIComponent(cleanVoiceName)}`,
+                        `/api/tts?text=${encodeURIComponent(frontText)}&lang=${langShort}&voice=${encodeURIComponent(cleanVoiceName)}`
+                      ];
                   for (const cUrl of urlsToCache) {
                     await cache.put(cUrl, new Response(b.slice(0), { headers }));
                   }

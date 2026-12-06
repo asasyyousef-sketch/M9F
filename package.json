@@ -24,6 +24,7 @@
     "motion": "^12.23.24",
     "mp4-muxer": "^5.2.2",
     "multer": "^2.3.0",
+    "onnxruntime-node": "^1.31.1",
     "onnxruntime-web": "^1.27.0",
     "prismjs": "^1.30.0",
     "react": "^19.0.1",

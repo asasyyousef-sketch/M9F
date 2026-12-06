@@ -40,7 +40,7 @@ import {
   Layers
 } from "lucide-react";
 import JSZip from "jszip";
-import { Folder, Flashcard, DEFAULT_GRADIO_VOICES } from "../types";
+import { Folder, Flashcard, DEFAULT_GRADIO_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { fetchGradioAudioBlob, speakClient } from "./Modals";
 import {
   ShadowingVoiceSettingsModal,
@@ -594,7 +594,9 @@ export function ShadowingWorkspace({
   // Get Reference Audio URL
   const getReferenceAudioUrl = useCallback(
     async (text: string): Promise<{ url: string; blob?: Blob } | null> => {
-      const cacheKey = `${provider}|${selectedVoiceId}|${language}|${text}`;
+      const isSt3 = provider === "supertonic3" || isSupertonic3Voice(selectedVoiceId);
+      const st3Param = isSt3 ? buildSupertonic3QueryParams() : "";
+      const cacheKey = `${provider}|${selectedVoiceId}|${language}|${text}${st3Param}`;
       if (audioCacheRef.current.has(cacheKey)) {
         return audioCacheRef.current.get(cacheKey)!;
       }
@@ -638,6 +640,19 @@ export function ShadowingWorkspace({
             return res;
           }
           throw new Error("Failed to generate Gradio audio");
+        } else if (isSt3) {
+          const voiceKey = isSupertonic3Voice(selectedVoiceId) ? selectedVoiceId : "supertonic3:M1";
+          const url = `/api/tts?text=${encodeURIComponent(text)}&lang=${language}&voice=${encodeURIComponent(voiceKey)}${st3Param}`;
+          const res = await fetch(url);
+          if (res.ok) {
+            const blob = await res.blob();
+            const objectUrl = URL.createObjectURL(blob);
+            const item = { url: objectUrl, blob };
+            audioCacheRef.current.set(cacheKey, item);
+            setCachedAudioKeys((prev) => ({ ...prev, [text]: true }));
+            return item;
+          }
+          return null;
         } else if (provider === "piper") {
           const voiceParam = `&voice=${encodeURIComponent(selectedVoiceId)}`;
           const url = `/api/tts?text=${encodeURIComponent(text)}&lang=${language}${voiceParam}`;
@@ -1017,6 +1032,10 @@ export function ShadowingWorkspace({
       const audioData = await getReferenceAudioUrl(currentSentence.text);
 
       if (!audioData) {
+        // Strictly do not fall back to WebSpeech when Supertonic 3 is explicitly active
+        if (provider === "supertonic3" || isSupertonic3Voice(selectedVoiceId)) {
+          return;
+        }
         // Fallback WebSpeech
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
