@@ -297,8 +297,12 @@ export function registerAsrRoutes(app: express.Express) {
           });
         }
 
+        const rawLang = typeof req.body?.language === "string" ? req.body.language.trim().toLowerCase() : "";
+        const targetLanguageIso = /^[a-z]{2}$/.test(rawLang) ? rawLang : "de";
+
         const formData = new FormData();
         formData.append("file", new Blob([new Uint8Array(wavBuf)], { type: "audio/wav" }), "audio.wav");
+        formData.append("language", targetLanguageIso);
 
         const headers: Record<string, string> = {};
         const sharedSecret = (process.env.ASR_SHARED_SECRET || "").trim();

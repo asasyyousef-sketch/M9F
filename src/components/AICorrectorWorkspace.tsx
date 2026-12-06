@@ -2346,6 +2346,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const levelRafRef = useRef<number | null>(null);
   const micTimerIntervalRef = useRef<number | null>(null);
+  const stopTailTimeoutRef = useRef<number | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const peakMicLevelRef = useRef<number>(0);
   const analyserFramesCountRef = useRef<number>(0);
@@ -2846,6 +2847,10 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   };
 
   const cleanupMicHardware = () => {
+    if (stopTailTimeoutRef.current !== null) {
+      window.clearTimeout(stopTailTimeoutRef.current);
+      stopTailTimeoutRef.current = null;
+    }
     if (levelRafRef.current !== null) {
       cancelAnimationFrame(levelRafRef.current);
       levelRafRef.current = null;
@@ -2961,7 +2966,11 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     try {
       const formData = new FormData();
       const ext = getAudioUploadExtension(mimeType);
+      const activeSess = sessions.find((s) => s.id === activeSessionId);
+      const langName = activeSess?.targetLanguage || targetLanguage;
+      const targetIso = (LANGUAGES.find((l) => l.code === langName) || LANGUAGES[0])?.iso || "de";
       formData.append("file", blob, `recording.${ext}`);
+      formData.append("language", targetIso);
 
       const res = await authFetch("/api/transcribe", {
         method: "POST",
@@ -3027,20 +3036,54 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   };
 
   const stopMicAndTranscribe = () => {
+    if (stopTailTimeoutRef.current !== null) return;
     const rec = mediaRecorderRef.current;
     discardNextStopRef.current = false;
-    cleanupMicHardware();
+
+    if (levelRafRef.current !== null) {
+      cancelAnimationFrame(levelRafRef.current);
+      levelRafRef.current = null;
+    }
+    if (micTimerIntervalRef.current !== null) {
+      window.clearInterval(micTimerIntervalRef.current);
+      micTimerIntervalRef.current = null;
+    }
     setMicElapsedSec(0);
     setMicAudioLevel(0);
-    if (rec && rec.state !== "inactive") {
+
+    if (!rec || rec.state === "inactive") {
+      cleanupMicHardware();
+      setMicState("idle");
+      return;
+    }
+
+    // Lock UI immediately while keeping stream open ~260ms so the final spoken syllables finish flushing
+    setMicState("transcribing");
+    const targetRunId = recordingRunIdRef.current;
+
+    stopTailTimeoutRef.current = window.setTimeout(() => {
+      stopTailTimeoutRef.current = null;
+      if (discardNextStopRef.current || targetRunId !== recordingRunIdRef.current) {
+        cleanupMicHardware();
+        return;
+      }
       try {
-        rec.stop();
+        if (typeof rec.requestData === "function" && rec.state === "recording") {
+          rec.requestData();
+        }
+      } catch {}
+      try {
+        if (rec.state !== "inactive") {
+          rec.stop(); // cleanupMicHardware() runs inside rec.onstop after final chunk arrives
+        } else {
+          cleanupMicHardware();
+          setMicState("idle");
+        }
       } catch {
+        cleanupMicHardware();
         setMicState("idle");
       }
-    } else {
-      setMicState("idle");
-    }
+    }, 260);
   };
 
   const startMicRecording = async () => {
@@ -3198,9 +3241,9 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }, 200);
 
     try {
-      recorder.start(250);
-    } catch {
       recorder.start();
+    } catch {
+      recorder.start(1000);
     }
   };
 

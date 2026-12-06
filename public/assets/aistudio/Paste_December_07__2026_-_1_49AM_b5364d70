@@ -1,0 +1,1160 @@
+StudySmarter - FlashExpert
+Gemini
+Gemini 4 Hydrogen
+Canceled
+
+Action history
+Here are key actions taken for the app:
+
+Built
+Restored from previous checkpoint
+I made some changes.
+I made some changes.
+Manual edit
+Edited 3 files
+server.ts
+src/main.tsx
+vite.config.ts
+[WEB] Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'onnxruntime-node' imported from
+/home/yousefpc/live/supertonic3Service.ts
+[WEB]
+at Object.getPackageJSONURL (node:internal/modules/package_json_reader:314:9)
+WEBT
+at packageResolve (node: internal/modules/esm/resolve: 768:81)
+WEB
+at moduleResolve (node: internal/modules/esm/resolve:855:18)
+WEBT
+at defaultResolve (node: internal/modules/esm/resolve: 985:11)
+[WEB]
+at
+nextResolve (node: internal/modules/esm/hooks: 748:28)
+WEBT
+resolveBase (file:///home/yousefpc/live/node_modules/tsx/dist/register-C4vwVmug.mjs:2:10334)
+WEB
+resolveDirectory (file:///home/yousefpc/live/node_modules/tsx/dist/register-C4vWVmug.mjs:2:11421)
+WEBT
+at
+resolveTsPaths (file:
+//home/yousefpc/live/node_modules/tsx/dist/register-C4vWVmug.mjs:2:13062)
+WEBT
+at resolve (file:///home/yousefpc/live/node_modules/tsx/dist/register-C4vWVmug.mjs:2:14748)
+WEB
+at nextResolve (node: internal/modules/esm/hooks: 748:28) f
+WEB
+code:
+"ERR_MODULE_NOT_FOUND"
+NEB N
+Gemini 4 Hydrogen
+Ran for 1m 47s
+
+Action history
+Here are key actions taken for the app:
+
+Built
+تم تحويل استيراد حزمة onnxruntime-node في خدمة Supertonic 3 إلى استيراد ديناميكي عند الحاجة فقط، بحيث يقلع الخادم ويعمل التطبيق بالكامل بدون توقف حتى لو لم تكن الحزمة مثبتة بعد على الاستضافة. لتفعيل توليد الصوت عبر Supertonic 3 على خادمك الخارجي، شغّل npm install داخل مجلد التطبيق ثم أعد التشغيل.
+انا اريد اعرف فقط المشكله شنو
+Gemini 4 Hydrogen
+Ran for 6s
+المشكلة باختصار هي أن التحديث أضاف اعتماداً جديداً (onnxruntime-node لتشغيل محرك Supertonic 3)، لكن هذه الحزمة لم تكن مثبّتة بعد داخل مجلد الحزم على خادمك الخارجي. ولأن ملف الخدمة كان يطلبها مباشرة لحظة إقلاع السيرفر، تعذّر تشغيل التطبيق بالكامل، لذا يلزم تشغيل npm install على الخادم لتنزيلها أو استخدام التعديل الأخير الذي يسمح للخادم بالعمل حتى بدونها.
+Restored from
+Snapshot from 2026-12-06T10:58:24.821804Z
+بالنسبه لزر المايك ف المصحح الغوي
+أضف إلى صفحة المحادثة في موقعي زر مايك يتيح للطالب التحدث بالألمانية وتحويل كلامه إلى نص ألماني قابل للتعديل داخل حقل الرسالة.
+افحص بنية المشروع أولًا، ثم نفّذ الميزة باستخدام التصميم ونظام تسجيل الدخول الموجودين. حافظ على ميزة قراءة الردود بصوت Supertonic 3 كما هي.
+الموديل والتشغيل
+استخدم NVIDIA Parakeet TDT 0.6B v3 بنسخة ONNX INT8 على الـCPU. اسم الموديل في مكتبة onnx-asr هو nemo-parakeet-tdt-0.6b-v3.
+شغّل الموديل على لابتوبي كسيرفر. الجهاز Windows 11، معالج Intel i7-1260P ورام 16 GB. الطالب لا يحتاج تنزيل الموديل أو تشغيل WebGPU.
+أنشئ خدمة Python باستخدام FastAPI وonnx-asr[cpu,hub]. حمّل الموديل مرة واحدة عند بدء الخدمة باستخدام quantization="int8" وCPUExecutionProvider.
+استخدم عملية تشغيل واحدة وابدأ بـ4 خيوط معالجة. عالج تسجيلًا واحدًا في المرة، وأظهر رسالة واضحة إذا كان السيرفر مشغولًا.
+تجربة الطالب
+أضف زر مايك صغيرًا بجانب زر الإرسال. لا تطلب إذن المايك ولا تبدأ التسجيل إلا عند الضغط عليه.
+أثناء التسجيل، أظهر مؤشّر مستوى الصوت وعدّاد الوقت وزر إلغاء. أوقف قراءة Supertonic مؤقتًا حتى لا يسجّل المايك صوت الرد.
+عند الضغط مرة ثانية أو بلوغ 30 ثانية، أوقف المايك وأرسل التسجيل للتحويل. عند الإلغاء أو مغادرة المحادثة، أوقف المايك وتجاهل أي نتيجة متأخرة.
+أظهر «جارٍ تحويل الصوت إلى نص…». أضف النتيجة إلى مسودة الرسالة من دون مسح ما كتبه الطالب أو إرسالها تلقائيًا. اعرض الألمانية من اليسار إلى اليمين.
+اعرض النص كما تعرّف عليه الموديل، من دون ترجمة أو تصحيح نحوي إضافي، حتى تبقى أخطاء الطالب متاحة للمراجعة. الموديل يكتشف اللغة تلقائيًا.
+عالج رفض إذن المايك، والصمت، وانقطاع الاتصال، وتوقّف السيرفر برسائل عربية واضحة. أبقِ الكتابة اليدوية متاحة دائمًا.
+الربط والحماية
+أرسل التسجيل إلى POST /api/transcribe في باك إند الموقع. يتحقّق الباك إند من تسجيل الدخول وحدّ الطلبات لكل مستخدم، ثم يمرّر الصوت إلى خدمة Python ويعيد {"text":"..."}.
+ادعم تسجيلات Chrome وSafari على الكمبيوتر والموبايل. حوّل الصوت إلى قناة واحدة بتردّد 16 kHz قبل التعرف عليه، وتحقّق من حجم التسجيل ومدّته على السيرفر.
+أبقِ خدمة Python على 127.0.0.1. إذا كان باك إند الموقع مستضافًا خارج اللابتوب، جهّز الاتصال عبر Cloudflare Tunnel محمي بمصادقة بين الخادمين. احفظ عنوان الخدمة والأسرار في متغيرات بيئة الباك إند فقط.
+وضّح للطالب أن التسجيل يُرسل إلى خادم الموقع للتحويل. لا تحتفظ بالصوت ولا تسجّل النص في سجلات الخدمة.
+الاختبار والتسليم
+نفّذ التعديلات داخل المشروع. اختبر تسجيلًا ألمانيًا فعليًا، والإلغاء، وتوقّف السيرفر، والحفاظ على المسودة. قِس وقت ظهور النص بعد إيقاف التسجيل واستهلاك الرام إن أمكن. اذكر بوضوح ما اختبرته وما تعذّر اختباره، وأعطني أوامر تشغيل الخدمة على Windows وملف .env.example بلا أسرار.
+Gemini 4 Hydrogen
+Ran for 8m 12s
+
+Action history
+Here are key actions taken for the app:
+
+Built
+تم تنفيذ ميزة المايك في صفحة المصحح اللغوي وربطها بنموذج NVIDIA Parakeet TDT 0.6B v3 (ONNX INT8) على الخادم مع الحفاظ على قراءة الردود بصوت Supertonic 3 وتصميم النافذة الحالي:
+ما تم تنفيذه
+خدمة Python (asr_service/app.py وasr_service/requirements.txt):
+تحميل nemo-parakeet-tdt-0.6b-v3 مرة واحدة عند الإقلاع باستخدام quantization="int8" وCPUExecutionProvider و4 خيوط معالجة (ASR_THREADS=4) وعملية تشغيل واحدة على 127.0.0.1:8765.
+معالجة تسجيل واحد في المرة عبر قفل فوري مع إرجاع رسالة انشغال واضحة عند التزامن، وحذف أي ملفات مؤقتة فورًا دون تسجيل النصوص أو الصوت.
+نقطة الباك إند (POST /api/transcribe في serverAsr.ts):
+التحقق من تسجيل الدخول والحد الأقصى للطلبات لكل مستخدم، وقبول تسجيلات Chrome (webm/opus) وSafari (mp4/aac/m4a) وتحويلها عبر ffmpeg إلى قناة واحدة 16 kHz والتحقق من الحجم والمدة والصمت قبل التمرير وإعادة {"text":"..."}.
+دعم الاتصال المحلي أو عبر Cloudflare Tunnel بمصادقة بين الخادمين عبر متغيرات البيئة فقط.
+تجربة الطالب في المصحح اللغوي (src/components/AICorrectorWorkspace.tsx):
+زر مايك صغير بجانب زر الإرسال لا يطلب الإذن إلا عند الضغط عليه، مع إيقاف صوت Supertonic 3 مؤقتًا أثناء التسجيل.
+مؤشر مستوى الصوت المباشر، وعدّاد زمني بحد أقصى 30 ثانية، وزر إلغاء فوري يتجاهل أي نتيجة متأخرة (وعند مغادرة المحادثة أو تبديلها).
+عبارة «جارٍ تحويل الصوت إلى نص…»، ثم إضافة النص كما هو (دون تصحيح نحوي أو ترجمة) إلى مسودة الرسالة مع الحفاظ على المكتوب سابقًا وعرض الألمانية من اليسار إلى اليمين (LTR)، وبقاء الكتابة اليدوية متاحة دائمًا مع رسائل خطأ عربية واضحة وإشعار خصوصية.
+التحقق الأمني
+المسار /api/transcribe وخدمة Python يتحققان من المصادقة وحدّ الطلبات لكل مستخدم على الخادم.
+عناوين الخدمة وأسرار الربط والنفق (ASR_SERVICE_URL وASR_SHARED_SECRET ومفاتيح Cloudflare Access) محفوظة في متغيرات بيئة الباك إند فقط ولا تُكشف للمتصفح.
+لا يتم حفظ المقاطع الصوتية على القرص ولا طباعة النصوص المتعرّف عليها في السجلات.
+نتائج الاختبار (بوضوح)
+ما تم اختباره فعليًا في البيئة الحالية:
+نجاح البناء (vite build + حزمة السيرفر) وفحص الأنواع (tsc --noEmit) وفحص صيغة Python (py_compile) دون أخطاء.
+اختبار مسار POST /api/transcribe حيًا: رفض الطلب غير المسجل (401)، اكتشاف الصمت (422)، رفض التسجيل الأطول من 35 ثانية (400)، معالجة توقف سيرفر التحويل (503) ومعالجة الانشغال (503)، والتحويل الفعلي لملفات Chrome webm وSafari m4a عبر ffmpeg إلى WAV أحادي 16 kHz (زمن التحويل والتمرير بالباك إند مع خادم اختبار محلي كان 135–174 ms، مع عدم بقاء أي ملفات مؤقتة).
+اختبار دوال دمج المسودة واتجاه النص الألماني (LTR) ورسائل الخطأ العربية.
+ما تعذّر اختباره في هذه البيئة:
+تشغيل نموذج nemo-parakeet-tdt-0.6b-v3 الفعلي وقياس زمن استخراج النص واستهلاك الرام على جهازك (Windows 11 / i7-1260P)، وتجربة التسجيل المباشر من ميكروفون حي داخل المتصفح؛ لأن حزم onnx-asr وfastapi والميكروفون الفعلي غير متوفرة في حاوية الاستضافة الحالية.
+أوامر تشغيل خدمة Python على Windows 11 (PowerShell)
+من داخل مجلد المشروع:
+Powershell
+cd asr_service
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install --upgrade pip
+pip install -r requirements.txt
+
+$env:ASR_THREADS = "4"
+$env:OMP_NUM_THREADS = "4"
+$env:ASR_SHARED_SECRET = "ضع-هنا-نفس-السر-الموجود-في-الباك-اند"
+
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+(إذا كان باك إند الموقع مستضافًا خارج اللابتوب، وجّه Cloudflare Tunnel نحو http://127.0.0.1:8765 مع تفعيل Service Token في Cloudflare Zero Trust ووضع قيمه في متغيرات بيئة الباك إند.)
+محتوى ملف .env.example
+Env
+GEMINI_API_KEY=
+SUPABASE_URL=
+SUPABASE_ANON_KEY=
+ASR_SERVICE_URL=http://127.0.0.1:8765
+ASR_SHARED_SECRET=
+CF_ACCESS_CLIENT_ID=
+CF_ACCESS_CLIENT_SECRET=
+ASR_TIMEOUT_MS=45000
+remote: Enumerating objects: 22, done.
+remote: Counting objects: 100% (22/22), done.
+remote: Compressing objects: 100% (14/14), done.
+remote: Total 14 (delta 7), reused 0 (delta 0), pack-reused 0 (from 0)
+Unpacking objects: 100% (14/14), 18.13 KiB | 241.00 KiB/s, done.
+From https://github.com/asasyyousef-sketch/M9F
+branch main -> FETCH_HEAD
+ee9c1f5..6243935 main -> origin/main
+Updating ee9c1f5..6243935
+Fast-forward
+.env.example | 5 +
+asr_service/app.py | 307 +++++++++++++++++++++++++++++++++
+asr_service/requirements.txt | 6 +
+server.ts | 2 +
+serverAsr.ts | 389 +++++++++++++++++++++++++++++++++++++++++
+src/components/AICorrectorWorkspace.tsx | 675 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-----------
+src/utils/micRecorderUtils.ts | 121 +++++++++++++
+supertonic3Service.ts | 37 +++-
+8 files changed, 1435 insertions(+), 107 deletions(-)
+create mode 100644 asr_service/app.py
+create mode 100644 asr_service/requirements.txt
+create mode 100644 serverAsr.ts
+create mode 100644 src/utils/micRecorderUtils.ts
+(base) yousefpc@DESKTOP-1DOEMKP:~/live
+ From https://github.com/asasyyousef-sketch/M9F
+branch main -> FETCH_HEAD
+Already up to date.
+(base) yousefpc@DESKTOP-1DOEMKP:~/live$ cd asr_service
+python -m venv .venv
+..venv\Scripts\Activate.ps1
+pip install --upgrade pip
+pip install -r requirements.txt
+$env:ASR_THREADS = "4"
+$env:OMP_NUM_THREADS = "4"
+$env:ASR_SHARED_SECRET = "ضع-هنا-نفس-السر-الموجود-في-الباك-اند"
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+bash: cd: asr_service: No such file or directory
+..venvScriptsActivate.ps1: command not found
+Requirement already satisfied: pip in /home/yousefpc/miniconda3/lib/python3.14/site-packages (26.2.1)
+Collecting pip
+Downloading pip-26.3-py3-none-any.whl.metadata (4.6 kB)
+Downloading pip-26.3-py3-none-any.whl (2.0 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.0/2.0 MB 4.9 MB/s 0:00:00
+Installing collected packages: pip
+Attempting uninstall: pip
+Found existing installation: pip 26.2.1
+Uninstalling pip-26.2.1:
+Successfully uninstalled pip-26.2.1
+Successfully installed pip-26.3
+ERROR: Could not open requirements file: [Errno 2] No such file or directory: 'requirements.txt'
+:ASR_THREADS: command not found
+:OMP_NUM_THREADS: command not found
+:ASR_SHARED_SECRET: command not found
+/home/yousefpc/miniconda3/bin/python: No module named uvicorn
+(base) yousefpc@DESKTOP-1DOEMKP:~/live$cd asr_service
+python -m venv .venv
+..venv\Scripts\Activate.ps1
+pip install --upgrade pip
+pip install -r requirements.txt
+$env:ASR_THREADS = "4"
+$env:OMP_NUM_THREADS = "4"
+$env:ASR_SHARED_SECRET = "ضع-هنا-نفس-السر-الموجود-في-الباك-اند"
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+Command 'From' not found, did you mean:
+command 'from' from deb mailutils (1:3.20-3build1)
+Try: sudo apt install <deb name>
+README.md: command not found
+Already: command not found
+bash: syntax error near unexpected token yousefpc@DESKTOP-1DOEMKP:~/live$' ..venvScriptsActivate.ps1: command not found Requirement already satisfied: pip in /home/yousefpc/miniconda3/lib/python3.14/site-packages (26.3) ERROR: Could not open requirements file: [Errno 2] No such file or directory: 'requirements.txt' :ASR_THREADS: command not found :OMP_NUM_THREADS: command not found :ASR_SHARED_SECRET: command not found /home/yousefpc/miniconda3/bin/python: No module named uvicorn Command 'bash:' not found, did you mean: command 'bash' from deb bash (5.3-2ubuntu1) Try: sudo apt install <deb name> ..venvScriptsActivate.ps1:: command not found bash: syntax error near unexpected token ('
+Collecting: command not found
+bash: syntax error near unexpected token (' bash: syntax error near unexpected token ('
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━: command not found
+Installing: command not found
+Attempting: command not found
+Command 'Found' not found, did you mean:
+command 'pound' from deb pound (4.17-1)
+Try: sudo apt install <deb name>
+Uninstalling: command not found
+Successfully: command not found
+Successfully: command not found
+ERROR:: command not found
+:ASR_THREADS:: command not found
+:OMP_NUM_THREADS:: command not found
+:ASR_SHARED_SECRET:: command not found
+bash: /home/yousefpc/miniconda3/bin/python:: No such file or directory
+bash: syntax error near unexpected token `yousefpc@DESKTOP-1DOEMKP:~/live
+Gemini 4 Hydrogen
+Ran for 8s
+السبب بسيط: نافذة الأوامر عندك هي WSL Bash (Linux) مع Conda وليس PowerShell، لذلك أوامر مثل .\.venv\Scripts\Activate.ps1 و$env: لم يتعرف عليها Bash، كما أن نسخة Python الحالية في بيئة base هي 3.14 وقد لا تتوفر لها حزم onnxruntime جاهزة.
+نفّذ هذه الأوامر كما هي في نفس نافذة Bash (~/live):
+Bash
+cd ~/live/asr_service
+conda create -n parakeet-asr python=3.11 -y
+conda activate parakeet-asr
+pip install --upgrade pip
+pip install -r requirements.txt
+وبعد اكتمال التثبيت شغّل الخدمة بأوامر Bash التالية:
+Bash
+cd ~/live/asr_service
+conda activate parakeet-asr
+export ASR_THREADS=4
+export OMP_NUM_THREADS=4
+export ASR_SHARED_SECRET="ضع-هنا-نفس-السر-الموجود-في-ملف-env"
+
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+(إذا لم يكن ffmpeg مثبتًا داخل WSL فثبّته مرة واحدة عبر: sudo apt update && sudo apt install -y ffmpeg.)
+Ä
+From https://github.com/asasyyousef-sketch/M9F
+branch main -> FETCH_HEAD
+Already up to date.
+(base) yousefpc@DESKTOP-1DOEMKP:~/live$ cd ~/live/asr_service
+conda create -n parakeet-asr python=3.11 -y
+conda activate parakeet-asr
+pip install --upgrade pip
+pip install -r requirements.txt
+2 channel Terms of Service accepted
+Retrieving notices: done
+Channels:
+defaults
+Platform: linux-64
+Collecting package metadata (repodata.json): done
+Solving environment: done
+Package Plan
+environment location: /home/yousefpc/miniconda3/envs/parakeet-asr
+added / updated specs:
+- python=3.11
+The following packages will be downloaded:
+Code
+package                    |            build
+---------------------------|-----------------
+libnsl-2.0.0               |       h5eee18b_0          31 KB
+packaging-26.3             |  py311h06a4308_0         380 KB
+python-3.11.16             |       h17756b0_0        29.7 MB
+setuptools-83.0.0          |  py311h06a4308_0         1.6 MB
+wheel-0.47.0               |  py311h06a4308_0          75 KB
+------------------------------------------------------------
+                                       Total:        31.8 MB
+The following NEW packages will be INSTALLED:
+_libgcc_mutex pkgs/main/linux-64::_libgcc_mutex-0.1-main
+_openmp_mutex pkgs/main/linux-64::_openmp_mutex-5.1-52_gnu
+bzip2 pkgs/main/linux-64::bzip2-1.0.8-h5eee18b_6
+ca-certificates pkgs/main/linux-64::ca-certificates-2026.8.13-h06a4308_0
+ld_impl_linux-64 pkgs/main/linux-64::ld_impl_linux-64-2.44-h9e0c5a2_3
+libexpat pkgs/main/linux-64::libexpat-2.8.2-h7354ed3_1
+libffi pkgs/main/linux-64::libffi-3.4.8-h06d3fd0_3
+libgcc pkgs/main/linux-64::libgcc-15.2.0-h69a1729_8
+libgcc-ng pkgs/main/linux-64::libgcc-ng-15.2.0-h166f726_8
+libnsl pkgs/main/linux-64::libnsl-2.0.0-h5eee18b_0
+libstdcxx pkgs/main/linux-64::libstdcxx-15.2.0-h39759b7_8
+libuuid pkgs/main/linux-64::libuuid-1.41.5-h5eee18b_0
+libxcb pkgs/main/linux-64::libxcb-1.17.0-h9b100fa_0
+libzlib pkgs/main/linux-64::libzlib-1.3.2-h47b2149_0
+ncurses pkgs/main/linux-64::ncurses-6.6-hfaaeb4e_0
+openssl pkgs/main/linux-64::openssl-3.5.7-h1b28b03_0
+packaging pkgs/main/linux-64::packaging-26.3-py311h06a4308_0
+pip pkgs/main/noarch::pip-26.2.1-pyhc872135_0
+pthread-stubs pkgs/main/linux-64::pthread-stubs-0.3-h47b2149_2
+python pkgs/main/linux-64::python-3.11.16-h17756b0_0
+readline pkgs/main/linux-64::readline-8.3-hc2a1206_0
+setuptools pkgs/main/linux-64::setuptools-83.0.0-py311h06a4308_0
+sqlite pkgs/main/linux-64::sqlite-3.53.2-h795bf6d_0
+tk pkgs/main/linux-64::tk-8.6.15-h54e0aa7_0
+tzdata pkgs/main/noarch::tzdata-2026c-he532380_0
+wheel pkgs/main/linux-64::wheel-0.47.0-py311h06a4308_0
+xorg-libx11 pkgs/main/linux-64::xorg-libx11-1.8.13-h65de747_0
+xorg-libxau pkgs/main/linux-64::xorg-libxau-1.0.12-h9b100fa_0
+xorg-libxdmcp pkgs/main/linux-64::xorg-libxdmcp-1.1.5-h9b100fa_0
+xorg-xorgproto pkgs/main/linux-64::xorg-xorgproto-2025.1-h47b2149_0
+xz pkgs/main/linux-64::xz-5.8.2-h448239c_0
+zlib pkgs/main/linux-64::zlib-1.3.2-h47b2149_0
+Downloading and Extracting Packages:
+Preparing transaction: done
+Verifying transaction: done
+Executing transaction: done
+To activate this environment, use
+$ conda activate parakeet-asr
+To deactivate an active environment, use
+$ conda deactivate
+Channel "defaults" has the following notices:
+[warning] -- Wed Sep 30 00:00:00 2026
+Anaconda will stop building new Python 3.10 packages on the main channel after October 31, 2026. Existing Python 3.10 packages will stay available but will no longer get new builds or security fixes. We recommend upgrading to Python 3.11 or later. Details: https://www.anaconda.com/docs/reference/policies-practices/python-version-support?utm_source=channel_notices
+WARNING conda.conda_pypi.main:notify_externally_managed_future(156):
+Did you know? You can install many PyPI packages with conda
+using the conda-pypi beta. Get started:
+https://docs.conda.io/projects/conda/en/stable/new-features.html
+Requirement already satisfied: pip in /home/yousefpc/miniconda3/envs/parakeet-asr/lib/python3.11/site-packages (26.2.1)
+Collecting pip
+Using cached pip-26.3-py3-none-any.whl.metadata (4.6 kB)
+Using cached pip-26.3-py3-none-any.whl (2.0 MB)
+Installing collected packages: pip
+Attempting uninstall: pip
+Found existing installation: pip 26.2.1
+Uninstalling pip-26.2.1:
+Successfully uninstalled pip-26.2.1
+Successfully installed pip-26.3
+Collecting fastapi>=0.115.0 (from -r requirements.txt (line 1))
+Downloading fastapi-0.165.2-py3-none-any.whl.metadata (27 kB)
+Collecting uvicorn>=0.32.0 (from -r requirements.txt (line 2))
+Downloading uvicorn-0.55.0-py3-none-any.whl.metadata (6.8 kB)
+Collecting python-multipart>=0.0.12 (from -r requirements.txt (line 3))
+Downloading python_multipart-0.0.34-py3-none-any.whl.metadata (6.3 kB)
+Collecting onnx-asr>=0.6.0 (from onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading onnx_asr-0.12.0-py3-none-any.whl.metadata (8.8 kB)
+Collecting numpy>=1.26.0 (from -r requirements.txt (line 5))
+Downloading numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (6.6 kB)
+Collecting psutil>=6.0.0 (from -r requirements.txt (line 6))
+Downloading psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl.metadata (22 kB)
+Collecting starlette>=1.6.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading starlette-1.10.0-py3-none-any.whl.metadata (6.6 kB)
+Collecting anyio>=4.1.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+Collecting pydantic>=2.9.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+Collecting typing-extensions>=4.8.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+Collecting typing-inspection>=0.4.2 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+Collecting annotated-doc>=0.0.2 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading annotated_doc-0.0.7-py3-none-any.whl.metadata (6.4 kB)
+Collecting opentelemetry-api>=1.44.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading opentelemetry_api-1.46.1-py3-none-any.whl.metadata (1.5 kB)
+Collecting click>=7.0 (from uvicorn>=0.32.0->-r requirements.txt (line 2))
+Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+Collecting h11>=0.8 (from uvicorn>=0.32.0->-r requirements.txt (line 2))
+Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+Collecting idna>=2.8 (from anyio>=4.1.0->fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading idna-3.21-py3-none-any.whl.metadata (7.2 kB)
+Collecting onnxruntime!=1.24.1,!=1.25.,!=1.26.0,>=1.18.1 (from onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading onnxruntime-1.32.0-cp311-cp311-manylinux_2_28_x86_64.whl.metadata (5.8 kB)
+Collecting huggingface-hub>=0.30.2 (from onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading huggingface_hub-2.6.0-py3-none-any.whl.metadata (16 kB)
+Collecting filelock>=3.10.0 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading filelock-4.3.3-py3-none-any.whl.metadata (2.3 kB)
+Collecting fsspec>=2023.5.0 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading fsspec-2026.9.0-py3-none-any.whl.metadata (10 kB)
+Collecting hf-xet<2.0.0,>=1.8.0 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (4.9 kB)
+Collecting httpx2<3,>=2.0.0 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading httpx2-2.18.0-py3-none-any.whl.metadata (10 kB)
+Requirement already satisfied: packaging>=20.9 in /home/yousefpc/miniconda3/envs/parakeet-asr/lib/python3.11/site-packages (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4)) (26.3)
+Collecting pyyaml>=5.1 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading pyyaml-6.0.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.3 kB)
+Collecting tqdm>=4.42.1 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading tqdm-4.70.1-py3-none-any.whl.metadata (57 kB)
+Collecting httpcore2==2.18.0 (from httpx2<3,>=2.0.0->huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading httpcore2-2.18.0-py3-none-any.whl.metadata (30 kB)
+Collecting truststore>=0.10 (from httpx2<3,>=2.0.0->huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading truststore-0.10.5-py3-none-any.whl.metadata (4.5 kB)
+Collecting flatbuffers (from onnxruntime!=1.24.1,!=1.25.,!=1.26.0,>=1.18.1->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading flatbuffers-25.12.19-py2.py3-none-any.whl.metadata (1.0 kB)
+Collecting protobuf>=4.25.8 (from onnxruntime!=1.24.1,!=1.25.*,!=1.26.0,>=1.18.1->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl.metadata (595 bytes)
+Collecting annotated-types>=0.6.0 (from pydantic>=2.9.0->fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+Collecting pydantic-core==2.50.5 (from pydantic>=2.9.0->fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading pydantic_core-2.50.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (6.6 kB)
+Downloading fastapi-0.165.2-py3-none-any.whl (160 kB)
+Downloading uvicorn-0.55.0-py3-none-any.whl (87 kB)
+Downloading python_multipart-0.0.34-py3-none-any.whl (32 kB)
+Downloading onnx_asr-0.12.0-py3-none-any.whl (4.0 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.0/4.0 MB 6.9 MB/s 0:00:00
+Downloading numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (16.9 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 16.9/16.9 MB 3.6 MB/s 0:00:04
+Downloading psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl (155 kB)
+Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)
+Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+Downloading click-8.5.1-py3-none-any.whl (126 kB)
+Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+Downloading idna-3.21-py3-none-any.whl (69 kB)
+Downloading huggingface_hub-2.6.0-py3-none-any.whl (867 kB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 867.1/867.1 kB 1.8 MB/s 0:00:00
+Downloading hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (4.3 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.3/4.3 MB 2.1 MB/s 0:00:02
+Downloading httpx2-2.18.0-py3-none-any.whl (99 kB)
+Downloading httpcore2-2.18.0-py3-none-any.whl (87 kB)
+Downloading filelock-4.3.3-py3-none-any.whl (245 kB)
+Downloading fsspec-2026.9.0-py3-none-any.whl (221 kB)
+Downloading onnxruntime-1.32.0-cp311-cp311-manylinux_2_28_x86_64.whl (27.8 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 27.8/27.8 MB 2.3 MB/s 0:00:11
+Downloading opentelemetry_api-1.46.1-py3-none-any.whl (65 kB)
+Downloading protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl (343 kB)
+Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+Downloading pydantic_core-2.50.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (2.3 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.3/2.3 MB 2.5 MB/s 0:00:00
+Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+Downloading pyyaml-6.0.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (828 kB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 828.0/828.0 kB 2.4 MB/s 0:00:00
+Downloading starlette-1.10.0-py3-none-any.whl (80 kB)
+Downloading tqdm-4.70.1-py3-none-any.whl (80 kB)
+Downloading truststore-0.10.5-py3-none-any.whl (19 kB)
+Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+Downloading flatbuffers-25.12.19-py2.py3-none-any.whl (26 kB)
+Installing collected packages: flatbuffers, typing-extensions, truststore, tqdm, pyyaml, python-multipart, psutil, protobuf, numpy, idna, hf-xet, h11, fsspec, filelock, click, annotated-types, annotated-doc, uvicorn, typing-inspection, pydantic-core, opentelemetry-api, onnxruntime, onnx-asr, httpcore2, anyio, starlette, pydantic, httpx2, huggingface-hub, fastapi
+Successfully installed annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 click-8.5.1 fastapi-0.165.2 filelock-4.3.3 flatbuffers-25.12.19 fsspec-2026.9.0 h11-0.16.0 hf-xet-1.8.0 httpcore2-2.18.0 httpx2-2.18.0 huggingface-hub-2.6.0 idna-3.21 numpy-2.4.6 onnx-asr-0.12.0 onnxruntime-1.32.0 opentelemetry-api-1.46.1 protobuf-7.36.2 psutil-7.2.2 pydantic-2.14.4 pydantic-core-2.50.5 python-multipart-0.0.34 pyyaml-6.0.4 starlette-1.10.0 tqdm-4.70.1 truststore-0.10.5 typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.55.0
+(parakeet-asr) yousefpc@DESKTOP-1DOEMKP:~/live/asr_service$ cd ~/live/asr_service
+conda activate parakeet-asr
+export ASR_THREADS=4
+export OMP_NUM_THREADS=4
+export ASR_SHARED_SECRET="ضع-هنا-نفس-السر-الموجود-في-ملف-env"
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+INFO: Started server process [1547]
+INFO: Waiting for application startup.
+2026-12-06 14:47:50,198 [ASR] INFO Loading model=nemo-parakeet-tdt-0.6b-v3 quantization=int8 provider=CPUExecutionProvider threads=4
+2026-12-06 14:47:50,560 [ASR] INFO HTTP Request: GET https://huggingface.co/api/agent-harnesses "HTTP/1.1 200 OK"
+2026-12-06 14:47:50,740 [ASR] INFO HTTP Request: GET https://huggingface.co/api/models/istupakov/parakeet-tdt-0.6b-v3-onnx/revision/main "HTTP/1.1 200 OK"
+2026-12-06 14:47:50,920 [ASR] INFO HTTP Request: GET https://huggingface.co/api/models/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce?recursive=true&expand=false "HTTP/1.1 200 OK"
+Downloading bytes: | 0.00B 2026-12-06 14:47:51,104 [ASR] INFO HTTP Request: HEAD https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/config.json "HTTP/1.1 307 Temporary Redirect" | 0/4 [00:00<?, ?it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-12-06 14:47:51,106 [ASR] WARNING Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-12-06 14:47:51,153 [ASR] INFO HTTP Request: GET https://huggingface.co/api/resolve-cache/models/istupakov/parakeet-tdt-0.6b-v3-onnx/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/config.json?%2Fistupakov%2Fparakeet-tdt-0.6b-v3-onnx%2Fresolve%2F8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce%2Fconfig.json=&etag=%2202a773005666393de591dfd55230b778da1653d8%22 "HTTP/1.1 200 OK"
+Downloading bytes: ████████████████████████████████████████████████████████████████████████████████| 97.0B 2026-12-06 14:47:51,208 [ASR] INFO HTTP Request: HEAD https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/vocab.txt "HTTP/1.1 307 Temporary Redirect" | 1/4 [00:00<00:00, 4.37it/s]
+2026-12-06 14:47:51,214 [ASR] INFO HTTP Request: GET https://huggingface.co/api/models/istupakov/parakeet-tdt-0.6b-v3-onnx/xet-read-token/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce "HTTP/1.1 200 OK"
+2026-12-06 14:47:51,257 [ASR] INFO HTTP Request: GET https://huggingface.co/api/resolve-cache/models/istupakov/parakeet-tdt-0.6b-v3-onnx/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/vocab.txt?%2Fistupakov%2Fparakeet-tdt-0.6b-v3-onnx%2Fresolve%2F8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce%2Fvocab.txt=&etag=%22fc43e1c723e262df60b70e1919614417162d1fe2%22 "HTTP/1.1 200 OK"
+Fetching 4 files: 100%|██████████████████████████████████████████████████████████████████| 4/4 [01:19<00:00, 19.86s/it]
+Download complete: ████████████████████████████████████████████████████████████████████████████████| 656MB, 8.90MB/s 2026-12-06 14:49:12,296 [ASR] INFO Model ready in 82038 ms (RSS=1548.5 MB)█████████████████| 670MB / 670MB, 10.0MB/s
+INFO: Application startup complete.
+INFO: Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)
+Download complete: ████████████████████████████████████████████████████████████████████████████████| 656MB, 8.90MB/s
+Reconstruction complete: 100%|████████████████████████████████████████████████████████████| 670MB / 670MB, 10.0MB/s
+"
+بعدها سجلت صوت وطلعت هالخطاء
+AuthContext.tsx:43 POST http://localhost:3000/api/transcribe 502 (Bad Gateway
+Gemini 4 Hydrogen
+Ran for 1m 37s
+
+Action history
+Here are key actions taken for the app:
+
+Built
+خدمة Python والموديل اشتغلا بنجاح على جهازك (استهلك تحميل الموديل حوالي 1.55 GB رام)، وسبب خطأ 502 Bad Gateway هو عدم تطابق ASR_SHARED_SECRET بين خدمة Python وباك إند Node:
+أنت شغّلت خدمة Python بالقيمة العربية الحرفية:
+ASR_SHARED_SECRET="ضع-هنا-نفس-السر-الموجود-في-ملف-env"
+بينما الباك إند (~/live/.env) إما لا يحتوي نفس القيمة أو فارغ، كما أن مفاتيح الترويسات (HTTP Headers) يجب أن تكون بأحرف وأرقام إنجليزية فقط.
+الحل الفوري
+أضف في ملف ~/live/.env سرًا إنجليزيًا واضحًا:
+Env
+ASR_SERVICE_URL=http://127.0.0.1:8765
+ASR_SHARED_SECRET=my_local_parakeet_secret_2026
+(ثم أعد تشغيل سيرفر Node حتى يقرأ .env الجديد.)
+في نافذة خدمة Python (parakeet-asr) أوقف التشغيل بـ Ctrl+C ثم شغّل بنفس السر الإنجليزي:
+Bash
+export ASR_SHARED_SECRET="my_local_parakeet_secret_2026"
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+(تحديث الكود الأخير يضيف أيضًا رسائل تشخيص أوضح في السجل عند عدم تطابق السر أو حدوث خطأ أثناء التعرف على الصوت.)
+اعكيني اكواد للحل لاني فايب كودر
+Gemini 4 Hydrogen
+Ran for 14s
+انسخ هذه الأوامر كما هي بالترتيب — هي تضبط ملف .env وتولّد سرًا إنجليزيًا عشوائيًا وتقرأه تلقائيًا في الطرفين حتى لا يحصل أي خطأ:
+1) في نافذة الموقع (~/live) — أوقف السيرفر أولًا (Ctrl+C) ثم الصق هذا:
+Bash
+cd ~/live
+git pull
+python3 - <<'EOF'
+import os, secrets
+p = ".env"
+lines = open(p).read().splitlines() if os.path.exists(p) else []
+kv, out = {}, []
+for line in lines:
+    if "=" in line and not line.lstrip().startswith("#"):
+        k, v = line.split("=", 1)
+        ks, vs = k.strip(), v.strip().strip('"').strip("'")
+        kv[ks] = vs
+        if ks in ("ASR_SERVICE_URL", "ASR_SHARED_SECRET"):
+            continue
+    out.append(line)
+url_val = kv.get("ASR_SERVICE_URL") or "http://127.0.0.1:8765"
+sec_val = kv.get("ASR_SHARED_SECRET", "")
+if not sec_val or not all(ord(c) < 128 for c in sec_val):
+    sec_val = secrets.token_hex(16)
+out.append("ASR_SERVICE_URL=" + url_val)
+out.append("ASR_SHARED_SECRET=" + sec_val)
+open(p, "w").write("\n".join(out) + "\n")
+print("OK: .env جاهز")
+EOF
+npm run dev
+(إذا كنت تشغّل نسخة الإنتاج بدل npm run dev، استبدل آخر سطر بـ npm run build && npm start.)
+2) في نافذة خدمة الصوت (أوقفها بـ Ctrl+C ثم الصق هذا):
+Bash
+cd ~/live/asr_service
+conda activate parakeet-asr
+export ASR_THREADS=4
+export OMP_NUM_THREADS=4
+export ASR_SHARED_SECRET="$(grep '^ASR_SHARED_SECRET=' ~/live/.env | head -n1 | cut -d'=' -f2-)"
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+بعد أن يظهر لك Uvicorn running on http://127.0.0.1:8765، جرّب زر المايك في المتصفح مباشرة.
+From https://github.com/asasyyousef-sketch/M9F
+branch main -> FETCH_HEAD
+Already up to date.
+(base) yousefpc@DESKTOP-1DOEMKP:~/live$ cd ~/live/asr_service
+conda create -n parakeet-asr python=3.11 -y
+conda activate parakeet-asr
+pip install --upgrade pip
+pip install -r requirements.txt
+2 channel Terms of Service accepted
+Retrieving notices: done
+Channels:
+defaults
+Platform: linux-64
+Collecting package metadata (repodata.json): done
+Solving environment: done
+Package Plan
+environment location: /home/yousefpc/miniconda3/envs/parakeet-asr
+added / updated specs:
+- python=3.11
+The following packages will be downloaded:
+Code
+package                    |            build
+---------------------------|-----------------
+libnsl-2.0.0               |       h5eee18b_0          31 KB
+packaging-26.3             |  py311h06a4308_0         380 KB
+python-3.11.16             |       h17756b0_0        29.7 MB
+setuptools-83.0.0          |  py311h06a4308_0         1.6 MB
+wheel-0.47.0               |  py311h06a4308_0          75 KB
+------------------------------------------------------------
+                                       Total:        31.8 MB
+The following NEW packages will be INSTALLED:
+_libgcc_mutex pkgs/main/linux-64::_libgcc_mutex-0.1-main
+_openmp_mutex pkgs/main/linux-64::_openmp_mutex-5.1-52_gnu
+bzip2 pkgs/main/linux-64::bzip2-1.0.8-h5eee18b_6
+ca-certificates pkgs/main/linux-64::ca-certificates-2026.8.13-h06a4308_0
+ld_impl_linux-64 pkgs/main/linux-64::ld_impl_linux-64-2.44-h9e0c5a2_3
+libexpat pkgs/main/linux-64::libexpat-2.8.2-h7354ed3_1
+libffi pkgs/main/linux-64::libffi-3.4.8-h06d3fd0_3
+libgcc pkgs/main/linux-64::libgcc-15.2.0-h69a1729_8
+libgcc-ng pkgs/main/linux-64::libgcc-ng-15.2.0-h166f726_8
+libnsl pkgs/main/linux-64::libnsl-2.0.0-h5eee18b_0
+libstdcxx pkgs/main/linux-64::libstdcxx-15.2.0-h39759b7_8
+libuuid pkgs/main/linux-64::libuuid-1.41.5-h5eee18b_0
+libxcb pkgs/main/linux-64::libxcb-1.17.0-h9b100fa_0
+libzlib pkgs/main/linux-64::libzlib-1.3.2-h47b2149_0
+ncurses pkgs/main/linux-64::ncurses-6.6-hfaaeb4e_0
+openssl pkgs/main/linux-64::openssl-3.5.7-h1b28b03_0
+packaging pkgs/main/linux-64::packaging-26.3-py311h06a4308_0
+pip pkgs/main/noarch::pip-26.2.1-pyhc872135_0
+pthread-stubs pkgs/main/linux-64::pthread-stubs-0.3-h47b2149_2
+python pkgs/main/linux-64::python-3.11.16-h17756b0_0
+readline pkgs/main/linux-64::readline-8.3-hc2a1206_0
+setuptools pkgs/main/linux-64::setuptools-83.0.0-py311h06a4308_0
+sqlite pkgs/main/linux-64::sqlite-3.53.2-h795bf6d_0
+tk pkgs/main/linux-64::tk-8.6.15-h54e0aa7_0
+tzdata pkgs/main/noarch::tzdata-2026c-he532380_0
+wheel pkgs/main/linux-64::wheel-0.47.0-py311h06a4308_0
+xorg-libx11 pkgs/main/linux-64::xorg-libx11-1.8.13-h65de747_0
+xorg-libxau pkgs/main/linux-64::xorg-libxau-1.0.12-h9b100fa_0
+xorg-libxdmcp pkgs/main/linux-64::xorg-libxdmcp-1.1.5-h9b100fa_0
+xorg-xorgproto pkgs/main/linux-64::xorg-xorgproto-2025.1-h47b2149_0
+xz pkgs/main/linux-64::xz-5.8.2-h448239c_0
+zlib pkgs/main/linux-64::zlib-1.3.2-h47b2149_0
+Downloading and Extracting Packages:
+Preparing transaction: done
+Verifying transaction: done
+Executing transaction: done
+To activate this environment, use
+$ conda activate parakeet-asr
+To deactivate an active environment, use
+$ conda deactivate
+Channel "defaults" has the following notices:
+[warning] -- Wed Sep 30 00:00:00 2026
+Anaconda will stop building new Python 3.10 packages on the main channel after October 31, 2026. Existing Python 3.10 packages will stay available but will no longer get new builds or security fixes. We recommend upgrading to Python 3.11 or later. Details: https://www.anaconda.com/docs/reference/policies-practices/python-version-support?utm_source=channel_notices
+WARNING conda.conda_pypi.main:notify_externally_managed_future(156):
+Did you know? You can install many PyPI packages with conda
+using the conda-pypi beta. Get started:
+https://docs.conda.io/projects/conda/en/stable/new-features.html
+Requirement already satisfied: pip in /home/yousefpc/miniconda3/envs/parakeet-asr/lib/python3.11/site-packages (26.2.1)
+Collecting pip
+Using cached pip-26.3-py3-none-any.whl.metadata (4.6 kB)
+Using cached pip-26.3-py3-none-any.whl (2.0 MB)
+Installing collected packages: pip
+Attempting uninstall: pip
+Found existing installation: pip 26.2.1
+Uninstalling pip-26.2.1:
+Successfully uninstalled pip-26.2.1
+Successfully installed pip-26.3
+Collecting fastapi>=0.115.0 (from -r requirements.txt (line 1))
+Downloading fastapi-0.165.2-py3-none-any.whl.metadata (27 kB)
+Collecting uvicorn>=0.32.0 (from -r requirements.txt (line 2))
+Downloading uvicorn-0.55.0-py3-none-any.whl.metadata (6.8 kB)
+Collecting python-multipart>=0.0.12 (from -r requirements.txt (line 3))
+Downloading python_multipart-0.0.34-py3-none-any.whl.metadata (6.3 kB)
+Collecting onnx-asr>=0.6.0 (from onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading onnx_asr-0.12.0-py3-none-any.whl.metadata (8.8 kB)
+Collecting numpy>=1.26.0 (from -r requirements.txt (line 5))
+Downloading numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl.metadata (6.6 kB)
+Collecting psutil>=6.0.0 (from -r requirements.txt (line 6))
+Downloading psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl.metadata (22 kB)
+Collecting starlette>=1.6.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading starlette-1.10.0-py3-none-any.whl.metadata (6.6 kB)
+Collecting anyio>=4.1.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading anyio-4.16.0-py3-none-any.whl.metadata (4.7 kB)
+Collecting pydantic>=2.9.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading pydantic-2.14.4-py3-none-any.whl.metadata (143 kB)
+Collecting typing-extensions>=4.8.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+Collecting typing-inspection>=0.4.2 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading typing_inspection-0.4.5-py3-none-any.whl.metadata (2.6 kB)
+Collecting annotated-doc>=0.0.2 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading annotated_doc-0.0.7-py3-none-any.whl.metadata (6.4 kB)
+Collecting opentelemetry-api>=1.44.0 (from fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading opentelemetry_api-1.46.1-py3-none-any.whl.metadata (1.5 kB)
+Collecting click>=7.0 (from uvicorn>=0.32.0->-r requirements.txt (line 2))
+Downloading click-8.5.1-py3-none-any.whl.metadata (2.6 kB)
+Collecting h11>=0.8 (from uvicorn>=0.32.0->-r requirements.txt (line 2))
+Downloading h11-0.16.0-py3-none-any.whl.metadata (8.3 kB)
+Collecting idna>=2.8 (from anyio>=4.1.0->fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading idna-3.21-py3-none-any.whl.metadata (7.2 kB)
+Collecting onnxruntime!=1.24.1,!=1.25.,!=1.26.0,>=1.18.1 (from onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading onnxruntime-1.32.0-cp311-cp311-manylinux_2_28_x86_64.whl.metadata (5.8 kB)
+Collecting huggingface-hub>=0.30.2 (from onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading huggingface_hub-2.6.0-py3-none-any.whl.metadata (16 kB)
+Collecting filelock>=3.10.0 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading filelock-4.3.3-py3-none-any.whl.metadata (2.3 kB)
+Collecting fsspec>=2023.5.0 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading fsspec-2026.9.0-py3-none-any.whl.metadata (10 kB)
+Collecting hf-xet<2.0.0,>=1.8.0 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (4.9 kB)
+Collecting httpx2<3,>=2.0.0 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading httpx2-2.18.0-py3-none-any.whl.metadata (10 kB)
+Requirement already satisfied: packaging>=20.9 in /home/yousefpc/miniconda3/envs/parakeet-asr/lib/python3.11/site-packages (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4)) (26.3)
+Collecting pyyaml>=5.1 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading pyyaml-6.0.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.3 kB)
+Collecting tqdm>=4.42.1 (from huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading tqdm-4.70.1-py3-none-any.whl.metadata (57 kB)
+Collecting httpcore2==2.18.0 (from httpx2<3,>=2.0.0->huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading httpcore2-2.18.0-py3-none-any.whl.metadata (30 kB)
+Collecting truststore>=0.10 (from httpx2<3,>=2.0.0->huggingface-hub>=0.30.2->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading truststore-0.10.5-py3-none-any.whl.metadata (4.5 kB)
+Collecting flatbuffers (from onnxruntime!=1.24.1,!=1.25.,!=1.26.0,>=1.18.1->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading flatbuffers-25.12.19-py2.py3-none-any.whl.metadata (1.0 kB)
+Collecting protobuf>=4.25.8 (from onnxruntime!=1.24.1,!=1.25.*,!=1.26.0,>=1.18.1->onnx-asr[cpu,hub]>=0.6.0->-r requirements.txt (line 4))
+Downloading protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl.metadata (595 bytes)
+Collecting annotated-types>=0.6.0 (from pydantic>=2.9.0->fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading annotated_types-0.8.0-py3-none-any.whl.metadata (15 kB)
+Collecting pydantic-core==2.50.5 (from pydantic>=2.9.0->fastapi>=0.115.0->-r requirements.txt (line 1))
+Downloading pydantic_core-2.50.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl.metadata (6.6 kB)
+Downloading fastapi-0.165.2-py3-none-any.whl (160 kB)
+Downloading uvicorn-0.55.0-py3-none-any.whl (87 kB)
+Downloading python_multipart-0.0.34-py3-none-any.whl (32 kB)
+Downloading onnx_asr-0.12.0-py3-none-any.whl (4.0 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.0/4.0 MB 6.9 MB/s 0:00:00
+Downloading numpy-2.4.6-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (16.9 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 16.9/16.9 MB 3.6 MB/s 0:00:04
+Downloading psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl (155 kB)
+Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)
+Downloading anyio-4.16.0-py3-none-any.whl (134 kB)
+Downloading click-8.5.1-py3-none-any.whl (126 kB)
+Downloading h11-0.16.0-py3-none-any.whl (37 kB)
+Downloading idna-3.21-py3-none-any.whl (69 kB)
+Downloading huggingface_hub-2.6.0-py3-none-any.whl (867 kB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 867.1/867.1 kB 1.8 MB/s 0:00:00
+Downloading hf_xet-1.8.0-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (4.3 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 4.3/4.3 MB 2.1 MB/s 0:00:02
+Downloading httpx2-2.18.0-py3-none-any.whl (99 kB)
+Downloading httpcore2-2.18.0-py3-none-any.whl (87 kB)
+Downloading filelock-4.3.3-py3-none-any.whl (245 kB)
+Downloading fsspec-2026.9.0-py3-none-any.whl (221 kB)
+Downloading onnxruntime-1.32.0-cp311-cp311-manylinux_2_28_x86_64.whl (27.8 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 27.8/27.8 MB 2.3 MB/s 0:00:11
+Downloading opentelemetry_api-1.46.1-py3-none-any.whl (65 kB)
+Downloading protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl (343 kB)
+Downloading pydantic-2.14.4-py3-none-any.whl (494 kB)
+Downloading pydantic_core-2.50.5-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (2.3 MB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.3/2.3 MB 2.5 MB/s 0:00:00
+Downloading annotated_types-0.8.0-py3-none-any.whl (13 kB)
+Downloading pyyaml-6.0.4-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (828 kB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 828.0/828.0 kB 2.4 MB/s 0:00:00
+Downloading starlette-1.10.0-py3-none-any.whl (80 kB)
+Downloading tqdm-4.70.1-py3-none-any.whl (80 kB)
+Downloading truststore-0.10.5-py3-none-any.whl (19 kB)
+Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+Downloading typing_inspection-0.4.5-py3-none-any.whl (14 kB)
+Downloading flatbuffers-25.12.19-py2.py3-none-any.whl (26 kB)
+Installing collected packages: flatbuffers, typing-extensions, truststore, tqdm, pyyaml, python-multipart, psutil, protobuf, numpy, idna, hf-xet, h11, fsspec, filelock, click, annotated-types, annotated-doc, uvicorn, typing-inspection, pydantic-core, opentelemetry-api, onnxruntime, onnx-asr, httpcore2, anyio, starlette, pydantic, httpx2, huggingface-hub, fastapi
+Successfully installed annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 click-8.5.1 fastapi-0.165.2 filelock-4.3.3 flatbuffers-25.12.19 fsspec-2026.9.0 h11-0.16.0 hf-xet-1.8.0 httpcore2-2.18.0 httpx2-2.18.0 huggingface-hub-2.6.0 idna-3.21 numpy-2.4.6 onnx-asr-0.12.0 onnxruntime-1.32.0 opentelemetry-api-1.46.1 protobuf-7.36.2 psutil-7.2.2 pydantic-2.14.4 pydantic-core-2.50.5 python-multipart-0.0.34 pyyaml-6.0.4 starlette-1.10.0 tqdm-4.70.1 truststore-0.10.5 typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.55.0
+(parakeet-asr) yousefpc@DESKTOP-1DOEMKP:~/live/asr_service$ cd ~/live/asr_service
+conda activate parakeet-asr
+export ASR_THREADS=4
+export OMP_NUM_THREADS=4
+export ASR_SHARED_SECRET="ضع-هنا-نفس-السر-الموجود-في-ملف-env"
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+INFO: Started server process [1547]
+INFO: Waiting for application startup.
+2026-12-06 14:47:50,198 [ASR] INFO Loading model=nemo-parakeet-tdt-0.6b-v3 quantization=int8 provider=CPUExecutionProvider threads=4
+2026-12-06 14:47:50,560 [ASR] INFO HTTP Request: GET https://huggingface.co/api/agent-harnesses "HTTP/1.1 200 OK"
+2026-12-06 14:47:50,740 [ASR] INFO HTTP Request: GET https://huggingface.co/api/models/istupakov/parakeet-tdt-0.6b-v3-onnx/revision/main "HTTP/1.1 200 OK"
+2026-12-06 14:47:50,920 [ASR] INFO HTTP Request: GET https://huggingface.co/api/models/istupakov/parakeet-tdt-0.6b-v3-onnx/tree/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce?recursive=true&expand=false "HTTP/1.1 200 OK"
+Downloading bytes: | 0.00B 2026-12-06 14:47:51,104 [ASR] INFO HTTP Request: HEAD https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/config.json "HTTP/1.1 307 Temporary Redirect" | 0/4 [00:00<?, ?it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-12-06 14:47:51,106 [ASR] WARNING Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+2026-12-06 14:47:51,153 [ASR] INFO HTTP Request: GET https://huggingface.co/api/resolve-cache/models/istupakov/parakeet-tdt-0.6b-v3-onnx/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/config.json?%2Fistupakov%2Fparakeet-tdt-0.6b-v3-onnx%2Fresolve%2F8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce%2Fconfig.json=&etag=%2202a773005666393de591dfd55230b778da1653d8%22 "HTTP/1.1 200 OK"
+Downloading bytes: ████████████████████████████████████████████████████████████████████████████████| 97.0B 2026-12-06 14:47:51,208 [ASR] INFO HTTP Request: HEAD https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/vocab.txt "HTTP/1.1 307 Temporary Redirect" | 1/4 [00:00<00:00, 4.37it/s]
+2026-12-06 14:47:51,214 [ASR] INFO HTTP Request: GET https://huggingface.co/api/models/istupakov/parakeet-tdt-0.6b-v3-onnx/xet-read-token/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce "HTTP/1.1 200 OK"
+2026-12-06 14:47:51,257 [ASR] INFO HTTP Request: GET https://huggingface.co/api/resolve-cache/models/istupakov/parakeet-tdt-0.6b-v3-onnx/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/vocab.txt?%2Fistupakov%2Fparakeet-tdt-0.6b-v3-onnx%2Fresolve%2F8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce%2Fvocab.txt=&etag=%22fc43e1c723e262df60b70e1919614417162d1fe2%22 "HTTP/1.1 200 OK"
+Fetching 4 files: 100%|██████████████████████████████████████████████████████████████████| 4/4 [01:19<00:00, 19.86s/it]
+Download complete: ████████████████████████████████████████████████████████████████████████████████| 656MB, 8.90MB/s 2026-12-06 14:49:12,296 [ASR] INFO Model ready in 82038 ms (RSS=1548.5 MB)█████████████████| 670MB / 670MB, 10.0MB/s
+INFO: Application startup complete.
+INFO: Uvicorn running on http://127.0.0.1:8765 (Press CTRL+C to quit)
+Download complete: ████████████████████████████████████████████████████████████████████████████████| 656MB, 8.90MB/s ^CINFO: Shutting down 100%|████████████████████████████████████████████████████████████| 670MB / 670MB, 10.0MB/s
+INFO: Waiting for application shutdown.
+2026-12-06 14:55:53,415 [ASR] INFO Shutting down ASR service
+INFO: Application shutdown complete.
+INFO: Finished server process [1547]
+Download complete: ████████████████████████████████████████████████████████████████████████████████| 656MB, 8.90MB/s
+Reconstruction complete: 100%|████████████████████████████████████████████████████████████| 670MB / 670MB, 10.0MB/s
+(parakeet-asr) yousefpc@DESKTOP-1DOEMKP:/live/asr_service
+ live
+Command 'live' not found, did you mean:
+command 'dive' from snap dive (0.12.0)
+command 'love' from snap love (11.2+pkg-d332)
+command 'jive' from deb filters (2.56-1)
+command 'love' from deb love (11.5-3)
+command 'livi' from deb livi (0.4.0-1)
+command 'lie' from deb lie (2.2.2+dfsg-5)
+See 'snap info <snapname>' for additional versions.
+(parakeet-asr) yousefpc@DESKTOP-1DOEMKP:/live/asr_service
+ cd live
+(parakeet-asr) yousefpc@DESKTOP-1DOEMKP:~/live$ cd ~/live
+git pull
+python3 - <<'EOF'
+import os, secrets
+p = ".env"
+lines = open(p).read().splitlines() if os.path.exists(p) else []
+kv, out = {}, []
+for line in lines:
+if "=" in line and not line.lstrip().startswith("#"):
+k, v = line.split("=", 1)
+ks, vs = k.strip(), v.strip().strip('"').strip("'")
+kv[ks] = vs
+if ks in ("ASR_SERVICE_URL", "ASR_SHARED_SECRET"):
+continue
+out.append(line)
+url_val = kv.get("ASR_SERVICE_URL") or "http://127.0.0.1:8765"
+sec_val = kv.get("ASR_SHARED_SECRET", "")
+if not sec_val or not all(ord(c) < 128 for c in sec_val):
+sec_val = secrets.token_hex(16)
+out.append("ASR_SERVICE_URL=" + url_val)
+out.append("ASR_SHARED_SECRET=" + sec_val)
+open(p, "w").write("\n".join(out) + "\n")
+print("OK: .env جاهز")
+EOF
+npm run dev
+Already up to date.
+OK: .env جاهز
+flashcard-app@1.0.0 dev
+tsx server.ts
+◇ injected env (3) from .env // tip: ⌘ enable debugging { debug: true }
+⚡ Supabase client initialized successfully!
+==================================================
+⚡ SUPABASE INTEGRATION IS ACTIVE!
+Please copy-paste the following SQL script into your Supabase SQL Editor to set up tables:
+-- Create decks table (corresponds to folders)
+CREATE TABLE IF NOT EXISTS public.decks (
+id TEXT PRIMARY KEY,
+"parentId" TEXT REFERENCES public.decks(id) ON DELETE SET NULL,
+name TEXT NOT NULL,
+description TEXT,
+color TEXT NOT NULL,
+"coverImage" TEXT,
+"coverImagePosition" TEXT DEFAULT '50% 50%',
+"frontLang" TEXT NOT NULL,
+"backLang" TEXT NOT NULL,
+"position" INTEGER DEFAULT 0,
+"userId" TEXT,
+"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+"updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Add userId column if table already exists
+ALTER TABLE public.decks ADD COLUMN IF NOT EXISTS "userId" TEXT;
+-- Enable Row Level Security (RLS) or grant permissions
+ALTER TABLE public.decks ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access" ON public.decks FOR SELECT USING (true);
+CREATE POLICY "Allow public write access" ON public.decks FOR ALL USING (true);
+-- Create cards table (corresponds to flashcards)
+CREATE TABLE IF NOT EXISTS public.cards (
+id TEXT PRIMARY KEY,
+"folderId" TEXT REFERENCES public.decks(id) ON DELETE CASCADE NOT NULL,
+"frontText" TEXT NOT NULL,
+"frontLang" TEXT NOT NULL,
+"frontImage" TEXT,
+"frontImagePosition" TEXT DEFAULT '50% 50%',
+"frontAudioUrl" TEXT,
+"backText" TEXT NOT NULL,
+"backLang" TEXT NOT NULL,
+"backImage" TEXT,
+"backImagePosition" TEXT DEFAULT '50% 50%',
+"backAudioUrl" TEXT,
+"isArticleMode" BOOLEAN DEFAULT false,
+"correctArticle" TEXT DEFAULT '',
+"isPluralMode" BOOLEAN DEFAULT false,
+"pluralText" TEXT DEFAULT '',
+"pluralLang" TEXT DEFAULT 'de',
+"translationHint" TEXT,
+streak INTEGER DEFAULT 0 NOT NULL,
+difficulty TEXT DEFAULT 'medium',
+"position" INTEGER DEFAULT 0,
+"userId" TEXT,
+"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Add userId column if table already exists
+ALTER TABLE public.cards ADD COLUMN IF NOT EXISTS "userId" TEXT;
+-- Enable Row Level Security (RLS) or grant permissions for cards
+ALTER TABLE public.cards ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access" ON public.cards FOR SELECT USING (true);
+CREATE POLICY "Allow public write access" ON public.cards FOR ALL USING (true);
+-- Create app_users table (stores user accounts and credentials)
+CREATE TABLE IF NOT EXISTS public.app_users (
+id TEXT PRIMARY KEY,
+username TEXT UNIQUE NOT NULL,
+name TEXT NOT NULL,
+role TEXT NOT NULL DEFAULT 'user',
+salt TEXT NOT NULL,
+"passwordHash" TEXT NOT NULL,
+"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Enable Row Level Security (RLS) or grant permissions for app_users
+ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access" ON public.app_users FOR SELECT USING (true);
+CREATE POLICY "Allow public write access" ON public.app_users FOR ALL USING (true);
+[Uncaught Exception] Error: listen EADDRINUSE: address already in use 0.0.0.0:3000
+at Server.setupListenHandle [as _listen2] (node:net:1934:16)
+at listenInCluster (node:net:1991:12)
+at node:net:2200:7
+at process.processTicksAndRejections (node:internal/process/task_queues:89:21) {
+code: 'EADDRINUSE',
+errno: -98,
+syscall: 'listen',
+address: '0.0.0.0',
+port: 3000
+}
+[Auth Supabase Sync] Synchronized 4 users between local and Supabase cloud.
+AC
+(parakeet-asr) yousefpc@DESKTOP-1DOEMKP:~/live$
+Gemini 4 Hydrogen
+Ran for 10s
+يوجد سيرفر قديم ما زال يعمل على المنفذ 3000 (EADDRINUSE)، لذلك لم يشتغل السيرفر الجديد بعد.
+1) في النافذة الأولى (إغلاق السيرفر القديم وتشغيل الجديد):
+Bash
+cd ~/live
+fuser -k 3000/tcp 2>/dev/null || true
+sleep 1
+npm run dev
+(إذا كنت تستخدم pm2 لإدارة الموقع فبدلًا من ذلك نفّذ: pm2 restart all --update-env.)
+2) افتح نافذة/تبويب ثانية جديدة وشغّل خدمة الصوت:
+Bash
+cd ~/live/asr_service
+conda activate parakeet-asr
+export ASR_THREADS=4
+export OMP_NUM_THREADS=4
+export ASR_SHARED_SECRET="$(grep '^ASR_SHARED_SECRET=' ~/live/.env | head -n1 | cut -d'=' -f2-)"
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+اترك النافذتين مفتوحتين، وبمجرد ظهور Uvicorn running on http://127.0.0.1:8765 جرّب المايك في المتصفح.
+AuthContext.tsx:43 POST http://localhost:3000/api/transcribe 503 (Service Unavailable)
+Gemini 4 Hydrogen
+Ran for 17s
+السبب هو أن نسخة ~/live/serverAsr.ts على جهازك ما زالت على السحبة السابقة من GitHub وتحتوي على req.on("close") التي تقطع الاتصال تلقائيًا في Node 22 فتظهر 503، أو أن خدمة Python في النافذة الثانية متوقفة.
+1) في النافذة الأولى (~/live) — أوقف السيرفر (Ctrl+C) ثم الصق هذا لتحديث serverAsr.ts وإعادة التشغيل:
+(أو ارفع التحديث الجديد من AI Studio إلى GitHub ثم نفّذ git pull)
+Bash
+cd ~/live
+python3 - <<'EOF'
+p = "serverAsr.ts"
+s = open(p).read()
+s = s.replace("if (!res.writableEnded)", "if (!res.writableFinished)")
+s = s.replace('req.on("close", onClientClose);', 'res.on("close", onClientClose);')
+s = s.replace('req.off("close", onClientClose);', 'res.off("close", onClientClose);')
+open(p, "w").write(s)
+print("OK: serverAsr.ts updated")
+EOF
+fuser -k 3000/tcp 2>/dev/null || true
+sleep 1
+npm run dev
+2) في النافذة الثانية — تأكد أن خدمة الصوت شغالة (أو شغّلها بهذه الأوامر):
+Bash
+cd ~/live/asr_service
+conda activate parakeet-asr
+export ASR_THREADS=4
+export OMP_NUM_THREADS=4
+export ASR_SHARED_SECRET="$(grep '^ASR_SHARED_SECRET=' ~/live/.env | head -n1 | cut -d'=' -f2-)"
+python -m uvicorn app:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
+بمجرد أن تظهر Uvicorn running on http://127.0.0.1:8765 في الثانية وسيرفر الموقع في الأولى، جرّب التسجيل بالمايك مرة أخرى.
+كل الأوامر التي أقوم بها مثل الحرف.
+AuthContext.tsx:43
+POST http://localhost:3000/api/transcribe 503 (Service Unavailable)
+(anonymous) @ AuthContext.tsx:43
+(anonymous) @ AICorrectorWorkspace.tsx:2966
+(anonymous) @ AICorrectorWorkspace.tsx:3142
+ولكن تطلع هالمشكلة.
+Gemini 4 Hydrogen
+Ran for 1m 43s
+
+Action history
+Here are key actions taken for the app:
+
+Built
+بمجرد أن أفتح المايك وبآخر نقرة للتوقف التسجيل، يظهر لي هذه الرسالة في الكونسول.
+حتى نعرف السبب الدقيق خلال ثوانٍ، الصق هذا الأمر في نافذة WSL (~/live) وأرسل لي النتيجة التي تظهر لك، مع نص الرسالة الحمراء التي تظهر فوق خانة الكتابة في الموقع:
+Bash
+cd ~/live
+grep '^ASR_SERVICE_URL=' .env
+grep -q '^ASR_SHARED_SECRET=.' .env && echo "ASR_SHARED_SECRET=SET" || echo "ASR_SHARED_SECRET=EMPTY"
+grep -n 'on("close"' serverAsr.ts
+ss -tlnp | grep -E ':3000|:8765'
+curl -s -w "\nHEALTH_HTTP:%{http_code}\n" -H "X-ASR-Service-Token: $(grep '^ASR_SHARED_SECRET=' .env | head -n1 | cut -d'=' -f2-)" http://127.0.0.1:8765/health
+(كما يُفضّل في نافذة الموقع تشغيل آخر سطر في serverAsr.ts بطباعة سبب الاتصال عند الخطأ — أو رفع التحديث من AI Studio إلى GitHub وعمل git pull — حتى يظهر لنا السبب مباشرًة في تيرمنال Node عند إيقاف التسجيل.)
+remote: Enumerating objects: 5, done.
+remote: Counting objects: 100% (5/5), done.
+remote: Compressing objects: 100% (3/3), done.
+remote: Total 3 (delta 2), reused 0 (delta 0), pack-reused 0 (from 0)
+Unpacking objects: 100% (3/3), 584 bytes | 194.00 KiB/s, done.
+From https://github.com/asasyyousef-sketch/M9F
+branch main -> FETCH_HEAD
+6452bbc..dc62387 main -> origin/main
+Updating 6452bbc..dc62387
+Fast-forward
+serverAsr.ts | 6 +++++-
+1 file changed, 5 insertions(+), 1 deletion(-)
+(base) yousefpc@DESKTOP-1DOEMKP:~/live$ cd ~/live
+grep '^ASR_SERVICE_URL=' .env
+grep -q '^ASR_SHARED_SECRET=.' .env && echo "ASR_SHARED_SECRET=SET" || echo "ASR_SHARED_SECRET=EMPTY"
+grep -n 'on("close"' serverAsr.ts
+ss -tlnp | grep -E ':3000|:8765'
+curl -s -w "\nHEALTH_HTTP:%{http_code}\n" -H "X-ASR-Service-Token: 
+خادم تحويل الصوت متوقف أو غير متاح حالياً. تأكد من تشغيل خدمة التعرف على الصوت.
+POST http://localhost:3000/api/transcribe 503 (Service Unavailable)
+(anonymous) @ AuthContext.tsx:43
+(anonymous) @ AICorrectorWorkspace.tsx:2966
+(anonymous) @ AICorrectorWorkspace.tsx:3142
+Gemini 4 Hydrogen
+Ran for 0s
+Quota limits exceeded
+remote: Enumerating objects: 5, done.
+remote: Counting objects: 100% (5/5), done.
+remote: Compressing objects: 100% (3/3), done.
+remote: Total 3 (delta 2), reused 0 (delta 0), pack-reused 0 (from 0)
+Unpacking objects: 100% (3/3), 584 bytes | 194.00 KiB/s, done.
+From https://github.com/asasyyousef-sketch/M9F
+branch main -> FETCH_HEAD
+6452bbc..dc62387 main -> origin/main
+Updating 6452bbc..dc62387
+Fast-forward
+serverAsr.ts | 6 +++++-
+1 file changed, 5 insertions(+), 1 deletion(-)
+(base) yousefpc@DESKTOP-1DOEMKP:~/live$ cd ~/live
+grep '^ASR_SERVICE_URL=' .env
+grep -q '^ASR_SHARED_SECRET=.' .env && echo "ASR_SHARED_SECRET=SET" || echo "ASR_SHARED_SECRET=EMPTY"
+grep -n 'on("close"' serverAsr.ts
+ss -tlnp | grep -E ':3000|:8765'
+curl -s -w "\nHEALTH_HTTP:%{http_code}\n" -H "X-ASR-Service-Token:
+خادم تحويل الصوت متوقف أو غير متاح حالياً. تأكد من تشغيل خدمة التعرف على الصوت.
+POST http://localhost:3000/api/transcribe 503 (Service Unavailable)
+(anonymous) @ AuthContext.tsx:43
+(anonymous) @ AICorrectorWorkspace.tsx:2966
+(anonymous) @ AICorrectorWorkspace.tsx:3142
+Gemini 4 Hydrogen
+Ran for 26s
+ممتاز، خدمة Python شغالة تمامًا وترد HEALTH_HTTP:200 خلال 5 ثوانٍ، لكن عملية Node القديمة (pid=2165) ما زالت تعمل من قبل التحديث الأخير (git pull) أو من نسخة مبنية قديمة.
+نفّذ هذا الأمر في نافذة ~/live حتى نوقف العملية القديمة ونرى السبب فورًا في التيرمنال:
+Bash
+cd ~/live
+ps -p $(ss -tlnp | awk -F'pid=' '/:3000/{print $2}' | cut -d',' -f1) -o pid,cmd || true
+fuser -k 3000/tcp 2>/dev/null || true
+sleep 1
+npm run build
+npm run dev
+وبعد أن يشتغل السيرفر على المنفذ 3000:
+جرّب زر المايك في المتصفح.
+إذا ظهر 503 مرة أخرى، أرسل لي السطر الذي يظهر في نافذة Node (سيطبع [ASR] Failed contacting ... مع السبب الدقيق).
+From https://github.com/asasyyousef-sketch/M9F
+branch main -> FETCH_HEAD
+Already up to date.
+(base) yousefpc@DESKTOP-1DOEMKP:~/live$ cd ~/live
+ps -p $(ss -tlnp | awk -F'pid=' '/:3000/{print $2}' | cut -d',' -f1) -o pid,cmd || true
+fuser -k 3000/tcp 2>/dev/null || true
+sleep 1
+npm run build
+npm run dev
+error: process ID list syntax error
+Usage:
+ps [options]
+Try 'ps --help <simple|list|output|threads|misc|all>'
+or 'ps --help <s|l|o|t|m|a>'
+for additional help text.
+For more details see ps(1).
+flashcard-app@1.0.0 build
+node scripts/prepare_piper.js && vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs
+==========================================
+🚀 [Build Time] Preparing Piper TTS Engine & Default Models...
+✅ Piper binary engine already exists in piper_bin/.
+✅ Executable permissions granted (0755).
+✅ Default voice model de_DE-thorsten-medium is already cached.
+✅ Default voice model ar_JO-kareem-medium is already cached.
+✅ Default voice model en_US-lessac-medium is already cached.
+🎉 [Build Time Test] Piper execution verification output: 1.2.0
+🎉 [Build Time Complete] Piper environment is fully ready for deployment!
+vite v6.4.3 building for production...
+transforming (1) src/main.tsxFound 1 warning while optimizing generated CSS:
+│ color: #ffffff !important;
+│ }
+│ .review-night-mode .text-slate-900, .review-night-mode .text-slate-800, .review-night-mode .text-slate-700, .review-night-mode .text-gray-900, .review-night-mode .text-gray-800, .review-night-mode .text-[#0056f6], .review-night-mode .text-on-surface, .review-night-mode h1, .review-night-mode h2, .review-night-mode h3, .review-night-mode h4, .review-night-mode h5, .review-night-mode h6, .review-night-mode .flip-card-front h2, .review-night-mode .flip-card-back h2 {
+┆ ^-- No qualified name in attribute selector: Hash("0056f6").
+┆
+│ color: #ffffff !important;
+│ }
+✓ 2151 modules transformed.
+dist/manifest.webmanifest 0.70 kB
+dist/index.html 3.80 kB │ gzip: 1.46 kB
+dist/assets/duel_writer_blue_1795866622092-BLJKgaT_.jpg 697.22 kB
+dist/assets/duel_arena_stage_1795866622482-CVxgYHKC.jpg 716.14 kB
+dist/assets/duel_writer_coral_1795866622415-B4f5cmcd.jpg 815.80 kB
+dist/assets/ort-wasm-simd-threaded-DDx2apAW.wasm 13,961.85 kB │ gzip: 3,587.65 kB
+dist/assets/ort-wasm-simd-threaded.jsep-D-icqfN-.wasm 27,797.17 kB │ gzip: 6,558.37 kB
+dist/assets/index-D7Kpw-as.css 376.14 kB │ gzip: 47.51 kB
+dist/assets/workbox-window.prod.es5-BBnX5xw4.js 5.75 kB │ gzip: 2.36 kB
+dist/assets/piper-tts-web-4tDUmt9T.js 16.38 kB │ gzip: 5.28 kB
+dist/assets/ort.wasm.bundle.min-BHkVwWQW.js 73.34 kB │ gzip: 24.68 kB
+dist/assets/piper-o91UDS6e-i1vUZMWk.js 88.75 kB │ gzip: 24.65 kB
+dist/assets/voices_static-D_OtJDHM-Paf1G-qN.js 96.83 kB │ gzip: 26.82 kB
+dist/assets/ort.bundle.min-CUG1KpRE.js 414.06 kB │ gzip: 113.44 kB
+dist/assets/index-DyhUAXpu.js 3,027.41 kB │ gzip: 714.54 kB
+(!) Some chunks are larger than 500 kB after minification. Consider:
+Using dynamic import() to code-split the application
+Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 9.08s
+PWA v2.0.0
+mode generateSW
+precache 12 entries (1348.44 KiB)
+files generated
+dist/sw.js
+dist/workbox-f66dded1.js
+dist/server.cjs 857.2kb
+dist/server.cjs.map 1.2mb
+⚡ Done in 38ms
+flashcard-app@1.0.0 dev
+tsx server.ts
+◇ injected env (4) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+⚡ Supabase client initialized successfully!
+==================================================
+⚡ SUPABASE INTEGRATION IS ACTIVE!
+Please copy-paste the following SQL script into your Supabase SQL Editor to set up tables:
+-- Create decks table (corresponds to folders)
+CREATE TABLE IF NOT EXISTS public.decks (
+id TEXT PRIMARY KEY,
+"parentId" TEXT REFERENCES public.decks(id) ON DELETE SET NULL,
+name TEXT NOT NULL,
+description TEXT,
+color TEXT NOT NULL,
+"coverImage" TEXT,
+"coverImagePosition" TEXT DEFAULT '50% 50%',
+"frontLang" TEXT NOT NULL,
+"backLang" TEXT NOT NULL,
+"position" INTEGER DEFAULT 0,
+"userId" TEXT,
+"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+"updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Add userId column if table already exists
+ALTER TABLE public.decks ADD COLUMN IF NOT EXISTS "userId" TEXT;
+-- Enable Row Level Security (RLS) or grant permissions
+ALTER TABLE public.decks ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access" ON public.decks FOR SELECT USING (true);
+CREATE POLICY "Allow public write access" ON public.decks FOR ALL USING (true);
+-- Create cards table (corresponds to flashcards)
+CREATE TABLE IF NOT EXISTS public.cards (
+id TEXT PRIMARY KEY,
+"folderId" TEXT REFERENCES public.decks(id) ON DELETE CASCADE NOT NULL,
+"frontText" TEXT NOT NULL,
+"frontLang" TEXT NOT NULL,
+"frontImage" TEXT,
+"frontImagePosition" TEXT DEFAULT '50% 50%',
+"frontAudioUrl" TEXT,
+"backText" TEXT NOT NULL,
+"backLang" TEXT NOT NULL,
+"backImage" TEXT,
+"backImagePosition" TEXT DEFAULT '50% 50%',
+"backAudioUrl" TEXT,
+"isArticleMode" BOOLEAN DEFAULT false,
+"correctArticle" TEXT DEFAULT '',
+"isPluralMode" BOOLEAN DEFAULT false,
+"pluralText" TEXT DEFAULT '',
+"pluralLang" TEXT DEFAULT 'de',
+"translationHint" TEXT,
+streak INTEGER DEFAULT 0 NOT NULL,
+difficulty TEXT DEFAULT 'medium',
+"position" INTEGER DEFAULT 0,
+"userId" TEXT,
+"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Add userId column if table already exists
+ALTER TABLE public.cards ADD COLUMN IF NOT EXISTS "userId" TEXT;
+-- Enable Row Level Security (RLS) or grant permissions for cards
+ALTER TABLE public.cards ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access" ON public.cards FOR SELECT USING (true);
+CREATE POLICY "Allow public write access" ON public.cards FOR ALL USING (true);
+-- Create app_users table (stores user accounts and credentials)
+CREATE TABLE IF NOT EXISTS public.app_users (
+id TEXT PRIMARY KEY,
+username TEXT UNIQUE NOT NULL,
+name TEXT NOT NULL,
+role TEXT NOT NULL DEFAULT 'user',
+salt TEXT NOT NULL,
+"passwordHash" TEXT NOT NULL,
+"createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- Enable Row Level Security (RLS) or grant permissions for app_users
+ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read access" ON public.app_users FOR SELECT USING (true);
+CREATE POLICY "Allow public write access" ON public.app_users FOR ALL USING (true);
+Server is running at http://localhost:3000
+[HTTPS Ready] Local TLS active on same port (3000): https://localhost:3000
+[Mobile HTTPS URL] https://172.31.139.51:3000
+[Piper Server] Ready. Running background verification for Piper binaries and default models...
+[Piper Server Startup Check] Verification complete. Executable status: true
+[Auth Supabase Sync] Synchronized 4 users between local and Supabase cloud.
+Gemini 4 Hydrogen
+Ran for 1s
+Quota limits exceeded
+جيد اشتغل ولكن لما الدقه ليشت جدا يكتب بالنكليزي زانا اريد بالماني
+Gemini 4 Hydrogen
+Ran for 1s
+Upgrade to continue your flow
+You’ve reached your daily limit for this model (resets in 9 hours, 11 minutes). You can switch to another model, wait for it to reset, or upgrade to continue and unlock higher limits.
+Make chan
