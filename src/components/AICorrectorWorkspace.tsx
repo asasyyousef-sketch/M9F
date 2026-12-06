@@ -5,119 +5,72 @@ import {
   Copy, Check, Volume2, ArrowLeft, BookOpen, ChevronDown, ChevronUp,
   RotateCcw, RotateCw, Award, Zap, HelpCircle, FileText, CheckCheck, Lightbulb, MessageSquare,
   Sliders, Settings, X, Bot, User, UserCheck, Users, ChevronLeft, ChevronRight, Languages,
-  Edit3, Search, Image, Link2, Loader2, CheckSquare, Info, Layers,
-  MoreHorizontal, Sun, Moon, RefreshCw, Mic, MicOff
+  Edit3, Search, Image, Link2, Loader2, Maximize2, CheckSquare, Info, Layers,
+  Sun, Moon, MoreVertical, ArrowDown
 } from "lucide-react";
-import {
-  DEFAULT_TEMP_DARK_SELECTION,
-  resolveDarkTheme,
-  type TempDarkSelection
-} from "./tempDarkChatThemes";
 
-import { CorrectorSession, CorrectorMessage, CorrectorAnalysis, Folder, Flashcard, Persona, PersonaReply, ExercisePersona, ExerciseChecklistItem, isImageUrlBroken, markImageUrlBroken, SUPERTONIC3_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
-import { ReviewChatModal } from "./ReviewChatModal";
-
-type DarkThemePalette = ReturnType<typeof resolveDarkTheme>;
-
-// Global per-session candidate cache & anti-broken-image probing helpers
-const personaQueryCandidatesCache = new Map<string, string[]>();
-
-const probeImageUrlWorks = (url: string, timeoutMs = 4200): Promise<boolean> => {
-  if (!url || isImageUrlBroken(url)) return Promise.resolve(false);
-  if (typeof window === "undefined") return Promise.resolve(true);
-  return new Promise((resolve) => {
-    let settled = false;
-    const img = new window.Image();
-    img.referrerPolicy = "no-referrer";
-    const timer = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      resolve(false);
-    }, timeoutMs);
-    img.onload = () => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      if (img.naturalWidth > 0) {
-        resolve(true);
-      } else {
-        markImageUrlBroken(url);
-        resolve(false);
-      }
-    };
-    img.onerror = () => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      markImageUrlBroken(url);
-      resolve(false);
-    };
-    img.src = url;
-  });
-};
-
-const fetchCandidateUrlsForQuery = async (query: string): Promise<string[]> => {
-  const cleanQ = (query || "").trim();
-  if (!cleanQ) return [];
-
-  const cached = (personaQueryCandidatesCache.get(cleanQ) || []).filter((u) => !isImageUrlBroken(u));
-  if (cached.length > 0) {
-    personaQueryCandidatesCache.set(cleanQ, cached);
-    return cached;
+// Permanent Velvet-Gold Dark Theme (matching Assistant Window / ReviewChatModal)
+const VELVET_GOLD_DARK_THEME = {
+  surface: {
+    outerBg: "bg-[#0A0910]",
+    shellBg: "bg-[#111019]",
+    shellBorder: "border-indigo-300/15",
+    cardBg: "bg-[#191724]",
+    cardHoverBg: "hover:bg-[#222030]",
+    cardBorder: "border-indigo-300/15",
+    drawerBg: "bg-[#15131F]",
+    wellBg: "bg-[#100E18]",
+    menuBg: "bg-[#1E1B2E]",
+    subtleBorder: "border-indigo-300/15",
+    mutedText: "text-[#A4A1B8]",
+    dimText: "text-[#736F88]"
+  },
+  userBubble: {
+    bubbleClass: "bg-[#818CF8]/22 border border-[#A5B4FC]/40 text-white"
+  },
+  buttonAccent: {
+    primaryBtnClass: "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]",
+    disabledBtnClass: "bg-[#242133] text-[#666280]",
+    accentTextClass: "text-[#A5B4FC]",
+    accentBorderClass: "border-[#A5B4FC]/40",
+    accentFocusBorderClass: "focus-within:border-[#A5B4FC]/70",
+    accentSoftCardClass: "bg-[#191724] border-[#A5B4FC]/30",
+    toggleActiveClass: "bg-[#A5B4FC]",
+    toggleInactiveClass: "bg-[#2C2840]",
+    pillActiveClass: "bg-[#222030] border-[#A5B4FC]/50 text-[#A5B4FC]"
+  },
+  headingBold: {
+    h1Class: "text-white",
+    h2AndBoldClass: "text-[#FFFFFF]"
+  },
+  bodyText: {
+    bodyClass: "text-[#F3F4F6]",
+    secondaryClass: "text-[#D1D5DB]"
+  },
+  quoteWord: {
+    quoteTextClass: "text-[#FCD34D] hover:text-[#FDE68A]",
+    quoteActiveClass: "text-[#FDE68A]",
+    doubleQuoteClass: "text-[#FCD34D]"
+  },
+  subAccent: {
+    h3Class: "text-[#A5B4FC]",
+    codeClass: "text-[#C4B5FD]",
+    bulletClass: "text-[#A5B4FC]/80"
+  },
+  tableImage: {
+    tableBoxClass: "border-indigo-300/20 bg-[#14121F]",
+    tableHeadClass: "bg-[#1E1B2E] text-indigo-50 border-indigo-300/20",
+    tableHeadCellBorderClass: "border-indigo-300/15",
+    tableDividerClass: "divide-indigo-300/10",
+    tableRowAltClass: "bg-indigo-950/25 hover:bg-indigo-950/45",
+    tableCellClass: "text-slate-200 border-indigo-300/10",
+    imageCardClass: "bg-[#14121F] border-indigo-300/20 hover:border-indigo-300/35",
+    imageThumbClass: "bg-[#100E18] border-indigo-300/20",
+    imageKeywordClass: "text-white",
+    imageCaptionClass: "text-[#A4A1B8]",
+    imageListenBtnClass: "bg-[#1E1B2E] hover:bg-[#27233B] text-[#A5B4FC] border-indigo-300/20"
   }
-
-  const collected: string[] = [];
-  const pushValid = (raw?: string | null) => {
-    if (!raw || typeof raw !== "string") return;
-    const u = raw.trim();
-    if (!u.startsWith("http") || isImageUrlBroken(u) || collected.includes(u)) return;
-    collected.push(u);
-  };
-
-  try {
-    const res = await fetch(`/api/images?q=${encodeURIComponent(cleanQ)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data && Array.isArray(data.hits)) {
-        for (const h of data.hits) {
-          pushValid(h?.webformatURL || h?.largeImageURL || h?.url || h?.image || h?.previewURL);
-        }
-      }
-    }
-  } catch {}
-
-  if (collected.length < 3) {
-    try {
-      const res2 = await fetch(`/api/duckduckgo-images?q=${encodeURIComponent(cleanQ)}`);
-      if (res2.ok) {
-        const data2 = await res2.json();
-        if (data2 && Array.isArray(data2.results)) {
-          for (const r of data2.results) {
-            pushValid(r?.image || r?.thumbnail);
-          }
-        }
-      }
-    } catch {}
-  }
-
-  if (collected.length > 0) {
-    personaQueryCandidatesCache.set(cleanQ, collected);
-  }
-  return collected;
-};
-
-const pickFirstWorkingImageForQuery = async (
-  query: string,
-  excludeUrls?: Set<string>
-): Promise<string | null> => {
-  const candidates = await fetchCandidateUrlsForQuery(query);
-  const filtered = candidates.filter((u) => !isImageUrlBroken(u) && !(excludeUrls && excludeUrls.has(u)));
-  for (const cand of filtered.slice(0, 6)) {
-    const ok = await probeImageUrlWorks(cand);
-    if (ok) return cand;
-  }
-  return null;
-};
+} as const;
 
 // Realistic Portrait Photo Fallbacks for Personas
 const DEFAULT_AVATAR_PHOTOS = [
@@ -134,11 +87,12 @@ const PersonaAvatarDisplay: React.FC<{
   avatar?: string;
   name?: string;
   sizeClass?: string;
-}> = ({ avatar, name, sizeClass = "w-11 h-11 text-2xl" }) => {
-  const [imgError, setImgError] = useState(() => Boolean(avatar && isImageUrlBroken(avatar)));
+  isDark?: boolean;
+}> = ({ avatar, name, sizeClass = "w-11 h-11 text-2xl", isDark = false }) => {
+  const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
-    setImgError(Boolean(avatar && isImageUrlBroken(avatar)));
+    setImgError(false);
   }, [avatar]);
 
   const isImg = avatar && (avatar.startsWith("http://") || avatar.startsWith("https://") || avatar.startsWith("data:image/"));
@@ -147,27 +101,27 @@ const PersonaAvatarDisplay: React.FC<{
       <img
         src={avatar}
         alt={name || "Persona Avatar"}
-        referrerPolicy="no-referrer"
-        className={`${sizeClass} rounded-full object-cover border border-white/15 shadow-2xs shrink-0 bg-slate-800`}
-        onError={() => {
-          if (avatar) markImageUrlBroken(avatar);
-          setImgError(true);
-        }}
-        onLoad={(e) => {
-          if (e.currentTarget.naturalWidth === 0) {
-            if (avatar) markImageUrlBroken(avatar);
-            setImgError(true);
-          }
-        }}
+        className={`${sizeClass} rounded-full object-cover border shadow-2xs shrink-0 ${
+          isDark ? "border-indigo-300/25 bg-[#100E18]" : "border-slate-200 bg-slate-100"
+        }`}
+        onError={() => setImgError(true)}
       />
     );
   }
   return (
-    <div className={`${sizeClass} rounded-full bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center font-bold shrink-0`}>
+    <div
+      className={`${sizeClass} rounded-full border flex items-center justify-center font-bold shrink-0 ${
+        isDark
+          ? "bg-[#1E1B2E] border-indigo-300/20 text-[#F3F4F6]"
+          : "bg-slate-100 border-slate-200 text-slate-700"
+      }`}
+    >
       {(!isImg && avatar) ? avatar : "👤"}
     </div>
   );
 };
+import { CorrectorSession, CorrectorMessage, CorrectorAnalysis, Folder, Flashcard, Persona, PersonaReply, ExercisePersona, ExerciseChecklistItem } from "../types";
+import { ReviewChatModal } from "./ReviewChatModal";
 
 interface AICorrectorWorkspaceProps {
   onToggleSidebar?: () => void;
@@ -238,7 +192,7 @@ const DEFAULT_PERSONAS: Persona[] = [
   }
 ];
 
-// Persona Reply Message (Clean Unboxed Canvas Layout with Inline Controls & Photo Panel Trigger)
+// Persona Reply Message Card Component with Image Carousel Gallery
 const PersonaMessageCard: React.FC<{
   msg: CorrectorMessage;
   personas: any[];
@@ -248,33 +202,46 @@ const PersonaMessageCard: React.FC<{
   onSaveFlashcards?: (msgId: string, analysis: CorrectorAnalysis) => void;
   autoSlideInterval?: number;
   onCreateCard?: (text: string) => Promise<void> | void;
-  onOpenChat?: (text: string) => void;
   isDark?: boolean;
-  darkTheme?: DarkThemePalette;
-  showSpeakerLabel?: boolean;
-  isMediaSelected?: boolean;
-  isMediaOpen?: boolean;
-  onSelectMedia?: (msgId: string) => void;
-  isLatestPersonaMsg?: boolean;
-}> = ({
-  msg,
-  personas,
-  onSpeak,
-  onCopy,
-  isCopied,
-  onCreateCard,
-  onOpenChat,
-  isDark = false,
-  darkTheme,
-  showSpeakerLabel = false,
-  isMediaSelected = false,
-  isMediaOpen = false,
-  onSelectMedia,
-  isLatestPersonaMsg = false,
-}) => {
+}> = ({ msg, personas, onSpeak, onCopy, isCopied, onSaveFlashcards, autoSlideInterval = 0, onCreateCard, isDark = false }) => {
+  const [currentImgIndex, setCurrentImgIndex] = useState(0);
   const [showArabicTranslation, setShowArabicTranslation] = useState(false);
+  const [showFullScreenImage, setShowFullScreenImage] = useState<string | null>(null);
+  const [originalHeight, setOriginalHeight] = useState<number | null>(null);
+  const textContainerRef = useRef<HTMLDivElement | null>(null);
 
   const reply = msg.personaReply;
+
+  // Auto-slide carousel images timer effect (resets on manual or automatic flip)
+  useEffect(() => {
+    if (!autoSlideInterval || autoSlideInterval <= 0 || !reply?.imageUrls || reply.imageUrls.length <= 1) return;
+    const timer = setInterval(() => {
+      setCurrentImgIndex((prev) => (prev < reply.imageUrls!.length - 1 ? prev + 1 : 0));
+    }, autoSlideInterval);
+    return () => clearInterval(timer);
+  }, [autoSlideInterval, reply?.imageUrls, currentImgIndex]);
+
+  useLayoutEffect(() => {
+    if (!textContainerRef.current || showArabicTranslation) return;
+
+    const el = textContainerRef.current;
+    const updateHeight = () => {
+      if (el.offsetHeight > 0) {
+        setOriginalHeight(el.offsetHeight);
+      }
+    };
+
+    updateHeight();
+
+    const resizeObserver = new ResizeObserver(() => {
+      updateHeight();
+    });
+    resizeObserver.observe(el);
+
+    return () => {
+      resizeObserver.disconnect();
+    };
+  }, [reply?.replyText, showArabicTranslation]);
   if (!reply) return null;
 
   const matchedPersona = personas?.find(
@@ -285,219 +252,29 @@ const PersonaMessageCard: React.FC<{
 
   const displayAvatar = matchedPersona?.avatar || reply.personaAvatar || "🎭";
   const displayName = matchedPersona?.name || reply.personaName || "الشخصية";
+  const displayJob = matchedPersona?.job || reply.personaJob;
 
-  const rawImageUrls = reply.imageUrls || [];
-  const imageUrls = rawImageUrls.filter((u) => Boolean(u) && !isImageUrlBroken(u));
+  const imageUrls = reply.imageUrls || [];
   const imageQueries = reply.imageQueries || [];
-  const hasAnyMedia = imageUrls.length > 0 || (rawImageUrls.length === 0 && imageQueries.length > 0);
-  const isFetchingMedia = rawImageUrls.length === 0 && imageQueries.length > 0;
 
-  return (
-    <div className="space-y-2 group/persona">
-      {/* Optional Speaker Kicker (Shown in Multi-Character Exercises) */}
-      {showSpeakerLabel && (
-        <div className="flex items-center gap-2 pb-0.5" dir="auto">
-          <PersonaAvatarDisplay avatar={displayAvatar} name={displayName} sizeClass="w-6 h-6 text-xs" />
-          <span className={`text-xs font-semibold ${isDark ? (darkTheme?.surface.mutedText || "text-slate-400") : "text-slate-500"}`}>
-            {displayName}
-          </span>
-        </div>
-      )}
-
-      {/* Unboxed Reply Prose Directly on Canvas */}
-      <div
-        dir={showArabicTranslation ? "rtl" : "auto"}
-        className={`font-normal text-[15px] leading-[1.75] text-start transition-colors duration-150 ${
-          isDark ? (darkTheme?.bodyText.bodyClass || "text-[#E5E7EB]") : "text-slate-800"
-        }`}
-      >
-        <FormattedText
-          text={showArabicTranslation && reply.replyTextArabic ? reply.replyTextArabic : reply.replyText}
-          isDark={isDark}
-          darkTheme={darkTheme}
-          onSpeak={(t) => onSpeak(t, msg.targetLanguage)}
-          onCopy={(t) => onCopy(t, msg.id)}
-          onCreateCard={onCreateCard}
-          onOpenChat={onOpenChat}
-        />
-      </div>
-
-      {/* Unboxed Action Toolbar Below Text */}
-      <div
-        dir="ltr"
-        className={`flex items-center gap-3 pt-0.5 transition-opacity duration-150 ${
-          isLatestPersonaMsg || (isMediaSelected && isMediaOpen) || showArabicTranslation
-            ? "opacity-100"
-            : "opacity-35 group-hover/persona:opacity-100"
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() =>
-            onSpeak(
-              showArabicTranslation && reply.replyTextArabic ? reply.replyTextArabic : reply.replyText,
-              msg.targetLanguage
-            )
-          }
-          className={`p-1 rounded-lg transition-colors cursor-pointer ${
-            isDark ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"
-          }`}
-          title="استماع للرد"
-        >
-          <Volume2 className="w-4 h-4" />
-        </button>
-
-        {reply.replyTextArabic && (
-          <button
-            type="button"
-            onClick={() => setShowArabicTranslation((prev) => !prev)}
-            className={`p-1 rounded-lg transition-colors cursor-pointer ${
-              showArabicTranslation
-                ? isDark
-                  ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]")
-                  : "text-[#004ac6]"
-                : isDark
-                  ? "text-slate-400 hover:text-white"
-                  : "text-slate-500 hover:text-[#004ac6]"
-            }`}
-            title={showArabicTranslation ? "عرض النص الأصلي" : "ترجمة للعربية"}
-          >
-            <Languages className="w-4 h-4" />
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => onCopy(reply.replyText, msg.id)}
-          className={`p-1 rounded-lg transition-colors cursor-pointer ${
-            isDark ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"
-          }`}
-          title="نسخ النص"
-        >
-          {isCopied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-        </button>
-
-        {hasAnyMedia && onSelectMedia && (
-          <>
-            <span className={`h-3.5 w-px ${isDark ? "bg-white/[0.14]" : "bg-slate-200"}`} aria-hidden="true" />
-            <button
-              type="button"
-              onClick={() => onSelectMedia(msg.id)}
-              dir="rtl"
-              className={`inline-flex items-center gap-1.5 text-xs font-medium transition-opacity cursor-pointer hover:opacity-80 ${
-                isDark
-                  ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]")
-                  : "text-[#004ac6]"
-              }`}
-              title="عرض صور الرد في اللوحة الجانبية"
-            >
-              {isFetchingMedia ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              ) : (
-                <Image className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span>صور الرد</span>
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// Dedicated Side/Sheet Gallery Panel for Response Photos ("صور الرد")
-const ResponseMediaPanel: React.FC<{
-  msg: CorrectorMessage | null;
-  onClose: () => void;
-  onSpeak: (text: string, lang?: string) => void;
-  onBrokenImage?: (msgId: string, failedUrl: string, failedIndex: number) => void;
-  isDark: boolean;
-  darkTheme?: DarkThemePalette;
-  autoSlideInterval?: number;
-}> = ({ msg, onClose, onSpeak, onBrokenImage, isDark, darkTheme, autoSlideInterval = 0 }) => {
-  const [currentImgIndex, setCurrentImgIndex] = useState(0);
-  const [showFullScreenImage, setShowFullScreenImage] = useState<string | null>(null);
-  const [localBrokenUrls, setLocalBrokenUrls] = useState<Record<string, boolean>>({});
-  const reportedUrlsRef = useRef<Set<string>>(new Set());
-
-  const reply = msg?.personaReply;
-  const rawImageUrls = reply?.imageUrls || [];
-  const rawImageQueries = reply?.imageQueries || [];
-  const validEntries = rawImageUrls
-    .map((url, origIdx) => ({ url, query: rawImageQueries[origIdx] || "", origIdx }))
-    .filter((entry) => Boolean(entry.url) && !isImageUrlBroken(entry.url) && !localBrokenUrls[entry.url]);
-  const imageUrls = validEntries.map((e) => e.url);
-
-  const reportBrokenUrl = (failedUrl: string, origIdx: number) => {
-    if (!failedUrl || !msg?.id) return;
-    markImageUrlBroken(failedUrl);
-    setLocalBrokenUrls((prev) => (prev[failedUrl] ? prev : { ...prev, [failedUrl]: true }));
-    if (showFullScreenImage === failedUrl) {
-      setShowFullScreenImage(null);
-    }
-    const reportKey = `${msg.id}::${failedUrl}`;
-    if (!reportedUrlsRef.current.has(reportKey)) {
-      reportedUrlsRef.current.add(reportKey);
-      onBrokenImage?.(msg.id, failedUrl, origIdx);
-    }
-  };
-
-  useEffect(() => {
-    setCurrentImgIndex(0);
-    setShowFullScreenImage(null);
-    setLocalBrokenUrls({});
-    reportedUrlsRef.current.clear();
-  }, [msg?.id]);
-
-  // Proactively validate all loaded URLs in background so broken images skip & heal before display
-  useEffect(() => {
-    if (!msg?.id || rawImageUrls.length === 0 || typeof window === "undefined") return;
-    let cancelled = false;
-    rawImageUrls.forEach((url, origIdx) => {
-      if (!url) return;
-      if (isImageUrlBroken(url)) {
-        reportBrokenUrl(url, origIdx);
-        return;
-      }
-      const probe = new window.Image();
-      probe.referrerPolicy = "no-referrer";
-      probe.onload = () => {
-        if (!cancelled && probe.naturalWidth === 0) {
-          reportBrokenUrl(url, origIdx);
-        }
-      };
-      probe.onerror = () => {
-        if (!cancelled) {
-          reportBrokenUrl(url, origIdx);
-        }
-      };
-      probe.src = url;
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [msg?.id, rawImageUrls.join("|")]);
-
-  useEffect(() => {
-    if (currentImgIndex >= imageUrls.length && imageUrls.length > 0) {
-      setCurrentImgIndex(0);
-    }
-  }, [imageUrls.length, currentImgIndex]);
-
-  useEffect(() => {
-    if (!autoSlideInterval || autoSlideInterval <= 0 || imageUrls.length <= 1) return;
-    const timer = setInterval(() => {
-      setCurrentImgIndex((prev) => (prev < imageUrls.length - 1 ? prev + 1 : 0));
-    }, autoSlideInterval);
-    return () => clearInterval(timer);
-  }, [autoSlideInterval, imageUrls.length, currentImgIndex]);
-
+  // Gesture / Swipe Sensitivity logic matching global app setting
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
   const mouseStartX = useRef<number | null>(null);
-  const isDragging = useRef(false);
-  const swipeTriggered = useRef(false);
-  const gestureDirection = useRef<"none" | "horizontal" | "vertical">("none");
+  const mouseStartY = useRef<number | null>(null);
+  const isDragging = useRef<boolean>(false);
+  const swipeTriggered = useRef<boolean>(false);
+  const gestureDirection = useRef<'none' | 'horizontal' | 'vertical'>('none');
+  const lastTapRef = useRef<number>(0);
+
+  // Fullscreen gesture refs
+  const fsTouchStartX = useRef<number | null>(null);
+  const fsTouchStartY = useRef<number | null>(null);
+  const fsMouseStartX = useRef<number | null>(null);
+  const fsMouseStartY = useRef<number | null>(null);
+  const isFsDragging = useRef<boolean>(false);
+  const fsSwipeTriggered = useRef<boolean>(false);
+  const fsGestureDirection = useRef<'none' | 'horizontal' | 'vertical'>('none');
 
   const getSensitivity = () => {
     if (typeof window === "undefined") return 40;
@@ -515,263 +292,447 @@ const ResponseMediaPanel: React.FC<{
     setCurrentImgIndex((prev) => (prev > 0 ? prev - 1 : imageUrls.length - 1));
   };
 
+  const handleDoubleClickOrTap = () => {
+    setShowFullScreenImage(imageUrls[currentImgIndex]);
+  };
+
+  // Card Touch gesture handlers (Horizontal swipe to cycle images, double-tap for zoom)
   const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-    touchStartY.current = e.touches[0].clientY;
+    const touch = e.touches[0];
+    touchStartX.current = touch.clientX;
+    touchStartY.current = touch.clientY;
     swipeTriggered.current = false;
-    gestureDirection.current = "none";
+    gestureDirection.current = 'none';
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!touchStartX.current || !touchStartY.current || swipeTriggered.current) return;
-    const diffX = e.touches[0].clientX - touchStartX.current;
-    const diffY = e.touches[0].clientY - touchStartY.current;
+    const touch = e.touches[0];
+    const diffX = touch.clientX - touchStartX.current;
+    const diffY = touch.clientY - touchStartY.current;
     const sensitivity = getSensitivity();
 
-    if (gestureDirection.current === "none") {
-      if (Math.abs(diffX) > 10 && Math.abs(diffX) > Math.abs(diffY)) {
-        gestureDirection.current = "horizontal";
-      } else if (Math.abs(diffY) > 10) {
-        gestureDirection.current = "vertical";
+    if (gestureDirection.current === 'none') {
+      const absX = Math.abs(diffX);
+      const absY = Math.abs(diffY);
+      if (absX > 10 && absX > absY) {
+        gestureDirection.current = 'horizontal';
+      } else if (absY > 10 && absY > absX) {
+        // Allow vertical touch move to pass through natively for chat scrolling
+        gestureDirection.current = 'vertical';
       }
       return;
     }
 
-    if (gestureDirection.current === "horizontal" && Math.abs(diffX) > sensitivity) {
+    if (gestureDirection.current === 'horizontal' && imageUrls.length > 1 && Math.abs(diffX) > sensitivity) {
       swipeTriggered.current = true;
-      if (diffX > 0) handlePrevImg();
-      else handleNextImg();
+      if (diffX > 0) {
+        handlePrevImg();
+      } else {
+        handleNextImg();
+      }
     }
   };
 
+  const handleTouchEnd = () => {
+    touchStartX.current = null;
+    touchStartY.current = null;
+
+    // Fast double tap detection on image for touch screens
+    const now = Date.now();
+    if (!swipeTriggered.current && gestureDirection.current !== 'horizontal') {
+      if (lastTapRef.current && (now - lastTapRef.current) < 320) {
+        handleDoubleClickOrTap();
+        lastTapRef.current = 0;
+      } else {
+        lastTapRef.current = now;
+      }
+    }
+
+    gestureDirection.current = 'none';
+  };
+
+  // Card Mouse gesture handlers
   const handleMouseDown = (e: React.MouseEvent) => {
     mouseStartX.current = e.clientX;
+    mouseStartY.current = e.clientY;
     isDragging.current = true;
     swipeTriggered.current = false;
+    gestureDirection.current = 'none';
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging.current || !mouseStartX.current || swipeTriggered.current) return;
+    if (!isDragging.current || !mouseStartX.current || !mouseStartY.current || swipeTriggered.current) return;
     const diffX = e.clientX - mouseStartX.current;
-    if (Math.abs(diffX) > getSensitivity()) {
+    const diffY = e.clientY - mouseStartY.current;
+    const sensitivity = getSensitivity();
+
+    if (gestureDirection.current === 'none') {
+      const absX = Math.abs(diffX);
+      const absY = Math.abs(diffY);
+      if (absX > 10 && absX > absY) {
+        gestureDirection.current = 'horizontal';
+      } else if (absY > 10 && absY > absX) {
+        gestureDirection.current = 'vertical';
+      }
+      return;
+    }
+
+    if (gestureDirection.current === 'horizontal' && imageUrls.length > 1 && Math.abs(diffX) > sensitivity) {
       swipeTriggered.current = true;
-      if (diffX > 0) handlePrevImg();
-      else handleNextImg();
+      if (diffX > 0) {
+        handlePrevImg();
+      } else {
+        handleNextImg();
+      }
     }
   };
 
-  if (!reply) return null;
+  const handleMouseUp = () => {
+    isDragging.current = false;
+    mouseStartX.current = null;
+    mouseStartY.current = null;
+    gestureDirection.current = 'none';
+  };
 
-  const activeEntry = validEntries[currentImgIndex] || validEntries[0];
-  const activeQuery = activeEntry?.query || "";
-  const activeUrl = activeEntry?.url || "";
-  const isFetching = rawImageUrls.length === 0 && rawImageQueries.length > 0;
+  // Full Screen Touch gesture handlers (Swipe DOWN to exit, Horizontal swipe to cycle images)
+  const handleFsTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    fsTouchStartX.current = touch.clientX;
+    fsTouchStartY.current = touch.clientY;
+    fsSwipeTriggered.current = false;
+    fsGestureDirection.current = 'none';
+  };
+
+  const handleFsTouchMove = (e: React.TouchEvent) => {
+    if (!fsTouchStartX.current || !fsTouchStartY.current || fsSwipeTriggered.current) return;
+    const touch = e.touches[0];
+    const diffX = touch.clientX - fsTouchStartX.current;
+    const diffY = touch.clientY - fsTouchStartY.current;
+    const sensitivity = getSensitivity();
+
+    if (fsGestureDirection.current === 'none') {
+      const absX = Math.abs(diffX);
+      const absY = Math.abs(diffY);
+      if (absX > 8 || absY > 8) {
+        fsGestureDirection.current = absX > absY ? 'horizontal' : 'vertical';
+      }
+      return;
+    }
+
+    if (fsGestureDirection.current === 'vertical') {
+      // Swiping DOWN exits full screen
+      if (diffY > sensitivity * 1.3) {
+        fsSwipeTriggered.current = true;
+        setShowFullScreenImage(null);
+      }
+    } else if (fsGestureDirection.current === 'horizontal') {
+      if (imageUrls.length > 1 && Math.abs(diffX) > sensitivity) {
+        fsSwipeTriggered.current = true;
+        if (diffX > 0) {
+          handlePrevImg();
+        } else {
+          handleNextImg();
+        }
+      }
+    }
+  };
+
+  const handleFsTouchEnd = () => {
+    fsTouchStartX.current = null;
+    fsTouchStartY.current = null;
+    fsGestureDirection.current = 'none';
+  };
+
+  // Full Screen Mouse gesture handlers
+  const handleFsMouseDown = (e: React.MouseEvent) => {
+    fsMouseStartX.current = e.clientX;
+    fsMouseStartY.current = e.clientY;
+    isFsDragging.current = true;
+    fsSwipeTriggered.current = false;
+    fsGestureDirection.current = 'none';
+  };
+
+  const handleFsMouseMove = (e: React.MouseEvent) => {
+    if (!isFsDragging.current || !fsMouseStartX.current || !fsMouseStartY.current || fsSwipeTriggered.current) return;
+    const diffX = e.clientX - fsMouseStartX.current;
+    const diffY = e.clientY - fsMouseStartY.current;
+    const sensitivity = getSensitivity();
+
+    if (fsGestureDirection.current === 'none') {
+      const absX = Math.abs(diffX);
+      const absY = Math.abs(diffY);
+      if (absX > 8 || absY > 8) {
+        fsGestureDirection.current = absX > absY ? 'horizontal' : 'vertical';
+      }
+      return;
+    }
+
+    if (fsGestureDirection.current === 'vertical') {
+      // Swiping DOWN exits full screen
+      if (diffY > sensitivity * 1.3) {
+        fsSwipeTriggered.current = true;
+        setShowFullScreenImage(null);
+      }
+    } else if (fsGestureDirection.current === 'horizontal') {
+      if (imageUrls.length > 1 && Math.abs(diffX) > sensitivity) {
+        fsSwipeTriggered.current = true;
+        if (diffX > 0) {
+          handlePrevImg();
+        } else {
+          handleNextImg();
+        }
+      }
+    }
+  };
+
+  const handleFsMouseUp = () => {
+    isFsDragging.current = false;
+    fsMouseStartX.current = null;
+    fsMouseStartY.current = null;
+    fsGestureDirection.current = 'none';
+  };
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Top Row: "صور الرد" + Collapse Chevron */}
-      <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 shrink-0">
-        <span className={`text-[13.5px] font-semibold ${isDark ? "text-slate-200" : "text-slate-800"}`}>
-          صور الرد
-        </span>
-        <button
-          type="button"
-          onClick={onClose}
-          className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-            isDark ? "text-slate-400 hover:text-white hover:bg-white/[0.07]" : "text-slate-500 hover:text-slate-900 hover:bg-slate-200/60"
-          }`}
-          title="إخفاء صور الرد"
-        >
-          <ChevronDown className="w-4 h-4" />
-        </button>
+    <div className="space-y-4">
+      {/* Persona Info Header */}
+      <div
+        dir="auto"
+        className={`flex items-center justify-between pb-3 border-b flex-wrap gap-2 ${
+          isDark ? "border-indigo-300/15" : "border-slate-100"
+        }`}
+      >
+        <div className="flex items-center gap-2.5">
+          <PersonaAvatarDisplay avatar={displayAvatar} name={displayName} sizeClass="w-10 h-10 text-lg" isDark={isDark} />
+          <div>
+            <div className="flex items-center gap-2">
+              <span className={`font-bold text-sm sm:text-base ${isDark ? "text-white" : "text-slate-900"}`}>{displayName}</span>
+            </div>
+            {displayJob && (
+              <p className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>{displayJob}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {reply.replyTextArabic && (
+            <button
+              onClick={() => setShowArabicTranslation(!showArabicTranslation)}
+              className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium border ${
+                isDark
+                  ? showArabicTranslation
+                    ? "bg-[#222030] text-[#FCD34D] border-[#FCD34D]/40"
+                    : "bg-[#1E1B2E] hover:bg-[#27233B] text-[#F3F4F6] border-indigo-300/20"
+                  : showArabicTranslation
+                  ? "bg-blue-50 text-blue-700 border-blue-200"
+                  : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+              }`}
+              title={showArabicTranslation ? "عرض النص الأصلي باللغة المستهدفة" : "عرض الترجمة والتوضيح بالعربية"}
+            >
+              <Languages className={`w-3.5 h-3.5 ${isDark ? (showArabicTranslation ? "text-[#FCD34D]" : "text-[#A5B4FC]") : "text-blue-600"}`} />
+              <span>{showArabicTranslation ? "النص الأصلي" : "الترجمة"}</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => onSpeak(reply.replyText, msg.targetLanguage)}
+            className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium border ${
+              isDark
+                ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#F3F4F6] border-indigo-300/20"
+                : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+            }`}
+            title="استماع لنطق الرد"
+          >
+            <Volume2 className={`w-3.5 h-3.5 ${isDark ? "text-[#A5B4FC]" : "text-blue-600"}`} />
+            <span className="hidden sm:inline">استماع</span>
+          </button>
+
+          <button
+            onClick={() => onCopy(reply.replyText, msg.id)}
+            className={`px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-medium border ${
+              isDark
+                ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#F3F4F6] border-indigo-300/20"
+                : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+            }`}
+            title="نسخ النص"
+          >
+            {isCopied ? (
+              <>
+                <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                <span className={`font-semibold hidden sm:inline ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>تم النسخ</span>
+              </>
+            ) : (
+              <>
+                <Copy className={`w-3.5 h-3.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`} />
+                <span className="hidden sm:inline">نسخ</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
-      {/* Main Square Image Frame */}
-      <div className="px-5 pb-5 flex-1 flex flex-col justify-center min-h-0">
-        {isFetching ? (
-          <div
-            className={`w-full aspect-square rounded-2xl border flex flex-col items-center justify-center gap-2.5 ${
-              isDark ? "bg-white/[0.03] border-white/[0.08] text-slate-400" : "bg-slate-100 border-slate-200 text-slate-500"
-            }`}
-          >
-            <Loader2 className={`w-6 h-6 animate-spin ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"}`} />
-            <span className="text-xs font-medium">جاري جلب الصور التوضيحية...</span>
-          </div>
-        ) : imageUrls.length > 0 && activeUrl ? (
-          <div className="space-y-3">
-            <div
-              className={`relative w-full aspect-square rounded-2xl overflow-hidden border shadow-sm select-none touch-pan-y cursor-pointer ${
-                isDark ? "bg-black/40 border-white/[0.08]" : "bg-slate-100 border-slate-200"
+      {/* Main Content Area: Reply Text cleanly on card surface, Image Gallery side-by-side without inner scroll trap */}
+      <div className={`flex flex-col ${imageUrls.length > 0 ? "md:flex-row md:items-start" : ""} gap-4`}>
+        {/* Reply Text */}
+        <div
+          ref={textContainerRef}
+          dir={showArabicTranslation ? "rtl" : "auto"}
+          style={{
+            minHeight: originalHeight ? `${originalHeight}px` : undefined,
+          }}
+          className={`order-1 md:order-2 flex-1 w-full py-1 font-normal text-[14.5px] sm:text-[15.5px] leading-[1.85] text-start transition-colors duration-200 ${
+            isDark ? "text-[#F3F4F6]" : "text-slate-800"
+          }`}
+        >
+          {showArabicTranslation ? (
+            <div className="animate-fade-in">
+              <FormattedText isDark={isDark} text={reply.replyTextArabic} onSpeak={(t) => onSpeak(t, msg.targetLanguage)} onCopy={(t) => onCopy(t, msg.id)} onCreateCard={onCreateCard} />
+            </div>
+          ) : (
+            <FormattedText isDark={isDark} text={reply.replyText} onSpeak={(t) => onSpeak(t, msg.targetLanguage)} onCopy={(t) => onCopy(t, msg.id)} onCreateCard={onCreateCard} />
+          )}
+        </div>
+
+        {/* Image Gallery Carousel */}
+        {imageUrls.length > 0 && (
+          <div className="order-2 md:order-1 w-full md:w-64 lg:w-72 shrink-0 flex flex-col justify-center">
+            <div 
+              className={`relative w-full h-60 sm:h-64 md:h-auto md:aspect-square rounded-2xl overflow-hidden border shadow-xs group select-none touch-pan-y cursor-pointer ${
+                isDark ? "bg-[#100E18] border-indigo-300/20" : "bg-slate-100 border-slate-200"
               }`}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
-              onTouchEnd={() => {
-                touchStartX.current = null;
-                touchStartY.current = null;
-                gestureDirection.current = "none";
-              }}
+              onTouchEnd={handleTouchEnd}
               onMouseDown={handleMouseDown}
               onMouseMove={handleMouseMove}
-              onMouseUp={() => {
-                isDragging.current = false;
-                mouseStartX.current = null;
-              }}
-              onMouseLeave={() => {
-                isDragging.current = false;
-                mouseStartX.current = null;
-              }}
-              onDoubleClick={() => setShowFullScreenImage(activeUrl)}
-              title="انقر مرتين للتكبير"
+              onMouseUp={handleMouseUp}
+              onMouseLeave={() => { isDragging.current = false; mouseStartX.current = null; }}
+              onDoubleClick={handleDoubleClickOrTap}
             >
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.img
-                  key={`${msg?.id}-${activeUrl}`}
-                  src={activeUrl}
-                  alt={activeQuery || `صورة توضيحية لرد ${reply.personaName}`}
-                  referrerPolicy="no-referrer"
-                  onError={() => reportBrokenUrl(activeUrl, activeEntry.origIdx)}
-                  onLoad={(e) => {
-                    if (e.currentTarget.naturalWidth === 0) {
-                      reportBrokenUrl(activeUrl, activeEntry.origIdx);
-                    }
-                  }}
-                  initial={{ opacity: 0.25, scale: 0.98 }}
+                  key={currentImgIndex}
+                  src={imageUrls[currentImgIndex]}
+                  alt={`صورة توضيحية لرد ${reply.personaName}`}
+                  initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0.25, scale: 0.98 }}
-                  transition={{ duration: 0.22, ease: "easeOut" }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ duration: 0.28, ease: "easeOut" }}
                   className="w-full h-full object-cover pointer-events-none absolute inset-0"
                 />
               </AnimatePresence>
 
-              {/* Subtle Bottom Contrast Scrim */}
-              <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/55 via-black/15 to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none" />
 
-              {/* Centered Bottom Pagination Pill: < 1 / 3 > */}
-              {imageUrls.length > 0 && (
-                <div
-                  dir="ltr"
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium tabular-nums shadow-lg z-10"
-                >
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePrevImg();
-                    }}
-                    disabled={imageUrls.length <= 1}
-                    className="p-0.5 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer transition-colors"
-                    title="الصورة السابقة"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="min-w-[34px] text-center">
-                    {currentImgIndex + 1} / {imageUrls.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleNextImg();
-                    }}
-                    disabled={imageUrls.length <= 1}
-                    className="p-0.5 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer transition-colors"
-                    title="الصورة التالية"
-                  >
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
+              {/* Modern Dot Pagination Bar */}
+              {imageUrls.length > 1 && (
+                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 shadow-lg z-10 transition-all">
+                  {imageUrls.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCurrentImgIndex(idx);
+                      }}
+                      className={`transition-all duration-300 rounded-full cursor-pointer focus:outline-none ${
+                        idx === currentImgIndex
+                          ? isDark ? "w-5 h-2 bg-[#A5B4FC] shadow-xs" : "w-5 h-2 bg-white shadow-xs"
+                          : "w-2 h-2 bg-white/40 hover:bg-white/80 active:scale-125"
+                      }`}
+                      title={`عرض الصورة ${idx + 1} من ${imageUrls.length}`}
+                    />
+                  ))}
                 </div>
               )}
             </div>
-
-            {/* Caption Row Under Image */}
-            <div className="flex items-center justify-between gap-2 text-xs px-0.5">
-              <span className={`truncate ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-                صورة {currentImgIndex + 1} من {imageUrls.length}
-              </span>
-              {activeQuery && (
-                <button
-                  type="button"
-                  onClick={() => onSpeak(activeQuery, msg?.targetLanguage)}
-                  dir="ltr"
-                  className={`font-medium truncate max-w-[65%] cursor-pointer hover:underline ${
-                    isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"
-                  }`}
-                  title="انقر للاستماع"
-                >
-                  {activeQuery}
-                </button>
-              )}
-            </div>
           </div>
-        ) : null}
+        )}
       </div>
 
-      {/* Fullscreen Lightbox Modal */}
+
+
       {showFullScreenImage && (
         <div
-          className="fixed inset-0 z-[1000] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 select-none"
+          className="fixed inset-0 z-50 bg-[#0A0910]/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fade-in select-none touch-pan-y"
           onClick={() => setShowFullScreenImage(null)}
         >
-          <div
-            className="relative max-w-4xl w-full max-h-[calc(var(--app-vh)*92)] overflow-hidden rounded-3xl shadow-2xl border border-white/15 flex flex-col items-center bg-[#0d1014]"
+          <div 
+            className="relative max-w-4xl w-full max-h-[calc(var(--app-vh)*92)] overflow-hidden rounded-3xl shadow-2xl border border-indigo-300/20 flex flex-col items-center bg-[#111019] cursor-pointer"
             onClick={(e) => e.stopPropagation()}
+            onTouchStart={handleFsTouchStart}
+            onTouchMove={handleFsTouchMove}
+            onTouchEnd={handleFsTouchEnd}
+            onMouseDown={handleFsMouseDown}
+            onMouseMove={handleFsMouseMove}
+            onMouseUp={handleFsMouseUp}
+            onMouseLeave={() => { isFsDragging.current = false; fsMouseStartX.current = null; }}
           >
-            <div className="relative w-full h-[calc(var(--app-vh)*78)] flex items-center justify-center overflow-hidden">
-              <img
-                src={activeUrl || showFullScreenImage}
-                alt={activeQuery || "عرض الصورة بالكامل"}
-                referrerPolicy="no-referrer"
-                onError={() => {
-                  const target = activeUrl || showFullScreenImage;
-                  if (target) reportBrokenUrl(target, activeEntry?.origIdx ?? currentImgIndex);
-                }}
-                onLoad={(e) => {
-                  if (e.currentTarget.naturalWidth === 0) {
-                    const target = activeUrl || showFullScreenImage;
-                    if (target) reportBrokenUrl(target, activeEntry?.origIdx ?? currentImgIndex);
-                  }
-                }}
-                className="max-w-full max-h-[calc(var(--app-vh)*78)] object-contain p-3"
-              />
+            <div className="relative w-full h-[calc(var(--app-vh)*80)] flex items-center justify-center overflow-hidden">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.img 
+                  key={currentImgIndex}
+                  src={imageUrls[currentImgIndex] || showFullScreenImage} 
+                  alt="عرض الصورة بالكامل" 
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
+                  transition={{ duration: 0.28, ease: "easeOut" }}
+                  className="max-w-full max-h-[calc(var(--app-vh)*80)] object-contain pointer-events-none select-none p-2 absolute" 
+                />
+              </AnimatePresence>
             </div>
-
-            {imageUrls.length > 1 && (
-              <div
-                dir="ltr"
-                className="mb-3 flex items-center gap-3 px-4 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-xs font-medium tabular-nums"
-              >
-                <button type="button" onClick={handlePrevImg} className="p-1 hover:bg-white/15 rounded-full cursor-pointer">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span>{currentImgIndex + 1} / {imageUrls.length}</span>
-                <button type="button" onClick={handleNextImg} className="p-1 hover:bg-white/15 rounded-full cursor-pointer">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+            {imageQueries[currentImgIndex] && (
+              <div className="w-full bg-[#15131F] p-3 text-center border-t border-indigo-300/15" dir="ltr">
+                <span className="font-mono text-xs sm:text-sm text-[#A5B4FC] font-bold">
+                  🔍 {imageQueries[currentImgIndex]}
+                </span>
               </div>
             )}
 
-            {activeQuery && (
-              <div className="w-full bg-black/60 p-3 text-center border-t border-white/10" dir="ltr">
-                <span className="text-xs sm:text-sm text-[#67C6EE] font-medium">{activeQuery}</span>
+            {/* Modern Dot Pagination Bar in full screen view */}
+            {imageUrls.length > 1 && (
+              <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex items-center justify-center gap-2 px-3.5 py-2 rounded-full bg-black/75 backdrop-blur-md border border-indigo-300/20 shadow-xl z-20">
+                {imageUrls.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCurrentImgIndex(idx);
+                    }}
+                    className={`transition-all duration-300 rounded-full cursor-pointer focus:outline-none ${
+                      idx === currentImgIndex
+                        ? "w-6 h-2.5 bg-[#A5B4FC] shadow-md ring-2 ring-[#A5B4FC]/40"
+                        : "w-2.5 h-2.5 bg-white/40 hover:bg-white/80 active:scale-125"
+                    }`}
+                    title={`عرض الصورة ${idx + 1} من ${imageUrls.length}`}
+                  />
+                ))}
               </div>
             )}
 
             <div className="absolute top-3 left-3 flex items-center gap-2 z-20">
               <button
                 type="button"
-                onClick={() => onSpeak(reply.replyText, msg?.targetLanguage)}
-                className="h-9 px-3 rounded-full bg-black/75 hover:bg-black text-white flex items-center gap-1.5 cursor-pointer border border-white/15 text-xs font-medium"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSpeak(showArabicTranslation ? reply.replyTextArabic || reply.replyText : reply.replyText, msg.targetLanguage);
+                }}
+                className="h-9 px-3 rounded-full bg-[#191724]/90 hover:bg-[#222030] text-white flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-indigo-300/25 shadow-lg active:scale-95 text-xs font-bold"
+                title="استماع لنطق رد الشخصية المتعلق بالصور"
               >
-                <Volume2 className="w-4 h-4 text-[#67C6EE]" />
+                <Volume2 className="w-4 h-4 text-[#A5B4FC] shrink-0" />
                 <span>استماع</span>
               </button>
+
               <button
                 type="button"
                 onClick={() => setShowFullScreenImage(null)}
-                className="w-9 h-9 rounded-full bg-black/75 hover:bg-black text-white flex items-center justify-center cursor-pointer border border-white/15"
+                className="w-9 h-9 rounded-full bg-[#191724]/90 hover:bg-[#222030] text-white flex items-center justify-center transition-all cursor-pointer border border-indigo-300/25 shadow-lg active:scale-90"
                 title="إغلاق"
               >
-                <X className="w-4 h-4" />
+                ✕
               </button>
             </div>
           </div>
@@ -815,21 +776,23 @@ const SPECIAL_CHARS: Record<string, string[]> = {
   Arabic: ["Ä", "ä", "Ö", "ö", "Ü", "ü", "ß"]
 };
 
-// Interactive span for single-quoted text ("word") with long-press (mobile) and right-click (desktop) bubble popup
+// Interactive span for single-quoted text ("word") matching Assistant Window (ReviewChatModal) standard
 const QuotedTextInteractiveSpan: React.FC<{
   quotedText: string;
+  isDark?: boolean;
   onSpeak?: (text: string) => void;
   onCopy?: (text: string) => void;
   onCreateCard?: (text: string) => Promise<void> | void;
   onOpenChat?: (text: string) => void;
-  isDark?: boolean;
-  darkTheme?: DarkThemePalette;
-}> = ({ quotedText, onSpeak, onCopy, onCreateCard, onOpenChat, isDark = false, darkTheme }) => {
+}> = ({ quotedText, isDark = false, onSpeak, onCopy, onCreateCard, onOpenChat }) => {
+  const dt = VELVET_GOLD_DARK_THEME;
   const [showTooltip, setShowTooltip] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isCreatingCard, setIsCreatingCard] = useState(false);
   const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isLongPressRef = useRef(false);
+
+  const cleanText = quotedText.trim();
 
   const handleTouchStart = () => {
     isLongPressRef.current = false;
@@ -837,7 +800,7 @@ const QuotedTextInteractiveSpan: React.FC<{
     longPressTimerRef.current = setTimeout(() => {
       isLongPressRef.current = true;
       setShowTooltip(true);
-    }, 400);
+    }, 380);
   };
 
   const handleTouchEnd = () => {
@@ -850,16 +813,16 @@ const QuotedTextInteractiveSpan: React.FC<{
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setShowTooltip(true);
+    setShowTooltip((prev) => !prev);
   };
 
   const handleCopyAction = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (onCopy) {
-      onCopy(quotedText);
+      onCopy(cleanText);
     } else {
-      navigator.clipboard.writeText(quotedText);
+      navigator.clipboard.writeText(cleanText);
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -869,12 +832,12 @@ const QuotedTextInteractiveSpan: React.FC<{
     e.preventDefault();
     e.stopPropagation();
     if (onSpeak) {
-      onSpeak(quotedText);
+      onSpeak(cleanText);
     } else {
       try {
         if (typeof window !== "undefined" && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(quotedText);
+          const u = new SpeechSynthesisUtterance(cleanText);
           window.speechSynthesis.speak(u);
         }
       } catch (err) {
@@ -889,7 +852,7 @@ const QuotedTextInteractiveSpan: React.FC<{
     if (!onCreateCard || isCreatingCard) return;
     setIsCreatingCard(true);
     try {
-      await onCreateCard(quotedText);
+      await onCreateCard(cleanText);
       setShowTooltip(false);
     } catch (err) {
       console.error("Card creation error:", err);
@@ -899,7 +862,7 @@ const QuotedTextInteractiveSpan: React.FC<{
   };
 
   return (
-    <span className="relative inline">
+    <span className="relative inline mx-0.5">
       <bdi
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
@@ -915,7 +878,6 @@ const QuotedTextInteractiveSpan: React.FC<{
             isLongPressRef.current = false;
             return;
           }
-          // Single tap/click opens options smoothly if user didn't drag to select text
           const sel = window.getSelection?.()?.toString();
           if (!sel) {
             e.preventDefault();
@@ -923,27 +885,26 @@ const QuotedTextInteractiveSpan: React.FC<{
             setShowTooltip((prev) => !prev);
           }
         }}
-        className={`font-medium cursor-pointer transition-colors duration-150 rounded px-0.5 underline underline-offset-4 ${
-          showTooltip
-            ? isDark
-              ? `${darkTheme?.quoteWord.quoteActiveClass || "text-[#67C6EE] bg-[#67C6EE]/15 decoration-[#67C6EE]"} font-semibold`
-              : "text-[#004ac6] bg-blue-50 decoration-[#004ac6] font-semibold"
-            : isDark
-              ? `${darkTheme?.quoteWord.quoteTextClass || "text-white decoration-[#67C6EE]/70 hover:text-[#67C6EE]"}`
-              : "text-slate-900 decoration-[#004ac6]/55 hover:text-[#004ac6] hover:bg-blue-50/70"
+        className={`transition-colors duration-150 cursor-pointer select-text font-semibold ${
+          isDark
+            ? showTooltip
+              ? `${dt.quoteWord.quoteActiveClass} underline decoration-current underline-offset-4`
+              : `${dt.quoteWord.quoteTextClass} underline decoration-white/25 hover:decoration-current underline-offset-4`
+            : showTooltip
+              ? "text-[#004ac6] underline decoration-[#004ac6] underline-offset-4"
+              : "text-slate-950 hover:text-[#004ac6] underline decoration-slate-300 hover:decoration-[#004ac6]/50 underline-offset-4"
         }`}
-        title="انقر أو اضغط مطولاً للاستماع والنسخ وإضافة بطاقة"
+        title="انقر لإظهار خيارات: استماع، نسخ، أو إضافة كبطاقة"
         dir="auto"
       >
-        "{quotedText}"
+        "{cleanText}"
       </bdi>
 
-      {/* Floating Bubble Tooltip / Popover directly above the quoted text */}
+      {/* Floating Action Bubble */}
       {showTooltip && (
         <>
-          {/* Transparent Backdrop to close on click outside */}
           <div
-            className="fixed inset-0 z-50 bg-slate-900/10"
+            className="fixed inset-0 z-[999999] bg-black/20"
             onClick={(e) => {
               e.stopPropagation();
               setShowTooltip(false);
@@ -952,55 +913,60 @@ const QuotedTextInteractiveSpan: React.FC<{
 
           <div
             dir="rtl"
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 bg-white text-slate-800 p-1.5 rounded-2xl shadow-xl border border-slate-200 flex items-center flex-wrap justify-center gap-1.5 max-w-[calc(100vw-2rem)] animate-scale-up whitespace-nowrap text-xs font-sans select-none"
+            className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-[1000000] p-1.5 rounded-xl shadow-xl border flex items-center gap-1 whitespace-nowrap text-xs font-sans select-none ${
+              isDark
+                ? `${dt.surface.cardBg} text-slate-100 ${dt.surface.cardBorder}`
+                : "bg-white text-slate-900 border-slate-200"
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Listen / Speak Button */}
             <button
               type="button"
               onClick={handleSpeakAction}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-colors active:scale-95 cursor-pointer ${
+                isDark
+                  ? dt.buttonAccent.primaryBtnClass
+                  : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+              }`}
+              title="استماع للنطق الصوتي"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>استماع</span>
             </button>
 
-            {/* Copy Button */}
             <button
               type="button"
               onClick={handleCopyAction}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer border ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition-colors active:scale-95 cursor-pointer border ${
                 copied
                   ? "bg-emerald-600 text-white border-emerald-600"
-                  : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                  : isDark
+                    ? "bg-[#1E1B2E] hover:bg-[#27233B] text-slate-200 border-indigo-300/20"
+                    : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
               }`}
+              title="نسخ النص"
             >
-              {copied ? (
-                <Check className="w-3.5 h-3.5 text-white stroke-[2.5]" />
-              ) : (
-                <Copy className="w-3.5 h-3.5 text-slate-500" />
-              )}
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? "تم النسخ" : "نسخ"}</span>
             </button>
 
-            {/* Make Flashcard Button */}
             {onCreateCard && (
               <button
                 type="button"
                 onClick={handleCreateCardAction}
                 disabled={isCreatingCard}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-amber-50 text-slate-800 hover:text-amber-800 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer border border-slate-200 hover:border-amber-300 disabled:opacity-50"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition-colors active:scale-95 cursor-pointer border disabled:opacity-50 ${
+                  isDark
+                    ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#FCD34D] border-indigo-300/20"
+                    : "bg-slate-50 hover:bg-amber-50 text-slate-800 hover:text-amber-800 border-slate-200"
+                }`}
+                title="حفظ كبطاقة"
               >
-                {isCreatingCard ? (
-                  <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin" />
-                ) : (
-                  <Layers className="w-3.5 h-3.5 text-amber-600" />
-                )}
+                {isCreatingCard ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Layers className="w-3.5 h-3.5" />}
                 <span>بطاقة</span>
               </button>
             )}
 
-            {/* Chat & AI Ask Button */}
             {onOpenChat && (
               <button
                 type="button"
@@ -1008,11 +974,15 @@ const QuotedTextInteractiveSpan: React.FC<{
                   e.preventDefault();
                   e.stopPropagation();
                   setShowTooltip(false);
-                  onOpenChat(quotedText);
+                  onOpenChat(cleanText);
                 }}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition-colors active:scale-95 cursor-pointer border ${
+                  isDark
+                    ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#A5B4FC] border-indigo-300/20"
+                    : "bg-slate-900 hover:bg-slate-800 text-white border-slate-900"
+                }`}
               >
-                <MessageSquare className="w-3.5 h-3.5 text-blue-300" />
+                <MessageSquare className="w-3.5 h-3.5" />
                 <span>شات للجملة</span>
               </button>
             )}
@@ -1023,17 +993,18 @@ const QuotedTextInteractiveSpan: React.FC<{
   );
 };
 
-// Helper to parse inline bold and quoted text cleanly without box cards
+// Helper to parse inline formatting recursively matching ReviewChatModal
 const parseInlineContent = (
   lineText: string,
+  isDark = false,
   onSpeak?: (text: string) => void,
   onCopy?: (text: string) => void,
   onCreateCard?: (text: string) => Promise<void> | void,
-  onOpenChat?: (text: string) => void,
-  isDark: boolean = false,
-  darkTheme?: DarkThemePalette
+  onOpenChat?: (text: string) => void
 ): React.ReactNode => {
-  const regex = /(""(.*?)""|"([^"\n]+)"|«([^»]+)»|„([^“]+)“|“([^”]+)”|`([^`]+)`|\*\*(.*?)\*\*)/g;
+  if (!lineText) return null;
+  const dt = VELVET_GOLD_DARK_THEME;
+  const regex = /(""(.*?)""|"([^"\n]+)"|«([^»]+)»|„([^“]+)“|“([^”]+)”|\*\*(.*?)\*\*|`([^`]+)`|\*([^*\n]+)\*)/g;
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -1044,60 +1015,62 @@ const parseInlineContent = (
     }
 
     const fullMatch = match[0];
-    const innerContent =
-      match[2] ??
-      match[3] ??
-      match[4] ??
-      match[5] ??
-      match[6] ??
-      match[7] ??
-      match[8];
+    const isDoubleDoubleQuote = fullMatch.startsWith('""') && fullMatch.endsWith('""');
+    const isBold = fullMatch.startsWith("**") && fullMatch.endsWith("**");
+    const isCode = fullMatch.startsWith("`") && fullMatch.endsWith("`");
+    const isItalic = !isBold && fullMatch.startsWith("*") && fullMatch.endsWith("*");
 
-    if (fullMatch.startsWith('""') && fullMatch.endsWith('""')) {
+    if (isDoubleDoubleQuote) {
+      const inner = match[2] || "";
       parts.push(
-        <span
-          key={match.index}
-          className={`font-medium ${isDark ? (darkTheme?.quoteWord.doubleQuoteClass || "text-slate-200") : "text-slate-900"}`}
-          dir="ltr"
-        >
-          {innerContent}
+        <span key={match.index} className={`font-medium ${isDark ? dt.quoteWord.doubleQuoteClass : "text-slate-900"}`} dir="ltr">
+          {inner}
         </span>
       );
-    } else if (fullMatch.startsWith("**") && fullMatch.endsWith("**")) {
+    } else if (isBold) {
+      const inner = match[7] || "";
       parts.push(
-        <strong key={match.index} className={`font-bold ${isDark ? (darkTheme?.headingBold.h2AndBoldClass || "text-white") : "text-slate-900"}`}>
-          {innerContent}
+        <strong key={match.index} className={`font-semibold ${isDark ? dt.headingBold.h2AndBoldClass : "text-slate-950"}`}>
+          {parseInlineContent(inner, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
         </strong>
       );
-    } else if (fullMatch.startsWith("`") && fullMatch.endsWith("`")) {
+    } else if (isCode) {
+      const inner = match[8] || "";
       parts.push(
         <code
           key={match.index}
-          className={`px-1.5 py-0.5 rounded-md font-mono text-xs sm:text-sm border ${
-            isDark
-              ? `bg-white/[0.06] border-white/[0.1] ${darkTheme?.subAccent.codeClass || "text-blue-300"}`
-              : "bg-slate-100 text-slate-800 border-slate-200"
+          className={`font-mono text-[13px] font-semibold mx-1 ${
+            isDark ? dt.subAccent.codeClass : "text-[#0f2957]"
           }`}
           dir="ltr"
         >
-          {innerContent}
+          {parseInlineContent(inner, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
         </code>
       );
-    } else if (innerContent && innerContent.trim().length > 0) {
+    } else if (isItalic) {
+      const inner = match[9] || "";
       parts.push(
-        <QuotedTextInteractiveSpan
-          key={match.index}
-          quotedText={innerContent.trim()}
-          onSpeak={onSpeak}
-          onCopy={onCopy}
-          onCreateCard={onCreateCard}
-          onOpenChat={onOpenChat}
-          isDark={isDark}
-          darkTheme={darkTheme}
-        />
+        <em key={match.index} className={`italic ${isDark ? dt.bodyText.secondaryClass : "text-slate-600"}`}>
+          {parseInlineContent(inner, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
+        </em>
       );
     } else {
-      parts.push(fullMatch);
+      const quotedInner = match[3] ?? match[4] ?? match[5] ?? match[6] ?? "";
+      if (quotedInner && quotedInner.trim().length > 0) {
+        parts.push(
+          <QuotedTextInteractiveSpan
+            key={match.index}
+            quotedText={quotedInner.trim()}
+            isDark={isDark}
+            onSpeak={onSpeak}
+            onCopy={onCopy}
+            onCreateCard={onCreateCard}
+            onOpenChat={onOpenChat}
+          />
+        );
+      } else {
+        parts.push(fullMatch);
+      }
     }
 
     lastIndex = regex.lastIndex;
@@ -1231,18 +1204,18 @@ const parseCorrectorMarkdownBlocks = (lines: string[]): CorrectorParsedBlock[] =
   return blocks;
 };
 
-// FormattedText component to parse double quotes, list items, headers, dividers, tables, and bold text
+// FormattedText component matching ReviewChatModal Markdown, Table, List, and Heading standards
 const FormattedText: React.FC<{
   text: string;
+  isDark?: boolean;
   className?: string;
   onSpeak?: (text: string) => void;
   onCopy?: (text: string) => void;
   onCreateCard?: (text: string) => Promise<void> | void;
   onOpenChat?: (text: string) => void;
-  isDark?: boolean;
-  darkTheme?: DarkThemePalette;
-}> = ({ text, className = "", onSpeak, onCopy, onCreateCard, onOpenChat, isDark = false, darkTheme }) => {
+}> = ({ text, isDark = false, className = "", onSpeak, onCopy, onCreateCard, onOpenChat }) => {
   if (!text) return null;
+  const dt = VELVET_GOLD_DARK_THEME;
 
   // Normalize HTML <br> tags into standard line breaks (\n)
   const cleanedText = text
@@ -1255,27 +1228,28 @@ const FormattedText: React.FC<{
   return (
     <div
       dir="auto"
-      className={`space-y-2 font-normal leading-[1.75] text-start ${
-        isDark ? (darkTheme?.bodyText.bodyClass || "text-slate-200") : "text-slate-800"
+      className={`space-y-3 text-[14px] sm:text-[15px] leading-[1.9] font-normal text-start select-text ${
+        isDark ? dt.bodyText.bodyClass : "text-slate-800"
       } ${className}`}
     >
       {blocks.map((block, bIdx) => {
+        // Render Markdown Table with touch-auto so vertical scrolling works smoothly over tables
         if (block.type === "table") {
           return (
             <div
               key={bIdx}
-              className={`w-full my-3 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-pan-x ${
+              className={`w-full my-2.5 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-auto ${
                 isDark
-                  ? (darkTheme?.tableImage.tableBoxClass || "bg-[#15181D] border-white/[0.08]")
-                  : "border-slate-200 bg-white table-scrollbar-light"
+                  ? `${dt.tableImage.tableBoxClass} table-scrollbar-thin`
+                  : "border-[#dce8fb] bg-white table-scrollbar-light"
               }`}
             >
-              <table className="w-max min-w-full text-xs sm:text-sm text-start border-collapse">
+              <table className="w-max min-w-full text-[12px] sm:text-[13px] text-start border-collapse tabular-nums">
                 <thead
                   className={`border-b font-semibold ${
                     isDark
-                      ? (darkTheme?.tableImage.tableHeadClass || "bg-white/[0.04] text-slate-200 border-white/[0.08]")
-                      : "bg-slate-50 text-slate-900 border-slate-200"
+                      ? dt.tableImage.tableHeadClass
+                      : "bg-gradient-to-l from-[#f2f7ff] to-[#f7faff] text-[#143063] border-[#dce8fb]"
                   }`}
                 >
                   <tr>
@@ -1285,8 +1259,8 @@ const FormattedText: React.FC<{
                         <th
                           key={hIdx}
                           dir="auto"
-                          className={`px-3.5 py-2.5 whitespace-nowrap border-l last:border-l-0 ${
-                            isDark ? (darkTheme?.tableImage.tableHeadCellBorderClass || "border-white/[0.08]") : "border-slate-200"
+                          className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
+                            isDark ? dt.tableImage.tableHeadCellBorderClass : "border-[#dce8fb]"
                           } ${
                             align === "center"
                               ? "text-center"
@@ -1297,20 +1271,24 @@ const FormattedText: React.FC<{
                               : "text-start"
                           }`}
                         >
-                          {parseInlineContent(h, onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}
+                          {parseInlineContent(h, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
                         </th>
                       );
                     })}
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isDark ? (darkTheme?.tableImage.tableDividerClass || "divide-white/[0.06]") : "divide-slate-100"}`}>
+                <tbody className={`divide-y ${isDark ? dt.tableImage.tableDividerClass : "divide-[#edf2fb]"}`}>
                   {block.rows.map((row, rIdx) => (
                     <tr
                       key={rIdx}
                       className={
                         isDark
-                          ? (rIdx % 2 === 1 ? (darkTheme?.tableImage.tableRowAltClass || "bg-white/[0.02]") : "bg-transparent")
-                          : (rIdx % 2 === 1 ? "bg-slate-50/40 hover:bg-blue-50/40 transition-colors" : "bg-white hover:bg-blue-50/40 transition-colors")
+                          ? rIdx % 2 === 1
+                            ? `${dt.tableImage.tableRowAltClass} transition-colors`
+                            : "hover:bg-white/[0.03] transition-colors"
+                          : rIdx % 2 === 1
+                          ? "bg-[#f8fbff]/80 hover:bg-[#eef4ff]/75 transition-colors"
+                          : "hover:bg-[#f4f8ff] transition-colors"
                       }
                     >
                       {row.map((cell, cIdx) => {
@@ -1319,10 +1297,8 @@ const FormattedText: React.FC<{
                           <td
                             key={cIdx}
                             dir="auto"
-                            className={`px-3.5 py-2.5 whitespace-nowrap border-l last:border-l-0 ${
-                              isDark
-                                ? (darkTheme?.tableImage.tableCellClass || "text-slate-300 border-white/[0.06]")
-                                : "text-slate-700 border-slate-100"
+                            className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
+                              isDark ? dt.tableImage.tableCellClass : "text-slate-700 border-[#edf2fb]"
                             } ${
                               align === "center"
                                 ? "text-center"
@@ -1333,7 +1309,7 @@ const FormattedText: React.FC<{
                                 : "text-start"
                             }`}
                           >
-                            {parseInlineContent(cell, onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}
+                            {parseInlineContent(cell, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
                           </td>
                         );
                       })}
@@ -1349,68 +1325,137 @@ const FormattedText: React.FC<{
         const trimmed = line.trim();
 
         // 1. Horizontal Rule
-        if (trimmed === "---" || trimmed === "***" || trimmed === "___" || trimmed === "–--") {
-          return <hr key={bIdx} className={`my-3 border-t ${isDark ? (darkTheme?.surface.subtleBorder || "border-white/[0.08]") : "border-slate-200"}`} />;
+        if (trimmed === "---" || trimmed === "***" || trimmed === "___" || trimmed === "–--" || trimmed === "- - -") {
+          return <hr key={bIdx} className={`my-2.5 border-t ${isDark ? dt.surface.subtleBorder : "border-[#e3edfc]"}`} />;
         }
 
-        // 2. Bullet lists
-        const bulletMatch = trimmed.match(/^([-*•])\s+(.+)$/);
-        if (bulletMatch) {
-          return (
-            <div key={bIdx} dir="auto" className="flex items-start gap-2.5 my-1 pr-2 pl-1 text-start">
-              <span className={`font-bold shrink-0 mt-0.5 ${isDark ? (darkTheme?.subAccent.bulletClass || "text-blue-400") : "text-[#004ac6]"}`}>•</span>
-              <div className="flex-1">{parseInlineContent(bulletMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}</div>
-            </div>
-          );
-        }
-
-        // 3. Numbered lists
-        const numMatch = trimmed.match(/^(\d+[\.\)])\s+(.+)$/);
-        if (numMatch) {
-          return (
-            <div key={bIdx} dir="auto" className="flex items-start gap-2.5 my-1 pr-2 pl-1 text-start">
-              <span
-                className={`font-semibold shrink-0 text-xs mt-1 px-1.5 py-0.5 rounded-md border tabular-nums ${
-                  isDark
-                    ? `bg-white/[0.05] border-white/[0.1] ${darkTheme?.subAccent.codeClass || "text-blue-300"}`
-                    : "text-[#004ac6] bg-[#eef4ff] border-[#cfe0ff]"
+        // 2. Headings (#, ##, ###)
+        const headingMatch = line.match(/^(\s*)(#{1,6})\s+(.+)$/);
+        if (headingMatch) {
+          const level = headingMatch[2].length;
+          const title = headingMatch[3];
+          if (level === 1) {
+            return (
+              <h1
+                key={bIdx}
+                dir="auto"
+                className={`font-bold text-[15.5px] sm:text-[16px] mt-4 mb-2 pb-1.5 border-b text-start ${
+                  isDark ? `${dt.headingBold.h1Class} ${dt.surface.subtleBorder}` : "text-slate-950 border-[#dbe7fb]"
                 }`}
               >
-                {numMatch[1]}
-              </span>
-              <div className="flex-1">{parseInlineContent(numMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}</div>
-            </div>
+                {parseInlineContent(title, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
+              </h1>
+            );
+          }
+          if (level === 2) {
+            return (
+              <h2
+                key={bIdx}
+                dir="auto"
+                className={`font-bold text-[14.5px] sm:text-[15px] mt-3.5 mb-1.5 text-start ${
+                  isDark ? dt.headingBold.h2AndBoldClass : "text-[#0f2957]"
+                }`}
+              >
+                {parseInlineContent(title, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
+              </h2>
+            );
+          }
+          return (
+            <h3
+              key={bIdx}
+              dir="auto"
+              className={`font-semibold text-[14px] mt-3 mb-1 text-start ${
+                isDark ? dt.subAccent.h3Class : "text-[#004ac6]"
+              }`}
+            >
+              {parseInlineContent(title, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
+            </h3>
           );
         }
 
-        // 4. Heading lines
-        const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
-        if (headingMatch) {
-          const isH3 = headingMatch[1].length === 3;
+        // 3. Bullet lists with indentation support
+        const bulletMatch = line.match(/^(\s*)([-*•])\s+(.+)$/);
+        if (bulletMatch) {
+          const indent = bulletMatch[1].length;
+          const isSub = indent >= 2;
           return (
             <div
               key={bIdx}
               dir="auto"
-              className={`font-bold mt-3 mb-1 text-start ${
-                isH3
-                  ? `text-sm sm:text-base ${isDark ? (darkTheme?.subAccent.h3Class || "text-blue-300") : "text-[#004ac6]"}`
-                  : `text-base sm:text-lg ${isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"}`
+              className={`flex items-start gap-2.5 my-1.5 text-start ${
+                isSub
+                  ? `ms-5 sm:ms-6 ${isDark ? dt.bodyText.secondaryClass : "text-slate-600"}`
+                  : isDark
+                  ? dt.bodyText.bodyClass
+                  : "text-slate-800"
               }`}
             >
-              {parseInlineContent(headingMatch[2], onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}
+              <span
+                className={`shrink-0 mt-1 font-semibold text-xs ${
+                  isSub
+                    ? isDark
+                      ? dt.surface.dimText
+                      : "text-slate-400"
+                    : isDark
+                    ? dt.subAccent.bulletClass
+                    : "text-[#004ac6]/75"
+                }`}
+              >
+                {isSub ? "◦" : "•"}
+              </span>
+              <div className="flex-1 text-start leading-[1.85] text-[14px] sm:text-[15px]">
+                {parseInlineContent(bulletMatch[3], isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
+              </div>
+            </div>
+          );
+        }
+
+        // 4. Numbered lists with indentation support (clean tabular numerals, no pills)
+        const numMatch = line.match(/^(\s*)(\d+[\.\)])\s+(.+)$/);
+        if (numMatch) {
+          const indent = numMatch[1].length;
+          const isSub = indent >= 2;
+          return (
+            <div
+              key={bIdx}
+              dir="auto"
+              className={`flex items-start gap-2.5 my-1.5 text-start ${
+                isSub
+                  ? `ms-5 sm:ms-6 ${isDark ? dt.bodyText.secondaryClass : "text-slate-600"}`
+                  : isDark
+                  ? dt.bodyText.bodyClass
+                  : "text-slate-800"
+              }`}
+            >
+              <span
+                className={`font-semibold shrink-0 text-[12.5px] mt-1 tabular-nums ${
+                  isDark ? dt.subAccent.bulletClass : "text-[#004ac6]/75"
+                }`}
+              >
+                {numMatch[2]}
+              </span>
+              <div className="flex-1 text-start leading-[1.85] text-[14px] sm:text-[15px]">
+                {parseInlineContent(numMatch[3], isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
+              </div>
             </div>
           );
         }
 
         // 5. Empty line
         if (trimmed === "") {
-          return <div key={bIdx} className="h-1" />;
+          return <div key={bIdx} className="h-2" />;
         }
 
         // 6. Regular text line
         return (
-          <div key={bIdx} dir="auto" className="min-h-[1.2em] text-start">
-            {parseInlineContent(line, onSpeak, onCopy, onCreateCard, onOpenChat, isDark, darkTheme)}
+          <div
+            key={bIdx}
+            dir="auto"
+            className={`min-h-[1.35em] text-start leading-[1.9] text-[14px] sm:text-[15px] ${
+              isDark ? dt.bodyText.bodyClass : "text-slate-800"
+            }`}
+          >
+            {parseInlineContent(line, isDark, onSpeak, onCopy, onCreateCard, onOpenChat)}
           </div>
         );
       })}
@@ -1511,7 +1556,8 @@ const resolveSpeakerInfo = (speakerName?: string, personas?: ExercisePersona[]) 
 const ExerciseChecklistWidget: React.FC<{
   session: CorrectorSession;
   onToggleStep: (stepId: string) => void;
-}> = ({ session, onToggleStep }) => {
+  isDark?: boolean;
+}> = ({ session, onToggleStep, isDark = true }) => {
   const [isExpanded, setIsExpanded] = useState(true);
   const activeStepRef = useRef<HTMLDivElement | null>(null);
 
@@ -1536,28 +1582,48 @@ const ExerciseChecklistWidget: React.FC<{
   }, [isExpanded, activeStepId]);
 
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3 font-sans text-right text-slate-900 my-2 animate-fade-in">
+    <div className={`rounded-2xl p-3.5 space-y-3 font-sans text-right my-2 animate-fade-in border ${
+      isDark
+        ? "bg-[#191724] border-indigo-300/15 text-[#F3F4F6]"
+        : "bg-[#f8fbff] border-[#dbe7fb] text-slate-900"
+    }`}>
       {/* Clean Minimalist Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+          <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
+            isDark
+              ? "bg-[#1E1B2E] border-indigo-300/20 text-[#A5B4FC]"
+              : "bg-blue-50 border-blue-200 text-blue-700"
+          }`}>
             <CheckSquare className="w-4 h-4" />
           </div>
-          <h4 className="font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-1.5">
+          <h4 className={`font-bold text-xs sm:text-sm flex items-center gap-1.5 ${
+            isDark ? "text-white" : "text-slate-900"
+          }`}>
             <span>خطوات التمرين</span>
-            <span className="text-xs font-medium text-slate-500 tabular-nums">({completedCount}/{totalCount})</span>
+            <span className={`text-xs font-medium tabular-nums ${
+              isDark ? "text-[#A4A1B8]" : "text-slate-500"
+            }`}>({completedCount}/{totalCount})</span>
           </h4>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md tabular-nums">
+          <div className={`text-xs font-semibold border px-2 py-0.5 rounded-md tabular-nums ${
+            isDark
+              ? "text-emerald-300 bg-emerald-500/15 border-emerald-400/25"
+              : "text-emerald-700 bg-emerald-50 border-emerald-200"
+          }`}>
             {progressPercent}%
           </div>
 
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 hover:bg-slate-200/70 text-slate-500 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
+            className={`p-1 rounded-lg transition-colors cursor-pointer ${
+              isDark
+                ? "hover:bg-[#222030] text-[#A4A1B8] hover:text-white"
+                : "hover:bg-slate-200/70 text-slate-500 hover:text-slate-800"
+            }`}
             title={isExpanded ? "طي اللائحة" : "توسيع اللائحة"}
           >
             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1566,24 +1632,32 @@ const ExerciseChecklistWidget: React.FC<{
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+      <div className={`w-full h-1.5 rounded-full overflow-hidden ${
+        isDark ? "bg-[#2C2840]" : "bg-slate-200"
+      }`}>
         <div
-          className="h-full bg-emerald-600 transition-all duration-500 rounded-full"
+          className={`h-full transition-all duration-500 rounded-full ${
+            isDark ? "bg-[#A5B4FC]" : "bg-emerald-600"
+          }`}
           style={{ width: `${progressPercent}%` }}
         />
       </div>
 
       {/* All Completed Celebration Banner */}
       {isAllCompleted && (
-        <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 text-xs font-semibold animate-fade-in">
-          <Award className="w-4 h-4 text-emerald-600 shrink-0" />
+        <div className={`p-2.5 border rounded-xl flex items-center gap-2 text-xs font-semibold animate-fade-in ${
+          isDark
+            ? "bg-emerald-500/15 border-emerald-400/25 text-emerald-300"
+            : "bg-emerald-50 border-emerald-200 text-emerald-800"
+        }`}>
+          <Award className={`w-4 h-4 shrink-0 ${isDark ? "text-emerald-300" : "text-emerald-600"}`} />
           <span>تم إنجاز كافة خطوات التمرين بنجاح</span>
         </div>
       )}
 
       {/* Checklist Items list */}
       {isExpanded && (
-        <div className="space-y-2 pt-2 border-t border-slate-200">
+        <div className={`space-y-2 pt-2 border-t ${isDark ? "border-indigo-300/15" : "border-slate-200"}`}>
           {checklist.map((item, idx) => {
             const isDone = item.isCompleted;
             const isActive = item.id === activeStepId;
@@ -1595,23 +1669,33 @@ const ExerciseChecklistWidget: React.FC<{
                 ref={isActive ? activeStepRef : null}
                 onClick={() => onToggleStep(item.id)}
                 className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 text-xs sm:text-sm relative ${
-                  isDone
-                    ? "bg-slate-100/70 border-slate-200 text-slate-400"
-                    : isActive
-                    ? "bg-white border-blue-500 ring-1 ring-blue-500/20 text-slate-900 shadow-2xs"
-                    : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                  isDark
+                    ? isDone
+                      ? "bg-[#14121F] border-indigo-300/10 text-[#736F88]"
+                      : isActive
+                      ? "bg-[#222030] border-[#A5B4FC]/60 text-white"
+                      : "bg-[#15131F] border-indigo-300/15 text-[#D1D5DB] hover:border-indigo-300/30"
+                    : isDone
+                      ? "bg-slate-100/70 border-slate-200 text-slate-400"
+                      : isActive
+                      ? "bg-white border-blue-500 ring-1 ring-blue-500/20 text-slate-900 shadow-2xs"
+                      : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
                 }`}
               >
                 {/* Checkbox Icon */}
                 <div className="shrink-0 mt-0.5">
                   {isDone ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <CheckCircle2 className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                   ) : isActive ? (
-                    <div className="w-4 h-4 rounded-md border-2 border-blue-600 bg-blue-50 flex items-center justify-center">
-                      <div className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                    <div className={`w-4 h-4 rounded-md border-2 flex items-center justify-center ${
+                      isDark ? "border-[#A5B4FC] bg-[#A5B4FC]/20" : "border-blue-600 bg-blue-50"
+                    }`}>
+                      <div className={`w-1.5 h-1.5 rounded-full ${isDark ? "bg-[#A5B4FC]" : "bg-blue-600"}`} />
                     </div>
                   ) : (
-                    <div className="w-4 h-4 rounded-md border border-slate-300 bg-white" />
+                    <div className={`w-4 h-4 rounded-md border ${
+                      isDark ? "border-indigo-300/30 bg-[#100E18]" : "border-slate-300 bg-white"
+                    }`} />
                   )}
                 </div>
 
@@ -1619,37 +1703,57 @@ const ExerciseChecklistWidget: React.FC<{
                 <div className="flex-1 space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${
-                      isDone
-                        ? "text-slate-400 line-through"
-                        : isActive
-                        ? "text-blue-700"
-                        : "text-slate-500"
+                      isDark
+                        ? isDone
+                          ? "text-[#736F88] line-through"
+                          : isActive
+                          ? "text-[#FCD34D]"
+                          : "text-[#A4A1B8]"
+                        : isDone
+                          ? "text-slate-400 line-through"
+                          : isActive
+                          ? "text-blue-700"
+                          : "text-slate-500"
                     }`}>
                       #{idx + 1}
                     </span>
 
                     {speakerInfo && (
                       <div className="inline-flex items-center gap-1.5 shrink-0">
-                        <PersonaAvatarDisplay avatar={speakerInfo.avatar} name={speakerInfo.name} sizeClass="w-4 h-4 text-[10px]" />
-                        <span className={`font-semibold text-xs ${isDone ? "text-slate-400 line-through" : "text-slate-700"}`}>
+                        <PersonaAvatarDisplay avatar={speakerInfo.avatar} name={speakerInfo.name} sizeClass="w-4 h-4 text-[10px]" isDark={isDark} />
+                        <span className={`font-semibold text-xs ${
+                          isDark
+                            ? isDone ? "text-[#736F88] line-through" : "text-[#F3F4F6]"
+                            : isDone ? "text-slate-400 line-through" : "text-slate-700"
+                        }`}>
                           {speakerInfo.name}
                         </span>
                       </div>
                     )}
 
                     {isActive && (
-                      <span className="text-[11px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md mr-auto">
+                      <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md mr-auto ${
+                        isDark
+                          ? "text-[#A5B4FC] bg-[#1E1B2E] border border-[#A5B4FC]/30"
+                          : "text-blue-700 bg-blue-50"
+                      }`}>
                         الخطوة الحالية
                       </span>
                     )}
                   </div>
 
                   <p className={`text-xs sm:text-sm leading-relaxed ${
-                    isDone
-                      ? "text-slate-400 line-through font-normal"
-                      : isActive
-                      ? "text-slate-900 font-medium"
-                      : "text-slate-700 font-normal"
+                    isDark
+                      ? isDone
+                        ? "text-[#736F88] line-through font-normal"
+                        : isActive
+                        ? "text-white font-medium"
+                        : "text-[#D1D5DB] font-normal"
+                      : isDone
+                        ? "text-slate-400 line-through font-normal"
+                        : isActive
+                        ? "text-slate-900 font-medium"
+                        : "text-slate-700 font-normal"
                   }`}>
                     {item.objective}
                   </p>
@@ -1663,13 +1767,12 @@ const ExerciseChecklistWidget: React.FC<{
   );
 };
 
-// Sticky Header Bar for Pinned Step & Exercise Context Visibility (Unified Clean Light Surface)
+// Sticky Header Bar for Pinned Step & Exercise Context Visibility (Unified Dual-Theme Surface)
 const StickyExerciseHeaderBar: React.FC<{
   session: CorrectorSession;
   onToggleStep: (stepId: string) => void;
   isDark?: boolean;
-  darkTheme?: DarkThemePalette;
-}> = ({ session, onToggleStep, isDark = false, darkTheme }) => {
+}> = ({ session, onToggleStep, isDark = true }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [isFullSentenceExpanded, setIsFullSentenceExpanded] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
@@ -1709,117 +1812,130 @@ const StickyExerciseHeaderBar: React.FC<{
 
   return (
     <>
-      <div
-        className={`border-b overflow-hidden shrink-0 text-right ${
-          isDark
-            ? `${darkTheme?.surface.shellBg || "bg-[#0F1318]"} ${darkTheme?.surface.subtleBorder || "border-white/[0.08]"} text-slate-100`
-            : "bg-slate-50/70 border-slate-200/80 text-slate-900"
-        }`}
-      >
-        {/* Sleek Quiet Exercise Bar */}
-        <div className="px-4 sm:px-6 py-2 flex items-center justify-between gap-2.5 select-none">
+      <div className={`sticky top-0 z-20 backdrop-blur-md border-b font-sans text-right animate-fade-in ${
+        isDark
+          ? "bg-[#15131F]/95 border-indigo-300/15 text-[#F3F4F6]"
+          : "bg-white/95 border-[#dbe7fb] text-slate-900"
+      }`}>
+        {/* Header Row */}
+        <div className="flex items-stretch select-none">
+          {/* Step Counter Badge */}
           <button
             type="button"
             onClick={() => {
               setIsExpanded(!isExpanded);
               setIsFullSentenceExpanded(false);
             }}
-            className={`px-2 py-0.5 rounded-lg text-xs font-mono font-semibold flex items-center gap-1 shrink-0 transition-colors cursor-pointer tabular-nums ${
+            className={`flex items-center justify-center gap-1 shrink-0 px-3.5 py-2.5 text-xs font-mono font-semibold border-l transition-colors cursor-pointer tabular-nums ${
               isDark
-                ? "text-[#67C6EE] hover:bg-white/[0.06]"
-                : "text-[#004ac6] hover:bg-[#e8f0fe]"
+                ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#FCD34D] border-indigo-300/15"
+                : "bg-blue-50/80 hover:bg-blue-100/80 text-blue-700 border-[#dbe7fb]"
             }`}
-            title="عرض خطوات التمرين"
+            title="اضغط لعرض خطوات التمرين"
           >
-            <span>{isAllDone ? totalCount : activeStepNum}/{totalCount}</span>
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+            <span>#{isAllDone ? totalCount : activeStepNum}</span>
+            <span className={isDark ? "text-[#736F88]" : "text-slate-400"}>/</span>
+            <span className={isDark ? "text-[#A4A1B8]" : "text-slate-600"}>{totalCount}</span>
+            <ChevronDown className={`w-3.5 h-3.5 mr-0.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
           </button>
 
+          {/* Sentence Text Area */}
           <div
             onClick={() => {
               setIsFullSentenceExpanded(!isFullSentenceExpanded);
               setIsExpanded(false);
             }}
-            className="min-w-0 flex-1 cursor-pointer"
+            className={`min-w-0 flex-1 cursor-pointer px-3.5 py-2.5 transition-colors flex items-center justify-between gap-2 ${
+              isDark ? "hover:bg-[#191724]" : "hover:bg-slate-50"
+            }`}
             title={isFullSentenceExpanded ? "اضغط لتقليص النص" : "اضغط لعرض كامل النص"}
           >
             {isAllDone ? (
-              <span className="text-xs sm:text-[13px] font-semibold text-emerald-500 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span className={`text-xs sm:text-sm font-semibold flex items-center gap-1.5 ${
+                isDark ? "text-emerald-300" : "text-emerald-700"
+              }`}>
+                <CheckCircle2 className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                 <span>اكتمل التمرين بنجاح</span>
               </span>
             ) : activeStep ? (
-              <span
-                className={`font-medium text-[13px] leading-snug ${
-                  isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"
-                } ${isFullSentenceExpanded ? "whitespace-normal break-words block" : "truncate block"}`}
-              >
+              <span className={`font-medium text-xs sm:text-sm leading-snug transition-all ${
+                isDark ? "text-[#F3F4F6]" : "text-slate-800"
+              } ${
+                isFullSentenceExpanded ? "whitespace-normal break-words" : "truncate block"
+              }`}>
                 {activeStep.objective}
               </span>
             ) : (
-              <p className={`text-[13px] font-medium truncate ${isDark ? "text-slate-300" : "text-slate-700"}`}>
+              <p className={`text-xs sm:text-sm font-medium truncate ${
+                isDark ? "text-[#A4A1B8]" : "text-slate-600"
+              }`}>
                 {session.exerciseContext || "تمرين تفاعلي"}
               </p>
             )}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setShowInfoModal(true)}
-            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-              isDark ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-400 hover:text-[#004ac6] hover:bg-white"
-            }`}
-            title="تفاصيل السيناريو والشخصيات"
-          >
-            <Info className="w-4 h-4" />
-          </button>
         </div>
 
-        {/* Dropdown Tray */}
+        {/* Dropdown Tray: Sentences & Steps + Info Button */}
         {isExpanded && (
-          <div
-            className={`p-3 border-t max-h-[calc(var(--app-vh)*55)] overflow-y-auto space-y-2.5 ${
-              isDark ? `${darkTheme?.surface.drawerBg || "bg-[#12151B]"} ${darkTheme?.surface.subtleBorder || "border-white/[0.08]"}` : "bg-white border-[#dbe8fe]"
-            }`}
-          >
-            <div className="flex items-center justify-between pb-1.5 border-b border-slate-200/20">
-              <span className="text-xs font-bold">خطوات التمرين</span>
+          <div className={`p-3.5 border-t max-h-[calc(var(--app-vh)*70)] overflow-y-auto space-y-3 shadow-sm ${
+            isDark
+              ? "bg-[#15131F] border-indigo-300/15"
+              : "bg-white border-[#dbe7fb]"
+          }`}>
+            <div className={`flex items-center justify-between pb-2 border-b ${
+              isDark ? "border-indigo-300/15" : "border-slate-100"
+            }`}>
+              <span className={`text-xs sm:text-sm font-bold ${isDark ? "text-white" : "text-slate-900"}`}>
+                قائمة خطوات التمرين
+              </span>
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   setShowInfoModal(true);
                 }}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                className={`px-2.5 py-1.5 border text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
                   isDark
-                    ? "bg-white/[0.06] hover:bg-white/[0.1] text-blue-300"
-                    : "bg-[#f1f6ff] hover:bg-[#e5efff] text-[#004ac6]"
+                    ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#A5B4FC] border-indigo-300/20"
+                    : "bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
                 }`}
               >
                 <Info className="w-3.5 h-3.5" />
-                <span>تفاصيل السيناريو</span>
+                <span>تفاصيل السيناريو والشخصيات</span>
               </button>
             </div>
-            <ExerciseChecklistWidget session={session} onToggleStep={onToggleStep} />
+            <ExerciseChecklistWidget session={session} onToggleStep={onToggleStep} isDark={isDark} />
           </div>
         )}
       </div>
 
-      {/* Exercise Info Modal (Clean Light Surface) */}
+      {/* Exercise Info Modal */}
       {showInfoModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans text-right" dir="rtl">
-          <div className="relative max-w-2xl w-full bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)]">
+        <div className={`fixed inset-0 z-50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans text-right ${
+          isDark ? "bg-black/75" : "bg-slate-900/50"
+        }`} dir="rtl">
+          <div className={`relative max-w-2xl w-full border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] ${
+            isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-900"
+          }`}>
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 flex items-center justify-between gap-3">
+            <div className={`p-4 sm:p-5 border-b flex items-center justify-between gap-3 ${
+              isDark ? "bg-[#111019] border-indigo-300/15" : "bg-white border-slate-100"
+            }`}>
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                  isDark
+                    ? "bg-[#1E1B2E] border-indigo-300/20 text-[#A5B4FC]"
+                    : "bg-blue-50 border-blue-100 text-blue-600"
+                }`}>
                   <Info className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                  <h3 className={`text-sm sm:text-base font-bold truncate ${isDark ? "text-white" : "text-slate-900"}`}>
                     {session.exerciseTitle || "تفاصيل سيناريو التمرين"}
                   </h3>
-                  <p className="text-xs text-slate-500 font-normal">معلومات التمرين والشخصيات الكاملة</p>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                    معلومات التمرين والشخصيات الكاملة
+                  </p>
                 </div>
               </div>
 
@@ -1827,16 +1943,20 @@ const StickyExerciseHeaderBar: React.FC<{
                 <button
                   type="button"
                   onClick={handleCopyAll}
-                  className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  className={`px-3 py-1.5 border text-xs font-medium rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    isDark
+                      ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#D1D5DB] border-indigo-300/20"
+                      : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                  }`}
                 >
                   {copiedField === "all" ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span className="text-emerald-700">تم النسخ</span>
+                      <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                      <span className={isDark ? "text-emerald-300" : "text-emerald-700"}>تم النسخ</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5 text-slate-500" />
+                      <Copy className={`w-3.5 h-3.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`} />
                       <span className="hidden sm:inline">نسخ الكل</span>
                     </>
                   )}
@@ -1845,7 +1965,11 @@ const StickyExerciseHeaderBar: React.FC<{
                 <button
                   type="button"
                   onClick={() => setShowInfoModal(false)}
-                  className="p-1.5 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-xl transition-colors cursor-pointer"
+                  className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                    isDark
+                      ? "hover:bg-[#222030] text-[#A4A1B8] hover:text-white"
+                      : "hover:bg-slate-100 text-slate-400 hover:text-slate-700"
+                  }`}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1856,22 +1980,32 @@ const StickyExerciseHeaderBar: React.FC<{
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs sm:text-sm leading-relaxed">
               {/* Scenario Context */}
               {session.exerciseContext && (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <div className={`border rounded-xl p-4 space-y-2 ${
+                  isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                }`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900 text-xs sm:text-sm">
+                    <span className={`font-semibold text-xs sm:text-sm ${isDark ? "text-white" : "text-slate-900"}`}>
                       سياق التمرين والجملة الرئيسية
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyText(session.exerciseContext!, "context")}
-                      className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
+                      className={`p-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium ${
+                        isDark
+                          ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]"
+                          : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70"
+                      }`}
                       title="نسخ السياق"
                     >
-                      {copiedField === "context" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedField === "context" ? (
+                        <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
                       <span>{copiedField === "context" ? "تم النسخ" : "نسخ"}</span>
                     </button>
                   </div>
-                  <p className="text-slate-700 font-normal leading-relaxed">
+                  <p className={`font-normal leading-relaxed ${isDark ? "text-[#F3F4F6]" : "text-slate-700"}`}>
                     {session.exerciseContext}
                   </p>
                 </div>
@@ -1879,22 +2013,32 @@ const StickyExerciseHeaderBar: React.FC<{
 
               {/* Variables / Conditions */}
               {session.exerciseVariables && (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <div className={`border rounded-xl p-4 space-y-2 ${
+                  isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                }`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900 text-xs sm:text-sm">
+                    <span className={`font-semibold text-xs sm:text-sm ${isDark ? "text-white" : "text-slate-900"}`}>
                       الشروط والمتغيرات المطلوبة
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyText(session.exerciseVariables!, "variables")}
-                      className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
+                      className={`p-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium ${
+                        isDark
+                          ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]"
+                          : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70"
+                      }`}
                       title="نسخ الشروط"
                     >
-                      {copiedField === "variables" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedField === "variables" ? (
+                        <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
                       <span>{copiedField === "variables" ? "تم النسخ" : "نسخ"}</span>
                     </button>
                   </div>
-                  <p className="text-slate-700 font-normal leading-relaxed">
+                  <p className={`font-normal leading-relaxed ${isDark ? "text-[#F3F4F6]" : "text-slate-700"}`}>
                     {session.exerciseVariables}
                   </p>
                 </div>
@@ -1903,7 +2047,7 @@ const StickyExerciseHeaderBar: React.FC<{
               {/* Personas Grid */}
               {session.exercisePersonas && session.exercisePersonas.length > 0 && (
                 <div className="space-y-2.5">
-                  <span className="font-semibold text-slate-900 text-xs sm:text-sm block">
+                  <span className={`font-semibold text-xs sm:text-sm block ${isDark ? "text-white" : "text-slate-900"}`}>
                     الشخصيات المشاركة ({session.exercisePersonas.length})
                   </span>
 
@@ -1911,17 +2055,23 @@ const StickyExerciseHeaderBar: React.FC<{
                     {session.exercisePersonas.map((persona, pIdx) => (
                       <div
                         key={persona.id || pIdx}
-                        className="bg-white border border-slate-200 rounded-xl p-3 flex items-start justify-between gap-3"
+                        className={`border rounded-xl p-3 flex items-start justify-between gap-3 ${
+                          isDark ? "bg-[#100E18] border-indigo-300/15" : "bg-white border-slate-200"
+                        }`}
                       >
                         <div className="flex items-start gap-2.5 min-w-0">
-                          <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-10 h-10 text-lg" />
+                          <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-10 h-10 text-lg" isDark={isDark} />
                           <div className="space-y-0.5 min-w-0">
-                            <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">{persona.name}</h4>
+                            <h4 className={`font-bold text-xs sm:text-sm truncate ${isDark ? "text-white" : "text-slate-900"}`}>
+                              {persona.name}
+                            </h4>
                             {persona.job && (
-                              <p className="text-xs text-blue-700 font-medium truncate">{persona.job}</p>
+                              <p className={`text-xs font-medium truncate ${isDark ? "text-[#A5B4FC]" : "text-blue-700"}`}>
+                                {persona.job}
+                              </p>
                             )}
                             {persona.promptInstructions && (
-                              <p className="text-xs text-slate-500 line-clamp-2 leading-snug mt-1">
+                              <p className={`text-xs line-clamp-2 leading-snug mt-1 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                                 {persona.promptInstructions}
                               </p>
                             )}
@@ -1931,10 +2081,18 @@ const StickyExerciseHeaderBar: React.FC<{
                         <button
                           type="button"
                           onClick={() => handleCopyText(`${persona.name} (${persona.job || "شخصية"}): ${persona.promptInstructions || ""}`, `p_${pIdx}`)}
-                          className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
+                            isDark
+                              ? "text-[#736F88] hover:text-white hover:bg-[#222030]"
+                              : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                          }`}
                           title="نسخ تفاصيل الشخصية"
                         >
-                          {copiedField === `p_${pIdx}` ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedField === `p_${pIdx}` ? (
+                            <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </div>
                     ))}
@@ -1944,17 +2102,27 @@ const StickyExerciseHeaderBar: React.FC<{
 
               {/* User Role */}
               {session.userRole && (
-                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 flex items-center justify-between gap-2">
+                <div className={`border rounded-xl p-3.5 flex items-center justify-between gap-2 ${
+                  isDark ? "bg-[#191724] border-[#FCD34D]/30" : "bg-blue-50/70 border-blue-200"
+                }`}>
                   <div className="flex items-center gap-2 text-xs sm:text-sm">
-                    <span className="text-blue-800 font-semibold">دورك المقترح:</span>
-                    <span className="text-slate-900 font-normal">{session.userRole}</span>
+                    <span className={`font-semibold ${isDark ? "text-[#FCD34D]" : "text-blue-800"}`}>دورك المقترح:</span>
+                    <span className={`font-normal ${isDark ? "text-[#F3F4F6]" : "text-slate-900"}`}>{session.userRole}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopyText(session.userRole!, "userRole")}
-                    className="p-1.5 text-blue-700 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium ${
+                      isDark
+                        ? "text-[#FCD34D] hover:bg-[#222030]"
+                        : "text-blue-700 hover:bg-blue-100"
+                    }`}
                   >
-                    {copiedField === "userRole" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedField === "userRole" ? (
+                      <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
                     <span>{copiedField === "userRole" ? "تم النسخ" : "نسخ"}</span>
                   </button>
                 </div>
@@ -1962,11 +2130,17 @@ const StickyExerciseHeaderBar: React.FC<{
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
+            <div className={`p-3 sm:p-4 border-t flex items-center justify-end ${
+              isDark ? "bg-[#111019] border-indigo-300/15" : "bg-slate-50 border-slate-100"
+            }`}>
               <button
                 type="button"
                 onClick={() => setShowInfoModal(false)}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+                className={`px-4 py-2 font-semibold text-xs rounded-xl transition-colors cursor-pointer ${
+                  isDark
+                    ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
+                    : "bg-slate-900 hover:bg-slate-800 text-white"
+                }`}
               >
                 إغلاق
               </button>
@@ -1984,6 +2158,27 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   onImportCards,
   folders = []
 }) => {
+  // Dual-Theme State (Velvet-Gold Dark default + Clean Light toggle, matching Assistant Window)
+  const [correctorTheme, setCorrectorTheme] = useState<"dark" | "light">(() => {
+    try {
+      const saved = localStorage.getItem("settings_corrector_theme_v1");
+      return saved === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+  const isDark = correctorTheme === "dark";
+  const dt = VELVET_GOLD_DARK_THEME;
+  const toggleCorrectorTheme = () => {
+    setCorrectorTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem("settings_corrector_theme_v1", next);
+      } catch {}
+      return next;
+    });
+  };
+
   // Load saved sessions from localStorage
   const [sessions, setSessions] = useState<CorrectorSession[]>(() => {
     try {
@@ -2181,37 +2376,27 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }
   };
 
-  const fetchAlignedImagesForQueries = async (
-    queries: string[]
-  ): Promise<{ imageUrls: string[]; imageQueries: string[] }> => {
-    if (!queries || queries.length === 0) return { imageUrls: [], imageQueries: [] };
-    const validQueries = queries.map((q) => (q || "").trim()).filter(Boolean);
-    if (validQueries.length === 0) return { imageUrls: [], imageQueries: [] };
-    try {
-      const pairs = await Promise.all(
-        validQueries.map(async (query) => {
-          try {
-            const workingUrl = await pickFirstWorkingImageForQuery(query);
-            return workingUrl ? { url: workingUrl, query } : null;
-          } catch {
-            return null;
-          }
-        })
-      );
-      const validPairs = pairs.filter((p): p is { url: string; query: string } => Boolean(p));
-      return {
-        imageUrls: validPairs.map((p) => p.url),
-        imageQueries: validPairs.map((p) => p.query)
-      };
-    } catch (err) {
-      console.error("Error fetching aligned images for persona queries:", err);
-      return { imageUrls: [], imageQueries: [] };
-    }
-  };
-
   const fetchImagesForQueries = async (queries: string[]): Promise<string[]> => {
-    const res = await fetchAlignedImagesForQueries(queries);
-    return res.imageUrls;
+    if (!queries || queries.length === 0) return [];
+    try {
+      const urls: string[] = [];
+      for (const query of queries) {
+        if (!query || !query.trim()) continue;
+        const res = await fetch(`/api/images?q=${encodeURIComponent(query.trim())}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.hits && data.hits.length > 0) {
+            const hit = data.hits[0];
+            const imgUrl = hit.webformatURL || hit.largeImageURL || hit.url || hit.image;
+            if (imgUrl) urls.push(imgUrl);
+          }
+        }
+      }
+      return urls;
+    } catch (err) {
+      console.error("Error fetching images for persona queries:", err);
+      return [];
+    }
   };
 
   const handleSavePersona = (personaData: Partial<Persona> | null) => {
@@ -2314,88 +2499,11 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }
   };
 
-  // Settings & Language Assistant Unified Theme State
+  // Settings State
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showMobileSettingsMenu, setShowMobileSettingsMenu] = useState(false);
   const [showSimplePersonaModal, setShowSimplePersonaModal] = useState(false);
   const [showSessionsModal, setShowSessionsModal] = useState(false);
-  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
-  const [isComposerMenuOpen, setIsComposerMenuOpen] = useState(false);
-  const [activeMediaMsgId, setActiveMediaMsgId] = useState<string | null>(null);
-  const [isMediaPanelOpen, setIsMediaPanelOpen] = useState<boolean>(true);
-  const [isMobileMediaSheetOpen, setIsMobileMediaSheetOpen] = useState<boolean>(false);
-  const [isListeningMic, setIsListeningMic] = useState(false);
-  const speechRecRef = useRef<any>(null);
-  const [composerMode, setComposerMode] = useState<"persona" | "correct" | "chat">("persona");
-  const [showSpecialChars, setShowSpecialChars] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("ai_corrector_show_special_chars") === "true";
-    } catch {
-      return false;
-    }
-  });
-
-  const [chatTheme, setChatTheme] = useState<"light" | "dark">(() => {
-    try {
-      const saved = localStorage.getItem("settings_review_chat_theme_v2");
-      if (saved === "dark" || saved === "light") return saved;
-    } catch {}
-    return "dark";
-  });
-  const isDarkChat = chatTheme === "dark";
-
-  const [tempDarkSelection, setTempDarkSelection] = useState<TempDarkSelection>(() => {
-    try {
-      const saved = localStorage.getItem("temp_dark_style_selection_v1");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === "object" && parsed.presetId) {
-          return { ...DEFAULT_TEMP_DARK_SELECTION, ...parsed };
-        }
-      }
-    } catch {}
-    return DEFAULT_TEMP_DARK_SELECTION;
-  });
-  const activeDarkTheme = resolveDarkTheme(tempDarkSelection);
-
-  const toggleChatTheme = () => {
-    const next = isDarkChat ? "light" : "dark";
-    setChatTheme(next);
-    try {
-      localStorage.setItem("settings_review_chat_theme_v2", next);
-      window.dispatchEvent(new Event("app_settings_changed"));
-    } catch {}
-  };
-
-  useEffect(() => {
-    const syncAssistantTheme = () => {
-      try {
-        const savedTheme = localStorage.getItem("settings_review_chat_theme_v2");
-        if (savedTheme === "dark" || savedTheme === "light") {
-          setChatTheme(savedTheme);
-        }
-        const savedSel = localStorage.getItem("temp_dark_style_selection_v1");
-        if (savedSel) {
-          const parsed = JSON.parse(savedSel);
-          if (parsed && typeof parsed === "object" && parsed.presetId) {
-            setTempDarkSelection({ ...DEFAULT_TEMP_DARK_SELECTION, ...parsed });
-          }
-        }
-      } catch {}
-    };
-    window.addEventListener("app_settings_changed", syncAssistantTheme);
-    window.addEventListener("storage", syncAssistantTheme);
-    return () => {
-      window.removeEventListener("app_settings_changed", syncAssistantTheme);
-      window.removeEventListener("storage", syncAssistantTheme);
-    };
-  }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("ai_corrector_show_special_chars", String(showSpecialChars));
-    } catch {}
-  }, [showSpecialChars]);
   const [showNewChatModal, setShowNewChatModal] = useState(false);
   const [selectedChatType, setSelectedChatType] = useState<"free" | "exercise">("free");
   const [selectedPersonaForNewChat, setSelectedPersonaForNewChat] = useState<string>("");
@@ -2597,10 +2705,13 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
   const triggeredGreetingsRef = useRef<Set<string>>(new Set());
 
-  // Pagination & Scroll State
+  // Pagination & Scroll State (matching ReviewChatModal standards)
   const [visibleMessagesCount, setVisibleMessagesCount] = useState<number>(10);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const prevSessionIdRef = useRef<string>("");
   const prevMessagesLengthRef = useRef<number>(0);
+  const isInitialOpenRef = useRef<boolean>(true);
+  const pendingLoadMoreScrollRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
 
   // Sync settings to localStorage
   useEffect(() => {
@@ -2694,220 +2805,44 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const visibleMessages = allSessionMessages.slice(Math.max(0, totalMsgsCount - visibleMessagesCount));
   const hasMoreMessages = totalMsgsCount > visibleMessagesCount;
 
-  const mediaEligibleMessages = allSessionMessages.filter((m) => {
-    if (!m.personaReply) return false;
-    const rawUrls = m.personaReply.imageUrls || [];
-    const validUrls = rawUrls.filter((u) => Boolean(u) && !isImageUrlBroken(u));
-    const isStillFetching = rawUrls.length === 0 && (m.personaReply.imageQueries?.length || 0) > 0;
-    return validUrls.length > 0 || isStillFetching;
-  });
-  const latestMediaMsg = mediaEligibleMessages[mediaEligibleMessages.length - 1] || null;
-  const activeMediaMessage =
-    (activeMediaMsgId
-      ? mediaEligibleMessages.find((m) => m.id === activeMediaMsgId)
-      : null) || latestMediaMsg;
-  const latestPersonaMsgId =
-    [...allSessionMessages].reverse().find((m) => Boolean(m.personaReply))?.id || null;
-
-  const handleBrokenMediaImage = (msgId: string, failedUrl: string, failedIndex: number) => {
-    if (!msgId || !failedUrl) return;
-    markImageUrlBroken(failedUrl);
-
-    let targetQuery = "";
-    let existingUrls: string[] = [];
-
-    setSessions((prev) =>
-      prev.map((s) => {
-        if (s.id !== activeSessionId) return s;
-        return {
-          ...s,
-          messages: s.messages.map((m) => {
-            if (m.id !== msgId || !m.personaReply) return m;
-            const curUrls = m.personaReply.imageUrls || [];
-            const curQueries = m.personaReply.imageQueries || [];
-            existingUrls = curUrls;
-            const idx = curUrls.indexOf(failedUrl);
-            const resolvedIdx = idx >= 0 ? idx : failedIndex;
-            targetQuery = curQueries[resolvedIdx] || "";
-
-            const cleanQ = targetQuery.trim();
-            const cachedList = cleanQ
-              ? (personaQueryCandidatesCache.get(cleanQ) || []).filter(
-                  (u) => !isImageUrlBroken(u) && !curUrls.includes(u)
-                )
-              : [];
-            const immediateReplacement = cachedList[0] || null;
-
-            if (immediateReplacement && idx >= 0) {
-              const nextUrls = [...curUrls];
-              nextUrls[idx] = immediateReplacement;
-              return {
-                ...m,
-                personaReply: {
-                  ...m.personaReply,
-                  imageUrls: nextUrls
-                }
-              };
-            }
-
-            const nextUrls = curUrls.filter((u) => u !== failedUrl && !isImageUrlBroken(u));
-            const nextQueries =
-              curQueries.length === curUrls.length
-                ? curQueries.filter((_, qIdx) => {
-                    const u = curUrls[qIdx];
-                    return Boolean(u) && u !== failedUrl && !isImageUrlBroken(u);
-                  })
-                : curQueries;
-
-            return {
-              ...m,
-              personaReply: {
-                ...m.personaReply,
-                imageUrls: nextUrls,
-                imageQueries: nextQueries
-              }
-            };
-          })
-        };
-      })
-    );
-
-    // Try asynchronously finding a fresh working replacement if cache didn't have one
-    if (targetQuery.trim()) {
-      const cleanQ = targetQuery.trim();
-      const exclude = new Set<string>([...existingUrls, failedUrl]);
-      pickFirstWorkingImageForQuery(cleanQ, exclude).then((replacementUrl) => {
-        if (!replacementUrl) return;
-        setSessions((prev) =>
-          prev.map((s) => ({
-            ...s,
-            messages: s.messages.map((m) => {
-              if (m.id !== msgId || !m.personaReply) return m;
-              const curUrls = m.personaReply.imageUrls || [];
-              if (curUrls.includes(replacementUrl) || isImageUrlBroken(replacementUrl)) return m;
-              const curQueries = m.personaReply.imageQueries || [];
-              const nextUrls = [...curUrls, replacementUrl];
-              const nextQueries = curQueries.includes(cleanQ) ? curQueries : [...curQueries, cleanQ];
-              return {
-                ...m,
-                personaReply: {
-                  ...m.personaReply,
-                  imageUrls: nextUrls,
-                  imageQueries: nextQueries
-                }
-              };
-            })
-          }))
-        );
-      });
+  // 1. Preserve exact scroll position BEFORE browser paint when loading 10 older messages
+  useLayoutEffect(() => {
+    if (pendingLoadMoreScrollRef.current && chatContainerRef.current) {
+      const { scrollHeight: oldScrollHeight, scrollTop: oldScrollTop } = pendingLoadMoreScrollRef.current;
+      const newScrollHeight = chatContainerRef.current.scrollHeight;
+      chatContainerRef.current.scrollTop = newScrollHeight - oldScrollHeight + oldScrollTop;
+      pendingLoadMoreScrollRef.current = null;
     }
-  };
+  }, [visibleMessagesCount]);
 
-  const handleToggleSelectMedia = (msgId: string) => {
-    const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
-    if (isMobile) {
-      setActiveMediaMsgId(msgId);
-      setIsMobileMediaSheetOpen(true);
-      return;
-    }
-    if (activeMediaMessage?.id === msgId && isMediaPanelOpen) {
-      setIsMediaPanelOpen(false);
-    } else {
-      setActiveMediaMsgId(msgId);
-      setIsMediaPanelOpen(true);
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      if (speechRecRef.current) {
-        try {
-          speechRecRef.current.abort();
-        } catch {}
-      }
-    };
-  }, []);
-
-  const handleToggleMicDictation = () => {
-    if (isListeningMic && speechRecRef.current) {
-      try {
-        speechRecRef.current.stop();
-      } catch {}
-      setIsListeningMic(false);
-      return;
-    }
-
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setCardToastMessage("الإملاء الصوتي غير مدعوم في هذا المتصفح");
-      setTimeout(() => setCardToastMessage(null), 3000);
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      const targetLangCode = activeSession?.targetLanguage || targetLanguage;
-      const langLocaleMap: Record<string, string> = {
-        German: "de-DE",
-        English: "en-US",
-        French: "fr-FR",
-        Spanish: "es-ES",
-        Italian: "it-IT",
-        Turkish: "tr-TR",
-        Arabic: "ar-SA",
-      };
-      recognition.lang =
-        composerMode === "chat"
-          ? "ar-SA"
-          : langLocaleMap[targetLangCode] || "de-DE";
-      recognition.continuous = false;
-      recognition.interimResults = true;
-
-      const baseText = inputText.trim();
-      recognition.onstart = () => setIsListeningMic(true);
-      recognition.onresult = (event: any) => {
-        let transcript = "";
-        for (let i = 0; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-        }
-        const combined = baseText ? `${baseText} ${transcript}` : transcript;
-        setInputText(combined);
-      };
-      recognition.onerror = () => setIsListeningMic(false);
-      recognition.onend = () => setIsListeningMic(false);
-
-      speechRecRef.current = recognition;
-      recognition.start();
-    } catch {
-      setIsListeningMic(false);
-    }
-  };
-
-  // 1. When switching sessions: reset visible message limit to 10 and scroll INSTANTLY to bottom
-  useEffect(() => {
+  // 2. When switching sessions or initial mount: reset visible message limit to 10 and snap INSTANTLY to bottom
+  useLayoutEffect(() => {
     if (!activeSessionId) return;
 
-    if (prevSessionIdRef.current !== activeSessionId) {
+    if (prevSessionIdRef.current !== activeSessionId || isInitialOpenRef.current) {
+      const wasInitial = isInitialOpenRef.current;
       prevSessionIdRef.current = activeSessionId;
+      isInitialOpenRef.current = false;
       setVisibleMessagesCount(10);
-      setActiveMediaMsgId(null);
-      setIsMediaPanelOpen(true);
-      setIsComposerMenuOpen(false);
       prevMessagesLengthRef.current = totalMsgsCount;
+      setShowScrollToBottom(false);
 
-      // Snap scroll to bottom instantly without sliding down from top
-      requestAnimationFrame(() => {
-        if (chatContainerRef.current) {
-          chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
-        }
-      });
+      if (chatContainerRef.current) {
+        chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+      }
+      if (wasInitial) {
+        requestAnimationFrame(() => {
+          if (chatContainerRef.current) {
+            chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+          }
+        });
+      }
     }
   }, [activeSessionId, totalMsgsCount]);
 
-  // 2. When new message is added or AI responds: scroll down smoothly
+  // 3. When a new message is appended (not loading older history): scroll down smoothly
   useEffect(() => {
-    if (!activeSessionId) return;
+    if (!activeSessionId || pendingLoadMoreScrollRef.current) return;
 
     if (totalMsgsCount > prevMessagesLengthRef.current) {
       prevMessagesLengthRef.current = totalMsgsCount;
@@ -2919,29 +2854,36 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
           });
         }
       });
+    } else if (totalMsgsCount < prevMessagesLengthRef.current) {
+      prevMessagesLengthRef.current = totalMsgsCount;
     }
-  }, [totalMsgsCount, loading]);
+  }, [totalMsgsCount, loading, activeSessionId]);
 
-  // 3. Load 10 earlier messages and preserve relative scroll position
+  // 4. Load 10 earlier messages without jumping to the bottom
   const handleLoadMoreMessages = () => {
     if (!hasMoreMessages || !chatContainerRef.current) return;
     const container = chatContainerRef.current;
-    const oldScrollHeight = container.scrollHeight;
-    const oldScrollTop = container.scrollTop;
-
+    pendingLoadMoreScrollRef.current = {
+      scrollHeight: container.scrollHeight,
+      scrollTop: container.scrollTop
+    };
     setVisibleMessagesCount((prev) => Math.min(prev + 10, totalMsgsCount));
-
-    requestAnimationFrame(() => {
-      if (chatContainerRef.current) {
-        const newScrollHeight = chatContainerRef.current.scrollHeight;
-        chatContainerRef.current.scrollTop = newScrollHeight - oldScrollHeight + oldScrollTop;
-      }
-    });
   };
 
-  // 4. Chat Scroll handler (strictly passive, no auto-loading on scroll to preserve DOM lightness)
+  // 5. Passive scroll listener (shows scroll-to-bottom jump button when scrolled up, no auto-loading)
   const handleChatScroll = () => {
-    // Intentionally passive to avoid auto-expanding DOM elements on scroll
+    if (!chatContainerRef.current) return;
+    const { scrollTop, scrollHeight, clientHeight } = chatContainerRef.current;
+    setShowScrollToBottom(scrollHeight - scrollTop - clientHeight > 320);
+  };
+
+  const scrollToBottomSmooth = () => {
+    if (chatContainerRef.current) {
+      chatContainerRef.current.scrollTo({
+        top: chatContainerRef.current.scrollHeight,
+        behavior: "smooth"
+      });
+    }
   };
 
   const getFriendlyModelName = (modelKey: string) => {
@@ -3144,9 +3086,11 @@ ${personaInstruction}
 
       const data = await res.json();
       if (data.success && data.personaReply) {
-        const imageQueries: string[] = Array.isArray(data.personaReply.imageSearchQueries)
-          ? data.personaReply.imageSearchQueries
-          : [];
+        // Fetch images for query prompts if available
+        let imageUrls: string[] = [];
+        if (data.personaReply.imageSearchQueries && Array.isArray(data.personaReply.imageSearchQueries)) {
+          imageUrls = await fetchImagesForQueries(data.personaReply.imageSearchQueries);
+        }
 
         const replyPId = data.personaReply?.personaId?.trim();
         const replyPName = data.personaReply?.personaName?.trim().toLowerCase();
@@ -3170,8 +3114,8 @@ ${personaInstruction}
           personaName: matchedPersona?.name || data.personaReply.personaName || primaryPersona?.name,
           personaAvatar: matchedPersona?.avatar || data.personaReply.personaAvatar || primaryPersona?.avatar || "🎭",
           personaJob: matchedPersona?.job || data.personaReply.personaJob || primaryPersona?.job,
-          imageUrls: [],
-          imageQueries
+          imageUrls,
+          imageQueries: data.personaReply.imageSearchQueries || []
         };
 
         const updatedChecklist = data.personaReply?.updatedChecklist || data.updatedChecklist || exChecklist;
@@ -3199,34 +3143,6 @@ ${personaInstruction}
             };
           })
         );
-
-        if (imageQueries.length > 0) {
-          setActiveMediaMsgId(aiMsg.id);
-          setIsMediaPanelOpen(true);
-          fetchAlignedImagesForQueries(imageQueries).then(({ imageUrls: fetchedUrls, imageQueries: alignedQueries }) => {
-            setSessions((prev) =>
-              prev.map((s) =>
-                s.id === sessionId
-                  ? {
-                      ...s,
-                      messages: s.messages.map((m) =>
-                        m.id === aiMsg.id && m.personaReply
-                          ? {
-                              ...m,
-                              personaReply: {
-                                ...m.personaReply,
-                                imageUrls: fetchedUrls,
-                                imageQueries: alignedQueries
-                              }
-                            }
-                          : m
-                      )
-                    }
-                  : s
-              )
-            );
-          });
-        }
 
         if ((autoSpeak || localStorage.getItem("ai_corrector_auto_speak") === "true") && updatedPersonaReply.replyText) {
           handleSpeakText(updatedPersonaReply.replyText, langCode);
@@ -3550,9 +3466,11 @@ ${personaInstruction}
       const modelDisplayName = data.aiModelName || getFriendlyModelName(activeModelForButton);
 
       if (data.sendMode === "persona" && data.personaReply) {
-        const imageQueries: string[] = Array.isArray(data.personaReply.imageSearchQueries)
-          ? data.personaReply.imageSearchQueries
-          : [];
+        // Fetch images for query prompts if available
+        let imageUrls: string[] = [];
+        if (data.personaReply.imageSearchQueries && Array.isArray(data.personaReply.imageSearchQueries)) {
+          imageUrls = await fetchImagesForQueries(data.personaReply.imageSearchQueries);
+        }
 
         let matchedExPersona: any = null;
         if (currentSession.chatType === "exercise" && currentSession.exercisePersonas?.length) {
@@ -3579,8 +3497,8 @@ ${personaInstruction}
           personaName: matchedExPersona?.name || data.personaReply.personaName || activePersona.name,
           personaAvatar: matchedExPersona?.avatar || data.personaReply.personaAvatar || activePersona.avatar || "🎭",
           personaJob: matchedExPersona?.job || data.personaReply.personaJob || activePersona.job,
-          imageUrls: [],
-          imageQueries
+          imageUrls,
+          imageQueries: data.personaReply.imageSearchQueries || []
         };
 
         const updatedChecklist = data.personaReply?.updatedChecklist || data.updatedChecklist || currentSession.exerciseChecklist;
@@ -3609,34 +3527,6 @@ ${personaInstruction}
               : s
           )
         );
-
-        if (imageQueries.length > 0) {
-          setActiveMediaMsgId(aiMsg.id);
-          setIsMediaPanelOpen(true);
-          fetchAlignedImagesForQueries(imageQueries).then(({ imageUrls: fetchedUrls, imageQueries: alignedQueries }) => {
-            setSessions((prev) =>
-              prev.map((s) =>
-                s.id === currentSessionId
-                  ? {
-                      ...s,
-                      messages: s.messages.map((m) =>
-                        m.id === aiMsg.id && m.personaReply
-                          ? {
-                              ...m,
-                              personaReply: {
-                                ...m.personaReply,
-                                imageUrls: fetchedUrls,
-                                imageQueries: alignedQueries
-                              }
-                            }
-                          : m
-                      )
-                    }
-                  : s
-              )
-            );
-          });
-        }
 
         if (autoSpeak) {
           handleSpeakText(aiMsg.text, currentLang);
@@ -3847,26 +3737,18 @@ ${personaInstruction}
       }
     }
 
-    // Cancel existing audio playback without triggering spurious error events on src reset
+    // Cancel existing audio playback
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
     if (currentAudioRef.current) {
-      const prevAudio = currentAudioRef.current;
-      prevAudio.onerror = null;
-      prevAudio.onended = null;
-      prevAudio.onplay = null;
-      prevAudio.pause();
-      prevAudio.removeAttribute("src");
-      try {
-        prevAudio.load();
-      } catch {}
+      currentAudioRef.current.pause();
+      currentAudioRef.current.src = "";
       currentAudioRef.current = null;
     }
 
-    // Check if Supertonic 3, Google Translate TTS, or Piper Neural Model or API route audio
+    // Check if Google Translate TTS or Piper Neural Model or API route audio
     const isPiperOrGoogle =
-      isSupertonic3Voice(voiceToUse) ||
       voiceToUse === "google" ||
       voiceToUse === "google_tts" ||
       voiceToUse?.startsWith("de_") ||
@@ -3901,27 +3783,16 @@ ${personaInstruction}
 
     if (isPiperOrGoogle) {
       const voiceParam = `&voice=${encodeURIComponent(voiceToUse)}`;
-      const st3Param = isSupertonic3Voice(voiceToUse) ? buildSupertonic3QueryParams() : "";
-      const ttsApiUrl = `/api/tts?text=${encodeURIComponent(textToSpeak)}&lang=${langShort}${voiceParam}${st3Param}`;
+      const ttsApiUrl = `/api/tts?text=${encodeURIComponent(textToSpeak)}&lang=${langShort}${voiceParam}`;
 
       const audio = new Audio(ttsApiUrl);
       audio.playbackRate = speechRate;
       currentAudioRef.current = audio;
 
-      audio.onended = () => {
-        if (currentAudioRef.current === audio) {
-          currentAudioRef.current = null;
-        }
-      };
       audio.onerror = (e) => {
-        if (currentAudioRef.current !== audio) return;
-        currentAudioRef.current = null;
         console.error("TTS audio playback failed for chosen voice:", voiceToUse, e);
       };
       audio.play().catch((err) => {
-        if (currentAudioRef.current !== audio) return;
-        if (err && typeof err === "object" && (err as any).name === "AbortError") return;
-        currentAudioRef.current = null;
         console.error("TTS audio play failed for chosen voice:", voiceToUse, err);
       });
       return;
@@ -4105,1359 +3976,1383 @@ ${personaInstruction}
 
   return (
     <div
-      className={`flex-1 h-full w-full flex items-center justify-center p-2 sm:p-4 md:p-5 select-text overflow-hidden relative ${
-        isDarkChat ? activeDarkTheme.surface.outerBg : "bg-gradient-to-b from-[#f4f8ff] via-[#f8fbff] to-[#eef4ff]"
+      className={`flex-1 h-full flex flex-col overflow-hidden select-text relative ${
+        isDark
+          ? `${dt.surface.shellBg} text-[#F3F4F6]`
+          : "bg-gradient-to-b from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] text-slate-900"
       }`}
       dir="rtl"
-      onClick={() => {
-        if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
-        if (isComposerMenuOpen) setIsComposerMenuOpen(false);
-      }}
     >
-      {/* Toast Alert Notification */}
+      {/* Toast Alert Notification for Card Creation */}
       {cardToastMessage && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[1000001] bg-emerald-600 text-white px-4 py-2 rounded-xl shadow-lg flex items-center gap-2 text-xs font-semibold">
-          <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+        <div
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-xl border flex items-center gap-2 text-xs sm:text-sm font-semibold ${
+            isDark
+              ? "bg-[#191724] text-[#F3F4F6] border-indigo-300/25"
+              : "bg-slate-900 text-white border-slate-700"
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{cardToastMessage}</span>
         </div>
       )}
 
-      {/* MAIN STUDIO SHELL MATCHING MOCKUP */}
-      <div
-        className={`w-full max-w-6xl h-full max-h-[880px] rounded-2xl sm:rounded-[26px] shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
-          isDarkChat
-            ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} text-[#F3F4F6]`
-            : "bg-white border-[#dbe7fb] text-slate-900"
+      {/* 1. TOP HEADER BAR - CLEAN 2-ZONE */}
+      <header
+        className={`border-b px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 z-10 ${
+          isDark
+            ? `${dt.surface.shellBg} ${dt.surface.shellBorder}`
+            : "bg-white/90 backdrop-blur-md border-[#dbe7fb]"
         }`}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
-          if (isComposerMenuOpen) setIsComposerMenuOpen(false);
-        }}
       >
-        {/* 1. MINIMAL FULL-WIDTH TOP HEADER */}
-        <header
-          className={`px-4 sm:px-6 h-14 flex items-center justify-between gap-3 border-b shrink-0 relative ${
-            isDarkChat
-              ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}`
-              : "bg-white border-slate-200/80"
-          }`}
-        >
-          {/* Right (RTL start): Mobile Menu + Persona Avatar/Name + Session Switcher */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            {onToggleSidebar && (
-              <button
-                type="button"
-                onClick={onToggleSidebar}
-                className={`md:hidden w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center shrink-0 ${
-                  isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.06]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
-                }`}
-                title="القائمة"
-              >
-                <Menu className="w-4 h-4" />
-              </button>
-            )}
-
+        <div className="flex items-center gap-1.5 min-w-0">
+          {onToggleSidebar && (
             <button
-              type="button"
-              onClick={() => setShowSimplePersonaModal(true)}
-              className={`flex items-center gap-2.5 min-w-0 rounded-full py-1 px-1.5 -mr-1.5 transition-colors cursor-pointer ${
-                isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-200/50"
+              onClick={onToggleSidebar}
+              className={`md:hidden p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
+                isDark
+                  ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]"
+                  : "text-slate-700 hover:bg-slate-100"
               }`}
-              title="تغيير الشخصية"
+              title="القائمة"
             >
-              <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-8 h-8 text-sm" />
-              <span className={`font-bold text-[14.5px] sm:text-[15px] truncate max-w-[140px] sm:max-w-[200px] ${
-                isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
-              }`}>
-                {activePersona.name.split(" (")[0]}
-              </span>
+              <Menu className="w-5 h-5" />
             </button>
+          )}
 
+          {/* Active Conversation Title */}
+          <button
+            type="button"
+            onClick={() => setShowSessionsModal(true)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl transition-all cursor-pointer group min-w-0 active:scale-95 ${
+              isDark
+                ? "hover:bg-[#222030] text-white"
+                : "hover:bg-slate-100 text-slate-900"
+            }`}
+            title="انقر لعرض وإدارة المحادثات المخزنة"
+          >
+            <MessageSquare className={`w-4 h-4 shrink-0 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
+            <h2
+              className={`font-bold text-sm sm:text-base transition-colors truncate ${
+                isDark
+                  ? "text-white group-hover:text-[#A5B4FC]"
+                  : "text-slate-900 group-hover:text-[#004ac6]"
+              }`}
+            >
+              {activeSession?.title || "محادثة جديدة"}
+            </h2>
+            <ChevronDown
+              className={`w-4 h-4 shrink-0 transition-colors ${
+                isDark
+                  ? "text-[#736F88] group-hover:text-[#A5B4FC]"
+                  : "text-slate-400 group-hover:text-[#004ac6]"
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Actions: Quick Theme Toggle + Settings Button */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={toggleCorrectorTheme}
+            className={`p-2 rounded-xl cursor-pointer transition-colors shrink-0 ${
+              isDark
+                ? "text-[#FCD34D] hover:bg-[#222030]"
+                : "text-slate-600 hover:text-[#004ac6] hover:bg-slate-100"
+            }`}
+            title={isDark ? "التبديل إلى الوضع النهاري" : "التبديل إلى الوضع الداكن"}
+          >
+            {isDark ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowMobileSettingsMenu(true)}
+            className={`p-2 rounded-xl cursor-pointer transition-colors shrink-0 ${
+              isDark
+                ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]"
+                : "text-slate-700 hover:text-[#004ac6] hover:bg-slate-100"
+            }`}
+            title="إعدادات المحادثة والنماذج والصوت"
+          >
+            <Sliders className="w-5 h-5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Sticky Pinned Exercise Header Bar for Steps & Context Visibility */}
+      {activeSession && (
+        <StickyExerciseHeaderBar session={activeSession} onToggleStep={handleToggleChecklistStep} isDark={isDark} />
+      )}
+
+      {/* 2. CHAT CANVAS MESSAGES */}
+      <div
+        ref={chatContainerRef}
+        onScroll={handleChatScroll}
+        className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 select-text relative"
+      >
+        {/* Load 10 Earlier Messages Button */}
+        {hasMoreMessages && (
+          <div className="flex justify-center py-1 animate-fade-in">
             <button
               type="button"
-              onClick={() => setShowSessionsModal(true)}
-              className={`flex items-center gap-1 min-w-0 rounded-xl px-2 py-1 transition-colors cursor-pointer group ${
-                isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-200/50"
+              onClick={handleLoadMoreMessages}
+              className={`px-4 py-2 font-semibold text-xs rounded-full border transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 ${
+                isDark
+                  ? "bg-[#191724] hover:bg-[#222030] text-[#D1D5DB] hover:text-[#A5B4FC] border-indigo-300/20"
+                  : "bg-white hover:bg-slate-50 text-slate-700 hover:text-[#004ac6] border-[#dbe7fb] hover:border-blue-300"
               }`}
-              title="عرض وتبديل المحادثات المخزنة"
+              title="تحميل 10 رسائل سابقة"
             >
-              <span className={`text-xs sm:text-[13px] font-medium truncate max-w-[160px] sm:max-w-[260px] ${
-                isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"
-              }`}>
-                {activeSession?.chatType === "exercise"
-                  ? (activeSession?.exerciseTitle || activeSession?.title || `تمرين بـ${currentLangObj.label}`)
-                  : `محادثة حرة بـ${currentLangObj.label}`}
-              </span>
-              <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-                isDarkChat ? "text-slate-400 group-hover:text-white" : "text-slate-400 group-hover:text-[#004ac6]"
-              }`} />
+              <ChevronUp className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
+              <span>عرض 10 رسائل أقدم ({totalMsgsCount - visibleMessagesCount} متبقية)</span>
             </button>
           </div>
+        )}
 
-          {/* Left (RTL end): New Chat (+) + Overflow Menu (...) */}
-          <div className="flex items-center gap-1 shrink-0 relative">
+        {visibleMessages.length === 0 && !loading && (
+          <div
+            className={`flex flex-col items-center justify-center h-full min-h-[320px] text-center space-y-4 max-w-md mx-auto my-auto p-6 rounded-2xl border animate-fade-in ${
+              isDark
+                ? "bg-[#191724] border-indigo-300/15"
+                : "bg-white border-[#dbe7fb] shadow-xs"
+            }`}
+          >
+            <div
+              className={`w-16 h-16 rounded-2xl border flex items-center justify-center text-3xl ${
+                isDark
+                  ? "bg-[#100E18] border-indigo-300/20"
+                  : "bg-slate-100 border-slate-200 text-slate-700"
+              }`}
+            >
+              <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-12 h-12 text-2xl" isDark={isDark} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>
+                محادثة جديدة
+              </h3>
+              <p className={`text-xs sm:text-sm font-normal leading-relaxed ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
+                أنت الآن تتحدث مع <span className={`font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{activePersona.name}</span> ({activePersona.job || "مساعد لغوي"}).
+                <br />
+                اكتب أي نص باللغة <span className={`font-semibold ${isDark ? "text-[#A5B4FC]" : "text-slate-800"}`}>{currentLangObj.label}</span> بالأسفل للتصحيح أو المحادثة.
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => {
                 setSelectedPersonaForNewChat(activePersonaId || personas[0]?.id || "");
                 setShowNewChatModal(true);
               }}
-              title="محادثة جديدة"
-              className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
-                isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.07]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+              className={`mt-1 px-5 py-2.5 font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 ${
+                isDark
+                  ? dt.buttonAccent.primaryBtnClass
+                  : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
               }`}
             >
-              <Plus className="w-4.5 h-4.5" />
+              <Plus className="w-4 h-4" />
+              <span>بدء محادثة جديدة</span>
             </button>
+          </div>
+        )}
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsHeaderMenuOpen((prev) => !prev);
-                if (isComposerMenuOpen) setIsComposerMenuOpen(false);
-              }}
-              title="المزيد من الخيارات"
-              className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
-                isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.07]" : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
-              }`}
+        {visibleMessages.map((msg) => {
+          const isUser = msg.sender === "user";
+          const hasAnalysis = !!msg.analysis;
+
+          const msgIdxInAll = allSessionMessages.findIndex((m) => m.id === msg.id);
+          const nextAiMsg = msgIdxInAll >= 0 ? allSessionMessages[msgIdxInAll + 1] : null;
+          const hasValidAiReply = Boolean(
+            nextAiMsg &&
+            nextAiMsg.sender === "ai" &&
+            (nextAiMsg.personaReply || nextAiMsg.chatReply || nextAiMsg.analysis)
+          );
+
+          const isInContextMemory = isUser
+            ? hasValidAiReply
+            : Boolean(msg.personaReply || msg.chatReply || msg.analysis);
+
+          return (
+            <div
+              key={msg.id}
+              className={`flex flex-col ${isUser ? "items-start" : "items-end"} animate-fade-in`}
             >
-              <MoreHorizontal className="w-4.5 h-4.5" />
-            </button>
+              {/* Quiet Metadata Row */}
+              <div className="flex items-center gap-2 mb-1.5 px-1 flex-wrap">
+                <span className={`text-[11px] font-medium tabular-nums ${isDark ? "text-[#736F88]" : "text-slate-400"}`}>
+                  {msg.timestamp}
+                </span>
+                <span className={`text-[11px] font-semibold ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
+                  {isUser ? "أنت" : (msg.aiModelName || getFriendlyModelName(selectedModel))}
+                </span>
+              </div>
 
-            {/* Header Overflow Dropdown */}
-            <AnimatePresence>
-              {isHeaderMenuOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                  transition={{ duration: 0.12 }}
-                  onClick={(e) => e.stopPropagation()}
-                  className={`absolute top-full left-0 mt-1.5 w-60 rounded-2xl border shadow-2xl p-1.5 z-40 space-y-0.5 ${
-                    isDarkChat
-                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
-                      : "bg-white border-slate-200 text-slate-800"
+              {/* USER MESSAGE BUBBLE */}
+              {isUser && (() => {
+                const correctionData: CorrectorAnalysis | null =
+                  nextAiMsg?.personaReply?.userCorrection ||
+                  nextAiMsg?.analysis ||
+                  null;
+
+                const hasCorrectionContent =
+                  correctionData &&
+                  (correctionData.correctedText || correctionData.explanationAr || correctionData.nativeVersion || correctionData.score !== undefined);
+
+                return (
+                  <div className="flex flex-col items-start gap-2 max-w-[88%] sm:max-w-[75%]">
+                    {/* Message Bubble */}
+                    <div
+                      className={`w-full px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl rounded-tr-sm text-[15px] font-normal leading-[1.7] whitespace-pre-wrap ${
+                        isDark
+                          ? dt.userBubble.bubbleClass
+                          : msg.sendMode === "correct"
+                          ? "bg-emerald-700 text-white shadow-xs"
+                          : "bg-[#004ac6] text-white shadow-xs"
+                      } ${
+                        activeSession?.targetLanguage === "Arabic" ? "text-right" : "text-left"
+                      }`}
+                      dir={activeSession?.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                    >
+                      <div
+                        className={`flex items-center justify-between gap-1.5 mb-1.5 text-[11px] font-medium ${
+                          isDark ? "text-[#D1D5DB]" : "text-white/90"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          {msg.sendMode === "persona" ? (
+                            (() => {
+                              const matchedPersonaForMsg = [...(activeSession?.exercisePersonas || []), ...personas].find(
+                                (p) =>
+                                  (msg.personaReply?.personaId && p.id === msg.personaReply.personaId) ||
+                                  (msg.personaReply?.personaName && p.name.trim().toLowerCase() === msg.personaReply.personaName.trim().toLowerCase())
+                              );
+                              const pName = matchedPersonaForMsg?.name || msg.personaReply?.personaName || activePersona.name;
+                              const pAvatar = matchedPersonaForMsg?.avatar || msg.personaReply?.personaAvatar || activePersona.avatar || "🧑‍🏫";
+                              return (
+                                <span className={`flex items-center gap-1.5 ${isDark ? "text-[#A5B4FC]" : "text-white/90"}`}>
+                                  <UserCheck className="w-3.5 h-3.5 opacity-85" />
+                                  <span>موجه إلى {pName}</span>
+                                  <PersonaAvatarDisplay avatar={pAvatar} name={pName} sizeClass="w-3.5 h-3.5 text-[10px]" isDark={isDark} />
+                                </span>
+                              );
+                            })()
+                          ) : msg.sendMode === "correct" ? (
+                            <span className={`flex items-center gap-1 ${isDark ? "text-[#FCD34D]" : "text-white/90"}`}>
+                              <CheckCheck className="w-3.5 h-3.5" /> طلب تصحيح
+                            </span>
+                          ) : (
+                            <span className={`flex items-center gap-1 ${isDark ? "text-[#A5B4FC]" : "text-white/90"}`}>
+                              <MessageSquare className="w-3.5 h-3.5" /> سؤال واستفسار
+                            </span>
+                          )}
+                        </div>
+
+                        {!isInContextMemory && !loading && (
+                          <span
+                            className="bg-rose-900/70 text-rose-100 p-1 rounded-full border border-rose-300/40 inline-flex items-center justify-center"
+                            title="تعذر الحصول على رد"
+                          >
+                            <AlertCircle className="w-3.5 h-3.5 text-rose-200" />
+                          </span>
+                        )}
+                      </div>
+                      {msg.text}
+                    </div>
+
+                    {/* Correction Button */}
+                    {hasCorrectionContent && (() => {
+                      const score = correctionData.score;
+                      const isHigh = score !== undefined ? score >= 85 : !correctionData.hasErrors;
+                      const isMedium = score !== undefined ? score >= 65 && score < 85 : false;
+
+                      const btnBgClass = isDark
+                        ? isHigh
+                          ? "bg-[#191724] hover:bg-[#222030] text-emerald-300 border-emerald-400/25"
+                          : isMedium
+                          ? "bg-[#191724] hover:bg-[#222030] text-[#FCD34D] border-[#FCD34D]/30"
+                          : "bg-[#191724] hover:bg-[#222030] text-rose-300 border-rose-400/30"
+                        : isHigh
+                        ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-200"
+                        : isMedium
+                        ? "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200"
+                        : "bg-rose-50 hover:bg-rose-100 text-rose-900 border-rose-200";
+
+                      const iconColorClass = isDark
+                        ? isHigh
+                          ? "text-emerald-400"
+                          : isMedium
+                          ? "text-[#FCD34D]"
+                          : "text-rose-400"
+                        : isHigh
+                        ? "text-emerald-600"
+                        : isMedium
+                        ? "text-amber-600"
+                        : "text-rose-600";
+
+                      const scoreBadgeBg = isDark
+                        ? isHigh
+                          ? "bg-emerald-500/20 text-emerald-300"
+                          : isMedium
+                          ? "bg-[#FCD34D]/20 text-[#FCD34D]"
+                          : "bg-rose-500/20 text-rose-300"
+                        : isHigh
+                        ? "bg-emerald-600 text-white"
+                        : isMedium
+                        ? "bg-amber-500 text-white"
+                        : "bg-rose-500 text-white";
+
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveCorrectionModalData({
+                              corr: correctionData,
+                              msgId: msg.id,
+                              userText: msg.text,
+                              targetLanguage: activeSession?.targetLanguage || targetLanguage
+                            })
+                          }
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 ${btnBgClass} border rounded-xl text-xs font-semibold cursor-pointer transition-all active:scale-95`}
+                          title="عرض تقرير تحليل وتصحيح هذه الجملة"
+                        >
+                          <Sparkles className={`w-3.5 h-3.5 ${iconColorClass} shrink-0`} />
+                          <span>عرض التصحيح</span>
+                          {score !== undefined && (
+                            <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${scoreBadgeBg}`}>
+                              {score}%
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })()}
+
+                    {/* ORPHANED FAILED MESSAGE ACTION BUTTONS */}
+                    {!isInContextMemory && !loading && (
+                      <div className="flex items-center gap-2 pt-1 animate-fade-in">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const textToResend = msg.text;
+                            const targetSendMode = msg.sendMode || "persona";
+                            handleSendMessage(targetSendMode, textToResend, undefined, msg.id);
+                          }}
+                          className={`p-2 rounded-xl transition-all cursor-pointer active:scale-95 flex items-center justify-center ${
+                            isDark
+                              ? dt.buttonAccent.primaryBtnClass
+                              : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                          }`}
+                          title="إعادة الإرسال الآن"
+                        >
+                          <RotateCw className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInputText(msg.text);
+                            setEditingMessageId(msg.id);
+                            textareaRef.current?.focus();
+                          }}
+                          className={`p-2 border rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95 ${
+                            isDark
+                              ? "bg-[#191724] hover:bg-[#222030] text-[#D1D5DB] border-indigo-300/20"
+                              : "bg-white hover:bg-slate-100 text-slate-700 border-slate-300"
+                          }`}
+                          title="تعديل الرسالة وإعادة إرسالها"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSessions((prev) =>
+                              prev.map((s) => {
+                                if (s.id !== activeSessionId) return s;
+                                const idx = s.messages.findIndex((m) => m.id === msg.id);
+                                const filtered = s.messages.filter((m, i) => {
+                                  if (m.id === msg.id) return false;
+                                  if (idx >= 0 && i === idx + 1 && m.id.startsWith("msg-error-")) return false;
+                                  return true;
+                                });
+                                return { ...s, messages: filtered };
+                              })
+                            );
+                          }}
+                          className={`p-2 border rounded-xl transition-all flex items-center justify-center cursor-pointer active:scale-95 ${
+                            isDark
+                              ? "bg-[#191724] hover:bg-rose-500/15 text-rose-300 border-rose-400/25"
+                              : "bg-white hover:bg-rose-50 text-rose-600 border-slate-200"
+                          }`}
+                          title="حذف الرسالة المعلقة"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* AI MESSAGE CARD */}
+              {!isUser && (
+                <div
+                  dir="auto"
+                  className={`w-full max-w-2xl border rounded-2xl px-4 sm:px-6 py-4 sm:py-5 space-y-4 text-start ${
+                    isDark
+                      ? `${dt.surface.cardBg} ${dt.surface.cardBorder}`
+                      : "bg-white border-[#dbe7fb] shadow-2xs"
                   }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsHeaderMenuOpen(false);
-                      setShowSessionsModal(true);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <MessageSquare className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                      <span>المحادثات المخزنة</span>
-                    </span>
-                    <span className={`text-[11px] tabular-nums ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>
-                      {sessions.length}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsHeaderMenuOpen(false);
-                      setShowSimplePersonaModal(true);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Users className={`w-3.5 h-3.5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                      <span className="truncate">الشخصية ({activePersona.name})</span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsHeaderMenuOpen(false);
-                      setShowLangLevelModal(true);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Languages className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                      <span>اللغة والمستوى</span>
-                    </span>
-                    <span className={`text-[11px] ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>
-                      {currentLangObj.label} • {targetLevel}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsHeaderMenuOpen(false);
-                      setShowMobileSettingsMenu(true);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
-                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
-                    }`}
-                  >
-                    <Sliders className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                    <span>الإعدادات والنماذج</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      toggleChatTheme();
-                      setIsHeaderMenuOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
-                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
-                    }`}
-                  >
-                    {isDarkChat ? (
-                      <Sun className={`w-3.5 h-3.5 ${activeDarkTheme.buttonAccent.accentTextClass}`} />
-                    ) : (
-                      <Moon className="w-3.5 h-3.5 text-[#004ac6]" />
-                    )}
-                    <span>{isDarkChat ? "الوضع النهاري" : "الوضع الداكن"}</span>
-                  </button>
-
-                  {activeSession && allSessionMessages.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsHeaderMenuOpen(false);
-                        setSessions((prev) =>
-                          prev.map((s) => (s.id === activeSession.id ? { ...s, messages: [] } : s))
-                        );
-                      }}
-                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
-                        isDarkChat ? "text-rose-400 hover:bg-rose-500/10" : "text-rose-600 hover:bg-rose-50"
-                      }`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>مسح المحادثة</span>
-                    </button>
+                  {/* If Persona Reply */}
+                  {msg.personaReply && (
+                    <PersonaMessageCard
+                      msg={msg}
+                      personas={[...(activeSession?.exercisePersonas || []), ...personas]}
+                      onSpeak={handleSpeakText}
+                      onCopy={handleCopyText}
+                      isCopied={copiedId === msg.id}
+                      onSaveFlashcards={handleCreateFlashcardsFromAnalysis}
+                      autoSlideInterval={autoSlideInterval}
+                      onCreateCard={handleMakeCardFromQuotedText}
+                      isDark={isDark}
+                    />
                   )}
 
-                  {onBackToLibrary && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsHeaderMenuOpen(false);
-                        onBackToLibrary();
-                      }}
-                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
-                        isDarkChat ? "hover:bg-white/[0.06] text-slate-300" : "hover:bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>العودة للمكتبة</span>
-                    </button>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </header>
-
-        {/* 2. SPLIT WORKSPACE BODY: CHAT COLUMN (RIGHT IN RTL) + RESPONSE PHOTOS PANEL (LEFT IN RTL) */}
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
-          {/* MAIN CHAT COLUMN */}
-          <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
-            {/* Pinned Active Exercise Card (Only when in Exercise Mode) */}
-            {activeSession && (
-              <StickyExerciseHeaderBar
-                session={activeSession}
-                onToggleStep={handleToggleChecklistStep}
-                isDark={isDarkChat}
-                darkTheme={activeDarkTheme}
-              />
-            )}
-
-            {/* CHAT MESSAGES BODY */}
-            <div
-              ref={chatContainerRef}
-              onScroll={handleChatScroll}
-              className={`flex-1 overflow-y-auto px-4 sm:px-8 py-5 select-text ${
-                isDarkChat ? activeDarkTheme.surface.shellBg : "bg-white"
-              }`}
-            >
-              {visibleMessages.length === 0 && !loading ? (
-                <div className="min-h-full flex flex-col items-center justify-center py-8 text-center">
-                  <div className="max-w-sm space-y-3 flex flex-col items-center">
-                    <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-14 h-14 text-2xl" />
-                    <div className="space-y-1">
-                      <p className={`text-[15px] font-semibold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
-                        تحدث مع {activePersona.name.split(" (")[0]} بـ{currentLangObj.label}
-                      </p>
-                      <p className={`text-xs ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                        اكتب رسالتك في الأسفل للبدء فوراً
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-5 py-1">
-                  {/* Load 10 Earlier Messages Button */}
-                  {hasMoreMessages && (
-                    <div className="flex justify-center pb-1">
-                      <button
-                        type="button"
-                        onClick={handleLoadMoreMessages}
-                        className={`px-3.5 py-1.5 font-medium text-xs rounded-full border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                          isDarkChat
-                            ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} text-slate-300 ${activeDarkTheme.surface.cardBorder}`
-                            : "bg-[#f8fbff] hover:bg-[#eef4ff] text-slate-600 border-[#dce8fb]"
+                  {/* If Chat Reply */}
+                  {msg.chatReply && (
+                    <div className="space-y-3">
+                      <div
+                        className={`flex items-center justify-between pb-3 border-b ${
+                          isDark ? "border-indigo-300/15" : "border-slate-100"
                         }`}
                       >
-                        <ChevronUp className="w-3.5 h-3.5" />
-                        <span>عرض 10 رسائل أقدم ({totalMsgsCount - visibleMessagesCount} متبقية)</span>
-                      </button>
+                        <span
+                          className={`text-sm font-bold flex items-center gap-1.5 ${
+                            isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"
+                          }`}
+                        >
+                          <MessageSquare className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
+                          {msg.chatReply.title || "رد وتوضيح المساعد"}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleSpeakText(msg.chatReply!.replyText, msg.targetLanguage)}
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              isDark
+                                ? "hover:bg-[#222030] text-[#A4A1B8] hover:text-white"
+                                : "hover:bg-slate-100 text-slate-600"
+                            }`}
+                            title="نطق الإجابة"
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleCopyText(msg.chatReply!.replyText, msg.id)}
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-semibold ${
+                              isDark
+                                ? "hover:bg-[#222030] text-[#A4A1B8] hover:text-white"
+                                : "hover:bg-slate-100 text-slate-600"
+                            }`}
+                            title="نسخ النص"
+                          >
+                            {copiedId === msg.id ? (
+                              <>
+                                <Check className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                                <span className="hidden sm:inline">تم النسخ</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-4 h-4" />
+                                <span className="hidden sm:inline">نسخ</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                      <div
+                        dir="auto"
+                        className={`font-normal text-[15px] sm:text-base leading-[1.75] text-start ${
+                          isDark ? dt.bodyText.bodyClass : "text-slate-800"
+                        }`}
+                      >
+                        <FormattedText
+                          text={msg.chatReply.replyText}
+                          onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                          onCopy={(t) => handleCopyText(t, msg.id)}
+                          onCreateCard={handleMakeCardFromQuotedText}
+                          onOpenChat={handleOpenSentenceChat}
+                          isDark={isDark}
+                        />
+                      </div>
                     </div>
                   )}
 
-                  {visibleMessages.map((msg) => {
-                    const isUser = msg.sender === "user";
-                    const hasAnalysis = !!msg.analysis;
+                  {/* If simple message without analysis, chatReply, or personaReply */}
+                  {!hasAnalysis && !msg.chatReply && !msg.personaReply && (
+                    <div
+                      dir="auto"
+                      className={`text-[15px] sm:text-base leading-[1.75] font-normal text-start ${
+                        isDark ? dt.bodyText.bodyClass : "text-slate-800"
+                      }`}
+                    >
+                      <FormattedText
+                        text={msg.text}
+                        onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                        onCopy={(t) => handleCopyText(t, msg.id)}
+                        onCreateCard={handleMakeCardFromQuotedText}
+                        onOpenChat={handleOpenSentenceChat}
+                        isDark={isDark}
+                      />
+                    </div>
+                  )}
 
-                    const msgIdxInAll = allSessionMessages.findIndex((m) => m.id === msg.id);
-                    const nextAiMsg = msgIdxInAll >= 0 ? allSessionMessages[msgIdxInAll + 1] : null;
-                    const hasValidAiReply = Boolean(
-                      nextAiMsg &&
-                      nextAiMsg.sender === "ai" &&
-                      (nextAiMsg.personaReply || nextAiMsg.chatReply || nextAiMsg.analysis)
-                    );
-
-                    const isInContextMemory = isUser
-                      ? hasValidAiReply
-                      : Boolean(msg.personaReply || msg.chatReply || msg.analysis);
-
-                    if (isUser) {
-                      const correctionData: CorrectorAnalysis | null =
-                        nextAiMsg?.personaReply?.userCorrection ||
-                        nextAiMsg?.analysis ||
-                        null;
-
-                      const hasCorrectionContent =
-                        correctionData &&
-                        (correctionData.correctedText || correctionData.explanationAr || correctionData.nativeVersion || correctionData.score !== undefined);
-
-                      return (
-                        <div key={msg.id} className="flex flex-col items-start gap-1">
+                  {/* RICH ANALYSIS BREAKDOWN CARD (FLATTENED HIERARCHY) */}
+                  {hasAnalysis && msg.analysis && (
+                    <div className="space-y-4">
+                      {/* Top Header Score Badge & Actions */}
+                      <div
+                        className={`flex items-center justify-between pb-3 border-b flex-wrap gap-2 ${
+                          isDark ? "border-indigo-300/15" : "border-slate-100"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
                           <div
-                            dir={activeSession?.targetLanguage === "Arabic" ? "rtl" : "auto"}
-                            className={`max-w-[84%] sm:max-w-[72%] px-4 py-1.5 rounded-[20px] text-[14px] sm:text-[14.5px] leading-relaxed font-medium whitespace-pre-wrap ${
-                              activeSession?.targetLanguage === "Arabic" ? "text-right" : "text-start"
-                            } ${
-                              isDarkChat
-                                ? activeDarkTheme.userBubble.bubbleClass
-                                : "bg-[#eef4ff] text-slate-900"
+                            className={`w-11 h-11 rounded-xl flex items-center justify-center font-bold text-base tabular-nums border ${
+                              isDark
+                                ? msg.analysis.score >= 85
+                                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+                                  : msg.analysis.score >= 65
+                                  ? "bg-[#FCD34D]/20 text-[#FCD34D] border-[#FCD34D]/35"
+                                  : "bg-rose-500/20 text-rose-300 border-rose-400/30"
+                                : msg.analysis.score >= 85
+                                ? "bg-emerald-600 text-white border-transparent"
+                                : msg.analysis.score >= 65
+                                ? "bg-amber-500 text-white border-transparent"
+                                : "bg-rose-500 text-white border-transparent"
                             }`}
                           >
-                            {msg.text}
+                            {msg.analysis.score}
                           </div>
-
-                          {/* Colored Score Only Indicator (Click to open details) */}
-                          {hasCorrectionContent && (() => {
-                            const rawScore = correctionData?.score;
-                            const displayScore =
-                              typeof rawScore === "number" && !Number.isNaN(rawScore)
-                                ? Math.max(0, Math.min(100, Math.round(rawScore)))
-                                : correctionData?.hasErrors
-                                ? 70
-                                : 100;
-                            const scoreColorClass =
-                              displayScore >= 85
-                                ? isDarkChat
-                                  ? "bg-emerald-500/20 text-emerald-400"
-                                  : "bg-emerald-100 text-emerald-700"
-                                : displayScore >= 65
-                                ? isDarkChat
-                                  ? "bg-amber-500/20 text-amber-400"
-                                  : "bg-amber-100 text-amber-700"
-                                : isDarkChat
-                                ? "bg-rose-500/20 text-rose-400"
-                                : "bg-rose-100 text-rose-700";
-
-                            return (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setActiveCorrectionModalData({
-                                    corr: correctionData,
-                                    msgId: msg.id,
-                                    userText: msg.text,
-                                    targetLanguage: activeSession?.targetLanguage || targetLanguage
-                                  })
-                                }
-                                className={`inline-flex items-center justify-center px-2 py-0.5 rounded-lg text-[11px] font-bold tabular-nums cursor-pointer transition-opacity hover:opacity-85 ${scoreColorClass}`}
-                                title="عرض التصحيح"
-                              >
-                                {displayScore}
-                              </button>
-                            );
-                          })()}
-
-                          {/* Failed / Unanswered Message Actions */}
-                          {!isInContextMemory && !loading && (
-                            <div className="flex items-center gap-2 pt-0.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const textToResend = msg.text;
-                                  const targetSendMode = msg.sendMode || "persona";
-                                  handleSendMessage(targetSendMode, textToResend, undefined, msg.id);
-                                }}
-                                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-                                  isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
-                                }`}
-                                title="إعادة الإرسال الآن"
-                              >
-                                <RotateCw className="w-3 h-3" />
-                                <span>إعادة إرسال</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setInputText(msg.text);
-                                  setEditingMessageId(msg.id);
-                                  textareaRef.current?.focus();
-                                }}
-                                className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-                                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                                }`}
-                                title="تعديل"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSessions((prev) =>
-                                    prev.map((s) => {
-                                      if (s.id !== activeSessionId) return s;
-                                      const idx = s.messages.findIndex((m) => m.id === msg.id);
-                                      const filtered = s.messages.filter((m, i) => {
-                                        if (m.id === msg.id) return false;
-                                        if (idx >= 0 && i === idx + 1 && m.id.startsWith("msg-error-")) return false;
-                                        return true;
-                                      });
-                                      return { ...s, messages: filtered };
-                                    })
-                                  );
-                                }}
-                                className={`p-1.5 rounded-full transition-colors cursor-pointer ${
-                                  isDarkChat ? "text-rose-400 hover:bg-rose-500/10" : "text-rose-600 hover:bg-rose-50"
-                                }`}
-                                title="حذف"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>
+                                {msg.analysis.gradeLabel}
+                              </span>
+                              <Award className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-amber-500"}`} />
                             </div>
-                          )}
-                        </div>
-                      );
-                    }
-
-                    const isErrorMsg = Boolean(
-                      msg.id.startsWith("msg-error-") ||
-                      msg.text.startsWith("⚠️")
-                    );
-
-                    // 1) Persona Reply -> Unboxed Direct Canvas Layout matching Mockup
-                    if (msg.personaReply) {
-                      return (
-                        <div key={msg.id} className="w-full py-0.5">
-                          <PersonaMessageCard
-                            msg={msg}
-                            personas={[...(activeSession?.exercisePersonas || []), ...personas]}
-                            onSpeak={handleSpeakText}
-                            onCopy={handleCopyText}
-                            isCopied={copiedId === msg.id}
-                            onSaveFlashcards={handleCreateFlashcardsFromAnalysis}
-                            autoSlideInterval={autoSlideInterval}
-                            onCreateCard={handleMakeCardFromQuotedText}
-                            onOpenChat={handleOpenSentenceChat}
-                            isDark={isDarkChat}
-                            darkTheme={activeDarkTheme}
-                            showSpeakerLabel={
-                              activeSession?.chatType === "exercise" &&
-                              (activeSession?.exercisePersonas?.length || 0) > 1
-                            }
-                            isMediaSelected={activeMediaMessage?.id === msg.id}
-                            isMediaOpen={isMediaPanelOpen}
-                            onSelectMedia={handleToggleSelectMedia}
-                            isLatestPersonaMsg={msg.id === latestPersonaMsgId}
-                          />
-                        </div>
-                      );
-                    }
-
-                    // 2) Chat Q&A Reply -> Clean Unboxed Editorial Canvas
-                    if (msg.chatReply) {
-                      return (
-                        <div key={msg.id} dir="auto" className="w-full space-y-2 text-start py-0.5">
-                          {msg.chatReply.title && (
-                            <div className={`text-sm font-bold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
-                              {msg.chatReply.title}
-                            </div>
-                          )}
-
-                          <div className={`text-[15px] leading-[1.75] ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-800"}`}>
-                            <FormattedText
-                              text={msg.chatReply.replyText}
-                              isDark={isDarkChat}
-                              darkTheme={activeDarkTheme}
-                              onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
-                              onCopy={(t) => handleCopyText(t, msg.id)}
-                              onCreateCard={handleMakeCardFromQuotedText}
-                              onOpenChat={handleOpenSentenceChat}
-                            />
-                          </div>
-
-                          <div dir="ltr" className="flex items-center gap-3 pt-0.5">
-                            <button
-                              type="button"
-                              onClick={() => handleSpeakText(msg.chatReply!.replyText, msg.targetLanguage)}
-                              className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                                isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-100"
-                              }`}
-                              title="نطق الإجابة"
-                            >
-                              <Volume2 className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyText(msg.chatReply!.replyText, msg.id)}
-                              className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                                isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-100"
-                              }`}
-                              title="نسخ النص"
-                            >
-                              {copiedId === msg.id ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                            </button>
+                            <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                              تقييم التعبير باللغة {currentLangObj.label}
+                            </p>
                           </div>
                         </div>
-                      );
-                    }
 
-                    // 3) Error or Structured Analysis Report
-                    return (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleSpeakText(msg.analysis!.correctedText, msg.targetLanguage)}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 border font-semibold text-xs rounded-xl transition-colors cursor-pointer ${
+                              isDark
+                                ? "bg-[#1E1B2E] hover:bg-[#222030] border-indigo-300/20 text-[#D1D5DB]"
+                                : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
+                            }`}
+                            title="استماع للنص المصحح"
+                          >
+                            <Volume2 className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
+                            <span className="hidden sm:inline">نطق النص</span>
+                          </button>
+
+                          <button
+                            onClick={() => handleOpenSentenceChat(msg.analysis!.correctedText || msg.text, msg.analysis?.explanationAr || msg.analysis?.grammarSummaryAr)}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold text-xs rounded-xl transition-all active:scale-95 cursor-pointer ${
+                              isDark
+                                ? dt.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                            }`}
+                            title="مناقشة هذه الجملة بالتفصيل"
+                          >
+                            <MessageSquare className="w-4 h-4" />
+                            <span>شات للجملة</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Clean Corrected Text */}
                       <div
-                        key={msg.id}
-                        dir="auto"
-                        className={`w-full rounded-2xl border px-4 sm:px-6 py-4 sm:py-5 space-y-3.5 text-start ${
-                          isErrorMsg
-                            ? isDarkChat
-                              ? "bg-rose-950/25 border-rose-500/35 text-rose-100"
-                              : "bg-rose-50/80 border-rose-200 text-rose-950"
-                            : isDarkChat
-                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.bodyText.bodyClass}`
-                              : "bg-gradient-to-b from-white to-[#fafcff] border-[#e3ecfa] shadow-[0_1px_4px_rgba(0,74,198,0.03)] text-slate-800"
+                        className={`p-4 border rounded-2xl space-y-1.5 ${
+                          isDark
+                            ? "bg-[#14121F] border-emerald-400/25"
+                            : "bg-emerald-50/50 border-emerald-200/80"
                         }`}
                       >
-                        {!hasAnalysis && (
-                          <FormattedText
-                            text={msg.text}
-                            isDark={isDarkChat}
-                            darkTheme={activeDarkTheme}
-                            onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
-                            onCopy={(t) => handleCopyText(t, msg.id)}
-                            onCreateCard={handleMakeCardFromQuotedText}
-                            onOpenChat={handleOpenSentenceChat}
-                          />
-                        )}
-
-                        {hasAnalysis && msg.analysis && (
-                          <div className="space-y-4">
-                            <div
-                              className={`flex items-center justify-between pb-3 border-b flex-wrap gap-2 ${
-                                isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <span
-                                  className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm text-white tabular-nums ${
-                                    msg.analysis.score >= 85
-                                      ? "bg-emerald-600"
-                                      : msg.analysis.score >= 65
-                                      ? "bg-amber-500"
-                                      : "bg-rose-500"
-                                  }`}
-                                >
-                                  {msg.analysis.score}
-                                </span>
-                                <div>
-                                  <span className={`font-bold text-sm sm:text-base block ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
-                                    {msg.analysis.gradeLabel}
-                                  </span>
-                                  <span className={`text-[11.5px] ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                                    تصحيح {currentLangObj.label}
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleSpeakText(msg.analysis!.correctedText, msg.targetLanguage)}
-                                  className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
-                                    isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.06]" : "text-slate-600 hover:text-[#004ac6] hover:bg-slate-100"
-                                  }`}
-                                  title="استماع للنص المصحح"
-                                >
-                                  <Volume2 className="w-4 h-4" />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopyText(msg.analysis!.correctedText, msg.id)}
-                                  className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
-                                    isDarkChat ? "text-slate-300 hover:text-white hover:bg-white/[0.06]" : "text-slate-600 hover:text-[#004ac6] hover:bg-slate-100"
-                                  }`}
-                                  title="نسخ التصحيح"
-                                >
-                                  {copiedId === msg.id ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleOpenSentenceChat(
-                                      msg.analysis!.correctedText || msg.text,
-                                      msg.analysis?.explanationAr || msg.analysis?.grammarSummaryAr
-                                    )
-                                  }
-                                  className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                                    isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
-                                  }`}
-                                  title="مناقشة هذه الجملة مع المساعد اللغوي"
-                                >
-                                  <MessageSquare className="w-3.5 h-3.5" />
-                                  <span>شات للجملة</span>
-                                </button>
-                              </div>
-                            </div>
-
-                            <div
-                              className={`p-3.5 rounded-xl border space-y-1 ${
-                                isDarkChat
-                                  ? "bg-emerald-500/[0.07] border-emerald-500/25"
-                                  : "bg-emerald-50/60 border-emerald-200/80"
-                              }`}
-                            >
-                              <span className={`text-[11.5px] font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
-                                <CheckCheck className="w-3.5 h-3.5" />
-                                <span>الصياغة الصحيحة</span>
-                              </span>
-                              <p
-                                className={`font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
-                                  msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
-                                } ${isDarkChat ? "text-white" : "text-slate-900"}`}
-                                dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
-                                style={{ wordBreak: "break-word" }}
-                              >
-                                {msg.analysis.correctedText}
-                              </p>
-                            </div>
-
-                            {msg.analysis.hasErrors && msg.analysis.corrections.length > 0 ? (
-                              <div className="space-y-2.5">
-                                <h4 className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-slate-800"}`}>
-                                  <span>تفاصيل التصحيح ({msg.analysis.corrections.length})</span>
-                                </h4>
-
-                                <div className={`divide-y ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "divide-slate-100"}`}>
-                                  {msg.analysis.corrections.map((corr, idx) => (
-                                    <div key={idx} className="py-2.5 first:pt-1 last:pb-0 space-y-1.5 text-xs">
-                                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                                        <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
-                                          <span className={`line-through font-medium ${isDarkChat ? "text-rose-400" : "text-rose-600"}`}>
-                                            {corr.originalSegment}
-                                          </span>
-                                          <span className={isDarkChat ? "text-slate-500" : "text-slate-400"}>➔</span>
-                                          <span className={`font-semibold ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
-                                            {corr.correctedSegment}
-                                          </span>
-                                        </div>
-
-                                        <span className={`text-[11px] font-medium ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                                          {corr.type === "grammar"
-                                            ? "قواعد"
-                                            : corr.type === "spelling"
-                                            ? "إملاء"
-                                            : corr.type === "vocabulary"
-                                            ? "مفردات"
-                                            : "أسلوب"}
-                                        </span>
-                                      </div>
-
-                                      {corr.reasonAr && (
-                                        <div className="text-xs sm:text-[13px] leading-relaxed">
-                                          <FormattedText
-                                            text={corr.reasonAr}
-                                            isDark={isDarkChat}
-                                            darkTheme={activeDarkTheme}
-                                            onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
-                                            onCopy={(t) => handleCopyText(t, msg.id)}
-                                            onCreateCard={handleMakeCardFromQuotedText}
-                                            onOpenChat={handleOpenSentenceChat}
-                                          />
-                                        </div>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`text-xs font-bold flex items-center gap-1.5 ${
+                              isDark ? "text-emerald-300" : "text-emerald-800"
+                            }`}
+                          >
+                            <CheckCheck className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                            التصحيح النهائي:
+                          </span>
+                          <button
+                            onClick={() => handleCopyText(msg.analysis!.correctedText, msg.id)}
+                            className={`p-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-semibold ${
+                              isDark
+                                ? "hover:bg-[#222030] text-emerald-300"
+                                : "hover:bg-emerald-100 text-emerald-700"
+                            }`}
+                            title="نسخ النص المصحح"
+                          >
+                            {copiedId === msg.id ? (
+                              <>
+                                <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                                <span className="hidden sm:inline">تم النسخ</span>
+                              </>
                             ) : (
-                              <div className={`text-xs font-medium flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
-                                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                                <span>رسالتك سليمة لغوياً وخالية من الأخطاء.</span>
-                              </div>
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span className="hidden sm:inline">نسخ</span>
+                              </>
                             )}
+                          </button>
+                        </div>
+                        <p
+                          className={`font-medium text-base leading-[1.75] whitespace-pre-wrap ${
+                            isDark ? "text-white" : "text-slate-900"
+                          } ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}
+                          dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                          style={{ wordBreak: "break-word" }}
+                        >
+                          {msg.analysis.correctedText}
+                        </p>
+                      </div>
 
-                            {msg.analysis.nativeVersion && (
-                              <div className={`pt-3 border-t space-y-1 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
-                                <span className={`text-xs font-bold block ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-[#004ac6]"}`}>
-                                  صياغة المتحدث الأصلي
-                                </span>
-                                <p
-                                  className={`font-medium text-[14.5px] leading-[1.7] whitespace-pre-wrap ${
-                                    msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
-                                  } ${isDarkChat ? "text-white" : "text-slate-900"}`}
-                                  dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
-                                >
-                                  {msg.analysis.nativeVersion}
-                                </p>
-                              </div>
-                            )}
+                      {/* Corrections List Breakdown */}
+                      {msg.analysis.hasErrors && msg.analysis.corrections.length > 0 ? (
+                        <div className="space-y-2">
+                          <h4 className={`text-xs font-bold flex items-center gap-1.5 pr-1 ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
+                            <AlertCircle className={`w-4 h-4 ${isDark ? "text-rose-400" : "text-rose-500"}`} />
+                            تفاصيل التصحيح ({msg.analysis.corrections.length}):
+                          </h4>
 
-                            {msg.analysis.improvedExpressionText && (
-                              <div className={`pt-3 border-t space-y-1.5 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className={`text-xs font-bold ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-[#004ac6]"}`}>
-                                    تحسين التعبير
-                                  </span>
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSpeakText(msg.analysis!.improvedExpressionText!, msg.targetLanguage)}
-                                      className={`p-1 rounded-lg transition-colors cursor-pointer ${isDarkChat ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"}`}
-                                      title="نطق"
+                          <div className="space-y-2">
+                            {msg.analysis.corrections.map((corr, idx) => (
+                              <div
+                                key={idx}
+                                className={`p-3.5 border rounded-2xl space-y-2 text-xs ${
+                                  isDark
+                                    ? "bg-[#14121F] border-indigo-300/15"
+                                    : "bg-slate-50 border-slate-200"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
+                                    <span
+                                      className={`line-through font-medium px-2 py-0.5 rounded-md border ${
+                                        isDark
+                                          ? "text-rose-300 bg-rose-500/15 border-rose-400/25"
+                                          : "text-rose-700 bg-rose-50 border-rose-200/60"
+                                      } ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}
                                     >
-                                      <Volume2 className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopyText(msg.analysis!.improvedExpressionText!, `${msg.id}-improved`)}
-                                      className={`p-1 rounded-lg transition-colors cursor-pointer ${isDarkChat ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"}`}
-                                      title="نسخ"
-                                    >
-                                      {copiedId === `${msg.id}-improved` ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleOpenSentenceChat(msg.analysis!.improvedExpressionText!, msg.analysis?.improvedExpressionExplanationAr)}
-                                      className={`p-1 rounded-lg transition-colors cursor-pointer ${isDarkChat ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"}`}
-                                      title="شات للجملة"
-                                    >
-                                      <MessageSquare className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-                                </div>
-
-                                <p
-                                  className={`font-semibold text-[14.5px] leading-[1.7] whitespace-pre-wrap ${
-                                    msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
-                                  } ${isDarkChat ? "text-white" : "text-slate-900"}`}
-                                  dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
-                                >
-                                  {msg.analysis.improvedExpressionText}
-                                </p>
-
-                                {msg.analysis.improvedExpressionExplanationAr && (
-                                  <FormattedText
-                                    text={msg.analysis.improvedExpressionExplanationAr}
-                                    className="text-xs sm:text-[13px]"
-                                    isDark={isDarkChat}
-                                    darkTheme={activeDarkTheme}
-                                    onCreateCard={handleMakeCardFromQuotedText}
-                                    onOpenChat={handleOpenSentenceChat}
-                                  />
-                                )}
-                              </div>
-                            )}
-
-                            {(msg.analysis.positiveFeedbackAr || msg.analysis.grammarSummaryAr) && (
-                              <div className={`pt-3 border-t grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
-                                {msg.analysis.positiveFeedbackAr && (
-                                  <div>
-                                    <span className={`font-bold block mb-1 ${isDarkChat ? activeDarkTheme.headingBold.h2AndBoldClass : "text-slate-900"}`}>
-                                      نقاط القوة
+                                      {corr.originalSegment}
                                     </span>
-                                    <FormattedText
-                                      text={msg.analysis.positiveFeedbackAr}
-                                      className="text-xs"
-                                      isDark={isDarkChat}
-                                      darkTheme={activeDarkTheme}
-                                      onCreateCard={handleMakeCardFromQuotedText}
-                                    />
-                                  </div>
-                                )}
-
-                                {msg.analysis.grammarSummaryAr && (
-                                  <div>
-                                    <span className={`font-bold block mb-1 ${isDarkChat ? activeDarkTheme.headingBold.h2AndBoldClass : "text-slate-900"}`}>
-                                      قاعدة هامة
+                                    <span className={`font-bold ${isDark ? "text-[#736F88]" : "text-slate-400"}`}>➔</span>
+                                    <span
+                                      className={`font-semibold px-2 py-0.5 rounded-md border ${
+                                        isDark
+                                          ? "text-emerald-300 bg-emerald-500/15 border-emerald-400/25"
+                                          : "text-emerald-800 bg-emerald-50 border-emerald-200/60"
+                                      } ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}
+                                    >
+                                      {corr.correctedSegment}
                                     </span>
-                                    <FormattedText
-                                      text={msg.analysis.grammarSummaryAr}
-                                      className="text-xs"
-                                      isDark={isDarkChat}
-                                      darkTheme={activeDarkTheme}
-                                      onCreateCard={handleMakeCardFromQuotedText}
-                                    />
                                   </div>
-                                )}
-                              </div>
-                            )}
 
-                            {onImportCards && (
-                              <div className={`pt-2.5 border-t flex items-center justify-between flex-wrap gap-2 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
-                                {importedSessionId === msg.id ? (
-                                  <span className="text-xs font-semibold text-emerald-500 flex items-center gap-1.5">
-                                    <CheckCircle2 className="w-4 h-4" />
-                                    تمت إضافة البطاقات بنجاح
-                                  </span>
-                                ) : showFolderPickerForMsg === msg.id ? (
-                                  <div className="flex items-center gap-2 w-full flex-wrap">
-                                    <select
-                                      value={selectedTargetFolderId}
-                                      onChange={(e) => setSelectedTargetFolderId(e.target.value)}
-                                      className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none ${
-                                        isDarkChat
-                                          ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
-                                          : "bg-slate-50 text-slate-800 border-slate-200"
-                                      }`}
-                                    >
-                                      <option value="">المجلد الرئيسي (المكتبة)</option>
-                                      {folders.map((f) => (
-                                        <option key={f.id} value={f.id}>
-                                          {f.name}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!)}
-                                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
-                                    >
-                                      حفظ الآن
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setShowFolderPickerForMsg(null)}
-                                      className={`px-2 py-1.5 text-xs font-medium cursor-pointer ${isDarkChat ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-slate-800"}`}
-                                    >
-                                      إلغاء
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (folders.length > 0) {
-                                        setShowFolderPickerForMsg(msg.id);
-                                      } else {
-                                        handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!);
-                                      }
-                                    }}
-                                    className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
-                                      isDarkChat
-                                        ? `${activeDarkTheme.surface.shellBg} hover:bg-white/[0.06] ${activeDarkTheme.surface.cardBorder} text-slate-200`
-                                        : "bg-slate-50 hover:bg-[#eef4ff] border-slate-200 text-slate-700"
+                                  <span
+                                    className={`text-xs font-medium border px-2 py-0.5 rounded-md ${
+                                      isDark
+                                        ? "bg-[#1E1B2E] border-indigo-300/20 text-[#A4A1B8]"
+                                        : "bg-white border-slate-200 text-slate-700"
                                     }`}
                                   >
-                                    <BookOpen className="w-3.5 h-3.5" />
-                                    <span>حفظ الأخطاء كبطاقات</span>
-                                  </button>
+                                    {corr.type === "grammar"
+                                      ? "قواعد"
+                                      : corr.type === "spelling"
+                                      ? "إملاء"
+                                      : corr.type === "vocabulary"
+                                      ? "مفردات"
+                                      : "أسلوب"}
+                                  </span>
+                                </div>
+
+                                {corr.reasonAr && (
+                                  <div
+                                    className={`border-t pt-2 font-normal leading-[1.7] text-xs sm:text-sm ${
+                                      isDark
+                                        ? "border-indigo-300/15 text-[#F3F4F6]"
+                                        : "border-slate-200/80 text-slate-700"
+                                    }`}
+                                  >
+                                    <FormattedText
+                                      text={corr.reasonAr}
+                                      onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                                      onCopy={(t) => handleCopyText(t, msg.id)}
+                                      onCreateCard={handleMakeCardFromQuotedText}
+                                      onOpenChat={handleOpenSentenceChat}
+                                      isDark={isDark}
+                                    />
+                                  </div>
                                 )}
                               </div>
-                            )}
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`p-3 border rounded-2xl text-xs font-semibold flex items-center gap-2 ${
+                            isDark
+                              ? "bg-emerald-500/15 border-emerald-400/25 text-emerald-300"
+                              : "bg-emerald-50/50 border-emerald-200 text-emerald-900"
+                          }`}
+                        >
+                          <CheckCircle2 className={`w-4 h-4 shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                          <span>ممتاز جداً! لم يتم العثور على أخطاء إملائية أو نحوية في تعبيرك.</span>
+                        </div>
+                      )}
+
+                      {/* Native Speaker Version */}
+                      {msg.analysis.nativeVersion && (
+                        <div
+                          className={`p-3.5 border rounded-2xl space-y-1 ${
+                            isDark ? "bg-[#14121F] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                          }`}
+                        >
+                          <span className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-[#FCD34D]" : "text-slate-800"}`}>
+                            <Lightbulb className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-amber-500"}`} />
+                            صياغة المتحدث الأصلي:
+                          </span>
+                          <p
+                            className={`font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
+                              isDark ? "text-white" : "text-slate-900"
+                            } ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}
+                            dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                          >
+                            {msg.analysis.nativeVersion}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Improved Expression Section */}
+                      {msg.analysis.improvedExpressionText && (
+                        <div
+                          className={`p-4 border rounded-2xl space-y-2 ${
+                            isDark
+                              ? "bg-[#14121F] border-indigo-300/20"
+                              : "bg-blue-50/40 border-blue-200"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-[#A5B4FC]" : "text-slate-800"}`}>
+                              <Sparkles className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
+                              تحسين التعبير والصياغة:
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => handleSpeakText(msg.analysis!.improvedExpressionText!, msg.targetLanguage)}
+                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                  isDark
+                                    ? "hover:bg-[#222030] text-[#A4A1B8] hover:text-white"
+                                    : "hover:bg-blue-100/70 text-slate-700"
+                                }`}
+                                title="نطق التعبير المحسن"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleCopyText(msg.analysis!.improvedExpressionText!, `${msg.id}-improved`)}
+                                className={`p-1.5 rounded-lg transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1 ${
+                                  isDark
+                                    ? "hover:bg-[#222030] text-[#A4A1B8] hover:text-white"
+                                    : "hover:bg-blue-100/70 text-slate-700"
+                                }`}
+                                title="نسخ التعبير المحسن"
+                              >
+                                {copiedId === `${msg.id}-improved` ? (
+                                  <>
+                                    <Check className={`w-3.5 h-3.5 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
+                                    <span className="hidden sm:inline">تم النسخ</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span className="hidden sm:inline">نسخ</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                onClick={() => handleOpenSentenceChat(msg.analysis!.improvedExpressionText!, msg.analysis?.improvedExpressionExplanationAr)}
+                                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer text-xs font-semibold flex items-center gap-1 ${
+                                  isDark
+                                    ? dt.buttonAccent.primaryBtnClass
+                                    : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                                }`}
+                                title="مناقشة هذه الجملة المحسنة"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                                <span>شات للجملة</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <p
+                            className={`font-semibold text-base leading-[1.7] whitespace-pre-wrap ${
+                              isDark ? "text-white" : "text-slate-900"
+                            } ${msg.targetLanguage === "Arabic" ? "text-right" : "text-left"}`}
+                            dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                          >
+                            {msg.analysis.improvedExpressionText}
+                          </p>
+
+                          {msg.analysis.improvedExpressionExplanationAr && (
+                            <div
+                              className={`text-xs sm:text-sm font-normal leading-relaxed pt-2 border-t ${
+                                isDark
+                                  ? "text-[#D1D5DB] border-indigo-300/15"
+                                  : "text-slate-700 border-blue-200/60"
+                              }`}
+                            >
+                              <span className={`font-semibold ${isDark ? "text-white" : "text-slate-900"}`}>سبب التحسين: </span>
+                              <FormattedText
+                                text={msg.analysis.improvedExpressionExplanationAr}
+                                onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                                onCopy={(t) => handleCopyText(t, msg.id)}
+                                onCreateCard={handleMakeCardFromQuotedText}
+                                onOpenChat={handleOpenSentenceChat}
+                                isDark={isDark}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Positive Feedback & Grammar Tip */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        {msg.analysis.positiveFeedbackAr && (
+                          <div
+                            className={`p-3 border rounded-2xl ${
+                              isDark ? "bg-[#14121F] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                            }`}
+                          >
+                            <span className={`font-bold block mb-1 ${isDark ? "text-[#FCD34D]" : "text-slate-900"}`}>نقاط القوة:</span>
+                            <div className={`font-normal leading-relaxed ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
+                              <FormattedText
+                                text={msg.analysis.positiveFeedbackAr}
+                                onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                                onCopy={(t) => handleCopyText(t, msg.id)}
+                                onCreateCard={handleMakeCardFromQuotedText}
+                                onOpenChat={handleOpenSentenceChat}
+                                isDark={isDark}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {msg.analysis.grammarSummaryAr && (
+                          <div
+                            className={`p-3 border rounded-2xl ${
+                              isDark ? "bg-[#14121F] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                            }`}
+                          >
+                            <span className={`font-bold block mb-1 ${isDark ? "text-[#A5B4FC]" : "text-slate-900"}`}>قاعدة هامة:</span>
+                            <div className={`font-normal leading-relaxed ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
+                              <FormattedText
+                                text={msg.analysis.grammarSummaryAr}
+                                onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                                onCopy={(t) => handleCopyText(t, msg.id)}
+                                onCreateCard={handleMakeCardFromQuotedText}
+                                onOpenChat={handleOpenSentenceChat}
+                                isDark={isDark}
+                              />
+                            </div>
                           </div>
                         )}
                       </div>
-                    );
-                  })}
 
-                  {/* Minimal Loading Indicator */}
-                  {loading && (
-                    <div className={`flex items-center gap-2 text-xs font-medium py-1 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                      <RefreshCw className={`w-3.5 h-3.5 animate-spin ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                      <span>جارٍ إعداد الإجابة...</span>
+                      {/* Flashcard Import Action Button */}
+                      {onImportCards && (
+                        <div
+                          className={`pt-2 border-t flex items-center justify-between flex-wrap gap-2 ${
+                            isDark ? "border-indigo-300/15" : "border-slate-100"
+                          }`}
+                        >
+                          {importedSessionId === msg.id ? (
+                            <span className={`text-xs font-semibold flex items-center gap-1.5 ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>
+                              <CheckCircle2 className="w-4 h-4" />
+                              تمت إضافة البطاقات إلى مكتبتك بنجاح
+                            </span>
+                          ) : showFolderPickerForMsg === msg.id ? (
+                            <div className="flex items-center gap-2 w-full flex-wrap">
+                              <select
+                                value={selectedTargetFolderId}
+                                onChange={(e) => setSelectedTargetFolderId(e.target.value)}
+                                className={`text-xs font-semibold px-3 py-1.5 rounded-xl border focus:outline-none ${
+                                  isDark
+                                    ? "bg-[#100E18] text-white border-indigo-300/20"
+                                    : "bg-slate-100 text-slate-800 border-slate-200"
+                                }`}
+                              >
+                                <option value="">المجلد الرئيسي (المكتبة)</option>
+                                {folders.map((f) => (
+                                  <option key={f.id} value={f.id}>
+                                    {f.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                onClick={() => handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!)}
+                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+                              >
+                                حفظ الآن
+                              </button>
+                              <button
+                                onClick={() => setShowFolderPickerForMsg(null)}
+                                className={`px-2 py-1.5 text-xs font-medium cursor-pointer ${
+                                  isDark ? "text-[#A4A1B8] hover:text-white" : "text-slate-500 hover:text-slate-700"
+                                }`}
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => {
+                                if (folders.length > 0) {
+                                  setShowFolderPickerForMsg(msg.id);
+                                } else {
+                                  handleCreateFlashcardsFromAnalysis(msg.id, msg.analysis!);
+                                }
+                              }}
+                              className={`w-auto px-3.5 py-2 font-semibold text-xs rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2 ${
+                                isDark
+                                  ? "bg-[#1E1B2E] hover:bg-[#222030] border border-indigo-300/20 text-[#F3F4F6]"
+                                  : "bg-slate-900 hover:bg-slate-800 text-white"
+                              }`}
+                              title="حفظ الأخطاء كبطاقات استذكار في المكتبة"
+                            >
+                              <BookOpen className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-slate-200"}`} />
+                              <span>حفظ الأخطاء كبطاقات استذكار</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
-
-                  <div ref={chatEndRef} />
                 </div>
               )}
             </div>
+          );
+        })}
 
-            {/* 3. ULTRA-CLEAN COMPOSER PILL MATCHING MOCKUP */}
+        {/* LOADING INDICATOR */}
+        {loading && (
+          <div className="flex flex-col items-end animate-fade-in">
             <div
-              className={`px-4 sm:px-7 pb-4 pt-1.5 shrink-0 relative ${
-                isDarkChat ? activeDarkTheme.surface.shellBg : "bg-white"
+              className={`border rounded-2xl p-4 flex items-center gap-3 ${
+                isDark
+                  ? "bg-[#191724] border-indigo-300/15"
+                  : "bg-white border-[#dbe7fb] shadow-2xs"
               }`}
             >
-              {/* Editing Banner */}
-              {editingMessageId && (
-                <div
-                  className={`flex items-center justify-between px-3 py-1.5 rounded-xl border text-xs font-medium mb-2 ${
-                    isDarkChat
-                      ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} text-slate-200`
-                      : "bg-[#eef4ff] border-[#c7dbfe] text-[#004ac6]"
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Edit3 className="w-3.5 h-3.5 shrink-0" />
-                    <span>جاري تعديل الرسالة</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingMessageId(null);
-                      setInputText("");
-                    }}
-                    className="p-0.5 rounded-lg hover:bg-black/10 cursor-pointer"
-                    title="إلغاء التعديل"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {/* Expandable Special Characters Row */}
-              {showSpecialChars && (
-                <div dir="ltr" className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2">
-                  {(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).map((char) => (
-                    <button
-                      key={char}
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => handleInsertChar(char)}
-                      className={`min-w-[30px] h-7 px-2 font-semibold text-xs rounded-lg border transition-colors cursor-pointer flex items-center justify-center font-mono select-none shrink-0 ${
-                        isDarkChat
-                          ? `${activeDarkTheme.surface.cardBg} hover:bg-white/[0.08] ${activeDarkTheme.surface.cardBorder} text-slate-200`
-                          : "bg-white hover:bg-[#eef4ff] border-[#dbe7fb] text-slate-800"
-                      }`}
-                      title={`إضافة الحرف '${char}'`}
-                    >
-                      {char}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Quiet Non-Default Mode Indicator (Only shown when switched to Correct or Question mode) */}
-              {composerMode !== "persona" && (
-                <div className="flex items-center justify-between mb-2 px-1">
-                  <button
-                    type="button"
-                    onClick={() => setComposerMode("persona")}
-                    className={`inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                      isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"
-                    }`}
-                  >
-                    <span>
-                      {composerMode === "correct" ? "وضع: فحص وتصحيح الجملة" : "وضع: طرح سؤال لغوي"}
-                    </span>
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {/* Floating "+" Composer Tools Popover */}
-              <AnimatePresence>
-                {isComposerMenuOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                    transition={{ duration: 0.12 }}
-                    onClick={(e) => e.stopPropagation()}
-                    className={`absolute bottom-full left-4 sm:left-7 mb-2 w-60 rounded-2xl border shadow-2xl p-1.5 z-40 space-y-0.5 ${
-                      isDarkChat
-                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
-                        : "bg-white border-slate-200 text-slate-800"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setComposerMode("persona");
-                        setIsComposerMenuOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        composerMode === "persona"
-                          ? isDarkChat
-                            ? "bg-white/[0.08] text-white"
-                            : "bg-[#eef4ff] text-[#004ac6]"
-                          : isDarkChat
-                            ? "hover:bg-white/[0.05]"
-                            : "hover:bg-slate-100"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <UserCheck className={`w-3.5 h-3.5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                        <span className="truncate">
-                          {activeSession?.chatType === "exercise" ? "متابعة التمرين" : `محادثة مع ${activePersona.name.split(" (")[0]}`}
-                        </span>
-                      </span>
-                      {composerMode === "persona" && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setComposerMode("correct");
-                        setIsComposerMenuOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        composerMode === "correct"
-                          ? isDarkChat
-                            ? "bg-white/[0.08] text-white"
-                            : "bg-[#eef4ff] text-[#004ac6]"
-                          : isDarkChat
-                            ? "hover:bg-white/[0.05]"
-                            : "hover:bg-slate-100"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <CheckCheck className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                        <span>فحص وتصحيح النص</span>
-                      </span>
-                      {composerMode === "correct" && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setComposerMode("chat");
-                        setIsComposerMenuOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        composerMode === "chat"
-                          ? isDarkChat
-                            ? "bg-white/[0.08] text-white"
-                            : "bg-[#eef4ff] text-[#004ac6]"
-                          : isDarkChat
-                            ? "hover:bg-white/[0.05]"
-                            : "hover:bg-slate-100"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <MessageSquare className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                        <span>طرح سؤال لغوي</span>
-                      </span>
-                      {composerMode === "chat" && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </button>
-
-                    <div className={`my-1 border-t ${isDarkChat ? "border-white/[0.08]" : "border-slate-100"}`} />
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowSpecialChars((p) => !p);
-                        setIsComposerMenuOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-100"
-                      }`}
-                    >
-                      <span>الأحرف الخاصة ({(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).slice(0, 3).join("")})</span>
-                      <span className="text-[11px] opacity-70">{showSpecialChars ? "مفعل" : "مخفي"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsComposerMenuOpen(false);
-                        setQuickMenuAction(composerMode);
-                        setShowQuickModelMenu(true);
-                      }}
-                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-100"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Zap className="w-3.5 h-3.5 text-amber-400" />
-                        <span>تغيير نموذج الذكاء</span>
-                      </span>
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Single-Row Pill Form: [Mic/Send Circle] [Input Textarea] [+ Tools] */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSendMessage(composerMode);
-                }}
-                className={`rounded-full border transition-colors px-2 py-1.5 flex items-end gap-2 ${
-                  isDarkChat
-                    ? `${activeDarkTheme.surface.cardBg} border-white/[0.14] ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
-                    : "bg-white border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_1px_3px_rgba(0,74,198,0.04)]"
+              <div
+                className={`w-5 h-5 rounded-full border-2 border-t-transparent animate-spin ${
+                  isDark ? "border-[#A5B4FC]" : "border-[#004ac6]"
                 }`}
+              />
+              <span className={`text-xs font-semibold ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
+                جاري المعالجة وإعداد الرد...
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div ref={chatEndRef} />
+      </div>
+
+      {/* Scroll-to-bottom jump button when scrolled up */}
+      {showScrollToBottom && (
+        <button
+          type="button"
+          onClick={scrollToBottomSmooth}
+          className={`absolute bottom-[176px] sm:bottom-[190px] left-4 sm:left-6 z-20 p-2.5 rounded-full border shadow-lg transition-all active:scale-95 cursor-pointer ${
+            isDark
+              ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#A5B4FC] border-indigo-300/25"
+              : "bg-white hover:bg-slate-50 text-[#004ac6] border-[#dbe7fb]"
+          }`}
+          title="الانتقال إلى آخر رسالة"
+        >
+          <ArrowDown className="w-4 h-4" />
+        </button>
+      )}
+
+      {/* 4. COMPOSER FLOATING INPUT BAR */}
+      <div
+        className={`p-3 sm:p-4 border-t ${
+          isDark
+            ? `${dt.surface.shellBg} ${dt.surface.shellBorder}`
+            : "bg-white/95 backdrop-blur-md border-[#dbe7fb] shadow-sm"
+        }`}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSendMessage("persona");
+          }}
+          className="max-w-5xl mx-auto flex flex-col gap-2"
+        >
+          {editingMessageId && (
+            <div
+              className={`flex items-center justify-between border px-3.5 py-2 rounded-xl text-xs font-semibold animate-fade-in ${
+                isDark
+                  ? "bg-[#191724] border-[#A5B4FC]/40 text-[#A5B4FC]"
+                  : "bg-blue-50 border-blue-200 text-blue-900"
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                <Edit3 className={`w-3.5 h-3.5 shrink-0 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
+                <span>جاري تعديل الرسالة (سيتم تحديثها عند الإرسال)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMessageId(null);
+                  setInputText("");
+                }}
+                className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                  isDark ? "hover:bg-[#222030] text-[#A5B4FC]" : "hover:bg-blue-100 text-[#004ac6]"
+                }`}
+                title="إلغاء التعديل"
               >
-                {/* Primary Circular Action Button (Send when text typed, Mic dictation when empty) */}
-                {inputText.trim() || loading ? (
-                  <button
-                    type="submit"
-                    disabled={!inputText.trim() || loading}
-                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                      inputText.trim() && !loading
-                        ? isDarkChat
-                          ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
-                          : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
-                        : isDarkChat
-                          ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
-                          : "bg-slate-100 text-slate-400 cursor-not-allowed"
-                    }`}
-                    title={
-                      composerMode === "correct"
-                        ? "فحص وتصحيح"
-                        : composerMode === "chat"
-                        ? "إرسال السؤال"
-                        : `إرسال إلى ${activePersona.name}`
-                    }
-                  >
-                    {loading ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4 rtl:-scale-x-100" />
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleToggleMicDictation}
-                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
-                      isListeningMic
-                        ? "bg-rose-500 text-white ring-4 ring-rose-500/25"
-                        : isDarkChat
-                          ? activeDarkTheme.buttonAccent.primaryBtnClass
-                          : "bg-[#004ac6] hover:bg-[#003da6] text-white"
-                    }`}
-                    title={isListeningMic ? "إيقاف التسجيل الصوتي" : "إملاء صوتي بالميكروفون"}
-                  >
-                    {isListeningMic ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  </button>
-                )}
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
-                <textarea
-                  ref={textareaRef}
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  spellCheck={false}
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      if (inputText.trim() && !loading) {
-                        handleSendMessage(composerMode);
-                      }
-                    }
-                  }}
-                  placeholder={
-                    composerMode === "correct"
-                      ? `اكتب نصاً بـ${currentLangObj.label} لتصحيحه...`
-                      : composerMode === "chat"
-                      ? "اكتب سؤالك اللغوي..."
-                      : `اكتب بـ${currentLangObj.label}...`
+          <div className="flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-3.5">
+            <div className="relative flex-1">
+              <textarea
+                ref={textareaRef}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    handleSendMessage("persona");
                   }
-                  rows={1}
-                  disabled={loading}
-                  dir={!inputText.trim() || currentLangObj.code === "Arabic" || composerMode === "chat" ? "rtl" : "ltr"}
-                  className={`flex-1 min-h-[36px] max-h-28 bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
-                    !inputText.trim() || currentLangObj.code === "Arabic" || composerMode === "chat" ? "text-right" : "text-left"
-                  } ${
-                    isDarkChat
-                      ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
-                      : "text-slate-900 placeholder:text-slate-400"
-                  }`}
-                />
+                }}
+                placeholder={`اكتب نصك باللغة ${currentLangObj.label} هنا...`}
+                rows={2}
+                disabled={loading}
+                dir={currentLangObj.code === "Arabic" ? "rtl" : "ltr"}
+                className={`w-full min-h-[72px] sm:min-h-[118px] sm:h-full font-normal text-[15px] sm:text-base p-3 sm:p-3.5 rounded-2xl border focus:outline-none focus:ring-2 transition-all resize-none placeholder:font-normal placeholder:text-xs sm:placeholder:text-sm leading-[1.7] ${
+                  isDark
+                    ? "bg-[#191724] focus:bg-[#191724] text-white border-indigo-300/20 focus:border-[#A5B4FC]/70 focus:ring-[#A5B4FC]/20 placeholder:text-[#736F88]"
+                    : "bg-[#f8fbff] focus:bg-white text-slate-900 border-[#dbe7fb] focus:border-[#004ac6] focus:ring-blue-500/20 placeholder:text-slate-400"
+                } ${currentLangObj.code === "Arabic" ? "text-right" : "text-left"}`}
+              />
+            </div>
 
-                {/* "+" Tools Menu Button inside Pill */}
+            {/* Action Buttons */}
+            <div className="flex flex-row-reverse sm:flex-col gap-1.5 w-full sm:w-36 shrink-0 sm:justify-between">
+              {/* 1. Persona Reply / Exercise Send Button */}
+              {activeSession?.chatType === "exercise" ? (
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsComposerMenuOpen((prev) => !prev);
-                    if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
-                  }}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                    isComposerMenuOpen
-                      ? isDarkChat
-                        ? "bg-white/[0.12] text-white"
-                        : "bg-[#eef4ff] text-[#004ac6]"
-                      : isDarkChat
-                        ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
-                        : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                  disabled={!inputText.trim() || loading}
+                  onClick={(e) => handleButtonClick(e, "persona")}
+                  className={`flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none disabled:cursor-not-allowed ${
+                    isDark
+                      ? `${dt.buttonAccent.primaryBtnClass} disabled:bg-[#242133] disabled:text-[#666280]`
+                      : "bg-indigo-600 hover:bg-indigo-700 text-white disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200"
                   }`}
-                  title="تغيير الوضع، الأحرف الخاصة، والنماذج"
+                  title="إرسال الرسالة ومتابعة سيناريو التمرين"
                 >
-                  <Plus className="w-4.5 h-4.5" />
+                  <Send className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">إرسال</span>
                 </button>
-              </form>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!inputText.trim() || loading}
+                  onTouchStart={() => handleButtonTouchStart("persona")}
+                  onTouchEnd={handleButtonTouchEnd}
+                  onTouchMove={handleButtonTouchEnd}
+                  onMouseDown={() => handleButtonTouchStart("persona")}
+                  onMouseUp={handleButtonTouchEnd}
+                  onMouseLeave={handleButtonTouchEnd}
+                  onClick={(e) => handleButtonClick(e, "persona")}
+                  onContextMenu={(e) => handleButtonContextMenu(e, "persona")}
+                  className={`flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none disabled:cursor-not-allowed ${
+                    isDark
+                      ? `${dt.buttonAccent.primaryBtnClass} disabled:bg-[#242133] disabled:text-[#666280]`
+                      : "bg-indigo-600 hover:bg-indigo-700 text-white disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200"
+                  }`}
+                  title={`الرد بشخصية (${activePersona.name}) - اضغط مطولاً لاختيار النموذج`}
+                >
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">لـ {activePersona.name}</span>
+                </button>
+              )}
+
+              {/* 2. Question Button */}
+              <button
+                type="button"
+                disabled={!inputText.trim() || loading}
+                onTouchStart={() => handleButtonTouchStart("chat")}
+                onTouchEnd={handleButtonTouchEnd}
+                onTouchMove={handleButtonTouchEnd}
+                onMouseDown={() => handleButtonTouchStart("chat")}
+                onMouseUp={handleButtonTouchEnd}
+                onMouseLeave={handleButtonTouchEnd}
+                onClick={(e) => handleButtonClick(e, "chat")}
+                onContextMenu={(e) => handleButtonContextMenu(e, "chat")}
+                className={`flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none disabled:cursor-not-allowed ${
+                  isDark
+                    ? "bg-[#1E1B2E] hover:bg-[#222030] border border-[#A5B4FC]/35 text-[#A5B4FC] disabled:bg-[#242133] disabled:text-[#666280] disabled:border-transparent"
+                    : "bg-[#004ac6] hover:bg-[#003ea6] text-white disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200"
+                }`}
+                title="طرح سؤال أو استفسار لغوي"
+              >
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span>سؤال</span>
+              </button>
+
+              {/* 3. Correct Button */}
+              <button
+                type="button"
+                disabled={!inputText.trim() || loading}
+                onTouchStart={() => handleButtonTouchStart("correct")}
+                onTouchEnd={handleButtonTouchEnd}
+                onTouchMove={handleButtonTouchEnd}
+                onMouseDown={() => handleButtonTouchStart("correct")}
+                onMouseUp={handleButtonTouchEnd}
+                onMouseLeave={handleButtonTouchEnd}
+                onClick={(e) => handleButtonClick(e, "correct")}
+                onContextMenu={(e) => handleButtonContextMenu(e, "correct")}
+                className={`flex-1 sm:w-full h-10 sm:h-9 px-2.5 sm:px-3 font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer select-none disabled:cursor-not-allowed ${
+                  isDark
+                    ? "bg-[#1E1B2E] hover:bg-[#222030] border border-[#FCD34D]/35 text-[#FCD34D] disabled:bg-[#242133] disabled:text-[#666280] disabled:border-transparent"
+                    : "bg-emerald-600 hover:bg-emerald-700 text-white disabled:bg-slate-100 disabled:text-slate-400 disabled:border disabled:border-slate-200"
+                }`}
+                title="فحص وتصحيح النص"
+              >
+                <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>تصحيح</span>
+              </button>
             </div>
           </div>
 
-          {/* DEDICATED LEFT SIDE PANEL ("صور الرد") ON DESKTOP */}
-          {isMediaPanelOpen && activeMediaMessage && (
-            <aside
-              className={`hidden md:flex flex-col w-[300px] lg:w-[345px] shrink-0 border-s overflow-hidden ${
-                isDarkChat
-                  ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}`
-                  : "bg-[#f8fbff] border-[#e2ecfc]"
-              }`}
-            >
-              <ResponseMediaPanel
-                msg={activeMediaMessage}
-                onClose={() => setIsMediaPanelOpen(false)}
-                onSpeak={handleSpeakText}
-                onBrokenImage={handleBrokenMediaImage}
-                isDark={isDarkChat}
-                darkTheme={activeDarkTheme}
-                autoSlideInterval={autoSlideInterval}
-              />
-            </aside>
-          )}
-        </div>
+          {/* SPECIAL CHARS BAR (VISIBLE ON ALL SCREENS) + QUICK MODEL ACCESS HINT */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <div dir="ltr" className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar justify-start">
+              {(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).map((char) => (
+                <button
+                  key={char}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleInsertChar(char)}
+                  className={`min-w-[32px] h-7 px-2 border font-semibold text-xs rounded-lg transition-all active:scale-95 cursor-pointer flex items-center justify-center font-mono select-none shrink-0 ${
+                    isDark
+                      ? "bg-[#191724] hover:bg-[#222030] hover:border-[#A5B4FC]/50 border-indigo-300/20 text-[#F3F4F6]"
+                      : "bg-slate-100 hover:bg-blue-50 hover:border-blue-400 border-slate-200 text-slate-800"
+                  }`}
+                  title={`إضافة الحرف '${char}'`}
+                >
+                  {char}
+                </button>
+              ))}
+            </div>
+            <span className={`hidden sm:inline text-[11px] font-normal shrink-0 ${isDark ? "text-[#736F88]" : "text-slate-400"}`}>
+              اضغط مطولاً على أي زر إرسال لاختيار نموذج سريع
+            </span>
+          </div>
+        </form>
       </div>
 
-      {/* MOBILE BOTTOM SHEET FOR "صور الرد" */}
-      <AnimatePresence>
-        {isMobileMediaSheetOpen && activeMediaMessage && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 md:hidden bg-black/70 backdrop-blur-xs flex items-end justify-center"
-            onClick={() => setIsMobileMediaSheetOpen(false)}
-          >
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-md rounded-t-3xl border-t shadow-2xl overflow-hidden max-h-[85vh] flex flex-col ${
-                isDarkChat
-                  ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}`
-                  : "bg-white border-slate-200"
-              }`}
-            >
-              <ResponseMediaPanel
-                msg={activeMediaMessage}
-                onClose={() => setIsMobileMediaSheetOpen(false)}
-                onSpeak={handleSpeakText}
-                onBrokenImage={handleBrokenMediaImage}
-                isDark={isDarkChat}
-                darkTheme={activeDarkTheme}
-                autoSlideInterval={autoSlideInterval}
-              />
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* 4.5. GENERAL SETTINGS & APP/PERSONA SETTINGS MENU MODAL */}
       {showMobileSettingsMenu && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowMobileSettingsMenu(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col ${
+              isDark
+                ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]"
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Menu Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div
+              className={`flex items-center justify-between pb-3 border-b shrink-0 ${
+                isDark ? "border-indigo-300/15" : "border-slate-100"
+              }`}
+            >
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div
+                  className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                    isDark ? "bg-[#1E1B2E] text-[#A5B4FC]" : "bg-blue-50 text-[#004ac6]"
+                  }`}
+                >
                   <Settings className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">إعدادات المحادثة</h3>
-                  <p className="text-xs text-slate-500 font-normal">النماذج، اللغة، الصوت، والشخصيات</p>
+                  <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>
+                    إعدادات المحادثة
+                  </h3>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                    المظهر، النماذج، اللغة، الصوت، والشخصيات
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowMobileSettingsMenu(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark
+                    ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]"
+                    : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Menu Options List (Unified Clean Grouped Surface) */}
+            {/* Menu Options List */}
             <div className="space-y-4 pt-1 flex-1 overflow-y-auto custom-scrollbar pr-0.5">
               {/* SECTION 1 */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-500 px-1">
+                <div className={`text-xs font-semibold px-1 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                   الإعدادات العامة
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl divide-y divide-slate-200/80 overflow-hidden">
+                <div
+                  className={`border rounded-2xl divide-y overflow-hidden ${
+                    isDark
+                      ? "bg-[#191724] border-indigo-300/15 divide-indigo-300/10"
+                      : "bg-slate-50 border-slate-200 divide-slate-200/80"
+                  }`}
+                >
+                  {/* Quick 1-Tap Theme Toggle */}
+                  <button
+                    type="button"
+                    onClick={toggleCorrectorTheme}
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDark ? "hover:bg-[#222030]" : "hover:bg-slate-100/80"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                          isDark
+                            ? "bg-[#100E18] border-indigo-300/20 text-[#FCD34D]"
+                            : "bg-white border-slate-200 text-[#004ac6]"
+                        }`}
+                      >
+                        {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+                      </div>
+                      <div>
+                        <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDark ? "text-white" : "text-slate-900"}`}>
+                          <span>مظهر المصحح</span>
+                          <span
+                            className={`text-xs font-semibold border px-2 py-0.5 rounded-full ${
+                              isDark
+                                ? "bg-[#1E1B2E] border-indigo-300/20 text-[#FCD34D]"
+                                : "bg-white border-slate-200 text-slate-700"
+                            }`}
+                          >
+                            {isDark ? "الوضع الداكن" : "الوضع النهاري"}
+                          </span>
+                        </div>
+                        <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                          التبديل السريع بين المظهر الليلي والنهاري
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-lg border shrink-0 ${
+                        isDark
+                          ? "bg-[#1E1B2E] border-indigo-300/20 text-[#A5B4FC]"
+                          : "bg-white border-slate-200 text-[#004ac6]"
+                      }`}
+                    >
+                      تبديل
+                    </span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => {
                       setShowMobileSettingsMenu(false);
                       setShowQuickAccessModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDark ? "hover:bg-[#222030]" : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-amber-600 shrink-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                          isDark
+                            ? "bg-[#100E18] border-indigo-300/20 text-[#FCD34D]"
+                            : "bg-white border-slate-200 text-amber-600"
+                        }`}
+                      >
                         <Zap className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                        <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDark ? "text-white" : "text-slate-900"}`}>
                           <span>الوصول السريع للنماذج</span>
-                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full tabular-nums">
+                          <span
+                            className={`text-xs font-semibold border px-2 py-0.5 rounded-full tabular-nums ${
+                              isDark
+                                ? "bg-[#1E1B2E] border-indigo-300/20 text-[#D1D5DB]"
+                                : "bg-white border-slate-200 text-slate-700"
+                            }`}
+                          >
                             {quickAccessModels.length} / 5
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           النماذج التي تظهر عند الضغط المطول على أزرار الإرسال
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDark ? "text-[#736F88]" : "text-slate-400"}`} />
                   </button>
                 </div>
               </div>
 
               {/* SECTION 2 */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-500 px-1">
+                <div className={`text-xs font-semibold px-1 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                   إعدادات المحادثة والشخصيات
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl divide-y divide-slate-200/80 overflow-hidden">
+                <div
+                  className={`border rounded-2xl divide-y overflow-hidden ${
+                    isDark
+                      ? "bg-[#191724] border-indigo-300/15 divide-indigo-300/10"
+                      : "bg-slate-50 border-slate-200 divide-slate-200/80"
+                  }`}
+                >
                   {/* Button Models */}
                   <button
                     type="button"
@@ -5465,22 +5360,30 @@ ${personaInstruction}
                       setShowMobileSettingsMenu(false);
                       setShowButtonModelsModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDark ? "hover:bg-[#222030]" : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#2563EB] shrink-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                          isDark
+                            ? "bg-[#100E18] border-indigo-300/20 text-[#A5B4FC]"
+                            : "bg-white border-slate-200 text-[#004ac6]"
+                        }`}
+                      >
                         <Sliders className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="font-bold text-sm text-slate-900">
+                        <div className={`font-bold text-sm ${isDark ? "text-white" : "text-slate-900"}`}>
                           نماذج الأزرار
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           تحديد نموذج لكل زر (تصحيح، سؤال، شخصية، تحليل)
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDark ? "text-[#736F88]" : "text-slate-400"}`} />
                   </button>
 
                   {/* Language & Level */}
@@ -5490,25 +5393,39 @@ ${personaInstruction}
                       setShowMobileSettingsMenu(false);
                       setShowLangLevelModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDark ? "hover:bg-[#222030]" : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#2563EB] shrink-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                          isDark
+                            ? "bg-[#100E18] border-indigo-300/20 text-[#A5B4FC]"
+                            : "bg-white border-slate-200 text-[#004ac6]"
+                        }`}
+                      >
                         <Languages className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                        <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDark ? "text-white" : "text-slate-900"}`}>
                           <span>لغة ومستوى المحادثة</span>
-                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                          <span
+                            className={`text-xs font-semibold border px-2 py-0.5 rounded-full ${
+                              isDark
+                                ? "bg-[#1E1B2E] border-indigo-300/20 text-[#D1D5DB]"
+                                : "bg-white border-slate-200 text-slate-700"
+                            }`}
+                          >
                             {currentLangObj.label} ({targetLevel})
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           اختيار اللغة المستهدفة ومستوى الصعوبة
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDark ? "text-[#736F88]" : "text-slate-400"}`} />
                   </button>
 
                   {/* Current Persona */}
@@ -5518,23 +5435,31 @@ ${personaInstruction}
                       setShowMobileSettingsMenu(false);
                       setShowSimplePersonaModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDark ? "hover:bg-[#222030]" : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-10 h-10 text-xl" />
+                      <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-10 h-10 text-xl" isDark={isDark} />
                       <div>
-                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                        <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDark ? "text-white" : "text-slate-900"}`}>
                           <span>شخصية المحادثة الحالية</span>
-                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                          <span
+                            className={`text-xs font-semibold border px-2 py-0.5 rounded-full ${
+                              isDark
+                                ? "bg-[#1E1B2E] border-indigo-300/20 text-[#D1D5DB]"
+                                : "bg-white border-slate-200 text-slate-700"
+                            }`}
+                          >
                             {activePersona.name}
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           تبديل أو إدارة الشخصيات ({activePersona.job || "شخصية تفاعلية"})
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDark ? "text-[#736F88]" : "text-slate-400"}`} />
                   </button>
 
                   {/* Voice & Default Model */}
@@ -5544,22 +5469,30 @@ ${personaInstruction}
                       setShowMobileSettingsMenu(false);
                       setShowSettingsModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDark ? "hover:bg-[#222030]" : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shrink-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                          isDark
+                            ? "bg-[#100E18] border-indigo-300/20 text-emerald-400"
+                            : "bg-white border-slate-200 text-emerald-600"
+                        }`}
+                      >
                         <Volume2 className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="font-bold text-sm text-slate-900">
+                        <div className={`font-bold text-sm ${isDark ? "text-white" : "text-slate-900"}`}>
                           الصوت والنموذج الافتراضي
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           سرعة النطق، اختيار الصوت، والنموذج الافتراضي
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDark ? "text-[#736F88]" : "text-slate-400"}`} />
                   </button>
                 </div>
               </div>
@@ -5568,7 +5501,11 @@ ${personaInstruction}
             <button
               type="button"
               onClick={() => setShowMobileSettingsMenu(false)}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer shrink-0"
+              className={`w-full py-2.5 font-bold text-xs rounded-xl transition-colors cursor-pointer shrink-0 ${
+                isDark
+                  ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#D1D5DB] border border-indigo-300/15"
+                  : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+              }`}
             >
               إغلاق
             </button>
@@ -5578,42 +5515,64 @@ ${personaInstruction}
 
       {/* 4.6. DEDICATED QUICK MODEL ACCESS SETTINGS MODAL */}
       {showQuickAccessModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowQuickAccessModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
+          <div
+            className={`w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col ${
+              isDark
+                ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]"
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDark ? "bg-[#1E1B2E] text-[#FCD34D]" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Zap className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">الوصول السريع للنماذج</h3>
-                  <p className="text-xs text-slate-500 font-normal">اختر حتى 5 نماذج تظهر بضغطة مطولة أو زر الفأرة الأيمن</p>
+                  <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>
+                    الوصول السريع للنماذج
+                  </h3>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                    اختر حتى 5 نماذج تظهر بضغطة مطولة أو زر الفأرة الأيمن
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowQuickAccessModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Quick Access Info */}
-            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 text-xs shrink-0">
-              <p className="text-xs text-slate-600 font-normal leading-relaxed">
+            <div
+              className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs shrink-0 ${
+                isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+              }`}
+            >
+              <p className={`text-xs font-normal leading-relaxed ${isDark ? "text-[#D1D5DB]" : "text-slate-600"}`}>
                 عند الضغط المطول (على الجوال) أو الزر الأيمن (على الحاسوب) على أي زر إرسال، تظهر هذه القائمة لاختيار النموذج لهذه المرة فقط.
               </p>
-              <div className="bg-white border border-slate-200 text-slate-900 font-bold px-3 py-1.5 rounded-xl shrink-0 text-center text-xs tabular-nums">
+              <div
+                className={`border font-bold px-3 py-1.5 rounded-xl shrink-0 text-center text-xs tabular-nums ${
+                  isDark ? "bg-[#100E18] border-indigo-300/20 text-[#FCD34D]" : "bg-white border-slate-200 text-slate-900"
+                }`}
+              >
                 {quickAccessModels.length} / 5
               </div>
             </div>
@@ -5636,33 +5595,57 @@ ${personaInstruction}
                       }
                     }}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
-                      isSelected
-                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                      isDark
+                        ? isSelected
+                          ? "bg-[#222030] border-[#A5B4FC]/60"
+                          : "bg-[#191724] hover:bg-[#222030] border-indigo-300/15"
+                        : isSelected
+                        ? "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected ? "bg-[#2563EB] text-white" : "bg-white border border-slate-300 text-slate-400"
-                      }`}>
+                      <div
+                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                          isDark
+                            ? isSelected
+                              ? dt.buttonAccent.primaryBtnClass
+                              : "bg-[#100E18] border border-indigo-300/25 text-[#736F88]"
+                            : isSelected
+                            ? "bg-[#004ac6] text-white"
+                            : "bg-white border border-slate-300 text-slate-400"
+                        }`}
+                      >
                         {isSelected ? <Check className="w-4 h-4 stroke-[2.5]" /> : null}
                       </div>
                       <div>
-                        <div className="font-bold text-xs text-slate-900 flex items-center gap-2">
+                        <div className={`font-bold text-xs flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
                           <span>{m.name}</span>
-                          <span className="text-xs font-medium bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-md">
+                          <span
+                            className={`text-xs font-medium border px-2 py-0.5 rounded-md ${
+                              isDark ? "bg-[#100E18] border-indigo-300/20 text-[#A4A1B8]" : "bg-white border-slate-200 text-slate-600"
+                            }`}
+                          >
                             {m.badge}
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           {m.desc}
                         </div>
                       </div>
                     </div>
 
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-xl shrink-0 ${
-                      isSelected ? "bg-white text-[#2563EB] border border-blue-200" : "text-slate-500 bg-white border border-slate-200"
-                    }`}>
+                    <span
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-xl shrink-0 border ${
+                        isDark
+                          ? isSelected
+                            ? "bg-[#1E1B2E] text-[#A5B4FC] border-[#A5B4FC]/40"
+                            : "bg-[#100E18] text-[#A4A1B8] border-indigo-300/15"
+                          : isSelected
+                          ? "bg-white text-[#004ac6] border-blue-200"
+                          : "text-slate-500 bg-white border-slate-200"
+                      }`}
+                    >
                       {isSelected ? "مضاف" : "+ إضافة"}
                     </span>
                   </button>
@@ -5671,11 +5654,13 @@ ${personaInstruction}
             </div>
 
             {/* Modal Footer */}
-            <div className="pt-2 border-t border-slate-100 shrink-0">
+            <div className={`pt-2 border-t shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <button
                 type="button"
                 onClick={() => setShowQuickAccessModal(false)}
-                className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer"
+                className={`w-full py-3 font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer ${
+                  isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                }`}
               >
                 حفظ الاختيارات
               </button>
@@ -5686,37 +5671,47 @@ ${personaInstruction}
 
       {/* 4.7. QUICK MODEL ACCESS EXECUTION POPUP */}
       {showQuickModelMenu && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowQuickModelMenu(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto ${
+              isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className={`flex items-center justify-between pb-3 border-b ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDark ? "bg-[#1E1B2E] text-[#FCD34D]" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Zap className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">
+                  <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>
                     {quickMenuAction === "correct"
                       ? "التنفيذ السريع: تصحيح"
                       : quickMenuAction === "chat"
                       ? "التنفيذ السريع: سؤال"
                       : `التنفيذ السريع: لـ ${activePersona.name}`}
                   </h3>
-                  <p className="text-xs text-slate-500 font-normal">اختر النموذج للتنفيذ به لهذه المرة فقط</p>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                    اختر النموذج للتنفيذ به لهذه المرة فقط
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowQuickModelMenu(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -5729,12 +5724,20 @@ ${personaInstruction}
               const defaultName = defaultModelObj ? defaultModelObj.name : getFriendlyModelName(defaultModelKey);
 
               return (
-                <div className="p-3.5 bg-blue-50/50 border border-blue-200 rounded-2xl space-y-2">
+                <div
+                  className={`p-3.5 border rounded-2xl space-y-2 ${
+                    isDark ? "bg-[#191724] border-[#A5B4FC]/30" : "bg-blue-50/50 border-blue-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">
+                    <span className={`text-xs font-bold ${isDark ? "text-[#D1D5DB]" : "text-slate-800"}`}>
                       النموذج الافتراضي للزر:
                     </span>
-                    <span className="text-xs font-semibold bg-white border border-blue-200 text-[#2563EB] px-2 py-0.5 rounded-md">
+                    <span
+                      className={`text-xs font-semibold border px-2 py-0.5 rounded-md ${
+                        isDark ? "bg-[#100E18] border-[#A5B4FC]/35 text-[#A5B4FC]" : "bg-white border-blue-200 text-[#004ac6]"
+                      }`}
+                    >
                       أساسي
                     </span>
                   </div>
@@ -5745,17 +5748,23 @@ ${personaInstruction}
                       setShowQuickModelMenu(false);
                       handleSendMessage(quickMenuAction, undefined, defaultModelKey);
                     }}
-                    className="w-full p-3 bg-white hover:bg-blue-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2 transition-all cursor-pointer active:scale-98 text-right"
+                    className={`w-full p-3 border rounded-xl flex items-center justify-between gap-2 transition-all cursor-pointer active:scale-98 text-right ${
+                      isDark ? "bg-[#100E18] hover:bg-[#222030] border-indigo-300/20" : "bg-white hover:bg-blue-50 border-slate-200"
+                    }`}
                   >
                     <div>
-                      <div className="font-bold text-xs text-slate-900">
+                      <div className={`font-bold text-xs ${isDark ? "text-white" : "text-slate-900"}`}>
                         {defaultName}
                       </div>
-                      <div className="text-xs text-slate-500 font-normal mt-0.5">
+                      <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                         إرسال بالنموذج الافتراضي لهذا الزر
                       </div>
                     </div>
-                    <span className="text-xs font-semibold text-white bg-[#2563EB] px-2.5 py-1 rounded-lg shrink-0">
+                    <span
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
+                        isDark ? dt.buttonAccent.primaryBtnClass : "text-white bg-[#004ac6]"
+                      }`}
+                    >
                       إرسال
                     </span>
                   </button>
@@ -5765,7 +5774,7 @@ ${personaInstruction}
 
             {/* Quick Access Models List */}
             <div className="space-y-2 pt-1">
-              <label className="text-xs font-bold text-slate-700 block">
+              <label className={`text-xs font-bold block ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
                 النماذج السريعة المحددة:
               </label>
 
@@ -5782,20 +5791,34 @@ ${personaInstruction}
                       setShowQuickModelMenu(false);
                       handleSendMessage(quickMenuAction, undefined, mKey);
                     }}
-                    className="w-full p-3 bg-slate-50 hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 group"
+                    className={`w-full p-3 border rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 group ${
+                      isDark
+                        ? "bg-[#191724] hover:bg-[#222030] border-indigo-300/15 hover:border-[#A5B4FC]/45"
+                        : "bg-slate-50 hover:bg-blue-50/60 border-slate-200 hover:border-blue-300"
+                    }`}
                   >
                     <div>
-                      <div className="font-bold text-xs text-slate-900 group-hover:text-[#2563EB] transition-colors">
+                      <div
+                        className={`font-bold text-xs transition-colors ${
+                          isDark ? "text-white group-hover:text-[#A5B4FC]" : "text-slate-900 group-hover:text-[#004ac6]"
+                        }`}
+                      >
                         {mName}
                       </div>
                       {mDesc && (
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           {mDesc}
                         </div>
                       )}
                     </div>
 
-                    <span className="text-xs font-semibold bg-white group-hover:bg-[#2563EB] text-slate-700 group-hover:text-white px-2.5 py-1 rounded-xl border border-slate-200 group-hover:border-[#2563EB] shrink-0 transition-all">
+                    <span
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-xl border shrink-0 transition-all ${
+                        isDark
+                          ? "bg-[#1E1B2E] group-hover:bg-[#A5B4FC] text-[#D1D5DB] group-hover:text-[#0F0E1A] border-indigo-300/20"
+                          : "bg-white group-hover:bg-[#004ac6] text-slate-700 group-hover:text-white border-slate-200 group-hover:border-[#004ac6]"
+                      }`}
+                    >
                       إرسال
                     </span>
                   </button>
@@ -5806,7 +5829,11 @@ ${personaInstruction}
             <button
               type="button"
               onClick={() => setShowQuickModelMenu(false)}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer mt-2"
+              className={`w-full py-2.5 font-bold text-xs rounded-xl transition-colors cursor-pointer mt-2 ${
+                isDark
+                  ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#D1D5DB] border border-indigo-300/15"
+                  : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+              }`}
             >
               إلغاء
             </button>
@@ -5816,31 +5843,43 @@ ${personaInstruction}
 
       {/* 4.8. SIMPLE PERSONA SELECTION MODAL */}
       {showSimplePersonaModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowSimplePersonaModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*85)] flex flex-col"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*85)] flex flex-col ${
+              isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDark ? "bg-[#1E1B2E] text-[#A5B4FC]" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <UserCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">شخصية المحادثة الحالية</h3>
-                  <p className="text-xs text-slate-500 font-normal">اختر المتحدث الحالي للمحادثة بضغطة واحدة</p>
+                  <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>
+                    شخصية المحادثة الحالية
+                  </h3>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                    اختر المتحدث الحالي للمحادثة بضغطة واحدة
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSimplePersonaModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -5859,23 +5898,31 @@ ${personaInstruction}
                       setShowSimplePersonaModal(false);
                     }}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
-                      isActive
-                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                      isDark
+                        ? isActive
+                          ? "bg-[#222030] border-[#A5B4FC]/60"
+                          : "bg-[#191724] hover:bg-[#222030] border-indigo-300/15"
+                        : isActive
+                        ? "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-11 h-11 text-xl" />
+                      <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-11 h-11 text-xl" isDark={isDark} />
                       <div className="min-w-0">
-                        <div className="font-bold text-sm text-slate-900 truncate flex items-center gap-2">
+                        <div className={`font-bold text-sm truncate flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
                           <span>{p.name}</span>
                           {isActive && (
-                            <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full shrink-0">
+                            <span
+                              className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                                isDark ? "bg-emerald-500/20 text-emerald-300" : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
                               النشط الآن
                             </span>
                           )}
                         </div>
-                        <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
+                        <div className={`text-xs font-normal truncate mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
                           {p.job || "شخصية محادثة"}
                         </div>
                       </div>
@@ -5883,11 +5930,15 @@ ${personaInstruction}
 
                     <div className="shrink-0">
                       {isActive ? (
-                        <div className="w-7 h-7 rounded-full bg-[#2563EB] text-white flex items-center justify-center">
+                        <div
+                          className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                            isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] text-white"
+                          }`}
+                        >
                           <Check className="w-4 h-4 stroke-[2.5]" />
                         </div>
                       ) : (
-                        <div className="w-7 h-7 rounded-full border-2 border-slate-300" />
+                        <div className={`w-7 h-7 rounded-full border-2 ${isDark ? "border-indigo-300/25" : "border-slate-300"}`} />
                       )}
                     </div>
                   </button>
@@ -5896,14 +5947,18 @@ ${personaInstruction}
             </div>
 
             {/* Footer */}
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0">
+            <div className={`pt-2 border-t flex items-center justify-between gap-2 shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <button
                 type="button"
                 onClick={() => {
                   setShowSimplePersonaModal(false);
                   setShowPersonaModal(true);
                 }}
-                className="text-xs font-bold text-[#2563EB] hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                className={`text-xs font-bold px-3.5 py-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  isDark
+                    ? "text-[#A5B4FC] bg-[#1E1B2E] hover:bg-[#222030] border border-indigo-300/20"
+                    : "text-[#004ac6] hover:text-blue-800 bg-blue-50 hover:bg-blue-100"
+                }`}
               >
                 <Sliders className="w-4 h-4" />
                 <span>إدارة الشخصيات وإضافة جديدة</span>
@@ -5912,7 +5967,11 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowSimplePersonaModal(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                className={`px-4 py-2 font-bold text-xs rounded-xl transition-colors cursor-pointer ${
+                  isDark
+                    ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#D1D5DB] border border-indigo-300/15"
+                    : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                }`}
               >
                 إغلاق
               </button>
@@ -5923,30 +5982,40 @@ ${personaInstruction}
 
       {/* 4.5.5. DEDICATED LANGUAGE & LEVEL SETTINGS MODAL */}
       {showLangLevelModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowLangLevelModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto ${
+              isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className={`flex items-center justify-between pb-3 border-b ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDark ? "bg-[#1E1B2E] text-[#A5B4FC]" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Languages className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">لغة ومستوى المحادثة</h3>
-                  <p className="text-xs text-slate-500 font-normal">تخصيص اللغة المستهدفة ومستوى الصعوبة (CEFR)</p>
+                  <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>لغة ومستوى المحادثة</h3>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                    تخصيص اللغة المستهدفة ومستوى الصعوبة (CEFR)
+                  </p>
                 </div>
               </div>
               <button
                 onClick={() => setShowLangLevelModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -5956,8 +6025,8 @@ ${personaInstruction}
             <div className="space-y-4">
               {/* Target Language Selection */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Languages className="w-4 h-4 text-[#2563EB]" />
+                <label className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-[#D1D5DB]" : "text-slate-800"}`}>
+                  <Languages className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                   <span>اللغة المستهدفة لممارسة المحادثة</span>
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -5970,10 +6039,14 @@ ${personaInstruction}
                           setTargetLanguage(lang.code);
                           handleCreateNewSession(lang.code);
                         }}
-                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 ${
-                          isSelected
-                            ? "bg-[#2563EB] text-white ring-2 ring-blue-500/20"
-                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200"
+                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 border ${
+                          isDark
+                            ? isSelected
+                              ? dt.buttonAccent.primaryBtnClass + " border-transparent"
+                              : "bg-[#191724] text-[#D1D5DB] hover:bg-[#222030] border-indigo-300/15"
+                            : isSelected
+                            ? "bg-[#004ac6] text-white border-transparent ring-2 ring-blue-500/20"
+                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
                         }`}
                       >
                         <div className="flex items-center gap-2">
@@ -5988,9 +6061,9 @@ ${personaInstruction}
               </div>
 
               {/* CEFR Level Selection */}
-              <div className="space-y-2 pt-3 border-t border-slate-100">
-                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Award className="w-4 h-4 text-emerald-600" />
+              <div className={`space-y-2 pt-3 border-t ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
+                <label className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-[#D1D5DB]" : "text-slate-800"}`}>
+                  <Award className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-emerald-600"}`} />
                   <span>مستوى الصعوبة والقواعد (CEFR)</span>
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -6005,14 +6078,28 @@ ${personaInstruction}
                             localStorage.setItem("ai_corrector_target_level", lvl.code);
                           } catch (err) {}
                         }}
-                        className={`flex flex-col items-center justify-center p-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-95 ${
-                          isSelected
-                            ? "bg-emerald-600 text-white ring-2 ring-emerald-500/20"
-                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200"
+                        className={`flex flex-col items-center justify-center p-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-95 border ${
+                          isDark
+                            ? isSelected
+                              ? "bg-[#222030] border-[#FCD34D]/60 text-[#FCD34D]"
+                              : "bg-[#191724] text-[#D1D5DB] hover:bg-[#222030] border-indigo-300/15"
+                            : isSelected
+                            ? "bg-emerald-600 text-white border-transparent ring-2 ring-emerald-500/20"
+                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
                         }`}
                       >
                         <span className="font-bold text-xs">{lvl.code}</span>
-                        <span className={`text-xs mt-0.5 truncate max-w-full ${isSelected ? "text-emerald-50 font-semibold" : "text-slate-500 font-normal"}`}>
+                        <span
+                          className={`text-xs mt-0.5 truncate max-w-full ${
+                            isDark
+                              ? isSelected
+                                ? "text-[#FDE68A] font-semibold"
+                                : "text-[#A4A1B8] font-normal"
+                              : isSelected
+                              ? "text-emerald-50 font-semibold"
+                              : "text-slate-500 font-normal"
+                          }`}
+                        >
                           {lvl.label}
                         </span>
                       </button>
@@ -6025,7 +6112,9 @@ ${personaInstruction}
             {/* Save / Close Button */}
             <button
               onClick={() => setShowLangLevelModal(false)}
-              className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3"
+              className={`w-full py-3 font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3 ${
+                isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+              }`}
             >
               حفظ وإغلاق
             </button>
@@ -6035,30 +6124,40 @@ ${personaInstruction}
 
       {/* 4.5.6. DEDICATED BUTTON MODELS SETTINGS MODAL */}
       {showButtonModelsModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowButtonModelsModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto ${
+              isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className={`flex items-center justify-between pb-3 border-b ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDark ? "bg-[#1E1B2E] text-[#A5B4FC]" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Sliders className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">تحديد موديلات الأزرار</h3>
-                  <p className="text-xs text-slate-500 font-normal">تعيين النموذج الأنسب لكل إجراء</p>
+                  <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>تحديد موديلات الأزرار</h3>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                    تعيين النموذج الأنسب لكل إجراء
+                  </p>
                 </div>
               </div>
               <button
                 onClick={() => setShowButtonModelsModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -6071,55 +6170,72 @@ ${personaInstruction}
                   key: "correct" as const,
                   title: 'زر "تصحيح"',
                   desc: "مخصص لفحص النص، القواعد، واكتشاف الأخطاء.",
-                  icon: <CheckCheck className="w-4 h-4 text-emerald-600" />,
+                  icon: <CheckCheck className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-emerald-600"}`} />,
                   val: buttonModels.correct,
                 },
                 {
                   key: "chat" as const,
                   title: 'زر "سؤال"',
                   desc: "مخصص للأسئلة الشارحة والاستفسارات اللغوية.",
-                  icon: <MessageSquare className="w-4 h-4 text-[#2563EB]" />,
+                  icon: <MessageSquare className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />,
                   val: buttonModels.chat,
                 },
                 {
                   key: "persona" as const,
                   title: 'زر "الشخصية"',
                   desc: "مخصص للحوار التفاعلي بشخصية المحادثة.",
-                  icon: <UserCheck className="w-4 h-4 text-indigo-600" />,
+                  icon: <UserCheck className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-indigo-600"}`} />,
                   val: buttonModels.persona,
                 },
                 {
                   key: "exerciseAnalysis" as const,
                   title: "تحليل السيناريو وتوليد الشخصيات",
                   desc: "مخصص لإنشاء شخصيات وخطوات تمارين المحاكاة.",
-                  icon: <Sparkles className="w-4 h-4 text-amber-600" />,
+                  icon: <Sparkles className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-amber-600"}`} />,
                   val: buttonModels.exerciseAnalysis || "gemini-3.6-flash",
                 },
                 {
                   key: "makeCard" as const,
                   title: "إنشاء بطاقة من النص المقتبس",
                   desc: "مخصص لتحويل العبارات المقتبسة إلى بطاقات استذكار.",
-                  icon: <Layers className="w-4 h-4 text-rose-600" />,
+                  icon: <Layers className={`w-4 h-4 ${isDark ? "text-rose-400" : "text-rose-600"}`} />,
                   val: buttonModels.makeCard || "gemini-2.5-flash",
                 },
               ].map((item) => (
-                <div key={item.key} className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+                <div
+                  key={item.key}
+                  className={`p-3.5 border rounded-2xl space-y-2 ${
+                    isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                      <div
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
+                          isDark ? "bg-[#100E18] border-indigo-300/20" : "bg-white border-slate-200"
+                        }`}
+                      >
                         {item.icon}
                       </div>
-                      <span className="font-bold text-xs text-slate-900">{item.title}</span>
+                      <span className={`font-bold text-xs ${isDark ? "text-white" : "text-slate-900"}`}>{item.title}</span>
                     </div>
-                    <span className="text-xs font-medium bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-md">
+                    <span
+                      className={`text-xs font-medium border px-2 py-0.5 rounded-md ${
+                        isDark ? "bg-[#100E18] border-indigo-300/20 text-[#A5B4FC]" : "bg-white border-slate-200 text-slate-700"
+                      }`}
+                    >
                       {getFriendlyModelName(item.val)}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 font-normal">{item.desc}</p>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>{item.desc}</p>
                   <select
                     value={item.val}
                     onChange={(e) => setButtonModels((prev) => ({ ...prev, [item.key]: e.target.value }))}
-                    className="w-full bg-white text-slate-900 font-semibold text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
+                    className={`w-full font-semibold text-xs px-3 py-2 rounded-xl border focus:outline-none cursor-pointer ${
+                      isDark
+                        ? "bg-[#100E18] text-white border-indigo-300/20 focus:border-[#A5B4FC]"
+                        : "bg-white text-slate-900 border-slate-300 focus:border-[#004ac6]"
+                    }`}
                   >
                     {ALL_AVAILABLE_MODELS.map((m) => (
                       <option key={m.key} value={m.key}>
@@ -6134,7 +6250,9 @@ ${personaInstruction}
             {/* Save / Close Button */}
             <button
               onClick={() => setShowButtonModelsModal(false)}
-              className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3"
+              className={`w-full py-3 font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3 ${
+                isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+              }`}
             >
               حفظ وتطبيق الموديلات
             </button>
@@ -6145,45 +6263,55 @@ ${personaInstruction}
       {/* 4.6. STORED CONVERSATIONS NAVIGATION MODAL */}
       {showSessionsModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowSessionsModal(false)}
           dir="rtl"
         >
           <div
-            className="bg-white w-full sm:max-w-lg max-h-[calc(var(--app-vh)*85)] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 flex flex-col text-right font-sans animate-slide-up"
+            className={`w-full sm:max-w-lg max-h-[calc(var(--app-vh)*85)] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border flex flex-col text-right font-sans animate-slide-up ${
+              isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDark ? "bg-[#1E1B2E] text-[#A5B4FC]" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">المحادثات المخزنة</h3>
-                  <p className="text-xs text-slate-500 font-normal">
+                  <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>المحادثات المخزنة</h3>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                     تنقل بين محادثاتك السابقة أو أنشئ محادثة جديدة
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setShowSessionsModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Quick Action: New Conversation */}
-            <div className="py-3 border-b border-slate-100 shrink-0">
+            <div className={`py-3 border-b shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <button
                 onClick={() => {
                   setShowSessionsModal(false);
                   setSelectedPersonaForNewChat(activePersonaId || personas[0]?.id || "");
                   setShowNewChatModal(true);
                 }}
-                className="w-full py-3 px-4 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
+                className={`w-full py-3 px-4 font-bold text-sm rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98 ${
+                  isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                }`}
               >
                 <Plus className="w-4 h-4" />
                 <span>بدء محادثة جديدة</span>
@@ -6193,7 +6321,7 @@ ${personaInstruction}
             {/* Sessions Scrollable List */}
             <div className="flex-1 overflow-y-auto space-y-2 py-3 pr-1 min-h-[180px]">
               {sessions.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 font-normal text-xs">
+                <div className={`text-center py-8 font-normal text-xs ${isDark ? "text-[#736F88]" : "text-slate-400"}`}>
                   لا توجد محادثات مخزنة حالياً
                 </div>
               ) : (
@@ -6218,8 +6346,12 @@ ${personaInstruction}
                     <div
                       key={session.id}
                       className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
-                        isActive
-                          ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                        isDark
+                          ? isActive
+                            ? "bg-[#222030] border-[#A5B4FC]/60"
+                            : "bg-[#191724] hover:bg-[#222030] border-indigo-300/15"
+                          : isActive
+                          ? "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
                           : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                       }`}
                     >
@@ -6235,9 +6367,13 @@ ${personaInstruction}
                       >
                         {/* Persona Avatar */}
                         <div className="relative shrink-0">
-                          <PersonaAvatarDisplay avatar={sessionPersona.avatar} name={sessionPersona.name} sizeClass="w-11 h-11 text-xl" />
+                          <PersonaAvatarDisplay avatar={sessionPersona.avatar} name={sessionPersona.name} sizeClass="w-11 h-11 text-xl" isDark={isDark} />
                           {isActive && (
-                            <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 rounded-full ${
+                                isDark ? "border-[#222030]" : "border-white"
+                              }`}
+                            />
                           )}
                         </div>
 
@@ -6254,7 +6390,11 @@ ${personaInstruction}
                                     handleRenameSession(session.id, editingSessionTitle);
                                   }
                                 }}
-                                className="flex-1 bg-white border border-[#2563EB] rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                className={`flex-1 border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 ${
+                                  isDark
+                                    ? "bg-[#100E18] border-[#A5B4FC] text-white focus:ring-[#A5B4FC]/20"
+                                    : "bg-white border-[#004ac6] text-slate-900 focus:ring-blue-500/20"
+                                }`}
                                 autoFocus
                               />
                               <button
@@ -6266,7 +6406,9 @@ ${personaInstruction}
                               </button>
                               <button
                                 onClick={() => setEditingSessionId(null)}
-                                className="p-1.5 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 cursor-pointer"
+                                className={`p-1.5 rounded-lg cursor-pointer ${
+                                  isDark ? "bg-[#1E1B2E] text-[#D1D5DB] hover:bg-[#2C2840]" : "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                                }`}
                                 title="إلغاء"
                               >
                                 <X className="w-4 h-4" />
@@ -6274,10 +6416,10 @@ ${personaInstruction}
                             </div>
                           ) : (
                             <div>
-                              <div className="font-bold text-sm text-slate-900 truncate">
+                              <div className={`font-bold text-sm truncate ${isDark ? "text-white" : "text-slate-900"}`}>
                                 {session.title}
                               </div>
-                              <div className="text-xs text-slate-500 font-normal truncate mt-0.5">
+                              <div className={`text-xs font-normal truncate mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                                 {lastMsgText}
                               </div>
                             </div>
@@ -6290,8 +6432,12 @@ ${personaInstruction}
                         <div className="flex items-center gap-1 shrink-0">
                           <div
                             className={`h-7 min-w-[30px] px-2 text-xs font-bold rounded-lg border flex items-center justify-center select-none tabular-nums ${
-                              isActive
-                                ? "bg-white text-[#2563EB] border-blue-200"
+                              isDark
+                                ? isActive
+                                  ? "bg-[#100E18] text-[#A5B4FC] border-[#A5B4FC]/40"
+                                  : "bg-[#100E18] text-[#A4A1B8] border-indigo-300/15"
+                                : isActive
+                                ? "bg-white text-[#004ac6] border-blue-200"
                                 : "bg-white text-slate-600 border-slate-200"
                             }`}
                             title={`عدد الرسائل: ${session.messages?.length || 0}`}
@@ -6305,7 +6451,11 @@ ${personaInstruction}
                               setEditingSessionId(session.id);
                               setEditingSessionTitle(session.title);
                             }}
-                            className="p-2 text-slate-400 hover:text-[#2563EB] hover:bg-blue-50 rounded-xl transition-colors cursor-pointer"
+                            className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                              isDark
+                                ? "text-[#736F88] hover:text-[#A5B4FC] hover:bg-[#1E1B2E]"
+                                : "text-slate-400 hover:text-[#004ac6] hover:bg-blue-50"
+                            }`}
                             title="تعديل اسم المحادثة"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -6315,7 +6465,11 @@ ${personaInstruction}
                               e.stopPropagation();
                               handleDeleteSession(session.id);
                             }}
-                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+                            className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                              isDark
+                                ? "text-[#736F88] hover:text-rose-300 hover:bg-rose-500/15"
+                                : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            }`}
                             title="حذف هذه المحادثة"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -6329,10 +6483,14 @@ ${personaInstruction}
             </div>
 
             {/* Footer */}
-            <div className="pt-3 border-t border-slate-100 shrink-0">
+            <div className={`pt-3 border-t shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <button
                 onClick={() => setShowSessionsModal(false)}
-                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                className={`w-full py-2.5 font-bold text-xs rounded-xl transition-colors cursor-pointer ${
+                  isDark
+                    ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#D1D5DB] border border-indigo-300/15"
+                    : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                }`}
               >
                 إغلاق
               </button>
@@ -6343,31 +6501,41 @@ ${personaInstruction}
 
       {/* 4.6.5. START NEW CONVERSATION MODAL */}
       {showNewChatModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowNewChatModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
+          <div
+            className={`w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col ${
+              isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDark ? "bg-[#1E1B2E] text-[#A5B4FC]" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">بدء محادثة جديدة</h3>
-                  <p className="text-xs text-slate-500 font-normal">اختر نوع المحادثة للبدء في ممارسة اللغة</p>
+                  <h3 className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>بدء محادثة جديدة</h3>
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                    اختر نوع المحادثة للبدء في ممارسة اللغة
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNewChatModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -6376,36 +6544,52 @@ ${personaInstruction}
             <div className="flex-1 overflow-y-auto space-y-4 pr-0.5 custom-scrollbar">
               {/* STEP 1 */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-700 block">
+                <label className={`text-xs font-bold block ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
                   1. نوع المحادثة:
                 </label>
-                
+
                 <div className="space-y-2.5">
                   <button
                     type="button"
                     onClick={() => setSelectedChatType("free")}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-start justify-between gap-3 cursor-pointer ${
-                      selectedChatType === "free"
-                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                      isDark
+                        ? selectedChatType === "free"
+                          ? "bg-[#222030] border-[#A5B4FC]/60"
+                          : "bg-[#191724] hover:bg-[#222030] border-indigo-300/15"
+                        : selectedChatType === "free"
+                        ? "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                      <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDark ? "text-white" : "text-slate-900"}`}>
                         <span>محادثة حرة</span>
-                        <span className="text-xs font-medium bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-full">
+                        <span
+                          className={`text-xs font-medium border px-2 py-0.5 rounded-full ${
+                            isDark ? "bg-[#100E18] border-indigo-300/20 text-[#A4A1B8]" : "bg-white border-slate-200 text-slate-600"
+                          }`}
+                        >
                           حوار مفتوح
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 font-normal leading-relaxed">
+                      <p className={`text-xs font-normal leading-relaxed ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
                         حوار تلقائي ومفتوح مع الشخصية المختارة دون قيود محددة.
                       </p>
                     </div>
 
                     <div className="shrink-0 mt-0.5">
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                        selectedChatType === "free" ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
-                      }`}>
+                      <div
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                          isDark
+                            ? selectedChatType === "free"
+                              ? "border-[#A5B4FC] bg-[#A5B4FC] text-[#0F0E1A]"
+                              : "border-indigo-300/30"
+                            : selectedChatType === "free"
+                            ? "border-[#004ac6] bg-[#004ac6] text-white"
+                            : "border-slate-300"
+                        }`}
+                      >
                         {selectedChatType === "free" && <Check className="w-3 h-3 stroke-[2.5]" />}
                       </div>
                     </div>
@@ -6415,27 +6599,43 @@ ${personaInstruction}
                     type="button"
                     onClick={() => setSelectedChatType("exercise")}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-start justify-between gap-3 cursor-pointer ${
-                      selectedChatType === "exercise"
-                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                      isDark
+                        ? selectedChatType === "exercise"
+                          ? "bg-[#222030] border-[#A5B4FC]/60"
+                          : "bg-[#191724] hover:bg-[#222030] border-indigo-300/15"
+                        : selectedChatType === "exercise"
+                        ? "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
                         : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                      <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDark ? "text-white" : "text-slate-900"}`}>
                         <span>محادثة تمرين وسيناريو</span>
-                        <span className="text-xs font-medium bg-white border border-slate-200 text-[#2563EB] px-2 py-0.5 rounded-full">
+                        <span
+                          className={`text-xs font-medium border px-2 py-0.5 rounded-full ${
+                            isDark ? "bg-[#100E18] border-[#FCD34D]/30 text-[#FCD34D]" : "bg-white border-slate-200 text-[#004ac6]"
+                          }`}
+                        >
                           توليد شخصيات تلقائي
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 font-normal leading-relaxed">
+                      <p className={`text-xs font-normal leading-relaxed ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
                         أدخل وصف التمرين والشروط، وسيتم توليد الشخصيات وخطوات الحوار تلقائياً.
                       </p>
                     </div>
 
                     <div className="shrink-0 mt-0.5">
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                        selectedChatType === "exercise" ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
-                      }`}>
+                      <div
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                          isDark
+                            ? selectedChatType === "exercise"
+                              ? "border-[#A5B4FC] bg-[#A5B4FC] text-[#0F0E1A]"
+                              : "border-indigo-300/30"
+                            : selectedChatType === "exercise"
+                            ? "border-[#004ac6] bg-[#004ac6] text-white"
+                            : "border-slate-300"
+                        }`}
+                      >
                         {selectedChatType === "exercise" && <Check className="w-3 h-3 stroke-[2.5]" />}
                       </div>
                     </div>
@@ -6445,8 +6645,8 @@ ${personaInstruction}
 
               {/* STEP 2 */}
               {selectedChatType === "free" ? (
-                <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <label className="text-xs font-bold text-slate-700 block">
+                <div className={`space-y-2 pt-2 border-t ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
+                  <label className={`text-xs font-bold block ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
                     2. الشخصية الأولية للمحادثة:
                   </label>
 
@@ -6459,32 +6659,50 @@ ${personaInstruction}
                           type="button"
                           onClick={() => setSelectedPersonaForNewChat(p.id)}
                           className={`w-full p-3 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
-                            isSelected
-                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                            isDark
+                              ? isSelected
+                                ? "bg-[#222030] border-[#A5B4FC]/60"
+                                : "bg-[#191724] hover:bg-[#222030] border-indigo-300/15"
+                              : isSelected
+                              ? "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
                               : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-10 h-10 text-xl" />
+                            <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-10 h-10 text-xl" isDark={isDark} />
                             <div className="min-w-0">
-                              <div className="font-bold text-xs text-slate-900 truncate flex items-center gap-1.5">
+                              <div className={`font-bold text-xs truncate flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
                                 <span>{p.name}</span>
                                 {isSelected && (
-                                  <span className="text-xs font-semibold bg-white text-[#2563EB] border border-blue-200 px-2 py-0.5 rounded-full">
+                                  <span
+                                    className={`text-xs font-semibold border px-2 py-0.5 rounded-full ${
+                                      isDark
+                                        ? "bg-[#100E18] text-[#A5B4FC] border-[#A5B4FC]/40"
+                                        : "bg-white text-[#004ac6] border-blue-200"
+                                    }`}
+                                  >
                                     مختارة
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
+                              <div className={`text-xs font-normal truncate mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
                                 {p.job || "شخصية محادثة"}
                               </div>
                             </div>
                           </div>
 
                           <div className="shrink-0">
-                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                              isSelected ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
-                            }`}>
+                            <div
+                              className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                                isDark
+                                  ? isSelected
+                                    ? "border-[#A5B4FC] bg-[#A5B4FC] text-[#0F0E1A]"
+                                    : "border-indigo-300/30"
+                                  : isSelected
+                                  ? "border-[#004ac6] bg-[#004ac6] text-white"
+                                  : "border-slate-300"
+                              }`}
+                            >
                               {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
                             </div>
                           </div>
@@ -6494,22 +6712,26 @@ ${personaInstruction}
                   </div>
                 </div>
               ) : (
-                <div className="space-y-3.5 pt-2 border-t border-slate-100 animate-fade-in">
+                <div className={`space-y-3.5 pt-2 border-t animate-fade-in ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-800 block">
-                      سياق التمرين أو الموقف <span className="text-rose-500">*</span>
+                    <label className={`text-xs font-bold block ${isDark ? "text-[#D1D5DB]" : "text-slate-800"}`}>
+                      سياق التمرين أو الموقف <span className="text-rose-400">*</span>
                     </label>
                     <textarea
                       value={exerciseContext}
                       onChange={(e) => setExerciseContext(e.target.value)}
                       placeholder="مثال: حجز غرفة في فندق، مقابلة عمل، أو طلب طعام في مطعم..."
                       rows={3}
-                      className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-300 rounded-2xl text-xs sm:text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] transition-all resize-none"
+                      className={`w-full p-3 border rounded-2xl text-xs sm:text-sm font-normal focus:outline-none focus:ring-2 transition-all resize-none ${
+                        isDark
+                          ? "bg-[#191724] text-white border-indigo-300/20 placeholder:text-[#736F88] focus:ring-[#A5B4FC]/20 focus:border-[#A5B4FC]"
+                          : "bg-slate-50 focus:bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:ring-blue-500/20 focus:border-[#004ac6]"
+                      }`}
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-800 block">
+                    <label className={`text-xs font-bold block ${isDark ? "text-[#D1D5DB]" : "text-slate-800"}`}>
                       شروط أو تفاصيل إضافية (اختياري)
                     </label>
                     <textarea
@@ -6517,7 +6739,11 @@ ${personaInstruction}
                       onChange={(e) => setExerciseVariables(e.target.value)}
                       placeholder="مثال: التحدث بصيغة رسمية، التركيز على أفعال الماضي..."
                       rows={2.5}
-                      className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-300 rounded-2xl text-xs sm:text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] transition-all resize-none"
+                      className={`w-full p-3 border rounded-2xl text-xs sm:text-sm font-normal focus:outline-none focus:ring-2 transition-all resize-none ${
+                        isDark
+                          ? "bg-[#191724] text-white border-indigo-300/20 placeholder:text-[#736F88] focus:ring-[#A5B4FC]/20 focus:border-[#A5B4FC]"
+                          : "bg-slate-50 focus:bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:ring-blue-500/20 focus:border-[#004ac6]"
+                      }`}
                     />
                   </div>
                 </div>
@@ -6525,7 +6751,7 @@ ${personaInstruction}
             </div>
 
             {/* Modal Footer */}
-            <div className="pt-3 border-t border-slate-100 shrink-0 flex items-center gap-2">
+            <div className={`pt-3 border-t shrink-0 flex items-center gap-2 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
               <button
                 type="button"
                 disabled={selectedChatType === "exercise" && !exerciseContext.trim()}
@@ -6540,7 +6766,11 @@ ${personaInstruction}
                     setShowNewChatModal(false);
                   }
                 }}
-                className="flex-1 py-3 bg-[#2563EB] hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                className={`flex-1 py-3 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:cursor-not-allowed ${
+                  isDark
+                    ? `${dt.buttonAccent.primaryBtnClass} disabled:bg-[#242133] disabled:text-[#666280]`
+                    : "bg-[#004ac6] hover:bg-[#003ea6] disabled:bg-slate-200 disabled:text-slate-400 text-white"
+                }`}
               >
                 <Sparkles className="w-4 h-4" />
                 <span>
@@ -6551,7 +6781,11 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowNewChatModal(false)}
-                className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                className={`px-4 py-3 font-bold text-xs rounded-xl transition-colors cursor-pointer ${
+                  isDark
+                    ? "bg-[#1E1B2E] hover:bg-[#222030] text-[#D1D5DB] border border-indigo-300/15"
+                    : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                }`}
               >
                 إلغاء
               </button>
@@ -6562,22 +6796,34 @@ ${personaInstruction}
 
       {/* 4.6.6. EXERCISE PERSONAS PREVIEW & CONFIRMATION MODAL */}
       {showExercisePersonasPreviewModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDark ? "bg-black/75" : "bg-slate-900/70"
+          }`}
           dir="rtl"
         >
-          <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-slate-100 animate-slide-up sm:animate-scale-up">
+          <div
+            className={`w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border animate-slide-up sm:animate-scale-up ${
+              isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-100 text-slate-900"
+            }`}
+          >
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between gap-3 shrink-0">
+            <div
+              className={`p-4 sm:p-5 border-b flex items-center justify-between gap-3 shrink-0 ${
+                isDark ? "bg-[#111019] border-indigo-300/15 text-white" : "bg-white border-slate-100 text-slate-900"
+              }`}
+            >
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDark ? "bg-[#1E1B2E] text-[#A5B4FC]" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <h3 className={`font-bold text-base flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
                     <span>شخصيات سيناريو التمرين</span>
                   </h3>
-                  <p className="text-xs text-slate-500 font-normal">
+                  <p className={`text-xs font-normal ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                     {isGeneratingExercisePersonas
                       ? "جاري تحليل السيناريو وتوليد الشخصيات المناسبة..."
                       : generatedExerciseData?.exerciseTitle || "شخصيات المحاكاة الخاصة بهذا التمرين"}
@@ -6588,7 +6834,9 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowExercisePersonasPreviewModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark ? "text-[#A4A1B8] hover:text-white hover:bg-[#222030]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -6598,24 +6846,32 @@ ${personaInstruction}
             <div className="p-4 sm:p-6 flex-1 overflow-y-auto space-y-4 custom-scrollbar">
               {/* Warnings / Error Banner & Model Switcher Suggestion */}
               {!isGeneratingExercisePersonas && (personaGenWarnings.length > 0 || personaGenError) && (
-                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 sm:p-4 space-y-3 text-xs animate-fade-in">
-                  <div className="flex items-center gap-2 font-bold text-amber-950 text-xs sm:text-sm">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <div
+                  className={`border rounded-2xl p-3.5 sm:p-4 space-y-3 text-xs animate-fade-in ${
+                    isDark ? "bg-[#191724] border-[#FCD34D]/35" : "bg-amber-50/70 border-amber-200"
+                  }`}
+                >
+                  <div className={`flex items-center gap-2 font-bold text-xs sm:text-sm ${isDark ? "text-[#FCD34D]" : "text-amber-950"}`}>
+                    <AlertTriangle className={`w-4 h-4 shrink-0 ${isDark ? "text-[#FCD34D]" : "text-amber-600"}`} />
                     <span>تنبيه من نموذج التحليل ({getFriendlyModelName(personaGenUsedModel || buttonModels.exerciseAnalysis || "gemini-3.6-flash")}):</span>
                   </div>
 
-                  <div className="space-y-1 bg-white p-2.5 rounded-xl border border-amber-200 text-amber-900 font-normal leading-relaxed">
+                  <div
+                    className={`space-y-1 p-2.5 rounded-xl border font-normal leading-relaxed ${
+                      isDark ? "bg-[#100E18] border-[#FCD34D]/25 text-[#F3F4F6]" : "bg-white border-amber-200 text-amber-900"
+                    }`}
+                  >
                     {personaGenWarnings.map((w, idx) => (
                       <p key={idx} className="flex items-start gap-1.5">
-                        <span className="text-amber-500 font-bold">•</span>
+                        <span className={`font-bold ${isDark ? "text-[#FCD34D]" : "text-amber-500"}`}>•</span>
                         <span>{w}</span>
                       </p>
                     ))}
                   </div>
 
                   {/* Model Switch Suggestion Dropdown */}
-                  <div className="pt-2 border-t border-amber-200/80 space-y-2">
-                    <div className="text-amber-950 font-bold text-xs">
+                  <div className={`pt-2 border-t space-y-2 ${isDark ? "border-[#FCD34D]/20" : "border-amber-200/80"}`}>
+                    <div className={`font-bold text-xs ${isDark ? "text-[#FCD34D]" : "text-amber-950"}`}>
                       جرّب إعادة التحليل باستخدام نموذج آخر:
                     </div>
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -6626,7 +6882,11 @@ ${personaInstruction}
                           setButtonModels((prev) => ({ ...prev, exerciseAnalysis: newM }));
                           handleGenerateExercisePersonas(exerciseContext, exerciseVariables, newM);
                         }}
-                        className="flex-1 bg-white text-slate-900 font-semibold text-xs px-3 py-2 rounded-xl border border-amber-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
+                        className={`flex-1 font-semibold text-xs px-3 py-2 rounded-xl border focus:outline-none cursor-pointer ${
+                          isDark
+                            ? "bg-[#100E18] text-white border-[#FCD34D]/35 focus:border-[#A5B4FC]"
+                            : "bg-white text-slate-900 border-amber-300 focus:border-[#004ac6]"
+                        }`}
                       >
                         {ALL_AVAILABLE_MODELS.map((m) => (
                           <option key={m.key} value={m.key}>
@@ -6652,12 +6912,16 @@ ${personaInstruction}
                 /* Loading Skeleton */
                 <div className="py-12 flex flex-col items-center justify-center text-center space-y-4">
                   <div className="relative">
-                    <div className="w-16 h-16 rounded-full border-4 border-blue-100 border-t-[#2563EB] animate-spin flex items-center justify-center"></div>
-                    <Sparkles className="w-6 h-6 text-[#2563EB] absolute inset-0 m-auto animate-pulse" />
+                    <div
+                      className={`w-16 h-16 rounded-full border-4 animate-spin flex items-center justify-center ${
+                        isDark ? "border-[#2C2840] border-t-[#A5B4FC]" : "border-blue-100 border-t-[#004ac6]"
+                      }`}
+                    ></div>
+                    <Sparkles className={`w-6 h-6 absolute inset-0 m-auto animate-pulse ${isDark ? "text-[#FCD34D]" : "text-[#004ac6]"}`} />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="font-bold text-slate-800 text-sm">جاري إنشاء الشخصيات والسيناريو...</h4>
-                    <p className="text-xs text-slate-500 font-normal max-w-xs">
+                    <h4 className={`font-bold text-sm ${isDark ? "text-white" : "text-slate-800"}`}>جاري إنشاء الشخصيات والسيناريو...</h4>
+                    <p className={`text-xs font-normal max-w-xs ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                       يتم تحليل سياق التمرين وصياغة الأدوار والخطوات
                     </p>
                   </div>
@@ -6666,12 +6930,16 @@ ${personaInstruction}
                 /* Personas Preview Content */
                 <div className="space-y-4 animate-fade-in">
                   {/* User Role Banner */}
-                  <div className="bg-blue-50/50 border border-blue-200 rounded-2xl p-4 space-y-1">
-                    <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
-                      <UserCheck className="w-4 h-4 text-[#2563EB]" />
+                  <div
+                    className={`border rounded-2xl p-4 space-y-1 ${
+                      isDark ? "bg-[#191724] border-[#FCD34D]/30" : "bg-blue-50/50 border-blue-200"
+                    }`}
+                  >
+                    <div className={`flex items-center gap-2 font-bold text-xs ${isDark ? "text-[#FCD34D]" : "text-slate-900"}`}>
+                      <UserCheck className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-[#004ac6]"}`} />
                       <span>دورك في التمرين:</span>
                     </div>
-                    <p className="text-xs text-slate-700 font-normal leading-relaxed">
+                    <p className={`text-xs font-normal leading-relaxed ${isDark ? "text-[#F3F4F6]" : "text-slate-700"}`}>
                       {generatedExerciseData.userRole}
                     </p>
                   </div>
@@ -6679,45 +6947,55 @@ ${personaInstruction}
                   {/* Generated Personas Section */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <Users className="w-4 h-4 text-[#2563EB]" />
+                      <label className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-800"}`}>
+                        <Users className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                         <span>الشخصيات المشاركة ({generatedExerciseData.personas.length})</span>
                       </label>
-                      <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      <span
+                        className={`text-xs font-medium px-2 py-0.5 rounded-md ${
+                          isDark ? "text-[#A4A1B8] bg-[#1E1B2E]" : "text-slate-500 bg-slate-100"
+                        }`}
+                      >
                         خاصة بهذا التمرين
                       </span>
                     </div>
 
                     <div className="space-y-3">
                       {generatedExerciseData.personas.map((persona, index) => (
-                        <div 
+                        <div
                           key={persona.id || index}
-                          className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5"
+                          className={`border rounded-2xl p-4 space-y-2.5 ${
+                            isDark ? "bg-[#191724] border-indigo-300/15" : "bg-white border-slate-200"
+                          }`}
                         >
                           <div className="flex items-center gap-3">
-                            <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-12 h-12 text-2xl" />
+                            <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-12 h-12 text-2xl" isDark={isDark} />
                             <div>
-                              <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                              <h4 className={`font-bold text-sm flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
                                 <span>{persona.name}</span>
-                                <span className="text-xs font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full tabular-nums">
+                                <span
+                                  className={`text-xs font-medium px-2 py-0.5 rounded-full tabular-nums ${
+                                    isDark ? "bg-[#100E18] text-[#A5B4FC]" : "bg-slate-100 text-slate-700"
+                                  }`}
+                                >
                                   #{index + 1}
                                 </span>
                               </h4>
-                              <div className="text-xs font-medium text-slate-600 mt-0.5">
+                              <div className={`text-xs font-medium mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
                                 {persona.job}
                               </div>
                             </div>
                           </div>
 
-                          <div className="pt-2 border-t border-slate-100 space-y-1 text-xs">
+                          <div className={`pt-2 border-t space-y-1 text-xs ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
                             {persona.roleDescriptionAr && (
-                              <p className="text-slate-700 font-normal leading-relaxed">
-                                <span className="font-semibold text-slate-900">طريقة التفاعل:</span> {persona.roleDescriptionAr}
+                              <p className={`font-normal leading-relaxed ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
+                                <span className={`font-semibold ${isDark ? "text-white" : "text-slate-900"}`}>طريقة التفاعل:</span> {persona.roleDescriptionAr}
                               </p>
                             )}
                             {persona.toneStyle && (
-                              <p className="text-slate-500 font-normal text-xs">
-                                <span className="font-semibold text-slate-700">النبرة والأسلوب:</span> {persona.toneStyle}
+                              <p className={`font-normal text-xs ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                                <span className={`font-semibold ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>النبرة والأسلوب:</span> {persona.toneStyle}
                               </p>
                             )}
                           </div>
@@ -6728,32 +7006,47 @@ ${personaInstruction}
 
                   {/* Generated Interactive Checklist Steps Preview */}
                   {generatedExerciseData.checklist && generatedExerciseData.checklist.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <div className={`space-y-2 pt-2 border-t ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                          <CheckSquare className="w-4 h-4 text-[#2563EB]" />
+                        <label className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-800"}`}>
+                          <CheckSquare className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                           <span>خطوات وأهداف التمرين ({generatedExerciseData.checklist.length})</span>
                         </label>
                       </div>
 
                       <div className="space-y-1.5">
                         {generatedExerciseData.checklist.map((step, sIdx) => (
-                          <div key={step.id || sIdx} className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-start gap-2.5 text-xs">
-                            <span className="w-5 h-5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 tabular-nums">
+                          <div
+                            key={step.id || sIdx}
+                            className={`p-2.5 border rounded-xl flex items-start gap-2.5 text-xs ${
+                              isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                            }`}
+                          >
+                            <span
+                              className={`w-5 h-5 rounded-lg border font-bold text-xs flex items-center justify-center shrink-0 tabular-nums ${
+                                isDark ? "bg-[#100E18] border-indigo-300/20 text-[#FCD34D]" : "bg-white border-slate-200 text-slate-700"
+                              }`}
+                            >
                               {sIdx + 1}
                             </span>
                             <div className="space-y-0.5 min-w-0">
                               {step.speakerName && (() => {
                                 const info = resolveSpeakerInfo(step.speakerName, generatedExerciseData.personas);
-                                if (!info) return <span className="font-bold text-slate-900 block">{step.speakerName}:</span>;
+                                if (!info) return <span className={`font-bold block ${isDark ? "text-white" : "text-slate-900"}`}>{step.speakerName}:</span>;
                                 return (
-                                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 px-2 py-0.5 rounded-lg text-xs font-semibold text-slate-800 mb-1">
-                                    <PersonaAvatarDisplay avatar={info.avatar} name={info.name} sizeClass="w-4 h-4 text-xs" />
+                                  <div
+                                    className={`inline-flex items-center gap-1.5 border px-2 py-0.5 rounded-lg text-xs font-semibold mb-1 ${
+                                      isDark ? "bg-[#100E18] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-800"
+                                    }`}
+                                  >
+                                    <PersonaAvatarDisplay avatar={info.avatar} name={info.name} sizeClass="w-4 h-4 text-xs" isDark={isDark} />
                                     <span>{info.name}</span>
                                   </div>
                                 );
                               })()}
-                              <span className="text-slate-600 font-normal leading-relaxed block">{step.objective}</span>
+                              <span className={`font-normal leading-relaxed block ${isDark ? "text-[#D1D5DB]" : "text-slate-600"}`}>
+                                {step.objective}
+                              </span>
                             </div>
                           </div>
                         ))}
@@ -6766,7 +7059,7 @@ ${personaInstruction}
 
             {/* Modal Footer */}
             {!isGeneratingExercisePersonas && generatedExerciseData && (
-              <div className="p-4 bg-slate-50 border-t border-slate-100 shrink-0 flex items-center gap-2">
+              <div className={`p-4 border-t shrink-0 flex items-center gap-2 ${isDark ? "bg-[#111019] border-indigo-300/15" : "bg-slate-50 border-slate-100"}`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -6784,7 +7077,9 @@ ${personaInstruction}
                     );
                     setShowExercisePersonasPreviewModal(false);
                   }}
-                  className="flex-1 py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
+                  className={`flex-1 py-3 font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 ${
+                    isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                  }`}
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>بدء التفاعل والسيناريو</span>
@@ -6793,10 +7088,14 @@ ${personaInstruction}
                 <button
                   type="button"
                   onClick={() => handleGenerateExercisePersonas(exerciseContext, exerciseVariables)}
-                  className="px-3.5 py-3 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  className={`px-3.5 py-3 border font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    isDark
+                      ? "bg-[#1E1B2E] border-indigo-300/20 hover:bg-[#222030] text-[#D1D5DB]"
+                      : "bg-white border-slate-200 hover:bg-slate-100 text-slate-700"
+                  }`}
                   title="إعادة توليد شخصيات وسيناريو تمرين جديد"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                  <RotateCcw className={`w-3.5 h-3.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`} />
                   <span>إعادة التوليد</span>
                 </button>
               </div>
@@ -6807,42 +7106,54 @@ ${personaInstruction}
 
       {/* 5. CHAT & VOICE SETTINGS MODAL */}
       {showSettingsModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" dir="rtl">
-          <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden space-y-0 flex flex-col max-h-[calc(var(--app-vh)*90)]">
+        <div className={`fixed inset-0 z-50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in ${
+          isDark ? "bg-black/75" : "bg-slate-900/60"
+        }`} dir="rtl">
+          <div className={`w-full max-w-lg rounded-3xl shadow-2xl border overflow-hidden space-y-0 flex flex-col max-h-[calc(var(--app-vh)*90)] ${
+            isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-100 text-slate-900"
+          }`}>
             {/* Modal Header */}
-            <div className="px-6 py-4 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
+            <div className={`px-6 py-4 border-b flex items-center justify-between shrink-0 ${
+              isDark ? "bg-[#111019] border-indigo-300/15 text-white" : "bg-white border-slate-100 text-slate-900"
+            }`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDark ? "bg-[#1E1B2E] text-[#A5B4FC] border border-indigo-300/20" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Sliders className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base tracking-tight text-slate-900">إعدادات المحادثة والصوت</h3>
-                  <p className="text-xs text-slate-500 font-medium">تخصيص نموذج الذكاء الاصطناعي وصوت النطق</p>
+                  <h3 className={`font-bold text-base tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>إعدادات المحادثة والصوت</h3>
+                  <p className={`text-xs font-medium ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>تخصيص نموذج الذكاء الاصطناعي وصوت النطق</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowSettingsModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDark
+                    ? "text-[#A4A1B8] hover:text-white hover:bg-[#1E1B2E]"
+                    : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Modal Content */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-1">
+            <div className="p-6 overflow-y-auto space-y-6 flex-1 custom-scrollbar">
               {/* Section 1: AI Model Selection */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <Bot className="w-4 h-4 text-[#2563EB]" />
-                  <h4 className="font-bold text-sm text-slate-900">اختيار نموذج الذكاء الاصطناعي الافتراضي</h4>
+                  <Bot className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
+                  <h4 className={`font-bold text-sm ${isDark ? "text-white" : "text-slate-900"}`}>اختيار نموذج الذكاء الاصطناعي الافتراضي</h4>
                 </div>
 
                 {/* Group A: High Capacity Models */}
                 <div className="space-y-2">
-                  <span className="font-semibold text-xs text-slate-600 block px-1">
+                  <span className={`font-semibold text-xs block px-1 ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
                     نماذج بسعة استخدام عالية
                   </span>
-                  
+
                   <div className="grid grid-cols-1 gap-2">
                     {ALL_AVAILABLE_MODELS.filter((m) => m.key === "gemini-3.5-flash-lite" || m.key === "gemini-3.1-flash-lite").map((m) => {
                       const isSelected = selectedModel === m.key;
@@ -6852,23 +7163,39 @@ ${personaInstruction}
                           onClick={() => setSelectedModel(m.key)}
                           className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             isSelected
-                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20 text-slate-900"
+                              ? isDark
+                                ? "bg-[#222030] border-[#A5B4FC]/60 text-white"
+                                : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20 text-slate-900"
+                              : isDark
+                              ? "bg-[#191724] hover:bg-[#222030] border-indigo-300/15 text-[#D1D5DB]"
                               : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              isSelected ? "border-[#2563EB] bg-[#2563EB]" : "border-slate-300 bg-white"
+                              isSelected
+                                ? isDark
+                                  ? "border-[#A5B4FC] bg-[#A5B4FC]"
+                                  : "border-[#004ac6] bg-[#004ac6]"
+                                : isDark
+                                ? "border-indigo-300/30 bg-[#100E18]"
+                                : "border-slate-300 bg-white"
                             }`}>
-                              {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                              {isSelected && <Check className={`w-3 h-3 stroke-[3] ${isDark ? "text-[#0F0E1A]" : "text-white"}`} />}
                             </div>
                             <div>
-                              <div className="font-bold text-sm text-slate-900">{m.name}</div>
-                              <div className="text-xs text-slate-500 font-normal mt-0.5">{m.desc}</div>
+                              <div className={`font-bold text-sm ${isDark ? "text-white" : "text-slate-900"}`}>{m.name}</div>
+                              <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>{m.desc}</div>
                             </div>
                           </div>
                           <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
-                            isSelected ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-white text-slate-600 border-slate-200"
+                            isSelected
+                              ? isDark
+                                ? "bg-[#A5B4FC] text-[#0F0E1A] border-[#A5B4FC]"
+                                : "bg-[#004ac6] text-white border-[#004ac6]"
+                              : isDark
+                              ? "bg-[#100E18] text-[#A4A1B8] border-indigo-300/20"
+                              : "bg-white text-slate-600 border-slate-200"
                           }`}>
                             {m.badge}
                           </span>
@@ -6880,7 +7207,7 @@ ${personaInstruction}
 
                 {/* Group B: General & Advanced Models */}
                 <div className="space-y-2 pt-1">
-                  <span className="font-semibold text-xs text-slate-600 block px-1">
+                  <span className={`font-semibold text-xs block px-1 ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
                     النماذج العامة والمتقدمة
                   </span>
 
@@ -6893,23 +7220,39 @@ ${personaInstruction}
                           onClick={() => setSelectedModel(m.key)}
                           className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             isSelected
-                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20 text-slate-900"
+                              ? isDark
+                                ? "bg-[#222030] border-[#A5B4FC]/60 text-white"
+                                : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20 text-slate-900"
+                              : isDark
+                              ? "bg-[#191724] hover:bg-[#222030] border-indigo-300/15 text-[#D1D5DB]"
                               : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              isSelected ? "border-[#2563EB] bg-[#2563EB]" : "border-slate-300 bg-white"
+                              isSelected
+                                ? isDark
+                                  ? "border-[#A5B4FC] bg-[#A5B4FC]"
+                                  : "border-[#004ac6] bg-[#004ac6]"
+                                : isDark
+                                ? "border-indigo-300/30 bg-[#100E18]"
+                                : "border-slate-300 bg-white"
                             }`}>
-                              {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                              {isSelected && <Check className={`w-3 h-3 stroke-[3] ${isDark ? "text-[#0F0E1A]" : "text-white"}`} />}
                             </div>
                             <div>
-                              <div className="font-bold text-sm text-slate-900">{m.name}</div>
-                              <div className="text-xs text-slate-500 font-normal mt-0.5">{m.desc}</div>
+                              <div className={`font-bold text-sm ${isDark ? "text-white" : "text-slate-900"}`}>{m.name}</div>
+                              <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>{m.desc}</div>
                             </div>
                           </div>
                           <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
-                            isSelected ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-white text-slate-600 border-slate-200"
+                            isSelected
+                              ? isDark
+                                ? "bg-[#A5B4FC] text-[#0F0E1A] border-[#A5B4FC]"
+                                : "bg-[#004ac6] text-white border-[#004ac6]"
+                              : isDark
+                              ? "bg-[#100E18] text-[#A4A1B8] border-indigo-300/20"
+                              : "bg-white text-slate-600 border-slate-200"
                           }`}>
                             {m.badge}
                           </span>
@@ -6920,18 +7263,18 @@ ${personaInstruction}
                 </div>
               </div>
 
-              <hr className="border-slate-100" />
+              <hr className={isDark ? "border-indigo-300/15" : "border-slate-100"} />
 
               {/* Section 2: Voice & TTS Settings */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <Volume2 className="w-4 h-4 text-[#0056f6]" />
-                  <h4 className="font-extrabold text-xs text-slate-900 uppercase tracking-wider">إعدادات الصوت ونطق النصوص</h4>
+                  <Volume2 className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
+                  <h4 className={`font-extrabold text-xs uppercase tracking-wider ${isDark ? "text-white" : "text-slate-900"}`}>إعدادات الصوت ونطق النصوص</h4>
                 </div>
 
                 {/* Voice Model Selector */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block">قارئ الصوت (Voice Speaker Model):</label>
+                  <label className={`text-xs font-bold block ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>قارئ الصوت (Voice Speaker Model):</label>
                   <div className="relative">
                     <select
                       value={selectedVoiceURI}
@@ -6944,17 +7287,13 @@ ${personaInstruction}
                           localStorage.setItem("settings_primary_piper_model", val);
                         }
                       }}
-                      className="w-full appearance-none bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-xs p-3 pl-8 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0056f6]/30 cursor-pointer transition-all"
+                      className={`w-full appearance-none font-bold text-xs p-3 pl-8 rounded-2xl border focus:outline-none focus:ring-2 cursor-pointer transition-all ${
+                        isDark
+                          ? "bg-[#100E18] hover:bg-[#191724] text-white border-indigo-300/20 focus:ring-[#A5B4FC]/30"
+                          : "bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200 focus:ring-[#004ac6]/30"
+                      }`}
                     >
                       <option value="">تلقائي (صوت النظام الافتراضي للغة)</option>
-
-                      <optgroup label="⚡ Supertonic 3 (أحدث إصدار · 31 لغة · 44.1kHz)">
-                        {SUPERTONIC3_VOICES.map((v) => (
-                          <option key={v.voiceKey} value={v.voiceKey}>
-                            ⚡ {v.name} ({v.gender === "female" ? "أنثوي" : "ذكوري"})
-                          </option>
-                        ))}
-                      </optgroup>
 
                       <optgroup label="⚡ خدمات النطق المباشرة">
                         <option value="google">⚡ Google Translate TTS (خدمة سريعة لسيرفرات جوجل)</option>
@@ -6981,13 +7320,15 @@ ${personaInstruction}
                           ))}
                       </optgroup>
                     </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                      isDark ? "text-[#A4A1B8]" : "text-slate-400"
+                    }`} />
                   </div>
                 </div>
 
                 {/* Speech Speed Rate */}
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-700 block">سرعة النطق:</label>
+                  <label className={`text-xs font-bold block ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>سرعة النطق:</label>
                   <div className="grid grid-cols-3 gap-2">
                     {[
                       { rate: 0.8, label: "بطيء (0.8x)" },
@@ -7000,7 +7341,11 @@ ${personaInstruction}
                         onClick={() => setSpeechRate(item.rate)}
                         className={`py-2 px-3 rounded-xl font-bold text-xs transition-all border cursor-pointer tabular-nums ${
                           speechRate === item.rate
-                            ? "bg-[#2563EB] text-white border-[#2563EB] shadow-2xs"
+                            ? isDark
+                              ? "bg-[#A5B4FC] text-[#0F0E1A] border-[#A5B4FC]"
+                              : "bg-[#004ac6] text-white border-[#004ac6] shadow-2xs"
+                            : isDark
+                            ? "bg-[#100E18] hover:bg-[#222030] text-[#D1D5DB] border-indigo-300/20"
                             : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200"
                         }`}
                       >
@@ -7011,13 +7356,15 @@ ${personaInstruction}
                 </div>
 
                 {/* Auto-read Toggle (Persona Replies Only) */}
-                <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-200 gap-3">
+                <div className={`flex items-center justify-between p-3.5 rounded-2xl border gap-3 ${
+                  isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                }`}>
                   <div>
-                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                      <Volume2 className="w-4 h-4 text-emerald-600" />
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
+                      <Volume2 className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                       <span>نطق رد الشخصية تلقائياً</span>
                     </div>
-                    <div className="text-xs text-slate-500 font-normal mt-0.5">
+                    <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                       عند التفعيل، يتم نطق ردود الشخصيات تلقائياً فور وصولها
                     </div>
                   </div>
@@ -7025,7 +7372,9 @@ ${personaInstruction}
                     type="button"
                     onClick={() => setAutoSpeak(!autoSpeak)}
                     className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                      autoSpeak ? "bg-emerald-600" : "bg-slate-300"
+                      autoSpeak
+                        ? isDark ? "bg-emerald-400" : "bg-emerald-600"
+                        : isDark ? "bg-[#2C2840]" : "bg-slate-300"
                     }`}
                   >
                     <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
@@ -7035,13 +7384,15 @@ ${personaInstruction}
                 </div>
 
                 {/* Auto-Slide Carousel Images Setting */}
-                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                <div className={`p-3.5 rounded-2xl border space-y-2 ${
+                  isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                }`}>
                   <div>
-                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                      <Image className="w-4 h-4 text-[#2563EB]" />
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
+                      <Image className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                       <span>تقليب الصور التلقائي</span>
                     </div>
-                    <div className="text-xs text-slate-500 font-normal mt-0.5">
+                    <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                       التبديل التلقائي بين صور معارض ردود الشخصيات
                     </div>
                   </div>
@@ -7062,7 +7413,11 @@ ${personaInstruction}
                         onClick={() => setAutoSlideInterval(opt.val)}
                         className={`py-1.5 px-2 rounded-xl text-xs font-semibold transition-all border cursor-pointer tabular-nums ${
                           autoSlideInterval === opt.val
-                            ? "bg-[#2563EB] text-white border-[#2563EB]"
+                            ? isDark
+                              ? "bg-[#A5B4FC] text-[#0F0E1A] border-[#A5B4FC]"
+                              : "bg-[#004ac6] text-white border-[#004ac6]"
+                            : isDark
+                            ? "bg-[#100E18] hover:bg-[#222030] text-[#D1D5DB] border-indigo-300/20"
                             : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
                         }`}
                       >
@@ -7073,24 +7428,30 @@ ${personaInstruction}
                 </div>
 
                 {/* Enable Persona Text Correction Toggle */}
-                <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-200 gap-3">
+                <div className={`flex items-center justify-between p-3.5 rounded-2xl border gap-3 ${
+                  isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                }`}>
                   <div>
-                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
+                      <Sparkles className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-[#004ac6]"}`} />
                       <span>تصحيح النص ضمن رد الشخصية</span>
                     </div>
-                    <div className="text-xs text-slate-500 font-normal mt-0.5">
-                      إظهار درجة التصحيح الملونة أسفل رسائلك أثناء الحوار
+                    <div className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
+                      إظهار زر عرض التصحيح اللغوي أسفل رسائلك أثناء الحوار
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setEnablePersonaCorrection(!enablePersonaCorrection)}
                     className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                      enablePersonaCorrection ? "bg-[#2563EB]" : "bg-slate-300"
+                      enablePersonaCorrection
+                        ? isDark ? "bg-[#A5B4FC]" : "bg-[#004ac6]"
+                        : isDark ? "bg-[#2C2840]" : "bg-slate-300"
                     }`}
                   >
-                    <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
+                    <span className={`w-5 h-5 rounded-full absolute top-0.5 transition-transform shadow-sm ${
+                      isDark && enablePersonaCorrection ? "bg-[#0F0E1A]" : "bg-white"
+                    } ${
                       enablePersonaCorrection ? "right-6" : "right-0.5"
                     }`} />
                   </button>
@@ -7110,20 +7471,28 @@ ${personaInstruction}
                     const sample = sampleTexts[currentLangObj.code] || "Hallo! Das ist ein Test.";
                     handleSpeakText(sample, currentLangObj.code);
                   }}
-                  className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl flex items-center justify-center gap-2 border border-slate-200 transition-all cursor-pointer"
+                  className={`w-full py-2.5 font-bold text-xs rounded-xl flex items-center justify-center gap-2 border transition-all cursor-pointer ${
+                    isDark
+                      ? "bg-[#1E1B2E] hover:bg-[#27233B] text-white border-indigo-300/20"
+                      : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200"
+                  }`}
                 >
-                  <Volume2 className="w-4 h-4 text-[#2563EB]" />
+                  <Volume2 className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                   <span>تجربة الصوت الآن ({currentLangObj.label})</span>
                 </button>
               </div>
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200/80 flex justify-end shrink-0">
+            <div className={`p-4 border-t flex justify-end shrink-0 ${
+              isDark ? "bg-[#111019] border-indigo-300/15" : "bg-slate-50 border-slate-200/80"
+            }`}>
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
+                className={`px-6 py-2.5 font-bold text-xs rounded-xl transition-all cursor-pointer ${
+                  isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                }`}
               >
                 حفظ وإغلاق
               </button>
@@ -7134,17 +7503,25 @@ ${personaInstruction}
 
       {/* 5. PERSONA SELECTION & CUSTOM PERSONA MODAL */}
       {showPersonaModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in" dir="rtl">
-          <div className="bg-white max-w-2xl w-full rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*92)] sm:max-h-[calc(var(--app-vh)*88)] border border-slate-100">
+        <div className={`fixed inset-0 z-50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+          isDark ? "bg-black/80" : "bg-slate-950/75"
+        }`} dir="rtl">
+          <div className={`max-w-2xl w-full rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*92)] sm:max-h-[calc(var(--app-vh)*88)] border ${
+            isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-100 text-slate-900"
+          }`}>
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
+            <div className={`p-4 sm:p-5 border-b flex items-center justify-between shrink-0 ${
+              isDark ? "bg-[#111019] border-indigo-300/15 text-white" : "bg-white border-slate-100 text-slate-900"
+            }`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDark ? "bg-[#1E1B2E] text-[#A5B4FC] border border-indigo-300/20" : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base sm:text-lg tracking-tight leading-tight text-slate-900">إعداد واختيار شخصيات المحادثة</h3>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5">اختر شخصية تفاعلية للتحاور معها أو أنشئ شخصية مخصصة</p>
+                  <h3 className={`font-bold text-base sm:text-lg tracking-tight leading-tight ${isDark ? "text-white" : "text-slate-900"}`}>إعداد واختيار شخصيات المحادثة</h3>
+                  <p className={`text-xs font-medium mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>اختر شخصية تفاعلية للتحاور معها أو أنشئ شخصية مخصصة</p>
                 </div>
               </div>
               <button
@@ -7153,7 +7530,11 @@ ${personaInstruction}
                   setEditingPersona(null);
                   setIsNewPersona(false);
                 }}
-                className="p-2 hover:bg-slate-100 text-slate-400 hover:text-slate-600 rounded-xl transition-colors cursor-pointer shrink-0"
+                className={`p-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
+                  isDark
+                    ? "hover:bg-[#1E1B2E] text-[#A4A1B8] hover:text-white"
+                    : "hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+                }`}
                 title="إغلاق"
               >
                 <X className="w-5 h-5" />
@@ -7161,7 +7542,9 @@ ${personaInstruction}
             </div>
 
             {/* Navigation Tabs Bar */}
-            <div className="flex items-center border-b border-slate-200 bg-slate-50 px-3 pt-2 shrink-0 gap-2">
+            <div className={`flex items-center border-b px-3 pt-2 shrink-0 gap-2 ${
+              isDark ? "border-indigo-300/15 bg-[#111019]" : "border-slate-200 bg-slate-50"
+            }`}>
               <button
                 type="button"
                 onClick={() => {
@@ -7170,12 +7553,20 @@ ${personaInstruction}
                 }}
                 className={`flex-1 py-2.5 px-3 text-xs sm:text-sm font-bold rounded-t-xl transition-all border-b-2 flex items-center justify-center gap-1.5 cursor-pointer ${
                   !editingPersona
-                    ? "bg-white text-[#2563EB] border-[#2563EB]"
+                    ? isDark
+                      ? "bg-[#15131F] text-[#A5B4FC] border-[#A5B4FC]"
+                      : "bg-white text-[#004ac6] border-[#004ac6]"
+                    : isDark
+                    ? "text-[#A4A1B8] hover:text-white border-transparent hover:bg-[#191724]"
                     : "text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-100/80"
                 }`}
               >
                 <span>قائمة الشخصيات المتاحة</span>
-                <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-2 py-0.5 rounded-full border border-slate-200 tabular-nums">
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border tabular-nums ${
+                  isDark
+                    ? "bg-[#1E1B2E] text-[#D1D5DB] border-indigo-300/20"
+                    : "bg-slate-100 text-slate-700 border-slate-200"
+                }`}>
                   {personas.length}
                 </span>
               </button>
@@ -7198,23 +7589,33 @@ ${personaInstruction}
                 }}
                 className={`flex-1 py-2.5 px-3 text-xs sm:text-sm font-bold rounded-t-xl transition-all border-b-2 flex items-center justify-center gap-1.5 cursor-pointer ${
                   editingPersona
-                    ? "bg-white text-[#2563EB] border-[#2563EB]"
+                    ? isDark
+                      ? "bg-[#15131F] text-[#A5B4FC] border-[#A5B4FC]"
+                      : "bg-white text-[#004ac6] border-[#004ac6]"
+                    : isDark
+                    ? "text-[#A4A1B8] hover:text-white border-transparent hover:bg-[#191724]"
                     : "text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-100/80"
                 }`}
               >
-                <Plus className="w-4 h-4 text-[#2563EB] shrink-0" />
+                <Plus className={`w-4 h-4 shrink-0 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                 <span>{editingPersona ? (isNewPersona ? "إضافة شخصية جديدة" : "تعديل الشخصية") : "إضافة شخصية جديدة"}</span>
               </button>
             </div>
 
             {/* Modal Content Scroll Area */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar bg-slate-50/50">
+            <div className={`p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar ${
+              isDark ? "bg-[#15131F]" : "bg-slate-50/50"
+            }`}>
               {/* VIEW 1: PERSONA EDITOR FORM */}
               {editingPersona ? (
-                <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <h4 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                <div className={`p-4 sm:p-5 rounded-2xl border space-y-4 ${
+                  isDark ? "bg-[#191724] border-indigo-300/15" : "bg-white border-slate-200"
+                }`}>
+                  <div className={`flex items-center justify-between pb-3 border-b ${
+                    isDark ? "border-indigo-300/15" : "border-slate-100"
+                  }`}>
+                    <h4 className={`font-bold text-sm sm:text-base flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
+                      <Sparkles className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-[#004ac6]"}`} />
                       <span>{isNewPersona ? "إنشاء وتخصيص شخصية جديدة" : `تعديل مواصفات: ${editingPersona.name}`}</span>
                     </h4>
                     <button
@@ -7223,28 +7624,44 @@ ${personaInstruction}
                         setEditingPersona(null);
                         setIsNewPersona(false);
                       }}
-                      className="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+                      className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors cursor-pointer ${
+                        isDark
+                          ? "text-[#D1D5DB] hover:text-white bg-[#1E1B2E] hover:bg-[#27233B] border border-indigo-300/20"
+                          : "text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200"
+                      }`}
                     >
                       العودة للقائمة
                     </button>
                   </div>
 
                   {/* AI PERSONA GENERATOR WIDGET */}
-                  <div className="bg-blue-50/60 text-slate-900 p-4 rounded-2xl border border-blue-200 space-y-3">
+                  <div className={`p-4 rounded-2xl border space-y-3 ${
+                    isDark
+                      ? "bg-[#14121F] text-[#F3F4F6] border-[#A5B4FC]/30"
+                      : "bg-blue-50/60 text-slate-900 border-blue-200"
+                  }`}>
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center border border-blue-200 text-[#2563EB] shrink-0">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center border shrink-0 ${
+                        isDark
+                          ? "bg-[#1E1B2E] border-indigo-300/20 text-[#A5B4FC]"
+                          : "bg-white border-blue-200 text-[#004ac6]"
+                      }`}>
                         <Bot className="w-4 h-4" />
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h5 className="font-bold text-sm text-slate-900">
+                          <h5 className={`font-bold text-sm ${isDark ? "text-white" : "text-slate-900"}`}>
                             مساعد توليد الشخصيات بالذكاء الاصطناعي
                           </h5>
-                          <span className="text-xs font-medium bg-white text-slate-600 border border-slate-200 px-2 py-0.5 rounded-full">
+                          <span className={`text-xs font-medium border px-2 py-0.5 rounded-full ${
+                            isDark
+                              ? "bg-[#100E18] text-[#A4A1B8] border-indigo-300/20"
+                              : "bg-white text-slate-600 border-slate-200"
+                          }`}>
                             {getFriendlyModelName(buttonModels?.persona || selectedModel)}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-600 font-normal mt-0.5">
+                        <p className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
                           اكتب وصفاً مختصراً ليتم توليد التفاصيل والصورة المناسبة تلقائياً
                         </p>
                       </div>
@@ -7262,13 +7679,21 @@ ${personaInstruction}
                           }
                         }}
                         placeholder="مثال: طبيبة أسنان مرحة في برلين، مدير شركة..."
-                        className="flex-1 bg-white text-slate-900 placeholder:text-slate-400 font-normal text-xs sm:text-sm p-3 rounded-xl border border-slate-300 focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-500/20"
+                        className={`flex-1 font-normal text-xs sm:text-sm p-3 rounded-xl border focus:outline-none focus:ring-2 ${
+                          isDark
+                            ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                            : "bg-white text-slate-900 placeholder:text-slate-400 border-slate-300 focus:border-[#004ac6] focus:ring-blue-500/20"
+                        }`}
                       />
                       <button
                         type="button"
                         onClick={handleGeneratePersonaAI}
                         disabled={isGeneratingAiPersona || !aiPersonaPrompt.trim()}
-                        className="px-4 py-3 bg-[#2563EB] hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                        className={`px-4 py-3 font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shrink-0 disabled:cursor-not-allowed ${
+                          isDark
+                            ? `${dt.buttonAccent.primaryBtnClass} disabled:bg-[#242133] disabled:text-[#666280]`
+                            : "bg-[#004ac6] hover:bg-[#003ea6] disabled:bg-slate-200 disabled:text-slate-400 text-white"
+                        }`}
                       >
                         {isGeneratingAiPersona ? (
                           <>
@@ -7286,7 +7711,7 @@ ${personaInstruction}
 
                     {/* Quick Preset Prompts */}
                     <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                      <span className="text-xs font-semibold text-slate-500">أمثلة سريعة:</span>
+                      <span className={`text-xs font-semibold ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>أمثلة سريعة:</span>
                       {[
                         "طفلة عمرها 15 طالبة مدرسة",
                         "رئيس شركة تقنية كبرى",
@@ -7300,7 +7725,11 @@ ${personaInstruction}
                           onClick={() => {
                             setAiPersonaPrompt(promptEx);
                           }}
-                          className="text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+                          className={`text-xs font-medium px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#D1D5DB] border-indigo-300/20"
+                              : "bg-white hover:bg-slate-50 text-slate-700 border-slate-200"
+                          }`}
                         >
                           + {promptEx}
                         </button>
@@ -7308,13 +7737,17 @@ ${personaInstruction}
                     </div>
 
                     {aiPersonaError && (
-                      <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-semibold">
+                      <div className={`p-2.5 border rounded-xl text-xs font-semibold ${
+                        isDark ? "bg-rose-500/15 border-rose-400/25 text-rose-300" : "bg-rose-50 border-rose-200 text-rose-800"
+                      }`}>
                         {aiPersonaError}
                       </div>
                     )}
 
                     {aiPersonaSuccess && (
-                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 flex-wrap animate-fade-in">
+                      <div className={`p-3 border rounded-xl text-xs font-semibold flex items-center justify-between gap-2 flex-wrap animate-fade-in ${
+                        isDark ? "bg-emerald-500/15 border-emerald-400/25 text-emerald-200" : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                      }`}>
                         <span>{aiPersonaSuccess}</span>
                         <button
                           type="button"
@@ -7330,12 +7763,16 @@ ${personaInstruction}
                   </div>
 
                   {/* Multi-source Avatar Selector (DuckDuckGo, Image Link, Emojis) */}
-                  <div className="space-y-2.5 bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+                  <div className={`space-y-2.5 p-3.5 sm:p-4 rounded-2xl border ${
+                    isDark ? "bg-[#14121F] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                  }`}>
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <label className="text-xs font-bold text-slate-800">
+                      <label className={`text-xs font-bold ${isDark ? "text-white" : "text-slate-800"}`}>
                         صورة أو رمز الشخصية:
                       </label>
-                      <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold">
+                      <div className={`flex items-center gap-1 p-1 rounded-xl border text-xs font-semibold ${
+                        isDark ? "bg-[#100E18] border-indigo-300/20" : "bg-white border-slate-200"
+                      }`}>
                         <button
                           type="button"
                           onClick={() => {
@@ -7348,8 +7785,8 @@ ${personaInstruction}
                           }}
                           className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                             avatarTab === "duckduckgo"
-                              ? "bg-[#2563EB] text-white"
-                              : "text-slate-600 hover:text-slate-900"
+                              ? isDark ? "bg-[#A5B4FC] text-[#0F0E1A]" : "bg-[#004ac6] text-white"
+                              : isDark ? "text-[#A4A1B8] hover:text-white" : "text-slate-600 hover:text-slate-900"
                           }`}
                         >
                           <Search className="w-3 h-3" />
@@ -7361,8 +7798,8 @@ ${personaInstruction}
                           onClick={() => setAvatarTab("link")}
                           className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                             avatarTab === "link"
-                              ? "bg-purple-700 text-white shadow-2xs"
-                              : "text-slate-600 hover:text-slate-900"
+                              ? isDark ? "bg-[#A5B4FC] text-[#0F0E1A]" : "bg-[#004ac6] text-white shadow-2xs"
+                              : isDark ? "text-[#A4A1B8] hover:text-white" : "text-slate-600 hover:text-slate-900"
                           }`}
                         >
                           <Link2 className="w-3 h-3" />
@@ -7374,8 +7811,8 @@ ${personaInstruction}
                           onClick={() => setAvatarTab("emoji")}
                           className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                             avatarTab === "emoji"
-                              ? "bg-purple-700 text-white shadow-2xs"
-                              : "text-slate-600 hover:text-slate-900"
+                              ? isDark ? "bg-[#A5B4FC] text-[#0F0E1A]" : "bg-[#004ac6] text-white shadow-2xs"
+                              : isDark ? "text-[#A4A1B8] hover:text-white" : "text-slate-600 hover:text-slate-900"
                           }`}
                         >
                           <span>🎭 إيموجي</span>
@@ -7384,15 +7821,17 @@ ${personaInstruction}
                     </div>
 
                     {/* Current Avatar Live Preview Badge */}
-                    <div className="flex items-center gap-3 bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs">
-                      <span className="text-xs font-extrabold text-slate-500 shrink-0">المعاينة الحالية:</span>
-                      <PersonaAvatarDisplay avatar={editingPersona.avatar} name={editingPersona.name} sizeClass="w-10 h-10 text-xl" />
+                    <div className={`flex items-center gap-3 p-2.5 rounded-xl border ${
+                      isDark ? "bg-[#100E18] border-indigo-300/15" : "bg-white border-slate-200/90 shadow-2xs"
+                    }`}>
+                      <span className={`text-xs font-extrabold shrink-0 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>المعاينة الحالية:</span>
+                      <PersonaAvatarDisplay avatar={editingPersona.avatar} name={editingPersona.name} sizeClass="w-10 h-10 text-xl" isDark={isDark} />
                       <div className="text-xs">
-                        <span className="font-bold text-slate-900">{editingPersona.name || "اسم الشخصية"}</span>
+                        <span className={`font-bold ${isDark ? "text-white" : "text-slate-900"}`}>{editingPersona.name || "اسم الشخصية"}</span>
                         {editingPersona.avatar?.startsWith("http") ? (
-                          <span className="block text-[10px] text-emerald-600 font-bold">صورة بورتريه حقيقية 🖼️</span>
+                          <span className={`block text-[10px] font-bold ${isDark ? "text-emerald-400" : "text-emerald-600"}`}>صورة بورتريه حقيقية 🖼️</span>
                         ) : (
-                          <span className="block text-[10px] text-purple-600 font-bold">أيقونة تعبيرية 🎭</span>
+                          <span className={`block text-[10px] font-bold ${isDark ? "text-[#A5B4FC]" : "text-purple-600"}`}>أيقونة تعبيرية 🎭</span>
                         )}
                       </div>
                     </div>
@@ -7413,15 +7852,21 @@ ${personaInstruction}
                                 }
                               }}
                               placeholder="اكتب كلمة بحث بصرية (مثال: teacher portrait, barista female...)"
-                              className="w-full bg-white text-slate-900 font-bold text-xs p-2.5 pr-8 rounded-xl border border-slate-300 focus:ring-2 focus:ring-purple-500/30"
+                              className={`w-full font-bold text-xs p-2.5 pr-8 rounded-xl border focus:outline-none focus:ring-2 ${
+                                isDark
+                                  ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                                  : "bg-white text-slate-900 border-slate-300 focus:ring-purple-500/30"
+                              }`}
                             />
-                            <Search className="w-4 h-4 text-slate-400 absolute right-2.5 top-3" />
+                            <Search className={`w-4 h-4 absolute right-2.5 top-3 ${isDark ? "text-[#736F88]" : "text-slate-400"}`} />
                           </div>
                           <button
                             type="button"
                             onClick={() => handleSearchDdgImages()}
                             disabled={ddgLoading}
-                            className="px-4 py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-extrabold text-xs rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                            className={`px-4 py-2.5 font-extrabold text-xs rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                              isDark ? dt.buttonAccent.primaryBtnClass : "bg-purple-700 hover:bg-purple-800 text-white"
+                            }`}
                           >
                             {ddgLoading ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -7434,7 +7879,7 @@ ${personaInstruction}
 
                         {/* Quick preset query chips */}
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[10px] font-bold text-slate-500">مقترحات سريعة:</span>
+                          <span className={`text-[10px] font-bold ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>مقترحات سريعة:</span>
                           {["female teacher portrait", "male doctor portrait", "barista woman", "tour guide portrait", "young student portrait"].map((q) => (
                             <button
                               key={q}
@@ -7443,7 +7888,11 @@ ${personaInstruction}
                                 setDdgSearchQuery(q);
                                 handleSearchDdgImages(q);
                               }}
-                              className="text-[10px] font-bold bg-white hover:bg-purple-100 text-purple-900 px-2 py-0.5 rounded-lg border border-purple-200 cursor-pointer transition-colors"
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                                isDark
+                                  ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#A5B4FC] border-indigo-300/20"
+                                  : "bg-white hover:bg-purple-100 text-purple-900 border-purple-200"
+                              }`}
                             >
                               + {q}
                             </button>
@@ -7452,12 +7901,16 @@ ${personaInstruction}
 
                         {/* Image Results Grid */}
                         {ddgLoading ? (
-                          <div className="p-8 text-center bg-white rounded-xl border border-slate-200 space-y-2">
-                            <Loader2 className="w-6 h-6 text-purple-600 animate-spin mx-auto" />
-                            <p className="text-xs font-bold text-purple-900">جاري جلب صور البورتريه عبر محرك DuckDuckGo...</p>
+                          <div className={`p-8 text-center rounded-xl border space-y-2 ${
+                            isDark ? "bg-[#100E18] border-indigo-300/15" : "bg-white border-slate-200"
+                          }`}>
+                            <Loader2 className={`w-6 h-6 animate-spin mx-auto ${isDark ? "text-[#A5B4FC]" : "text-purple-600"}`} />
+                            <p className={`text-xs font-bold ${isDark ? "text-[#D1D5DB]" : "text-purple-900"}`}>جاري جلب صور البورتريه عبر محرك DuckDuckGo...</p>
                           </div>
                         ) : ddgResults.length > 0 ? (
-                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto p-1.5 bg-white rounded-xl border border-slate-200 custom-scrollbar">
+                          <div className={`grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto p-1.5 rounded-xl border custom-scrollbar ${
+                            isDark ? "bg-[#100E18] border-indigo-300/15" : "bg-white border-slate-200"
+                          }`}>
                             {ddgResults.map((item, idx) => {
                               const isSelected = editingPersona.avatar === item.image;
                               return (
@@ -7467,7 +7920,11 @@ ${personaInstruction}
                                   onClick={() => setEditingPersona({ ...editingPersona, avatar: item.image })}
                                   className={`relative aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer group ${
                                     isSelected
-                                      ? "border-purple-600 ring-2 ring-purple-500/40 scale-95"
+                                      ? isDark
+                                        ? "border-[#A5B4FC] ring-2 ring-[#A5B4FC]/40 scale-95"
+                                        : "border-purple-600 ring-2 ring-purple-500/40 scale-95"
+                                      : isDark
+                                      ? "border-indigo-300/15 hover:border-[#A5B4FC]/60 hover:scale-102"
                                       : "border-slate-200 hover:border-purple-400 hover:scale-102"
                                   }`}
                                   title={item.title}
@@ -7481,7 +7938,7 @@ ${personaInstruction}
                                     }}
                                   />
                                   {isSelected && (
-                                    <div className="absolute inset-0 bg-purple-900/40 flex items-center justify-center">
+                                    <div className="absolute inset-0 bg-indigo-950/50 flex items-center justify-center">
                                       <CheckCircle2 className="w-6 h-6 text-white drop-shadow-md" />
                                     </div>
                                   )}
@@ -7490,7 +7947,9 @@ ${personaInstruction}
                             })}
                           </div>
                         ) : (
-                          <div className="p-4 text-center bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-500">
+                          <div className={`p-4 text-center rounded-xl border text-xs font-bold ${
+                            isDark ? "bg-[#100E18] border-indigo-300/15 text-[#A4A1B8]" : "bg-white border-slate-200 text-slate-500"
+                          }`}>
                             انقر على "بحث DuckDuckGo" لعرض واستعراض صور شخصية حقيقية 🔍
                           </div>
                         )}
@@ -7500,15 +7959,19 @@ ${personaInstruction}
                     {/* TAB 2: DIRECT IMAGE URL */}
                     {avatarTab === "link" && (
                       <div className="space-y-2 animate-fade-in pt-1">
-                        <label className="block text-xs font-bold text-slate-700">أدخل رابط الصورة المباشر (Direct Image URL):</label>
+                        <label className={`block text-xs font-bold ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>أدخل رابط الصورة المباشر (Direct Image URL):</label>
                         <input
                           type="url"
                           value={editingPersona.avatar?.startsWith("http") ? editingPersona.avatar : ""}
                           onChange={(e) => setEditingPersona({ ...editingPersona, avatar: e.target.value })}
                           placeholder="مثال: https://images.unsplash.com/photo-1534528741775-53994a69daeb..."
-                          className="w-full bg-white text-slate-900 font-bold text-xs p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-purple-500/30"
+                          className={`w-full font-bold text-xs p-3 rounded-xl border focus:outline-none focus:ring-2 ${
+                            isDark
+                              ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                              : "bg-white text-slate-900 border-slate-300 focus:ring-purple-500/30"
+                          }`}
                         />
-                        <p className="text-[10px] font-medium text-slate-500">
+                        <p className={`text-[10px] font-medium ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           يمكنك إدخال أي رابط صورة من الإنترنت (Unsplash, Google Images, إلخ) وسيتم اعتمادها كصورة شخصية حقيقية!
                         </p>
                       </div>
@@ -7525,7 +7988,11 @@ ${personaInstruction}
                               onClick={() => setEditingPersona({ ...editingPersona, avatar: emoji })}
                               className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center transition-all cursor-pointer border ${
                                 editingPersona.avatar === emoji
-                                  ? "bg-purple-100 border-purple-500 ring-2 ring-purple-500/30 scale-105"
+                                  ? isDark
+                                    ? "bg-[#222030] border-[#A5B4FC] ring-2 ring-[#A5B4FC]/30 scale-105"
+                                    : "bg-purple-100 border-purple-500 ring-2 ring-purple-500/30 scale-105"
+                                  : isDark
+                                  ? "bg-[#100E18] hover:bg-[#222030] border-indigo-300/15"
                                   : "bg-white hover:bg-purple-50 border-slate-200"
                               }`}
                             >
@@ -7534,13 +8001,17 @@ ${personaInstruction}
                           ))}
                         </div>
                         <div className="flex items-center gap-2 pt-1">
-                          <span className="text-xs font-bold text-slate-500 shrink-0">أو اكتب رمز إيموجي مخصص:</span>
+                          <span className={`text-xs font-bold shrink-0 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>أو اكتب رمز إيموجي مخصص:</span>
                           <input
                             type="text"
                             value={editingPersona.avatar || ""}
                             onChange={(e) => setEditingPersona({ ...editingPersona, avatar: e.target.value })}
                             placeholder="مثال: 👩‍🚀"
-                            className="w-24 bg-white text-slate-900 font-black text-center text-lg p-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-purple-500/30"
+                            className={`w-24 font-black text-center text-lg p-2 rounded-xl border focus:outline-none focus:ring-2 ${
+                              isDark
+                                ? "bg-[#100E18] text-white border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                                : "bg-white text-slate-900 border-slate-300 focus:ring-purple-500/30"
+                            }`}
                           />
                         </div>
                       </div>
@@ -7549,33 +8020,45 @@ ${personaInstruction}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">اسم الشخصية <span className="text-rose-500">*</span>:</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>اسم الشخصية <span className="text-rose-500">*</span>:</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.name)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, name: e.target.value })}
                         placeholder="مثال: إيلي / Ellie"
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={`w-full font-bold text-xs sm:text-sm p-3 rounded-xl border focus:outline-none focus:ring-2 ${
+                          isDark
+                            ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                            : "bg-white text-slate-900 border-slate-200 focus:ring-blue-500/20 shadow-2xs"
+                        }`}
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">المهنة / الوظيفة:</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>المهنة / الوظيفة:</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.job)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, job: e.target.value })}
                         placeholder="مثال: بائعة في سوبرماركت"
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={`w-full font-bold text-xs sm:text-sm p-3 rounded-xl border focus:outline-none focus:ring-2 ${
+                          isDark
+                            ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                            : "bg-white text-slate-900 border-slate-200 focus:ring-blue-500/20 shadow-2xs"
+                        }`}
                       />
                       <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                        <span className="text-[10px] font-bold text-slate-400">نماذج سريعة:</span>
+                        <span className={`text-[10px] font-bold ${isDark ? "text-[#736F88]" : "text-slate-400"}`}>نماذج سريعة:</span>
                         {["بائع سوبرماركت", "مستقبل فنادق", "طبيب عيادة", "مرشد سياحي", "صديق مقرب"].map((preset) => (
                           <button
                             key={preset}
                             type="button"
                             onClick={() => setEditingPersona({ ...editingPersona, job: preset })}
-                            className="text-[10px] font-bold bg-purple-50 hover:bg-purple-100 text-purple-900 px-2 py-0.5 rounded-lg border border-purple-200 cursor-pointer"
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                              isDark
+                                ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#A5B4FC] border-indigo-300/20"
+                                : "bg-purple-50 hover:bg-purple-100 text-purple-900 border-purple-200"
+                            }`}
                           >
                             + {preset}
                           </button>
@@ -7584,38 +8067,50 @@ ${personaInstruction}
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">العمر:</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>العمر:</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.age)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, age: e.target.value })}
                         placeholder="مثال: 24 سنة"
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={`w-full font-bold text-xs sm:text-sm p-3 rounded-xl border focus:outline-none focus:ring-2 ${
+                          isDark
+                            ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                            : "bg-white text-slate-900 border-slate-200 focus:ring-blue-500/20 shadow-2xs"
+                        }`}
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">الأصل / المدينة والبلد:</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>الأصل / المدينة والبلد:</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.origin)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, origin: e.target.value })}
                         placeholder="مثال: برلين، ألمانيا"
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={`w-full font-bold text-xs sm:text-sm p-3 rounded-xl border focus:outline-none focus:ring-2 ${
+                          isDark
+                            ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                            : "bg-white text-slate-900 border-slate-200 focus:ring-blue-500/20 shadow-2xs"
+                        }`}
                       />
                     </div>
 
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-bold text-slate-700 mb-1">صلة القرابة / العلاقة بالمستخدم (اختياري):</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>صلة القرابة / العلاقة بالمستخدم (اختياري):</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.relationship)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, relationship: e.target.value })}
                         placeholder="مثال: اتركه فارغاً إذا لا توجد صلة (طبيب، بائع...) أو اكتب: صديقة ألمانية، جارك في البناية، أختك الصغرى..."
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={`w-full font-bold text-xs sm:text-sm p-3 rounded-xl border focus:outline-none focus:ring-2 ${
+                          isDark
+                            ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                            : "bg-white text-slate-900 border-slate-200 focus:ring-blue-500/20 shadow-2xs"
+                        }`}
                       />
                       <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                        <span className="text-[10px] font-bold text-slate-400">خيارات سريعة:</span>
+                        <span className={`text-[10px] font-bold ${isDark ? "text-[#736F88]" : "text-slate-400"}`}>خيارات سريعة:</span>
                         {["فارغة (لا توجد صلة / رسمية)", "صديقة ألمانية", "أختك الصغرى", "جارك في البناية", "زميل عمل"].map((relPreset) => (
                           <button
                             key={relPreset}
@@ -7626,7 +8121,11 @@ ${personaInstruction}
                                 relationship: relPreset.startsWith("فارغة") ? "" : relPreset
                               })
                             }
-                            className="text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 px-2 py-0.5 rounded-lg border border-amber-200 cursor-pointer"
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                              isDark
+                                ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#FCD34D] border-[#FCD34D]/25"
+                                : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200"
+                            }`}
                           >
                             + {relPreset}
                           </button>
@@ -7636,22 +8135,30 @@ ${personaInstruction}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">الأسلوب ونبرة الكلام:</label>
+                    <label className={`block text-xs font-bold mb-1 ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>الأسلوب ونبرة الكلام:</label>
                     <input
                       type="text"
                       value={safeStr(editingPersona.toneStyle)}
                       onChange={(e) => setEditingPersona({ ...editingPersona, toneStyle: e.target.value })}
                       placeholder="مثال: عفوية، ودودة، سريعة، لغة يومية عملاتية"
-                      className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                      className={`w-full font-bold text-xs sm:text-sm p-3 rounded-xl border focus:outline-none focus:ring-2 ${
+                        isDark
+                          ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                          : "bg-white text-slate-900 border-slate-200 focus:ring-blue-500/20 shadow-2xs"
+                      }`}
                     />
                     <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                      <span className="text-[10px] font-bold text-slate-400">نماذج نبرة:</span>
+                      <span className={`text-[10px] font-bold ${isDark ? "text-[#736F88]" : "text-slate-400"}`}>نماذج نبرة:</span>
                       {["ودود ومرح", "رسمي واحترافي", "عفوي وسريع", "مرح وفكاهي"].map((tone) => (
                         <button
                           key={tone}
                           type="button"
                           onClick={() => setEditingPersona({ ...editingPersona, toneStyle: tone })}
-                          className="text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 cursor-pointer"
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#D1D5DB] border-indigo-300/20"
+                              : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200"
+                          }`}
                         >
                           + {tone}
                         </button>
@@ -7660,24 +8167,34 @@ ${personaInstruction}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">اهتمامات وخلفية موضوعات الشخصية:</label>
+                    <label className={`block text-xs font-bold mb-1 ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>اهتمامات وخلفية موضوعات الشخصية:</label>
                     <textarea
                       rows={2.5}
                       value={safeStr(editingPersona.backgroundTopics)}
                       onChange={(e) => setEditingPersona({ ...editingPersona, backgroundTopics: e.target.value })}
                       placeholder="مثال: تعرف كل منتجات المحل، تحب مساعدة الزبائن، تناقش العروض والمخبوزات الطازجة..."
-                      className="w-full bg-white text-slate-900 font-medium text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 resize-none shadow-2xs"
+                      className={`w-full font-medium text-xs sm:text-sm p-3 rounded-xl border resize-none focus:outline-none focus:ring-2 ${
+                        isDark
+                          ? "bg-[#100E18] text-white placeholder:text-[#736F88] border-indigo-300/20 focus:border-[#A5B4FC] focus:ring-[#A5B4FC]/20"
+                          : "bg-white text-slate-900 border-slate-200 focus:ring-blue-500/20 shadow-2xs"
+                      }`}
                     />
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                  <div className={`flex items-center justify-between gap-3 pt-3 border-t ${
+                    isDark ? "border-indigo-300/15" : "border-slate-100"
+                  }`}>
                     <button
                       type="button"
                       onClick={() => {
                         setEditingPersona(null);
                         setIsNewPersona(false);
                       }}
-                      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer"
+                      className={`px-4 py-2.5 font-bold text-xs rounded-xl transition-all cursor-pointer ${
+                        isDark
+                          ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#D1D5DB] border border-indigo-300/20"
+                          : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                      }`}
                     >
                       إلغاء
                     </button>
@@ -7685,7 +8202,11 @@ ${personaInstruction}
                       type="button"
                       onClick={() => handleSavePersona(editingPersona)}
                       disabled={!safeStr(editingPersona.name)}
-                      className="px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 active:scale-95 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+                      className={`px-6 py-2.5 active:scale-95 disabled:cursor-not-allowed font-bold text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+                        isDark
+                          ? `${dt.buttonAccent.primaryBtnClass} disabled:bg-[#242133] disabled:text-[#666280]`
+                          : "bg-[#004ac6] hover:bg-[#003ea6] disabled:bg-slate-200 disabled:text-slate-400 text-white"
+                      }`}
                     >
                       <span>حفظ واعتماد الشخصية</span>
                     </button>
@@ -7694,8 +8215,10 @@ ${personaInstruction}
               ) : (
                 /* VIEW 2: PERSONAS GALLERY GRID */
                 <div className="space-y-3">
-                  <div className="flex justify-between items-center bg-slate-100 p-3 rounded-2xl border border-slate-200 flex-wrap gap-2">
-                    <span className="text-xs font-bold text-slate-700">اختر إحدى الشخصيات أو أنشئ شخصية جديدة:</span>
+                  <div className={`flex justify-between items-center p-3 rounded-2xl border flex-wrap gap-2 ${
+                    isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-100 border-slate-200"
+                  }`}>
+                    <span className={`text-xs font-bold ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>اختر إحدى الشخصيات أو أنشئ شخصية جديدة:</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -7712,9 +8235,13 @@ ${personaInstruction}
                           });
                           setIsNewPersona(true);
                         }}
-                        className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-all"
+                        className={`px-3 py-1.5 border font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-all ${
+                          isDark
+                            ? "bg-[#1E1B2E] hover:bg-[#27233B] text-white border-indigo-300/20"
+                            : "bg-white hover:bg-slate-50 text-slate-800 border-slate-300"
+                        }`}
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <Sparkles className={`w-3.5 h-3.5 ${isDark ? "text-[#FCD34D]" : "text-[#004ac6]"}`} />
                         <span>توليد بالذكاء</span>
                       </button>
 
@@ -7733,7 +8260,9 @@ ${personaInstruction}
                           });
                           setIsNewPersona(true);
                         }}
-                        className="px-3 py-1.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-colors"
+                        className={`px-3 py-1.5 font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-colors ${
+                          isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                        }`}
                       >
                         <Plus className="w-4 h-4" />
                         <span>شخصية جديدة</span>
@@ -7750,20 +8279,30 @@ ${personaInstruction}
                           key={p.id}
                           className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 relative ${
                             isActive
-                              ? "bg-blue-50/50 border-[#2563EB] ring-1 ring-blue-500/20"
+                              ? isDark
+                                ? "bg-[#222030] border-[#A5B4FC]/60"
+                                : "bg-blue-50/50 border-[#004ac6] ring-1 ring-blue-500/20"
+                              : isDark
+                              ? "bg-[#191724] hover:bg-[#222030] border-indigo-300/15"
                               : "bg-white hover:bg-slate-50 border-slate-200"
                           }`}
                         >
                           <div className="space-y-2.5">
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex items-center gap-3">
-                                <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-12 h-12 text-2xl" />
+                                <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-12 h-12 text-2xl" isDark={isDark} />
                                 <div>
-                                  <h4 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+                                  <h4 className={`font-bold text-sm sm:text-base flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
                                     <span>{p.name}</span>
-                                    {isActive && <span className="text-emerald-700 text-xs font-semibold bg-emerald-100 px-2 py-0.5 rounded-md">النشط</span>}
+                                    {isActive && (
+                                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-md ${
+                                        isDark ? "text-emerald-300 bg-emerald-500/20 border border-emerald-400/25" : "text-emerald-700 bg-emerald-100"
+                                      }`}>
+                                        النشط
+                                      </span>
+                                    )}
                                   </h4>
-                                  <p className="text-xs font-medium text-slate-600 mt-0.5">{p.job}</p>
+                                  <p className={`text-xs font-medium mt-0.5 ${isDark ? "text-[#A5B4FC]" : "text-slate-600"}`}>{p.job}</p>
                                 </div>
                               </div>
 
@@ -7774,7 +8313,11 @@ ${personaInstruction}
                                     setEditingPersona(p);
                                     setIsNewPersona(false);
                                   }}
-                                  className="p-2 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-xl cursor-pointer transition-colors"
+                                  className={`p-2 rounded-xl cursor-pointer transition-colors ${
+                                    isDark
+                                      ? "hover:bg-[#1E1B2E] text-[#A4A1B8] hover:text-white"
+                                      : "hover:bg-slate-100 text-slate-600 hover:text-slate-900"
+                                  }`}
                                   title="تعديل الشخصية"
                                 >
                                   <Edit3 className="w-4 h-4" />
@@ -7783,7 +8326,11 @@ ${personaInstruction}
                                   <button
                                     type="button"
                                     onClick={() => handleDeletePersona(p.id)}
-                                    className="p-2 hover:bg-rose-50 text-rose-600 rounded-xl cursor-pointer transition-colors"
+                                    className={`p-2 rounded-xl cursor-pointer transition-colors ${
+                                      isDark
+                                        ? "hover:bg-rose-500/15 text-rose-400"
+                                        : "hover:bg-rose-50 text-rose-600"
+                                    }`}
                                     title="حذف الشخصية"
                                   >
                                     <Trash2 className="w-4 h-4" />
@@ -7792,23 +8339,31 @@ ${personaInstruction}
                               </div>
                             </div>
 
-                            <div className="text-xs text-slate-600 font-normal space-y-1.5 pt-2 border-t border-slate-100">
+                            <div className={`text-xs font-normal space-y-1.5 pt-2 border-t ${
+                              isDark ? "text-[#A4A1B8] border-indigo-300/15" : "text-slate-600 border-slate-100"
+                            }`}>
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-700">
+                                <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
+                                  isDark ? "bg-[#100E18] text-[#D1D5DB] border border-indigo-300/15" : "bg-slate-100 text-slate-700"
+                                }`}>
                                   {p.origin || "غير محدد"} • {p.age || "25 سنة"}
                                 </span>
                                 {p.relationship && (
-                                  <span className="bg-amber-50 px-2 py-0.5 rounded-lg text-xs font-medium text-amber-900">
+                                  <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
+                                    isDark ? "bg-[#FCD34D]/15 text-[#FCD34D] border border-[#FCD34D]/25" : "bg-amber-50 text-amber-900"
+                                  }`}>
                                     {p.relationship}
                                   </span>
                                 )}
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-700">
+                                <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
+                                  isDark ? "bg-[#100E18] text-[#D1D5DB] border border-indigo-300/15" : "bg-slate-100 text-slate-700"
+                                }`}>
                                   {p.toneStyle || "ودود"}
                                 </span>
                               </div>
                               {p.backgroundTopics && (
-                                <div className="text-xs text-slate-600 leading-relaxed pt-0.5">
-                                  <strong className="text-slate-800 font-semibold">المواضيع:</strong> {p.backgroundTopics}
+                                <div className={`text-xs leading-relaxed pt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-600"}`}>
+                                  <strong className={`font-semibold ${isDark ? "text-white" : "text-slate-800"}`}>المواضيع:</strong> {p.backgroundTopics}
                                 </div>
                               )}
                             </div>
@@ -7822,13 +8377,17 @@ ${personaInstruction}
                             }}
                             className={`w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-98 ${
                               isActive
-                                ? "bg-[#2563EB] text-white"
+                                ? isDark
+                                  ? dt.buttonAccent.primaryBtnClass
+                                  : "bg-[#004ac6] text-white"
+                                : isDark
+                                ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#F3F4F6] border border-indigo-300/20"
                                 : "bg-slate-100 hover:bg-slate-200 text-slate-800"
                             }`}
                           >
                             {isActive ? (
                               <>
-                                <CheckCircle2 className="w-4 h-4 text-white" />
+                                <CheckCircle2 className={`w-4 h-4 ${isDark ? "text-[#0F0E1A]" : "text-white"}`} />
                                 <span>الشخصية النشطة حالياً</span>
                               </>
                             ) : (
@@ -7844,7 +8403,9 @@ ${personaInstruction}
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0 flex-wrap gap-2">
+            <div className={`p-3.5 sm:p-4 border-t flex justify-between items-center shrink-0 flex-wrap gap-2 ${
+              isDark ? "bg-[#111019] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+            }`}>
               <button
                 type="button"
                 onClick={() => {
@@ -7853,7 +8414,11 @@ ${personaInstruction}
                     setActivePersonaId(DEFAULT_PERSONAS[0].id);
                   }
                 }}
-                className="text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-200"
+                className={`text-xs font-semibold cursor-pointer flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-colors ${
+                  isDark
+                    ? "text-[#D1D5DB] hover:text-white bg-[#1E1B2E] hover:bg-[#27233B] border-indigo-300/20"
+                    : "text-slate-600 hover:text-slate-900 bg-white border-slate-200"
+                }`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>استعادة الشخصيات الافتراضية</span>
@@ -7861,7 +8426,9 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowPersonaModal(false)}
-                className="px-5 sm:px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl cursor-pointer active:scale-95 transition-all"
+                className={`px-5 sm:px-6 py-2.5 font-bold text-xs sm:text-sm rounded-xl cursor-pointer active:scale-95 transition-all ${
+                  isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                }`}
               >
                 إغلاق
               </button>
@@ -7878,32 +8445,42 @@ ${personaInstruction}
         const isModalArabic = modalLang === "Arabic";
 
         return (
-          <div 
-            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+          <div
+            className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+              isDark ? "bg-black/75" : "bg-slate-900/60"
+            }`}
             onClick={() => setActiveCorrectionModalData(null)}
             dir="rtl"
           >
-            <div 
-              className="bg-white w-full sm:max-w-xl max-h-[calc(var(--app-vh)*90)] rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 flex flex-col text-right font-sans animate-slide-up overflow-hidden"
+            <div
+              className={`w-full sm:max-w-xl max-h-[calc(var(--app-vh)*90)] rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl border flex flex-col text-right font-sans animate-slide-up overflow-hidden ${
+                isDark ? "bg-[#15131F] border-indigo-300/20 text-[#F3F4F6]" : "bg-white border-slate-200 text-slate-900"
+              }`}
               onClick={(e) => e.stopPropagation()}
               dir="rtl"
             >
               {/* Modal Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+              <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${
+                isDark ? "border-indigo-300/15" : "border-slate-100"
+              }`}>
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                  <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                    isDark ? "bg-[#1E1B2E] text-[#A5B4FC] border border-indigo-300/20" : "bg-blue-50 text-[#004ac6]"
+                  }`}>
                     <CheckCheck className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-slate-900 text-base sm:text-lg flex items-center gap-2">
+                    <h3 className={`font-bold text-base sm:text-lg flex items-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}>
                       <span>تحليل وتصحيح الجملة</span>
                       {corr.hasErrors && (
-                        <span className="text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">
+                        <span className={`text-xs font-semibold border px-2 py-0.5 rounded-full ${
+                          isDark ? "bg-rose-500/15 text-rose-300 border-rose-400/25" : "bg-rose-50 text-rose-700 border-rose-200"
+                        }`}>
                           توجد ملاحظات
                         </span>
                       )}
                     </h3>
-                    <p className="text-xs text-slate-500 font-normal mt-0.5">
+                    <p className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                       تقرير التقييم والتصحيح اللغوي لرسالتك
                     </p>
                   </div>
@@ -7911,7 +8488,11 @@ ${personaInstruction}
                 <button
                   type="button"
                   onClick={() => setActiveCorrectionModalData(null)}
-                  className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                    isDark
+                      ? "text-[#A4A1B8] hover:text-white hover:bg-[#1E1B2E]"
+                      : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                  }`}
                   title="إغلاق"
                 >
                   <X className="w-5 h-5" />
@@ -7919,10 +8500,14 @@ ${personaInstruction}
               </div>
 
               {/* Modal Body */}
-              <div className="flex-1 overflow-y-auto space-y-4 py-4 pr-1 text-slate-900 text-sm custom-scrollbar">
+              <div className={`flex-1 overflow-y-auto space-y-4 py-4 pr-1 text-sm custom-scrollbar ${
+                isDark ? "text-[#F3F4F6]" : "text-slate-900"
+              }`}>
                 {/* 1. Score & Grade Badge */}
                 {corr.score !== undefined && corr.gradeLabel && (
-                  <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
+                  <div className={`flex items-center justify-between p-3.5 border rounded-2xl ${
+                    isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                  }`}>
                     <div className="flex items-center gap-3">
                       <div
                         className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg text-white tabular-nums ${
@@ -7937,12 +8522,12 @@ ${personaInstruction}
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900 text-base">
+                          <span className={`font-bold text-base ${isDark ? "text-white" : "text-slate-900"}`}>
                             {corr.gradeLabel}
                           </span>
-                          <Award className="w-4 h-4 text-amber-500" />
+                          <Award className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-amber-500"}`} />
                         </div>
-                        <p className="text-xs text-slate-500 font-normal mt-0.5">
+                        <p className={`text-xs font-normal mt-0.5 ${isDark ? "text-[#A4A1B8]" : "text-slate-500"}`}>
                           نتيجة التقييم اللغوي
                         </p>
                       </div>
@@ -7952,10 +8537,14 @@ ${personaInstruction}
                       <button
                         type="button"
                         onClick={() => handleSpeakText(corr.correctedText, modalLang)}
-                        className="p-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+                        className={`p-2 border rounded-xl transition-colors cursor-pointer ${
+                          isDark
+                            ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#A5B4FC] border-indigo-300/20"
+                            : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                        }`}
                         title="استماع لنطق التصحيح"
                       >
-                        <Volume2 className="w-4 h-4 text-[#2563EB]" />
+                        <Volume2 className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                       </button>
                     )}
                   </div>
@@ -7963,17 +8552,23 @@ ${personaInstruction}
 
                 {/* 1.5. Original User Message */}
                 {originalUserText && (
-                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                  <div className={`p-3.5 border rounded-2xl space-y-2 ${
+                    isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                  }`}>
+                    <div className={`flex items-center justify-between text-xs font-bold ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
                       <span className="flex items-center gap-1.5">
-                        <MessageSquare className="w-4 h-4 text-[#2563EB]" />
+                        <MessageSquare className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                         رسالتك الأصلية:
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(originalUserText, modalLang)}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#D1D5DB] border-indigo-300/20"
+                              : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                          }`}
                           title="استماع لنطق الرسالة الأصلية"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -7981,7 +8576,11 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(originalUserText, msgId + "_orig_text")}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#D1D5DB] border-indigo-300/20"
+                              : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                          }`}
                           title="نسخ النص الأصلي"
                         >
                           <Copy className="w-3.5 h-3.5" />
@@ -7989,7 +8588,9 @@ ${personaInstruction}
                       </div>
                     </div>
                     <p
-                      className={`text-slate-900 font-medium text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      className={`font-medium text-base sm:text-lg select-text leading-relaxed ${
+                        isDark ? "text-white" : "text-slate-900"
+                      } ${isModalArabic ? "text-right" : "text-left"}`}
                       dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {originalUserText}
@@ -7999,17 +8600,25 @@ ${personaInstruction}
 
                 {/* 2. Corrected phrasing */}
                 {corr.correctedText && (
-                  <div className="p-3.5 bg-emerald-50/50 border border-emerald-200 rounded-2xl space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
+                  <div className={`p-3.5 border rounded-2xl space-y-2 ${
+                    isDark ? "bg-[#14121F] border-emerald-400/25" : "bg-emerald-50/50 border-emerald-200"
+                  }`}>
+                    <div className={`flex items-center justify-between text-xs font-bold ${
+                      isDark ? "text-emerald-300" : "text-emerald-800"
+                    }`}>
                       <span className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <CheckCircle2 className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                         الصياغة الصحيحة:
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.correctedText, modalLang)}
-                          className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-emerald-300 border-emerald-400/25"
+                              : "bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200"
+                          }`}
                           title="استماع لنطق التصحيح"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -8017,7 +8626,11 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.correctedText, msgId + "_corr_text")}
-                          className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-emerald-300 border-emerald-400/25"
+                              : "bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200"
+                          }`}
                           title="نسخ النص التصحيحي"
                         >
                           <Copy className="w-3.5 h-3.5" />
@@ -8025,7 +8638,9 @@ ${personaInstruction}
                       </div>
                     </div>
                     <p
-                      className={`text-slate-900 font-semibold text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      className={`font-semibold text-base sm:text-lg select-text leading-relaxed ${
+                        isDark ? "text-white" : "text-slate-900"
+                      } ${isModalArabic ? "text-right" : "text-left"}`}
                       dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {corr.correctedText}
@@ -8036,8 +8651,8 @@ ${personaInstruction}
                 {/* 3. Discovered Errors Breakdown */}
                 {corr.hasErrors && corr.corrections && corr.corrections.length > 0 ? (
                   <div className="space-y-2.5">
-                    <h5 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                    <h5 className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-white" : "text-slate-800"}`}>
+                      <AlertCircle className={`w-4 h-4 shrink-0 ${isDark ? "text-rose-400" : "text-rose-500"}`} />
                       <span>تفاصيل التصحيح ({corr.corrections.length}):</span>
                     </h5>
                     <div className="space-y-2">
@@ -8054,31 +8669,45 @@ ${personaInstruction}
                         return (
                           <div
                             key={idx}
-                            className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2 text-xs"
+                            className={`p-3.5 rounded-2xl border space-y-2 text-xs ${
+                              isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                            }`}
                           >
                             <div className="flex items-center justify-between gap-2 flex-wrap">
                               <div className="flex items-center gap-2 flex-wrap" dir={isModalArabic ? "rtl" : "ltr"}>
                                 <span
-                                  className={`line-through text-rose-700 font-medium bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 select-text ${isModalArabic ? "text-right" : "text-left"}`}
+                                  className={`line-through font-medium px-2.5 py-1 rounded-lg border select-text ${
+                                    isDark
+                                      ? "text-rose-300 bg-rose-500/15 border-rose-400/25"
+                                      : "text-rose-700 bg-rose-50 border-rose-200"
+                                  } ${isModalArabic ? "text-right" : "text-left"}`}
                                   dir={isModalArabic ? "rtl" : "ltr"}
                                 >
                                   {item.originalSegment}
                                 </span>
-                                <span className="text-slate-400 font-bold text-sm">➔</span>
+                                <span className={`font-bold text-sm ${isDark ? "text-[#736F88]" : "text-slate-400"}`}>➔</span>
                                 <span
-                                  className={`text-emerald-800 font-semibold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 select-text ${isModalArabic ? "text-right" : "text-left"}`}
+                                  className={`font-semibold px-2.5 py-1 rounded-lg border select-text ${
+                                    isDark
+                                      ? "text-emerald-300 bg-emerald-500/15 border-emerald-400/25"
+                                      : "text-emerald-800 bg-emerald-50 border-emerald-200"
+                                  } ${isModalArabic ? "text-right" : "text-left"}`}
                                   dir={isModalArabic ? "rtl" : "ltr"}
                                 >
                                   {item.correctedSegment}
                                 </span>
                               </div>
-                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full border bg-white text-slate-700 border-slate-200">
+                              <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+                                isDark ? "bg-[#100E18] text-[#A4A1B8] border-indigo-300/20" : "bg-white text-slate-700 border-slate-200"
+                              }`}>
                                 {typeLabel}
                               </span>
                             </div>
                             {item.reasonAr && (
-                              <div className="border-t border-slate-200/80 pt-2 text-slate-700 font-normal leading-relaxed text-xs sm:text-sm">
-                                <FormattedText text={item.reasonAr} onCreateCard={handleMakeCardFromQuotedText} />
+                              <div className={`border-t pt-2 font-normal leading-relaxed text-xs sm:text-sm ${
+                                isDark ? "border-indigo-300/15 text-[#D1D5DB]" : "border-slate-200/80 text-slate-700"
+                              }`}>
+                                <FormattedText text={item.reasonAr} onCreateCard={handleMakeCardFromQuotedText} isDark={isDark} />
                               </div>
                             )}
                           </div>
@@ -8087,25 +8716,35 @@ ${personaInstruction}
                     </div>
                   </div>
                 ) : (
-                  <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-xs sm:text-sm font-semibold text-emerald-900 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className={`p-3 border rounded-2xl text-xs sm:text-sm font-semibold flex items-center gap-2 ${
+                    isDark
+                      ? "bg-emerald-500/15 border-emerald-400/25 text-emerald-200"
+                      : "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                  }`}>
+                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                     <span>ممتاز جداً! رسالتك سليمة لغوياً وخالية من الأخطاء.</span>
                   </div>
                 )}
 
                 {/* 4. Native Speaker Version */}
                 {corr.nativeVersion && (
-                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                  <div className={`p-3.5 border rounded-2xl space-y-1.5 ${
+                    isDark ? "bg-[#14121F] border-[#FCD34D]/25" : "bg-slate-50 border-slate-200"
+                  }`}>
+                    <div className={`flex items-center justify-between text-xs font-bold ${isDark ? "text-[#FCD34D]" : "text-slate-800"}`}>
                       <span className="flex items-center gap-1.5">
-                        <Lightbulb className="w-4 h-4 text-amber-500" />
+                        <Lightbulb className={`w-4 h-4 ${isDark ? "text-[#FCD34D]" : "text-amber-500"}`} />
                         صياغة المتحدث الأصلي:
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.nativeVersion!, modalLang)}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#FCD34D] border-[#FCD34D]/25"
+                              : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                          }`}
                           title="استماع"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -8113,7 +8752,11 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.nativeVersion!, msgId + "_nat_text")}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#FCD34D] border-[#FCD34D]/25"
+                              : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                          }`}
                           title="نسخ"
                         >
                           <Copy className="w-3.5 h-3.5" />
@@ -8121,7 +8764,9 @@ ${personaInstruction}
                       </div>
                     </div>
                     <p
-                      className={`text-slate-900 font-medium text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      className={`font-medium text-base sm:text-lg select-text leading-relaxed ${
+                        isDark ? "text-white" : "text-slate-900"
+                      } ${isModalArabic ? "text-right" : "text-left"}`}
                       dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {corr.nativeVersion}
@@ -8131,17 +8776,23 @@ ${personaInstruction}
 
                 {/* 5. Improved Expression */}
                 {corr.improvedExpressionText && (
-                  <div className="p-3.5 bg-blue-50/40 border border-blue-200 rounded-2xl space-y-2">
+                  <div className={`p-3.5 border rounded-2xl space-y-2 ${
+                    isDark ? "bg-[#14121F] border-[#A5B4FC]/25" : "bg-blue-50/40 border-blue-200"
+                  }`}>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                      <span className={`text-xs font-bold flex items-center gap-1.5 ${isDark ? "text-[#A5B4FC]" : "text-slate-800"}`}>
+                        <Sparkles className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-[#004ac6]"}`} />
                         تحسين التعبير والصياغة:
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.improvedExpressionText!, modalLang)}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#A5B4FC] border-indigo-300/20"
+                              : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                          }`}
                           title="استماع لنطق التعبير المحسن"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -8149,7 +8800,11 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.improvedExpressionText!, msgId + "_imp_text")}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1.5 border rounded-lg transition-colors cursor-pointer ${
+                            isDark
+                              ? "bg-[#1E1B2E] hover:bg-[#27233B] text-[#A5B4FC] border-indigo-300/20"
+                              : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                          }`}
                           title="نسخ"
                         >
                           <Copy className="w-3.5 h-3.5" />
@@ -8157,14 +8812,18 @@ ${personaInstruction}
                       </div>
                     </div>
                     <p
-                      className={`text-slate-900 font-semibold text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      className={`font-semibold text-base sm:text-lg select-text leading-relaxed ${
+                        isDark ? "text-white" : "text-slate-900"
+                      } ${isModalArabic ? "text-right" : "text-left"}`}
                       dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {corr.improvedExpressionText}
                     </p>
                     {corr.improvedExpressionExplanationAr && (
-                      <div className="text-xs text-slate-700 font-normal leading-relaxed pt-1 border-t border-blue-200/60" dir="rtl">
-                        <FormattedText text={corr.improvedExpressionExplanationAr} onCreateCard={handleMakeCardFromQuotedText} />
+                      <div className={`text-xs font-normal leading-relaxed pt-1 border-t ${
+                        isDark ? "border-indigo-300/15 text-[#D1D5DB]" : "border-blue-200/60 text-slate-700"
+                      }`} dir="rtl">
+                        <FormattedText text={corr.improvedExpressionExplanationAr} onCreateCard={handleMakeCardFromQuotedText} isDark={isDark} />
                       </div>
                     )}
                   </div>
@@ -8173,19 +8832,23 @@ ${personaInstruction}
                 {/* 6. Positive Feedback & Grammar Summary */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   {corr.positiveFeedbackAr && (
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                      <span className="font-bold text-slate-900 block mb-1">نقاط القوة:</span>
-                      <div className="text-slate-700 font-normal leading-relaxed">
-                        <FormattedText text={corr.positiveFeedbackAr} onCreateCard={handleMakeCardFromQuotedText} />
+                    <div className={`p-3 border rounded-2xl ${
+                      isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                    }`}>
+                      <span className={`font-bold block mb-1 ${isDark ? "text-white" : "text-slate-900"}`}>نقاط القوة:</span>
+                      <div className={`font-normal leading-relaxed ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
+                        <FormattedText text={corr.positiveFeedbackAr} onCreateCard={handleMakeCardFromQuotedText} isDark={isDark} />
                       </div>
                     </div>
                   )}
 
                   {corr.grammarSummaryAr && (
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                      <span className="font-bold text-slate-900 block mb-1">قاعدة هامة:</span>
-                      <div className="text-slate-700 font-normal leading-relaxed">
-                        <FormattedText text={corr.grammarSummaryAr} onCreateCard={handleMakeCardFromQuotedText} />
+                    <div className={`p-3 border rounded-2xl ${
+                      isDark ? "bg-[#191724] border-indigo-300/15" : "bg-slate-50 border-slate-200"
+                    }`}>
+                      <span className={`font-bold block mb-1 ${isDark ? "text-white" : "text-slate-900"}`}>قاعدة هامة:</span>
+                      <div className={`font-normal leading-relaxed ${isDark ? "text-[#D1D5DB]" : "text-slate-700"}`}>
+                        <FormattedText text={corr.grammarSummaryAr} onCreateCard={handleMakeCardFromQuotedText} isDark={isDark} />
                       </div>
                     </div>
                   )}
@@ -8193,8 +8856,10 @@ ${personaInstruction}
 
                 {/* Legacy Explanation if present */}
                 {corr.explanationAr && !corr.grammarSummaryAr && (
-                  <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-slate-800 text-xs sm:text-sm font-normal leading-relaxed">
-                    <span className="font-bold text-slate-900 block mb-1">ملحوظة تعليمية:</span>
+                  <div className={`p-3 rounded-2xl border text-xs sm:text-sm font-normal leading-relaxed ${
+                    isDark ? "bg-[#191724] border-indigo-300/15 text-[#D1D5DB]" : "bg-slate-50 border-slate-200 text-slate-800"
+                  }`}>
+                    <span className={`font-bold block mb-1 ${isDark ? "text-white" : "text-slate-900"}`}>ملحوظة تعليمية:</span>
                     {corr.explanationAr}
                   </div>
                 )}
@@ -8207,20 +8872,26 @@ ${personaInstruction}
                       handleCreateFlashcardsFromAnalysis(msgId + "_user_corr", corr);
                       setActiveCorrectionModalData(null);
                     }}
-                    className="w-full sm:w-auto px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                    className={`w-full sm:w-auto px-4 py-2.5 font-bold text-xs rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2 ${
+                      isDark
+                        ? "bg-[#1E1B2E] hover:bg-[#27233B] text-white border border-indigo-300/25"
+                        : "bg-slate-900 hover:bg-slate-800 text-white"
+                    }`}
                   >
-                    <BookOpen className="w-4 h-4 text-slate-200" />
+                    <BookOpen className={`w-4 h-4 ${isDark ? "text-[#A5B4FC]" : "text-slate-200"}`} />
                     <span>حفظ الأخطاء كبطاقات استذكار</span>
                   </button>
                 </div>
               </div>
 
               {/* Modal Footer */}
-              <div className="pt-3 border-t border-slate-100 shrink-0">
+              <div className={`pt-3 border-t shrink-0 ${isDark ? "border-indigo-300/15" : "border-slate-100"}`}>
                 <button
                   type="button"
                   onClick={() => setActiveCorrectionModalData(null)}
-                  className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm rounded-2xl transition-all cursor-pointer active:scale-98"
+                  className={`w-full py-3 font-bold text-sm rounded-2xl transition-all cursor-pointer active:scale-98 ${
+                    isDark ? dt.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003ea6] text-white"
+                  }`}
                 >
                   إغلاق والعودة للمحادثة
                 </button>
@@ -8236,7 +8907,7 @@ ${personaInstruction}
           isOpen={!!activeChatSentenceCard}
           onClose={() => setActiveChatSentenceCard(null)}
           card={activeChatSentenceCard}
-          theme="light"
+          theme={isDark ? "dark" : "light"}
         />
       )}
     </div>

@@ -19,7 +19,7 @@ import {
   Sliders,
   Scissors
 } from "lucide-react";
-import { SubtitleCue, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
+import { SubtitleCue } from "../types";
 import { fetchGradioAudioBlob, speakClient } from "./Modals";
 import {
   ShadowingVoiceSettingsModal,
@@ -698,19 +698,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           audio.play();
           return;
         }
-      } else if (voiceProvider === "supertonic3" || isSupertonic3Voice(selectedVoiceId)) {
-        const voiceKey = isSupertonic3Voice(selectedVoiceId) ? selectedVoiceId : "supertonic3:M1";
-        const st3Param = buildSupertonic3QueryParams();
-        const url = `/api/tts?text=${encodeURIComponent(cue.text)}&lang=${lang}&voice=${encodeURIComponent(voiceKey)}${st3Param}`;
-        const res = await fetch(url);
-        if (res.ok) {
-          const blob = await res.blob();
-          const audio = new Audio(URL.createObjectURL(blob));
-          audio.playbackRate = playbackSpeed;
-          audio.play();
-          return;
-        }
-        return;
       } else if (voiceProvider === "piper") {
         const voiceParam = `&voice=${encodeURIComponent(selectedVoiceId)}`;
         const url = `/api/tts?text=${encodeURIComponent(cue.text)}&lang=${lang}${voiceParam}`;
@@ -726,7 +713,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     } catch (e) {
       console.warn("TTS fetch error, using fallback speech:", e);
     }
-    if (voiceProvider === "supertonic3" || isSupertonic3Voice(selectedVoiceId)) return;
     speakClient(cue.text, lang);
   };
 
@@ -1047,8 +1033,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         className={`my-auto rounded-3xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl text-slate-100 flex flex-col justify-between gap-3 sm:gap-4 animate-scaleUp text-right ${
           isSkyTheme
             ? isSkyMinimal
-              ? "bg-[#121316] border border-white/[0.08]"
-              : "bg-[#14171C] border border-white/[0.08]"
+              ? "bg-[#111019] border border-indigo-300/15"
+              : "bg-[#14121F] border border-indigo-300/15"
             : "bg-slate-900 border border-slate-700/90"
         }`}
         onClick={(e) => e.stopPropagation()}
@@ -1057,14 +1043,14 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         {/* Modal Header */}
         <div
           className={`flex items-center justify-between pb-3 border-b shrink-0 ${
-            isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
+            isSkyTheme ? "border-indigo-300/15" : "border-slate-800"
           }`}
         >
           <div className="flex items-center gap-2.5">
             <div
               className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                 isSkyTheme
-                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border border-[#5EC6F2]/25"
+                  ? "bg-[#A5B4FC]/15 text-[#A5B4FC] border border-[#A5B4FC]/25"
                   : "bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-600/30"
               }`}
             >
@@ -1083,7 +1069,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                 onClick={() => onSplitCue(cue)}
                 className={`px-2.5 py-2 rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
                   isSkyTheme
-                    ? "bg-white/[0.05] hover:bg-[#5EC6F2]/15 text-[#5EC6F2] border-white/[0.08] hover:border-[#5EC6F2]/40"
+                    ? "bg-indigo-400/[0.08] hover:bg-[#A5B4FC]/15 text-[#A5B4FC] border-indigo-300/15 hover:border-[#A5B4FC]/40"
                     : "bg-slate-800/90 hover:bg-sky-500/20 text-sky-300 hover:text-sky-200 border-slate-700/80 hover:border-sky-500/50"
                 }`}
                 title="تقطيع هذه الجملة الطويلة إلى مقاطع صوتية ونصية"
@@ -1100,8 +1086,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               className={`p-2 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
                 isSkyTheme
                   ? showVoiceSettingsModal
-                    ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
-                    : "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-white border-white/[0.08]"
+                    ? "bg-[#A5B4FC] text-[#0F0E1A] border-[#A5B4FC]"
+                    : "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-[#D1D5DB] hover:text-white border-indigo-300/15"
                   : showVoiceSettingsModal
                   ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
                   : "bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700/80"
@@ -1116,7 +1102,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             <div
               className={`flex items-center rounded-xl p-1 border ${
                 isSkyTheme
-                  ? "bg-white/[0.04] border-white/[0.08]"
+                  ? "bg-indigo-400/[0.05] border-indigo-300/15"
                   : "bg-slate-800/90 border-slate-700/80"
               }`}
               dir="ltr"
@@ -1130,7 +1116,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   }
                 }}
                 className={`p-1.5 rounded-lg text-slate-300 hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer ${
-                  isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-700"
+                  isSkyTheme ? "hover:bg-indigo-400/[0.12]" : "hover:bg-slate-700"
                 }`}
                 title="الجملة السابقة (←)"
               >
@@ -1148,7 +1134,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   }
                 }}
                 className={`p-1.5 rounded-lg text-slate-300 hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer ${
-                  isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-700"
+                  isSkyTheme ? "hover:bg-indigo-400/[0.12]" : "hover:bg-slate-700"
                 }`}
                 title="الجملة التالية (→)"
               >
@@ -1159,8 +1145,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className={`p-1.5 text-slate-400 hover:text-white rounded-xl transition-colors cursor-pointer ${
-                isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-800"
+              className={`p-1.5 text-[#A4A1B8] hover:text-white rounded-xl transition-colors cursor-pointer ${
+                isSkyTheme ? "hover:bg-indigo-400/[0.12]" : "hover:bg-slate-800"
               }`}
               title="إغلاق"
             >
@@ -1174,8 +1160,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           className={`p-4 sm:p-5 rounded-2xl border flex flex-col justify-center gap-2.5 ${
             isSkyTheme
               ? isSkyMinimal
-                ? "bg-white/[0.03] border-white/[0.06]"
-                : "bg-[#181B20] border-white/[0.07]"
+                ? "bg-indigo-400/[0.04] border-indigo-300/10"
+                : "bg-[#191724] border-indigo-300/15"
               : "bg-slate-950/40 border-slate-800/80"
           }`}
         >
@@ -1221,7 +1207,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   <span
                     key={idx}
                     className={`text-slate-100 transition-colors ${
-                      isSkyTheme ? "hover:text-[#5EC6F2]" : "hover:text-sky-300"
+                      isSkyTheme ? "hover:text-[#A5B4FC]" : "hover:text-sky-300"
                     }`}
                   >
                     {word}
@@ -1236,7 +1222,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             <p
               className={`text-sm sm:text-base font-normal leading-relaxed pt-2 border-t select-text ${
                 isSkyTheme
-                  ? "text-[#7DD3FC] border-white/[0.06]"
+                  ? "text-[#FCD34D] border-indigo-300/10"
                   : "text-purple-200/90 border-slate-800/70"
               }`}
               dir={detectDirection(cue.secondaryText)}
@@ -1253,7 +1239,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             {/* Toolbar */}
             <div
               className={`w-full flex items-center justify-between gap-2 pb-1.5 border-b flex-wrap ${
-                isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"
+                isSkyTheme ? "border-indigo-300/15" : "border-slate-800/80"
               }`}
               dir="ltr"
             >
@@ -1264,8 +1250,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   className={`h-8 px-3 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer select-none ${
                     isSkyTheme
                       ? isPlayingOriginal
-                        ? "bg-[#5EC6F2] text-[#0E171D]"
-                        : "bg-white/[0.06] hover:bg-white/[0.11] text-[#5EC6F2] border border-white/[0.08]"
+                        ? "bg-[#A5B4FC] text-[#0F0E1A]"
+                        : "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#A5B4FC] border border-indigo-300/15"
                       : isPlayingOriginal
                       ? "bg-sky-600 text-white shadow-sm shadow-sky-600/30"
                       : "bg-slate-800 hover:bg-slate-700 text-sky-300 hover:text-white border border-slate-700"
@@ -1286,7 +1272,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   }}
                   className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                     isSkyTheme
-                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-white border-white/[0.08]"
+                      ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#D1D5DB] hover:text-white border-indigo-300/15"
                       : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700"
                   }`}
                   title="إعادة تشغيل من البداية"
@@ -1307,7 +1293,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   }}
                   className={`h-8 px-2.5 rounded-lg border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
                     isSkyTheme
-                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] border-white/[0.08]"
+                      ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#D1D5DB] border-indigo-300/15"
                       : "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700"
                   }`}
                   title={`تغيير السرعة (الحالية: ${playbackSpeed}x)`}
@@ -1321,8 +1307,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
                     isSkyTheme
                       ? isLoopingSegment
-                        ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
-                        : "bg-white/[0.05] hover:bg-white/[0.1] text-[#9AA3AF] hover:text-white border-white/[0.08]"
+                        ? "bg-[#A5B4FC] text-[#0F0E1A] border-[#A5B4FC]"
+                        : "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#A4A1B8] hover:text-white border-indigo-300/15"
                       : isLoopingSegment
                       ? "bg-emerald-600 text-white border-emerald-400 shadow-sm"
                       : "bg-slate-800 hover:bg-slate-700 text-slate-400 border-slate-700 hover:text-slate-200"
@@ -1337,7 +1323,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                   onClick={handlePlayTtsFallback}
                   className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                     isSkyTheme
-                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-[#5EC6F2] border-white/[0.08]"
+                      ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#D1D5DB] hover:text-[#A5B4FC] border-indigo-300/15"
                       : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-sky-300 border-slate-700"
                   }`}
                   title="نطق نقي عبر الذكاء الاصطناعي (TTS)"
@@ -1347,8 +1333,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
               </div>
 
               {/* Time Readout */}
-              <div className="flex items-center gap-1.5 text-xs font-mono text-slate-400">
-                <span ref={originalTimeTextRef} className={isSkyTheme ? "text-[#5EC6F2] font-bold" : "text-sky-400 font-bold"}>
+              <div className="flex items-center gap-1.5 text-xs font-mono text-[#A4A1B8]">
+                <span ref={originalTimeTextRef} className={isSkyTheme ? "text-[#A5B4FC] font-bold" : "text-sky-400 font-bold"}>
                   {formatTimeSeconds(Math.max(0, Math.min(segmentDuration, ((getCurrentTime ? getCurrentTime() : currentTime) - cue.startTime))))}
                 </span>
                 <span>/</span>
@@ -1376,7 +1362,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             {/* Toolbar */}
             <div
               className={`w-full flex items-center justify-between gap-2 pb-1.5 border-b flex-wrap ${
-                isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"
+                isSkyTheme ? "border-indigo-300/15" : "border-slate-800/80"
               }`}
               dir="ltr"
             >
@@ -1389,10 +1375,10 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                       ? "bg-rose-600 hover:bg-rose-500 text-white shadow-sm shadow-rose-600/40 animate-pulse"
                       : recordedAudioUrl
                       ? isSkyTheme
-                        ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200 border border-white/[0.08]"
+                        ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-slate-200 border border-indigo-300/15"
                         : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
                       : isSkyTheme
-                      ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                      ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
                       : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/30"
                   }`}
                 >
@@ -1438,7 +1424,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                     }}
                     className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                       isSkyTheme
-                        ? "bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-rose-300 border-white/[0.08]"
+                        ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#A4A1B8] hover:text-rose-300 border-indigo-300/15"
                         : "bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 border-slate-700"
                     }`}
                     title="حذف التسجيل"
@@ -1508,8 +1494,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             className={`p-3 rounded-2xl border flex items-center justify-between text-xs ${
               isSkyTheme
                 ? isSkyMinimal
-                  ? "bg-white/[0.03] border-white/[0.06]"
-                  : "bg-[#181B20] border-white/[0.07]"
+                  ? "bg-indigo-400/[0.04] border-indigo-300/10"
+                  : "bg-[#191724] border-indigo-300/15"
                 : "bg-slate-800/60 border-slate-700/60"
             }`}
           >
@@ -1542,7 +1528,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             {recognizedText && (
               <span
                 className={`text-[11px] italic truncate max-w-[220px] ${
-                  isSkyTheme ? "text-[#7DD3FC]" : "text-purple-200/80"
+                  isSkyTheme ? "text-[#FCD34D]" : "text-purple-200/80"
                 }`}
                 dir={detectDirection(recognizedText)}
                 title={recognizedText}
@@ -1555,8 +1541,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
 
         {/* Modal Footer */}
         <div
-          className={`flex items-center justify-end pt-3 border-t text-[11px] text-slate-400 ${
-            isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
+          className={`flex items-center justify-end pt-3 border-t text-[11px] text-[#A4A1B8] ${
+            isSkyTheme ? "border-indigo-300/15" : "border-slate-800"
           }`}
         >
           <button
@@ -1564,7 +1550,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             onClick={onClose}
             className={`px-4 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
               isSkyTheme
-                ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#E5E7EB] hover:text-white border border-white/[0.08]"
+                ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#E5E7EB] hover:text-white border border-indigo-300/15"
                 : "bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white"
             }`}
           >

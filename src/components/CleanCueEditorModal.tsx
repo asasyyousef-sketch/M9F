@@ -133,12 +133,12 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
 
   const cardCls = isSkyTheme
     ? isSkyMinimal
-      ? "bg-white/[0.03] border border-white/[0.06]"
-      : "bg-[#181B20] border border-white/[0.07]"
+      ? "bg-indigo-400/[0.04] border border-indigo-300/10"
+      : "bg-[#191724] border border-indigo-300/15"
     : "bg-slate-950/70 border border-slate-800";
 
   const stepBtnCls = isSkyTheme
-    ? "py-1 text-[10px] font-mono font-bold bg-white/[0.05] hover:bg-white/[0.11] text-slate-300 hover:text-white border border-white/[0.08] rounded-lg transition-colors cursor-pointer"
+    ? "py-1 text-[10px] font-mono font-bold bg-indigo-400/[0.06] hover:bg-indigo-400/[0.14] text-slate-300 hover:text-white border border-indigo-300/15 rounded-lg transition-colors cursor-pointer"
     : "py-1 text-[10px] font-mono font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 rounded-lg transition-colors cursor-pointer";
 
   return (
@@ -147,8 +147,8 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
         className={`text-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4.5 animate-scaleUp ${
           isSkyTheme
             ? isSkyMinimal
-              ? "bg-[#121316] border border-white/[0.08]"
-              : "bg-[#14171C] border border-white/[0.08]"
+              ? "bg-[#111019] border border-indigo-300/15"
+              : "bg-[#14121F] border border-indigo-300/15"
             : "bg-slate-900 border border-slate-700/90"
         }`}
         dir="rtl"
@@ -156,14 +156,14 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
         {/* Header */}
         <div
           className={`flex items-center justify-between pb-3 border-b ${
-            isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
+            isSkyTheme ? "border-indigo-300/15" : "border-slate-800"
           }`}
         >
           <div className="flex items-center gap-2.5">
             <div
               className={`w-9 h-9 rounded-2xl border flex items-center justify-center font-bold shadow-xs ${
                 isSkyTheme
-                  ? "bg-[#5EC6F2]/15 border-[#5EC6F2]/30 text-[#5EC6F2]"
+                  ? "bg-[#A5B4FC]/15 border-[#A5B4FC]/30 text-[#A5B4FC]"
                   : "bg-blue-600/20 border-blue-500/30 text-blue-400"
               }`}
             >
@@ -171,16 +171,16 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
             </div>
             <div>
               <h3 className="font-black text-white text-sm sm:text-base">تعديل الجملة</h3>
-              <p className="text-[11px] text-slate-400">
-                المسار: <span className={`font-bold ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`}>{activeTrackLabel}</span> • مدة الظهور:{" "}
-                <span className={`font-bold font-mono ${isSkyTheme ? "text-[#7DD3FC]" : "text-emerald-400"}`}>{duration} ثانية</span>
+              <p className="text-[11px] text-[#A4A1B8]">
+                المسار: <span className={`font-bold ${isSkyTheme ? "text-[#A5B4FC]" : "text-blue-400"}`}>{activeTrackLabel}</span> • مدة الظهور:{" "}
+                <span className={`font-bold font-mono ${isSkyTheme ? "text-[#FCD34D]" : "text-emerald-400"}`}>{duration} ثانية</span>
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className={`p-1.5 text-slate-400 hover:text-white rounded-xl transition-colors cursor-pointer ${
-              isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-800"
+            className={`p-1.5 text-[#A4A1B8] hover:text-white rounded-xl transition-colors cursor-pointer ${
+              isSkyTheme ? "hover:bg-indigo-400/[0.12]" : "hover:bg-slate-800"
             }`}
             title="إغلاق"
           >
@@ -201,7 +201,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
             placeholder="اكتب نص الجملة هنا..."
             className={`w-full text-xs sm:text-sm font-medium p-3 rounded-2xl text-white placeholder-slate-500 resize-none focus:outline-hidden leading-relaxed transition-all border ${
               isSkyTheme
-                ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                ? "bg-[#100E18] border-indigo-300/15 focus:border-[#A5B4FC]"
                 : "bg-slate-950 border-slate-700/80 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
             }`}
           />
@@ -228,7 +228,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
                 onBlur={handleStartBlur}
                 placeholder="01:30"
                 className={`w-full py-2 px-3 border text-emerald-300 text-center font-mono font-black text-sm rounded-xl focus:outline-hidden focus:border-emerald-500 transition-all shadow-inner ${
-                  isSkyTheme ? "bg-[#101215] border-white/[0.1]" : "bg-slate-900 border-slate-700"
+                  isSkyTheme ? "bg-[#100E18] border-indigo-300/15" : "bg-slate-900 border-slate-700"
                 }`}
               />
             </div>
@@ -271,7 +271,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
                 onBlur={handleEndBlur}
                 placeholder="01:35"
                 className={`w-full py-2 px-3 border text-rose-300 text-center font-mono font-black text-sm rounded-xl focus:outline-hidden focus:border-rose-500 transition-all shadow-inner ${
-                  isSkyTheme ? "bg-[#101215] border-white/[0.1]" : "bg-slate-900 border-slate-700"
+                  isSkyTheme ? "bg-[#100E18] border-indigo-300/15" : "bg-slate-900 border-slate-700"
                 }`}
               />
             </div>
@@ -303,8 +303,8 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
             className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
               isSkyTheme
                 ? syncSecondary
-                  ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/55 text-white"
-                  : "bg-[#181B20] border-white/[0.07] text-slate-400 hover:border-white/[0.15]"
+                  ? "bg-[#A5B4FC]/12 border-[#A5B4FC]/55 text-white"
+                  : "bg-[#191724] border-indigo-300/15 text-[#A4A1B8] hover:border-indigo-300/30"
                 : syncSecondary
                 ? "bg-blue-950/50 border-blue-500/60 text-blue-200 shadow-xs"
                 : "bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700"
@@ -315,8 +315,8 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
                 className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold shrink-0 transition-colors ${
                   isSkyTheme
                     ? syncSecondary
-                      ? "bg-[#5EC6F2] text-[#0E171D]"
-                      : "bg-white/[0.06] text-slate-400"
+                      ? "bg-[#A5B4FC] text-[#0F0E1A]"
+                      : "bg-indigo-400/[0.08] text-[#A4A1B8]"
                     : syncSecondary
                     ? "bg-blue-600 text-white"
                     : "bg-slate-800 text-slate-400"
@@ -330,14 +330,14 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
                   <span
                     className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-md border ${
                       isSkyTheme
-                        ? "text-[#5EC6F2] bg-[#5EC6F2]/10 border-[#5EC6F2]/30"
+                        ? "text-[#A5B4FC] bg-[#A5B4FC]/10 border-[#A5B4FC]/30"
                         : "text-blue-400 bg-blue-900/60 border-blue-700/50"
                     }`}
                   >
                     {secondaryTrackLabel}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-[10px] text-[#A4A1B8]">
                   تطبيق نفس توقيت البداية والنهاية على الجملة المقابلة تلقائياً
                 </div>
               </div>
@@ -348,8 +348,8 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
                 className={`w-5 h-5 rounded-md flex items-center justify-center border transition-all ${
                   isSkyTheme
                     ? syncSecondary
-                      ? "bg-[#5EC6F2] border-[#5EC6F2] text-[#0E171D]"
-                      : "bg-[#101215] border-white/[0.12]"
+                      ? "bg-[#A5B4FC] border-[#A5B4FC] text-[#0F0E1A]"
+                      : "bg-[#100E18] border-indigo-300/20"
                     : syncSecondary
                     ? "bg-blue-600 border-blue-500 text-white"
                     : "bg-slate-800 border-slate-700"
@@ -376,12 +376,12 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
             onClick={() => onPreview(startTime, endTime)}
             className={`py-2.5 px-3.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border ${
               isSkyTheme
-                ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#5EC6F2] hover:text-white border-white/[0.08]"
+                ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#A5B4FC] hover:text-white border-indigo-300/15"
                 : "bg-slate-800 hover:bg-slate-700 text-blue-300 hover:text-white border-slate-700/70"
             }`}
             title="تشغيل لمعاينة التوقيت"
           >
-            <Play className={`w-3.5 h-3.5 fill-current ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
+            <Play className={`w-3.5 h-3.5 fill-current ${isSkyTheme ? "text-[#A5B4FC]" : "text-blue-400"}`} />
             <span>معاينة الصوت</span>
           </button>
 
@@ -391,7 +391,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
               onClick={onClose}
               className={`py-2.5 px-4 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                 isSkyTheme
-                  ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#D1D5DB] hover:text-white border border-white/[0.08]"
+                  ? "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-[#D1D5DB] hover:text-white border border-indigo-300/15"
                   : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white"
               }`}
             >
@@ -402,7 +402,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
               onClick={handleSave}
               className={`py-2.5 px-5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                 isSkyTheme
-                  ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                  ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
                   : "bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/30"
               }`}
             >
