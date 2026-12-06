@@ -362,15 +362,19 @@ export function registerAsrRoutes(app: express.Express) {
           // Zero retention & zero transcript logging: return verbatim recognized text
           return res.json({ text: transcript });
         } catch (err: any) {
-          if (req.aborted || res.writableEnded) {
+          if (req.aborted || res.writableFinished) {
             return;
           }
           if (err?.message === "ASR_TIMEOUT" || abortController.signal.reason?.message === "ASR_TIMEOUT") {
+            console.error("[ASR] Request timed out waiting for upstream ASR service");
             return res.status(504).json({
               error: "انتهت مهلة تحويل الصوت على الخادم. جرّب تسجيل جملة أقصر.",
               code: "ASR_TIMEOUT",
             });
           }
+          const causeCode = err?.cause?.code || err?.code || "";
+          const causeMsg = err?.cause?.message || err?.message || String(err);
+          console.error(`[ASR] Failed contacting ${targetUrl}: ${causeCode} ${causeMsg}`);
           return res.status(503).json({
             error: "خادم تحويل الصوت متوقف أو غير متاح حالياً. تأكد من تشغيل خدمة التعرف على الصوت.",
             code: "ASR_UNAVAILABLE",
