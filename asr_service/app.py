@@ -75,9 +75,10 @@ def verify_service_secret(
         token = authorization[7:].strip()
 
     if not token or not hmac.compare_digest(token.encode("utf-8"), ASR_SHARED_SECRET.encode("utf-8")):
+        logger.warning("Rejected ASR request: missing or mismatched ASR_SHARED_SECRET")
         raise HTTPException(
             status_code=401,
-            detail="غير مصرح بالوصول إلى خدمة التعرف على الصوت.",
+            detail="غير مصرح بالوصول إلى خدمة التعرف على الصوت (تأكد من تطابق ASR_SHARED_SECRET).",
         )
 
 
@@ -291,7 +292,14 @@ async def transcribe(
             return {"text": ""}
 
         t0 = time.perf_counter()
-        text = await anyio.to_thread.run_sync(run_recognition_sync, wav_tmp_path)
+        try:
+            text = await anyio.to_thread.run_sync(run_recognition_sync, wav_tmp_path)
+        except Exception as exc:
+            logger.exception("ASR inference error (%s)", type(exc).__name__)
+            raise HTTPException(
+                status_code=500,
+                detail=f"تعذر تنفيذ التعرف على الصوت ({type(exc).__name__}).",
+            )
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         # Never log transcript text or audio content — only numeric timing/duration
         logger.info("Transcribed audio_sec=%.2f infer_ms=%d", duration_sec, elapsed_ms)

@@ -333,6 +333,7 @@ export function registerAsrRoutes(app: express.Express) {
           }
 
           if (!upstreamRes.ok) {
+            console.warn(`[ASR] Upstream ASR service returned HTTP ${upstreamRes.status}`);
             if (upstreamRes.status === 503 || upstreamRes.status === 429) {
               return res.status(503).json({
                 error: data?.detail || "خادم تحويل الصوت مشغول حالياً بمعالجة تسجيل آخر، يرجى المحاولة بعد لحظات.",
@@ -341,7 +342,7 @@ export function registerAsrRoutes(app: express.Express) {
             }
             if (upstreamRes.status === 401 || upstreamRes.status === 403 || rawText.includes("cloudflareaccess")) {
               return res.status(502).json({
-                error: "تعذر التحقق من مصادقة الخادم مع خدمة تحويل الصوت.",
+                error: "تعذر التحقق من مصادقة الخادم مع خدمة تحويل الصوت (تأكد من تطابق ASR_SHARED_SECRET بين الباك إند وخدمة Python).",
                 code: "ASR_AUTH_FAILED",
               });
             }
