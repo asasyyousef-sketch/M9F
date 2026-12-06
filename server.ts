@@ -12000,6 +12000,24 @@ ${structureDirective}
 
   // Setup Vite development middleware
   if (process.env.NODE_ENV !== "production") {
+    app.get(["/dev-sw.js", "/sw.js"], (_req, res) => {
+      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+      res.send(`
+        self.addEventListener("install", () => { self.skipWaiting(); });
+        self.addEventListener("activate", (event) => {
+          event.waitUntil((async () => {
+            try {
+              const keys = await caches.keys();
+              await Promise.all(keys.map((k) => caches.delete(k)));
+            } catch {}
+            try {
+              await self.registration.unregister();
+            } catch {}
+          })());
+        });
+      `);
+    });
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -12030,8 +12048,23 @@ ${structureDirective}
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith("index.html") || filePath.endsWith("sw.js")) {
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+          }
+        },
+      })
+    );
     app.get("*", (req, res) => {
+      if (
+        req.path.startsWith("/assets/") ||
+        /\.(js|mjs|css|map|wasm|png|jpg|jpeg|svg|ico|json|webmanifest)$/i.test(req.path)
+      ) {
+        return res.status(404).end();
+      }
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
