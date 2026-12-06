@@ -1716,7 +1716,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
       { title: "مزود الذكاء الاصطناعي ومفاتيح API", sectionLabel: "الذكاء الاصطناعي", keywords: "gemini groq api key مفتاح ذكاء", target: "ai" },
       { title: "التصحيح اللغوي التلقائي بالمحادثات", sectionLabel: "الذكاء الاصطناعي", keywords: "تصحيح تلقائي محادثة شخصيات", target: "ai" },
       { title: "حجم وتكبير الواجهة", sectionLabel: "المظهر والواجهة", keywords: "تكبير حجم الخط واجهة مقياس scale zoom", target: "appearance" },
-      { title: "ثيم ومظهر مشغل الصوتيات", sectionLabel: "المظهر والواجهة", keywords: "ثيم مظهر مشغل صوتيات فيديو فحمي سماوي انعم كلاسيكي", target: "appearance" },
+      { title: "ثيم ومظهر مشغل الصوتيات", sectionLabel: "المظهر والواجهة", keywords: "ثيم مظهر مشغل صوتيات فيديو بنفسجي ليلي ذهبي نيلي انعم كلاسيكي", target: "appearance" },
       { title: "الحركات والفتح الفوري للذكاء", sectionLabel: "المظهر والواجهة", keywords: "انيميشن حركة سرعة فتح فوري 0 ثانية", target: "appearance" },
       { title: "إظهار وإخفاء أقسام القائمة الجانبية", sectionLabel: "المظهر والواجهة", keywords: "اقسام قائمة مصحح وسائط كتابات شادوينج", target: "appearance" },
       { title: "محرك البحث عن الصور", sectionLabel: "البحث عن الصور", keywords: "صور duckduckgo pixabay بحث", target: "images" },
@@ -2041,9 +2041,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                       title="المظهر والواجهة"
                       value={`التكبير ${siteScale}% · مشغل الصوت: ${
                         mediaPlayerTheme === "sky_studio"
-                          ? "فحمي سماوي"
+                          ? "بنفسجي ليلي وذهبي"
                           : mediaPlayerTheme === "sky_minimal"
-                            ? "فحمي صافي"
+                            ? "بنفسجي صافي"
                             : "كلاسيكي"
                       } · ${visibleSecondaryCount} أقسام`}
                       onClick={() => setRoute("appearance")}
@@ -3257,7 +3257,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
               <SettingsGroup title="ثيم مشغل الصوتيات والوسائط">
                 <div className="p-4 space-y-3">
                   <div className="text-xs text-slate-500 leading-relaxed">
-                    اختر تصميم مشغل الصوتيات والفيديو بالكامل؛ يمكنك التبديل للمظهر الفحمي السماوي الأنظف والأكثر هدوءاً أو البقاء على التصميم الكلاسيكي الحالي.
+                    اختر تصميم مشغل الصوتيات والفيديو بالكامل؛ يمكنك التبديل للمظهر البنفسجي الليلي والذهبي الأنظف والأكثر هدوءاً أو البقاء على التصميم الكلاسيكي الحالي.
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     {(
@@ -3272,19 +3272,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                         },
                         {
                           id: "sky_studio",
-                          title: "فحمي سماوي (استوديو)",
-                          desc: "فحمي أنيق، زر تشغيل سماوي وبطاقة نص الحوار",
-                          bg: "bg-[#111317]",
-                          accent: "bg-[#5EC6F2]",
-                          card: "bg-[#181B20] border-white/10"
+                          title: "بنفسجي ليلي وذهبي (استوديو)",
+                          desc: "بنفسجي ليلي أنيق، لمسات نيلية وذهبية وبطاقة نص الحوار",
+                          bg: "bg-[#14121F]",
+                          accent: "bg-[#A5B4FC]",
+                          card: "bg-[#191724] border-indigo-300/20"
                         },
                         {
                           id: "sky_minimal",
-                          title: "فحمي صافي (بسيط وناعم)",
-                          desc: "خلفية صافية هادئة بدون إطارات زائدة وتركيز أعلى",
-                          bg: "bg-[#121316]",
-                          accent: "bg-[#5EC6F2]",
-                          card: "bg-[#121316] border-transparent"
+                          title: "بنفسجي ليلي صافي (بسيط وناعم)",
+                          desc: "خلفية بنفسجية داكنة صافية بدون إطارات زائدة وتركيز أعلى",
+                          bg: "bg-[#111019]",
+                          accent: "bg-[#A5B4FC]",
+                          card: "bg-[#111019] border-transparent"
                         }
                       ] as const
                     ).map((opt) => {

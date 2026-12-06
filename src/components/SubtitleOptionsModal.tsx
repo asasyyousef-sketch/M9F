@@ -142,14 +142,14 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
 
   const panelBgClass = isSkyTheme
     ? isSkyMinimal
-      ? "bg-[#121316]"
-      : "bg-[#14171C]"
+      ? "bg-[#111019]"
+      : "bg-[#14121F]"
     : "bg-slate-900";
 
   const cardSurfaceClass = isSkyTheme
     ? isSkyMinimal
-      ? "bg-white/[0.03] border border-white/[0.05] rounded-2xl"
-      : "bg-[#181B20] border border-white/[0.07] rounded-2xl"
+      ? "bg-indigo-400/[0.04] border border-indigo-300/10 rounded-2xl"
+      : "bg-[#191724] border border-indigo-300/15 rounded-2xl"
     : "bg-slate-950/60 border border-slate-800 rounded-xl";
 
   return (
@@ -158,7 +158,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
       <div
         className={`grid grid-cols-3 px-2 pt-1.5 gap-1 shrink-0 text-xs font-bold ${
           isSkyTheme
-            ? "border-b border-white/[0.06] bg-transparent"
+            ? "border-b border-indigo-300/10 bg-transparent"
             : "border-b border-slate-800 bg-slate-900"
         }`}
       >
@@ -167,10 +167,10 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
           className={`pb-2 px-1 text-center border-b-2 transition-all flex items-center justify-center gap-1 cursor-pointer ${
             activeTab === "tracks"
               ? isSkyTheme
-                ? "border-[#5EC6F2] text-[#5EC6F2] font-bold"
+                ? "border-[#A5B4FC] text-[#A5B4FC] font-bold"
                 : "border-indigo-500 text-indigo-400 font-black"
               : isSkyTheme
-              ? "border-transparent text-[#9AA3AF] hover:text-white"
+              ? "border-transparent text-[#A4A1B8] hover:text-white"
               : "border-transparent text-slate-400 hover:text-slate-200"
           }`}
         >
@@ -178,7 +178,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
           <span className="truncate">المسارات</span>
           <span
             className={`text-[10px] px-1.5 py-0.2 rounded-md font-mono shrink-0 ${
-              isSkyTheme ? "bg-white/[0.08] text-slate-200" : "bg-slate-800"
+              isSkyTheme ? "bg-indigo-400/[0.12] text-slate-200" : "bg-slate-800"
             }`}
           >
             {subtitles.length}
@@ -190,14 +190,14 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
           className={`pb-2 px-1 text-center border-b-2 transition-all flex items-center justify-center gap-1 cursor-pointer ${
             activeTab === "ai"
               ? isSkyTheme
-                ? "border-[#5EC6F2] text-[#5EC6F2] font-bold"
+                ? "border-[#A5B4FC] text-[#A5B4FC] font-bold"
                 : "border-emerald-500 text-emerald-400 font-black"
               : isSkyTheme
-              ? "border-transparent text-[#9AA3AF] hover:text-white"
+              ? "border-transparent text-[#A4A1B8] hover:text-white"
               : "border-transparent text-slate-400 hover:text-slate-200"
           }`}
         >
-          <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
+          <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#FCD34D]" : "text-amber-400"}`} />
           <span className="truncate">الذكاء والتفريغ</span>
         </button>
 
@@ -206,10 +206,10 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
           className={`pb-2 px-1 text-center border-b-2 transition-all flex items-center justify-center gap-1 cursor-pointer ${
             activeTab === "tools"
               ? isSkyTheme
-                ? "border-[#5EC6F2] text-[#5EC6F2] font-bold"
+                ? "border-[#A5B4FC] text-[#A5B4FC] font-bold"
                 : "border-blue-500 text-blue-400 font-black"
               : isSkyTheme
-              ? "border-transparent text-[#9AA3AF] hover:text-white"
+              ? "border-transparent text-[#A4A1B8] hover:text-white"
               : "border-transparent text-slate-400 hover:text-slate-200"
           }`}
         >
@@ -238,7 +238,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                     }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1 ${
                       isSkyTheme
-                        ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                        ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
                         : "bg-indigo-600 hover:bg-indigo-500 text-white"
                     }`}
                   >
@@ -258,10 +258,10 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                         className={`p-2 sm:p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
                           isSkyTheme
                             ? isPrimary
-                              ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/65 text-white"
+                              ? "bg-[#A5B4FC]/14 border-[#A5B4FC]/65 text-white"
                               : isSecondary
-                              ? "bg-emerald-500/10 border-emerald-400/50 text-slate-100"
-                              : "bg-white/[0.03] border-white/[0.06] text-slate-300 hover:bg-white/[0.06]"
+                              ? "bg-amber-400/10 border-amber-300/45 text-slate-100"
+                              : "bg-indigo-400/[0.04] border-indigo-300/10 text-slate-300 hover:bg-indigo-400/[0.09]"
                             : isPrimary
                             ? "bg-indigo-600/20 border-indigo-500/80 text-white shadow-xs"
                             : isSecondary
@@ -274,10 +274,10 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                             className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                               isSkyTheme
                                 ? isPrimary
-                                  ? "border-[#5EC6F2] bg-[#5EC6F2] text-[#0E171D]"
+                                  ? "border-[#A5B4FC] bg-[#A5B4FC] text-[#0F0E1A]"
                                   : isSecondary
-                                  ? "border-emerald-400 bg-emerald-400 text-[#071A12]"
-                                  : "border-white/25"
+                                  ? "border-[#FCD34D] bg-[#FCD34D] text-[#0F0E1A]"
+                                  : "border-indigo-300/30"
                                 : isPrimary
                                 ? "border-indigo-400 bg-indigo-500 text-white"
                                 : isSecondary
@@ -295,7 +295,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                                 <span
                                   className={`text-[8.5px] px-1.5 py-0.2 rounded border ${
                                     isSkyTheme
-                                      ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border-[#5EC6F2]/30"
+                                      ? "bg-[#A5B4FC]/15 text-[#A5B4FC] border-[#A5B4FC]/30"
                                       : "bg-sky-950/80 text-sky-300 border-sky-500/30"
                                   }`}
                                 >
@@ -311,7 +311,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                                 <span
                                   className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
                                     isSkyTheme
-                                      ? "bg-[#5EC6F2]/20 text-[#5EC6F2] border-[#5EC6F2]/40"
+                                      ? "bg-[#A5B4FC]/20 text-[#A5B4FC] border-[#A5B4FC]/40"
                                       : "bg-indigo-500/25 text-indigo-300 border-indigo-500/30"
                                   }`}
                                 >
@@ -319,12 +319,18 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                                 </span>
                               )}
                               {isSecondary && (
-                                <span className="text-[9px] bg-emerald-500/20 text-emerald-300 font-bold px-1.5 py-0.2 rounded border border-emerald-500/30">
+                                <span
+                                  className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${
+                                    isSkyTheme
+                                      ? "bg-[#FCD34D]/15 text-[#FCD34D] border-[#FCD34D]/35"
+                                      : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                                  }`}
+                                >
                                   ثانوي
                                 </span>
                               )}
                             </p>
-                            <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                            <p className="text-[10.5px] text-[#A4A1B8] truncate mt-0.5">
                               {track.cues.length} جملة • {track.language || "تلقائي"}
                             </p>
                           </div>
@@ -337,10 +343,10 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                             className={`p-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center border-0 outline-none ${
                               trackMenuAnchor?.trackId === track.id
                                 ? isSkyTheme
-                                  ? "bg-[#5EC6F2] text-[#0E171D]"
+                                  ? "bg-[#A5B4FC] text-[#0F0E1A]"
                                   : "bg-indigo-600 text-white shadow-xs"
                                 : isSkyTheme
-                                ? "text-[#9AA3AF] hover:text-white hover:bg-white/[0.08]"
+                                ? "text-[#A4A1B8] hover:text-white hover:bg-indigo-400/[0.12]"
                                 : "text-slate-400 hover:text-white hover:bg-slate-800"
                             }`}
                             title="خيارات المسار"
@@ -359,7 +365,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                     }}
                     className={`w-full mt-1.5 py-2 border border-dashed rounded-xl text-xs font-bold transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                       isSkyTheme
-                        ? "bg-white/[0.03] hover:bg-white/[0.07] text-[#5EC6F2] border-white/[0.14]"
+                        ? "bg-indigo-400/[0.04] hover:bg-indigo-400/[0.1] text-[#A5B4FC] border-indigo-300/20"
                         : "bg-slate-900/60 hover:bg-slate-800 text-indigo-300 hover:text-white border-slate-800 hover:border-slate-700"
                     }`}
                   >
@@ -388,23 +394,23 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
               <div className="flex items-start gap-2.5">
                 <div
                   className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                    isSkyTheme ? "bg-[#5EC6F2]/15 text-[#5EC6F2]" : "bg-emerald-600 text-white shadow-md"
+                    isSkyTheme ? "bg-[#FCD34D]/15 text-[#FCD34D]" : "bg-emerald-600 text-white shadow-md"
                   }`}
                 >
-                  <Sparkles className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-300"}`} />
+                  <Sparkles className={`w-4 h-4 ${isSkyTheme ? "text-[#FCD34D]" : "text-amber-300"}`} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-xs font-bold text-white flex items-center gap-1.5 flex-wrap">
                     <span>ترجمة المسار للعربية</span>
                     <span
                       className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
-                        isSkyTheme ? "bg-[#5EC6F2]/15 text-[#5EC6F2]" : "bg-emerald-500/20 text-emerald-300"
+                        isSkyTheme ? "bg-[#FCD34D]/15 text-[#FCD34D]" : "bg-emerald-500/20 text-emerald-300"
                       }`}
                     >
                       فوري
                     </span>
                   </h3>
-                  <p className="text-[10.5px] text-slate-400 mt-0.5 leading-relaxed">
+                  <p className="text-[10.5px] text-[#A4A1B8] mt-0.5 leading-relaxed">
                     يترجم جميع مقاطع المسار النشط مع الحفاظ الدقيق على التوقيت بالمللي ثانية لإنشاء مسار عربي متزامن.
                   </p>
                 </div>
@@ -418,7 +424,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                 disabled={!activeTrack}
                 className={`w-full py-2 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 ${
                   isSkyTheme
-                    ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                    ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
                     : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md"
                 }`}
               >
@@ -442,23 +448,23 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
               <div className="flex items-start gap-2.5">
                 <div
                   className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                    isSkyTheme ? "bg-[#5EC6F2]/15 text-[#5EC6F2]" : "bg-indigo-600 text-white shadow-md"
+                    isSkyTheme ? "bg-[#A5B4FC]/15 text-[#A5B4FC]" : "bg-indigo-600 text-white shadow-md"
                   }`}
                 >
-                  <Mic className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-200"}`} />
+                  <Mic className={`w-4 h-4 ${isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-200"}`} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-xs font-bold text-white flex items-center gap-1.5 flex-wrap">
                     <span>التفريغ الصوتي التلقائي</span>
                     <span
                       className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
-                        isSkyTheme ? "bg-white/[0.08] text-slate-300" : "bg-indigo-500/20 text-indigo-300"
+                        isSkyTheme ? "bg-indigo-400/[0.12] text-[#A5B4FC]" : "bg-indigo-500/20 text-indigo-300"
                       }`}
                     >
                       Whisper
                     </span>
                   </h3>
-                  <p className="text-[10.5px] text-slate-400 mt-0.5 leading-relaxed">
+                  <p className="text-[10.5px] text-[#A4A1B8] mt-0.5 leading-relaxed">
                     تفريغ الفيديو أو الصوت بالكامل واستخراج التوقيتات الألمانية الدقيقة محلياً.
                   </p>
                 </div>
@@ -471,7 +477,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                 }}
                 className={`w-full py-2 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   isSkyTheme
-                    ? "bg-white/[0.08] hover:bg-white/[0.14] text-[#5EC6F2] border border-[#5EC6F2]/35"
+                    ? "bg-indigo-400/[0.1] hover:bg-indigo-400/[0.18] text-[#A5B4FC] border border-[#A5B4FC]/35"
                     : "bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-md"
                 }`}
               >
@@ -490,7 +496,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
             {/* Upload or Add Subtitle */}
             <div className={`${cardSurfaceClass} p-3 space-y-2`}>
               <h3 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <Plus className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`} />
+                <Plus className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#A5B4FC]" : "text-blue-400"}`} />
                 <span>إضافة مسار ترجمة جديد</span>
               </h3>
               
@@ -502,15 +508,15 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                   }}
                   className={`p-2.5 rounded-xl text-right transition-all cursor-pointer flex flex-col gap-0.5 border ${
                     isSkyTheme
-                      ? "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.07]"
+                      ? "bg-indigo-400/[0.05] hover:bg-indigo-400/[0.1] border-indigo-300/15"
                       : "bg-slate-900 hover:bg-slate-850 border-slate-800"
                   }`}
                 >
-                  <span className={`text-xs font-bold flex items-center gap-1 ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`}>
+                  <span className={`text-xs font-bold flex items-center gap-1 ${isSkyTheme ? "text-[#A5B4FC]" : "text-blue-400"}`}>
                     <Upload className="w-3.5 h-3.5" />
                     <span>رفع SRT / VTT</span>
                   </span>
-                  <span className="text-[9.5px] text-slate-400">
+                  <span className="text-[9.5px] text-[#A4A1B8]">
                     ملف متزامن من جهازك
                   </span>
                 </button>
@@ -522,15 +528,15 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                   }}
                   className={`p-2.5 rounded-xl text-right transition-all cursor-pointer flex flex-col gap-0.5 border ${
                     isSkyTheme
-                      ? "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.07]"
+                      ? "bg-indigo-400/[0.05] hover:bg-indigo-400/[0.1] border-indigo-300/15"
                       : "bg-slate-900 hover:bg-slate-850 border-slate-800"
                   }`}
                 >
-                  <span className={`text-xs font-bold flex items-center gap-1 ${isSkyTheme ? "text-[#7DD3FC]" : "text-emerald-400"}`}>
+                  <span className={`text-xs font-bold flex items-center gap-1 ${isSkyTheme ? "text-[#FCD34D]" : "text-emerald-400"}`}>
                     <FileText className="w-3.5 h-3.5" />
                     <span>لصق نص يدوي</span>
                   </span>
-                  <span className="text-[9.5px] text-slate-400">
+                  <span className="text-[9.5px] text-[#A4A1B8]">
                     لصق كود SRT مباشرة
                   </span>
                 </button>
@@ -541,11 +547,11 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
             <div className={`${cardSurfaceClass} p-3 space-y-2`}>
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                  <Download className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
+                  <Download className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#A5B4FC]" : "text-purple-400"}`} />
                   <span>تصدير المسار النشط</span>
                 </h3>
                 {activeTrack && (
-                  <span className="text-[10px] text-slate-400 font-mono truncate max-w-[110px]">
+                  <span className="text-[10px] text-[#A4A1B8] font-mono truncate max-w-[110px]">
                     {activeTrack.label}
                   </span>
                 )}
@@ -559,7 +565,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                     disabled={!activeTrack}
                     className={`py-1.5 px-1 rounded-xl text-xs font-bold transition-all text-center cursor-pointer disabled:opacity-40 border ${
                       isSkyTheme
-                        ? "bg-white/[0.04] hover:bg-[#5EC6F2]/15 hover:text-[#5EC6F2] border-white/[0.07] text-slate-200"
+                        ? "bg-indigo-400/[0.05] hover:bg-[#A5B4FC]/15 hover:text-[#A5B4FC] border-indigo-300/15 text-slate-200"
                         : "bg-slate-900 hover:bg-slate-850 border-slate-800 text-slate-300 hover:text-white"
                     }`}
                   >
@@ -573,14 +579,14 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                 disabled={!activeTrack}
                 className={`w-full py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 border ${
                   isSkyTheme
-                    ? "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.07] text-slate-200 hover:text-white"
+                    ? "bg-indigo-400/[0.05] hover:bg-indigo-400/[0.1] border-indigo-300/15 text-slate-200 hover:text-white"
                     : "bg-slate-900 hover:bg-slate-850 border-slate-800 text-slate-300 hover:text-white"
                 }`}
               >
                 {isCopiedTranscript ? (
                   <>
-                    <CheckCheck className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
-                    <span className={isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}>تم نسخ النص للحافظة!</span>
+                    <CheckCheck className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#A5B4FC]" : "text-emerald-400"}`} />
+                    <span className={isSkyTheme ? "text-[#A5B4FC]" : "text-emerald-400"}>تم نسخ النص للحافظة!</span>
                   </>
                 ) : (
                   <>
@@ -600,8 +606,8 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
           className={`p-2 sm:p-2.5 flex items-center justify-between shrink-0 ${
             isSkyTheme
               ? isSkyMinimal
-                ? "bg-[#121316] border-t border-white/[0.06]"
-                : "bg-[#181B20] border-t border-white/[0.07]"
+                ? "bg-[#111019] border-t border-indigo-300/10"
+                : "bg-[#191724] border-t border-indigo-300/15"
               : "bg-slate-950/95 border-t border-slate-800"
           }`}
         >
@@ -609,7 +615,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
             onClick={onBackToTranscript}
             className={`w-full py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
               isSkyTheme
-                ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                ? "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
                 : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm"
             }`}
           >
@@ -624,7 +630,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
         <div
           className={`fixed z-[100] min-w-[175px] backdrop-blur-md rounded-2xl p-1.5 shadow-2xl text-right shadow-black/80 ${
             isSkyTheme
-              ? "bg-[#1B1E24]/98 border border-white/[0.09]"
+              ? "bg-[#1E1B2E]/98 border border-indigo-300/20"
               : "bg-slate-900/98 border-0 ring-1 ring-white/10"
           } ${
             trackMenuAnchor.openAbove ? "origin-bottom animate-scaleUp" : "origin-top animate-scaleUp"
@@ -647,7 +653,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
               }}
               className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                 isSkyTheme
-                  ? "hover:bg-white/[0.06] text-amber-300"
+                  ? "hover:bg-indigo-400/[0.1] text-amber-300"
                   : "hover:bg-slate-800 text-amber-300 hover:text-amber-200"
               }`}
             >
@@ -664,11 +670,11 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
               }}
               className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                 isSkyTheme
-                  ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
+                  ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
                   : "hover:bg-slate-800 text-slate-200 hover:text-white"
               }`}
             >
-              <Check className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
+              <Check className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-400"}`} />
               <span>تحديد كـ أساسي</span>
             </button>
           )}
@@ -684,7 +690,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
               }}
               className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                 isSkyTheme
-                  ? "hover:bg-white/[0.06] text-amber-300"
+                  ? "hover:bg-indigo-400/[0.1] text-amber-300"
                   : "hover:bg-slate-800 text-amber-300 hover:text-amber-200"
               }`}
             >
@@ -704,11 +710,11 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
               }}
               className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                 isSkyTheme
-                  ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
+                  ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
                   : "hover:bg-slate-800 text-slate-200 hover:text-white"
               }`}
             >
-              <Layers className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <Layers className="w-3.5 h-3.5 text-[#FCD34D] shrink-0" />
               <span>تحديد كـ ثانوي</span>
             </button>
           )}
@@ -724,11 +730,11 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
               }}
               className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                 isSkyTheme
-                  ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
+                  ? "hover:bg-indigo-400/[0.1] text-slate-200 hover:text-white"
                   : "hover:bg-slate-800 text-slate-200 hover:text-white"
               }`}
             >
-              <ArrowRightLeft className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
+              <ArrowRightLeft className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#A5B4FC]" : "text-indigo-400"}`} />
               <span>تبديل</span>
             </button>
           )}
@@ -774,8 +780,8 @@ export const SubtitleOptionsModal: React.FC<SubtitleOptionsModalProps> = ({
         className={`rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] text-slate-100 animate-scaleUp ${
           isSkyTheme
             ? isSkyMinimal
-              ? "bg-[#121316] border border-white/[0.06]"
-              : "bg-[#14171C] border border-white/[0.09]"
+              ? "bg-[#111019] border border-indigo-300/10"
+              : "bg-[#14121F] border border-indigo-300/15"
             : "bg-slate-900 border border-slate-700/80"
         }`}
       >
@@ -784,8 +790,8 @@ export const SubtitleOptionsModal: React.FC<SubtitleOptionsModalProps> = ({
           className={`p-3.5 sm:p-4 flex items-center justify-between shrink-0 ${
             isSkyTheme
               ? isSkyMinimal
-                ? "border-b border-white/[0.06] bg-[#121316]"
-                : "border-b border-white/[0.07] bg-[#181B20]"
+                ? "border-b border-indigo-300/10 bg-[#111019]"
+                : "border-b border-indigo-300/15 bg-[#191724]"
               : "border-b border-slate-800 bg-slate-950"
           }`}
         >
@@ -793,7 +799,7 @@ export const SubtitleOptionsModal: React.FC<SubtitleOptionsModalProps> = ({
             <div
               className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                 isSkyTheme
-                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2]"
+                  ? "bg-[#A5B4FC]/15 text-[#A5B4FC]"
                   : "bg-indigo-600 text-white shadow-md"
               }`}
             >
@@ -805,7 +811,7 @@ export const SubtitleOptionsModal: React.FC<SubtitleOptionsModalProps> = ({
                 <span
                   className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
                     isSkyTheme
-                      ? "bg-white/[0.06] text-[#5EC6F2] border-white/[0.08]"
+                      ? "bg-indigo-400/[0.1] text-[#A5B4FC] border-indigo-300/15"
                       : "bg-slate-800 text-indigo-400 border-slate-700"
                   }`}
                 >
@@ -819,7 +825,7 @@ export const SubtitleOptionsModal: React.FC<SubtitleOptionsModalProps> = ({
             onClick={onClose}
             className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
               isSkyTheme
-                ? "text-slate-400 hover:text-white bg-white/[0.05] hover:bg-white/[0.1]"
+                ? "text-[#A4A1B8] hover:text-white bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15]"
                 : "text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800"
             }`}
             title="إغلاق"

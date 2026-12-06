@@ -621,7 +621,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="#5EC6F2"
+          stroke="#A5B4FC"
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circ}
@@ -641,17 +641,17 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
         onClick={() => onReopen?.()}
         dir="rtl"
         title="انقر لفتح نافذة التفريغ"
-        className="fixed bottom-5 left-5 z-[95] flex items-center gap-2.5 bg-[#15181E]/95 hover:bg-[#1B2028] border border-white/15 rounded-full pl-3.5 pr-2 py-2 shadow-2xl backdrop-blur-md text-white transition-all active:scale-95 cursor-pointer animate-fadeIn"
+        className="fixed bottom-5 left-5 z-[95] flex items-center gap-2.5 bg-[#15131F]/95 hover:bg-[#1E1B2E] border border-indigo-300/20 rounded-full pl-3.5 pr-2 py-2 shadow-2xl backdrop-blur-md text-white transition-all active:scale-95 cursor-pointer animate-fadeIn"
       >
         <div className="relative flex items-center justify-center">
           {renderCircularRing(38, 3.5, displayPercent)}
-          <span className="absolute text-[10px] font-mono font-bold text-[#5EC6F2] tabular-nums">
+          <span className="absolute text-[10px] font-mono font-bold text-[#A5B4FC] tabular-nums">
             {displayPercent}%
           </span>
         </div>
         <div className="text-right leading-tight">
           <div className="text-xs font-bold text-slate-100">جاري التفريغ</div>
-          <div className="text-[10px] text-slate-400 font-mono tabular-nums">{formatTimer(elapsedSeconds)}</div>
+          <div className="text-[10px] text-[#A4A1B8] font-mono tabular-nums">{formatTimer(elapsedSeconds)}</div>
         </div>
       </button>
     );
@@ -665,12 +665,12 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
       <div
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#14171C] border border-white/[0.09] rounded-3xl max-w-xl w-full max-h-[calc(var(--app-vh)*90)] flex flex-col shadow-2xl overflow-hidden text-slate-100 animate-scaleUp"
+        className="bg-[#14121F] border border-indigo-300/15 rounded-3xl max-w-xl w-full max-h-[calc(var(--app-vh)*90)] flex flex-col shadow-2xl overflow-hidden text-slate-100 animate-scaleUp"
       >
         {/* CLEAN HEADER */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.07] bg-[#181B20] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-indigo-300/15 bg-[#191724] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#5EC6F2]/15 text-[#5EC6F2] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#A5B4FC]/15 text-[#A5B4FC] flex items-center justify-center shrink-0">
               <Mic className="w-4.5 h-4.5" />
             </div>
             <h2 className="font-bold text-slate-100 text-sm sm:text-base truncate">
@@ -683,7 +683,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
               <button
                 type="button"
                 onClick={onOpenStyleModal}
-                className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-[#5EC6F2] transition-colors cursor-pointer"
+                className="p-2 rounded-xl bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-slate-300 hover:text-[#A5B4FC] transition-colors cursor-pointer"
                 title="تخصيص الستايل"
               >
                 <Palette className="w-4 h-4" />
@@ -695,8 +695,8 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
               onClick={() => setShowSettings((s) => !s)}
               className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                 showSettings
-                  ? "bg-[#5EC6F2]/20 text-[#5EC6F2]"
-                  : "bg-white/[0.05] hover:bg-white/[0.1] text-slate-300"
+                  ? "bg-[#A5B4FC]/20 text-[#A5B4FC]"
+                  : "bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-slate-300"
               }`}
               title="الإعدادات"
             >
@@ -707,10 +707,10 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-white transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-indigo-400/[0.08] hover:bg-indigo-400/[0.15] text-[#A4A1B8] hover:text-white transition-colors cursor-pointer"
               title={isProcessing ? "إخفاء والمتابعة بالخلفية" : "إغلاق"}
             >
-              {isProcessing ? <Minimize2 className="w-4 h-4 text-[#5EC6F2]" /> : <X className="w-4 h-4" />}
+              {isProcessing ? <Minimize2 className="w-4 h-4 text-[#A5B4FC]" /> : <X className="w-4 h-4" />}
             </button>
           </div>
         </div>
@@ -719,10 +719,10 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
         <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 text-xs sm:text-sm">
           {/* COLLAPSIBLE CLEAN SETTINGS PANEL (Hidden by default) */}
           {showSettings && (
-            <div className="bg-[#181B20] border border-white/[0.08] rounded-2xl p-3.5 space-y-3.5 animate-fadeIn">
+            <div className="bg-[#191724] border border-indigo-300/15 rounded-2xl p-3.5 space-y-3.5 animate-fadeIn">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Server className="w-3.5 h-3.5 text-[#5EC6F2]" />
+                  <Server className="w-3.5 h-3.5 text-[#A5B4FC]" />
                   <span>عنوان السيرفر</span>
                 </label>
                 <div className="flex items-center gap-2">
@@ -732,23 +732,23 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     onChange={(e) => handleServerUrlChange(e.target.value)}
                     placeholder="http://192.168.0.159:7861"
                     dir="ltr"
-                    className="flex-1 bg-[#101215] border border-white/[0.1] rounded-xl px-3 py-1.5 text-xs text-slate-200 font-mono focus:border-[#5EC6F2] focus:outline-none"
+                    className="flex-1 bg-[#100E18] border border-indigo-300/15 rounded-xl px-3 py-1.5 text-xs text-slate-200 font-mono focus:border-[#A5B4FC] focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => handleServerUrlChange(DEFAULT_GRADIO_URL)}
-                    className="px-2.5 py-1.5 bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
+                    className="px-2.5 py-1.5 bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-slate-300 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
                   >
                     افتراضي
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-white/[0.06] text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-indigo-300/10 text-xs">
                 <div>
                   <div className="flex justify-between mb-1">
-                    <span className="text-slate-400">الحد الأدنى للصمت:</span>
-                    <span className="font-mono text-[#5EC6F2] font-bold">{minSilenceDurationMs} ms</span>
+                    <span className="text-[#A4A1B8]">الحد الأدنى للصمت:</span>
+                    <span className="font-mono text-[#A5B4FC] font-bold">{minSilenceDurationMs} ms</span>
                   </div>
                   <input
                     type="range"
@@ -757,14 +757,14 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     step={250}
                     value={minSilenceDurationMs}
                     onChange={(e) => setMinSilenceDurationMs(Number(e.target.value))}
-                    className="w-full accent-[#5EC6F2]"
+                    className="w-full accent-[#A5B4FC]"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between mb-1">
-                    <span className="text-slate-400">الدقة (Beam Size):</span>
-                    <span className="font-mono text-[#5EC6F2] font-bold">{beamSize}</span>
+                    <span className="text-[#A4A1B8]">الدقة (Beam Size):</span>
+                    <span className="font-mono text-[#A5B4FC] font-bold">{beamSize}</span>
                   </div>
                   <input
                     type="range"
@@ -772,14 +772,14 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     max={10}
                     value={beamSize}
                     onChange={(e) => setBeamSize(Number(e.target.value))}
-                    className="w-full accent-[#5EC6F2]"
+                    className="w-full accent-[#A5B4FC]"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between mb-1">
-                    <span className="text-slate-400">Best Of:</span>
-                    <span className="font-mono text-[#5EC6F2] font-bold">{bestOf}</span>
+                    <span className="text-[#A4A1B8]">Best Of:</span>
+                    <span className="font-mono text-[#A5B4FC] font-bold">{bestOf}</span>
                   </div>
                   <input
                     type="range"
@@ -787,14 +787,14 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     max={10}
                     value={bestOf}
                     onChange={(e) => setBestOf(Number(e.target.value))}
-                    className="w-full accent-[#5EC6F2]"
+                    className="w-full accent-[#A5B4FC]"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between mb-1">
-                    <span className="text-slate-400">الحرارة (Temperature):</span>
-                    <span className="font-mono text-[#5EC6F2] font-bold">{temperature.toFixed(1)}</span>
+                    <span className="text-[#A4A1B8]">الحرارة (Temperature):</span>
+                    <span className="font-mono text-[#A5B4FC] font-bold">{temperature.toFixed(1)}</span>
                   </div>
                   <input
                     type="range"
@@ -803,7 +803,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     step={0.1}
                     value={temperature}
                     onChange={(e) => setTemperature(Number(e.target.value))}
-                    className="w-full accent-[#5EC6F2]"
+                    className="w-full accent-[#A5B4FC]"
                   />
                 </div>
               </div>
@@ -814,7 +814,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     type="checkbox"
                     checked={vadFilter}
                     onChange={(e) => setVadFilter(e.target.checked)}
-                    className="rounded accent-[#5EC6F2] w-3.5 h-3.5"
+                    className="rounded accent-[#A5B4FC] w-3.5 h-3.5"
                   />
                   <span>فلتر الصمت (VAD)</span>
                 </label>
@@ -823,7 +823,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     type="checkbox"
                     checked={wordTimestamps}
                     onChange={(e) => setWordTimestamps(e.target.checked)}
-                    className="rounded accent-[#5EC6F2] w-3.5 h-3.5"
+                    className="rounded accent-[#A5B4FC] w-3.5 h-3.5"
                   />
                   <span>توقيت الكلمات</span>
                 </label>
@@ -832,7 +832,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     type="checkbox"
                     checked={conditionOnPreviousText}
                     onChange={(e) => setConditionOnPreviousText(e.target.checked)}
-                    className="rounded accent-[#5EC6F2] w-3.5 h-3.5"
+                    className="rounded accent-[#A5B4FC] w-3.5 h-3.5"
                   />
                   <span>ربط السياق</span>
                 </label>
@@ -843,15 +843,15 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
           {/* SOURCE MODE TABS (Auto-defaults to Current Player File) */}
           {!isProcessing && (
             <>
-              <div className="grid grid-cols-3 gap-1.5 bg-[#101215] p-1 rounded-2xl border border-white/[0.07]">
+              <div className="grid grid-cols-3 gap-1.5 bg-[#100E18] p-1 rounded-2xl border border-indigo-300/15">
                 <button
                   type="button"
                   onClick={() => setSourceMode("current")}
                   disabled={!currentFile}
                   className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     sourceMode === "current"
-                      ? "bg-[#5EC6F2] text-[#0E171D]"
-                      : "text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+                      ? "bg-[#A5B4FC] text-[#0F0E1A]"
+                      : "text-[#A4A1B8] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
                   }`}
                 >
                   {currentFile?.type === "video" ? <Film className="w-3.5 h-3.5" /> : <Music className="w-3.5 h-3.5" />}
@@ -863,8 +863,8 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                   onClick={() => setSourceMode("upload")}
                   className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     sourceMode === "upload"
-                      ? "bg-[#5EC6F2] text-[#0E171D]"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-[#A5B4FC] text-[#0F0E1A]"
+                      : "text-[#A4A1B8] hover:text-white"
                   }`}
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -877,7 +877,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                   className={`py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     sourceMode === "youtube"
                       ? "bg-rose-600 text-white"
-                      : "text-slate-400 hover:text-white"
+                      : "text-[#A4A1B8] hover:text-white"
                   }`}
                 >
                   <Tv className="w-3.5 h-3.5" />
@@ -887,13 +887,13 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
 
               {/* SOURCE CONTENT */}
               {sourceMode === "current" && currentFile && (
-                <div className="bg-[#181B20] border border-white/[0.07] rounded-2xl p-3 flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#5EC6F2]/15 text-[#5EC6F2] flex items-center justify-center shrink-0">
+                <div className="bg-[#191724] border border-indigo-300/15 rounded-2xl p-3 flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#A5B4FC]/15 text-[#A5B4FC] flex items-center justify-center shrink-0">
                     {currentFile.type === "video" ? <Film className="w-4.5 h-4.5" /> : <Music className="w-4.5 h-4.5" />}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-bold text-slate-100 truncate">{currentFile.title}</p>
-                    <p className="text-[11px] text-slate-500 font-mono truncate">{currentFile.originalName}</p>
+                    <p className="text-[11px] text-[#736F88] font-mono truncate">{currentFile.originalName}</p>
                   </div>
                 </div>
               )}
@@ -916,11 +916,11 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     className={`border-2 border-dashed rounded-2xl p-4 text-center cursor-pointer transition-all ${
                       selectedLocalFile
                         ? "border-emerald-500/50 bg-emerald-950/20"
-                        : "border-white/[0.12] hover:border-[#5EC6F2]/50 bg-[#181B20]"
+                        : "border-indigo-300/20 hover:border-[#A5B4FC]/50 bg-[#191724]"
                     }`}
                   >
                     <div className="flex flex-col items-center gap-1.5">
-                      <Upload className="w-5 h-5 text-[#5EC6F2]" />
+                      <Upload className="w-5 h-5 text-[#A5B4FC]" />
                       {selectedLocalFile ? (
                         <p className="font-bold text-emerald-300 text-xs truncate max-w-xs">
                           {selectedLocalFile.name}
@@ -936,7 +936,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
               )}
 
               {sourceMode === "youtube" && (
-                <div className="space-y-3 bg-[#181B20] border border-white/[0.07] rounded-2xl p-3.5">
+                <div className="space-y-3 bg-[#191724] border border-indigo-300/15 rounded-2xl p-3.5">
                   <div className="flex items-center gap-2">
                     <input
                       type="url"
@@ -947,7 +947,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                       }}
                       placeholder="https://www.youtube.com/watch?v=..."
                       dir="ltr"
-                      className="flex-1 bg-[#101215] border border-white/[0.1] rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-rose-500 font-mono"
+                      className="flex-1 bg-[#100E18] border border-indigo-300/15 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-rose-500 font-mono"
                     />
                     <button
                       type="button"
@@ -961,7 +961,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                   </div>
 
                   {youtubeInfo && (
-                    <div className="pt-2 border-t border-white/[0.06] space-y-2.5 animate-fadeIn">
+                    <div className="pt-2 border-t border-indigo-300/10 space-y-2.5 animate-fadeIn">
                       <div className="flex items-center gap-3">
                         <img
                           src={youtubeInfo.thumbnailUrl}
@@ -972,7 +972,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                         <div className="min-w-0 flex-1">
                           <h3 className="font-bold text-xs text-slate-100 line-clamp-1">{youtubeInfo.title}</h3>
                           {youtubeInfo.durationFormatted && (
-                            <span className="text-[11px] font-mono text-slate-400">{youtubeInfo.durationFormatted}</span>
+                            <span className="text-[11px] font-mono text-[#A4A1B8]">{youtubeInfo.durationFormatted}</span>
                           )}
                         </div>
                       </div>
@@ -994,7 +994,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                               className={`py-1.5 px-2 rounded-lg text-center border text-xs font-bold transition-all cursor-pointer ${
                                 isSelected
                                   ? "bg-rose-600/25 border-rose-500 text-white"
-                                  : "bg-[#101215] border-white/[0.08] text-slate-300"
+                                  : "bg-[#100E18] border-indigo-300/15 text-slate-300"
                               }`}
                             >
                               {qual.label}
@@ -1009,17 +1009,17 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
 
               {/* COMPACT TARGET SLOT */}
               {sourceMode !== "youtube" && (
-                <div className="flex items-center justify-between gap-3 bg-[#181B20] border border-white/[0.07] rounded-2xl px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-3 bg-[#191724] border border-indigo-300/15 rounded-2xl px-3.5 py-2.5">
                   <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-[#5EC6F2]" />
+                    <Sliders className="w-3.5 h-3.5 text-[#A5B4FC]" />
                     <span>تعيين كـ:</span>
                   </span>
-                  <div className="flex items-center gap-1.5 bg-[#101215] p-1 rounded-xl border border-white/[0.07]">
+                  <div className="flex items-center gap-1.5 bg-[#100E18] p-1 rounded-xl border border-indigo-300/15">
                     <button
                       type="button"
                       onClick={() => setTargetTrackSlot("primary")}
                       className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                        targetTrackSlot === "primary" ? "bg-[#5EC6F2] text-[#0E171D]" : "text-slate-400 hover:text-white"
+                        targetTrackSlot === "primary" ? "bg-[#A5B4FC] text-[#0F0E1A]" : "text-[#A4A1B8] hover:text-white"
                       }`}
                     >
                       مسار أساسي
@@ -1028,7 +1028,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                       type="button"
                       onClick={() => setTargetTrackSlot("secondary")}
                       className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                        targetTrackSlot === "secondary" ? "bg-[#5EC6F2] text-[#0E171D]" : "text-slate-400 hover:text-white"
+                        targetTrackSlot === "secondary" ? "bg-[#A5B4FC] text-[#0F0E1A]" : "text-[#A4A1B8] hover:text-white"
                       }`}
                     >
                       مسار ثانوي
@@ -1041,7 +1041,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
 
           {/* SIMPLE CIRCULAR PROGRESS + CLEAN 3-STEP PIPELINE */}
           {isProcessing && (
-            <div className="bg-[#181B20] border border-white/[0.08] rounded-2xl p-5 space-y-5 animate-fadeIn">
+            <div className="bg-[#191724] border border-indigo-300/15 rounded-2xl p-5 space-y-5 animate-fadeIn">
               {/* Simple Circular Loader */}
               <div className="flex flex-col items-center justify-center text-center gap-2.5">
                 <div className="relative flex items-center justify-center">
@@ -1058,13 +1058,13 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     ✓ تم فتح الفيديو — يمكنك إخفاء النافذة والمتابعة
                   </span>
                 )}
-                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                <span className="text-[11px] font-mono text-[#A4A1B8] tabular-nums">
                   {formatTimer(elapsedSeconds)}
                 </span>
               </div>
 
               {/* Clean & Minimal 3 Steps */}
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.06]">
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-indigo-300/10">
                 {[
                   {
                     num: 1,
@@ -1091,8 +1091,8 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                       step.done
                         ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                         : step.active
-                        ? "bg-[#5EC6F2]/15 border-[#5EC6F2]/40 text-white"
-                        : "bg-[#101215]/60 border-white/[0.06] text-slate-500"
+                        ? "bg-[#A5B4FC]/15 border-[#A5B4FC]/40 text-white"
+                        : "bg-[#100E18]/70 border-indigo-300/10 text-slate-500"
                     }`}
                   >
                     <div
@@ -1100,8 +1100,8 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                         step.done
                           ? "bg-emerald-500 text-white"
                           : step.active
-                          ? "bg-[#5EC6F2] text-[#0E171D]"
-                          : "bg-white/[0.07] text-slate-400"
+                          ? "bg-[#A5B4FC] text-[#0F0E1A]"
+                          : "bg-indigo-400/[0.1] text-[#A4A1B8]"
                       }`}
                     >
                       {step.done ? (
@@ -1129,7 +1129,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
 
           {/* COMPLETED RESULT */}
           {result && (
-            <div className="bg-[#181B20] border border-emerald-500/35 rounded-2xl p-3.5 space-y-3 animate-fadeIn">
+            <div className="bg-[#191724] border border-emerald-500/35 rounded-2xl p-3.5 space-y-3 animate-fadeIn">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
                   <CheckCircle2 className="w-4 h-4" />
@@ -1143,12 +1143,12 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1 bg-[#101215] p-1 rounded-xl border border-white/[0.06]">
+                <div className="flex items-center gap-1 bg-[#100E18] p-1 rounded-xl border border-indigo-300/10">
                   <button
                     type="button"
                     onClick={() => setActiveTabResult("text")}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                      activeTabResult === "text" ? "bg-[#5EC6F2] text-[#0E171D]" : "text-slate-400"
+                      activeTabResult === "text" ? "bg-[#A5B4FC] text-[#0F0E1A]" : "text-[#A4A1B8]"
                     }`}
                   >
                     النص
@@ -1157,7 +1157,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     type="button"
                     onClick={() => setActiveTabResult("subtitles")}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                      activeTabResult === "subtitles" ? "bg-[#5EC6F2] text-[#0E171D]" : "text-slate-400"
+                      activeTabResult === "subtitles" ? "bg-[#A5B4FC] text-[#0F0E1A]" : "text-[#A4A1B8]"
                     }`}
                   >
                     SRT
@@ -1168,7 +1168,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyPlainText}
-                    className="px-2.5 py-1 bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     {copiedText ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedText ? "تم" : "نسخ"}</span>
@@ -1177,7 +1177,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleDownloadFile(result.srtText, "subtitles.srt", "text/plain")}
-                      className="px-2.5 py-1 bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-slate-200 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>SRT</span>
@@ -1186,7 +1186,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#101215] border border-white/[0.06] rounded-xl p-3 max-h-40 overflow-y-auto text-xs text-slate-200 leading-relaxed whitespace-pre-wrap">
+              <div className="bg-[#100E18] border border-indigo-300/10 rounded-xl p-3 max-h-40 overflow-y-auto text-xs text-slate-200 leading-relaxed whitespace-pre-wrap">
                 {activeTabResult === "text" ? result.plainText || "لا يوجد نص" : result.srtText || "لا يوجد ملف ترجمة"}
               </div>
             </div>
@@ -1194,13 +1194,13 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
         </div>
 
         {/* FOOTER */}
-        <div className="px-4 sm:px-5 py-3.5 border-t border-white/[0.07] bg-[#181B20] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-indigo-300/15 bg-[#191724] flex items-center justify-between gap-2 shrink-0">
           {isProcessing ? (
             <>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 bg-[#5EC6F2]/15 hover:bg-[#5EC6F2]/25 text-[#5EC6F2] rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 bg-[#A5B4FC]/15 hover:bg-[#A5B4FC]/25 text-[#A5B4FC] rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <Minimize2 className="w-3.5 h-3.5" />
                 <span>إخفاء بالخلفية</span>
@@ -1218,7 +1218,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="px-4 py-2 bg-indigo-400/[0.08] hover:bg-indigo-400/[0.16] text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
                 إغلاق
               </button>
@@ -1233,7 +1233,7 @@ export const GradioTranscriberModal: React.FC<GradioTranscriberModalProps> = ({
                 className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   sourceMode === "youtube"
                     ? "bg-rose-600 hover:bg-rose-500 text-white"
-                    : "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                    : "bg-[#A5B4FC] hover:bg-[#C7D2FE] text-[#0F0E1A]"
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
