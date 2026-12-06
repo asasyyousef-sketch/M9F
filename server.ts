@@ -21,6 +21,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { authMiddleware, registerAuthRoutes, loadUsers, syncUsersWithSupabase } from "./serverAuth";
 import { registerWritingDuelRoutes, attachWritingDuelWebSocket } from "./serverWritingDuel";
 import { registerReelsRoutes } from "./serverReels";
+import { registerAsrRoutes } from "./serverAsr";
 import { supertonic3Manager } from "./supertonic3Service";
 
 // ─── Crash & Unhandled Rejection Immunity ───────────────────────────────────────
@@ -11989,6 +11990,7 @@ ${structureDirective}
 
   registerWritingDuelRoutes(app);
   registerReelsRoutes(app);
+  registerAsrRoutes(app);
 
   const httpServer = http.createServer(app);
   const disableHmr =

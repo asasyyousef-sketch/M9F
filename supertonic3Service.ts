@@ -1,4 +1,4 @@
-import * as ort from "onnxruntime-node";
+import type * as Ort from "onnxruntime-node";
 import fs from "fs";
 import path from "path";
 import os from "os";
@@ -445,10 +445,11 @@ function writeWavBuffer(audioData: Float32Array, sampleRate: number): Buffer {
 }
 
 class Supertonic3Manager {
-  private dpSession: ort.InferenceSession | null = null;
-  private textEncSession: ort.InferenceSession | null = null;
-  private vectorEstSession: ort.InferenceSession | null = null;
-  private vocoderSession: ort.InferenceSession | null = null;
+  private ortModule: typeof Ort | null = null;
+  private dpSession: Ort.InferenceSession | null = null;
+  private textEncSession: Ort.InferenceSession | null = null;
+  private vectorEstSession: Ort.InferenceSession | null = null;
+  private vocoderSession: Ort.InferenceSession | null = null;
   private cfgs: any = null;
   private unicodeProcessor: UnicodeProcessor | null = null;
   private voiceStyleCache = new Map<string, RawVoiceStyleCache>();
@@ -461,6 +462,23 @@ class Supertonic3Manager {
   private isLoadingEngine = false;
   private engineLoadPromise: Promise<void> | null = null;
   private synthesisQueue: Promise<any> = Promise.resolve();
+
+  private async getOrt(): Promise<typeof Ort> {
+    if (this.ortModule) return this.ortModule;
+    try {
+      const mod = await import("onnxruntime-node");
+      const resolved = (mod as any)?.default?.InferenceSession ? (mod as any).default : mod;
+      if (!resolved?.InferenceSession) {
+        throw new Error("InferenceSession export not found in onnxruntime-node");
+      }
+      this.ortModule = resolved;
+      return resolved;
+    } catch (err: any) {
+      throw new Error(
+        `حزمة onnxruntime-node غير مثبتة على الخادم (${err?.message || "ERR_MODULE_NOT_FOUND"}). يرجى تشغيل npm install داخل مجلد التطبيق ثم إعادة المحاولة.`
+      );
+    }
+  }
 
   private isDownloading = false;
   private downloadProgress: Supertonic3DownloadProgress = {
@@ -782,6 +800,8 @@ class Supertonic3Manager {
     this.isLoadingEngine = true;
     this.engineLoadPromise = (async () => {
       try {
+        const ort = await this.getOrt();
+
         const ttsJsonRaw = fs.readFileSync(path.join(SUPERTONIC3_DIR, "onnx/tts.json"), "utf-8");
         this.cfgs = JSON.parse(ttsJsonRaw);
 
@@ -792,7 +812,7 @@ class Supertonic3Manager {
         this.unicodeProcessor = new UnicodeProcessor(JSON.parse(indexerRaw));
 
         const numThreads = Math.min(4, Math.max(1, os.cpus().length));
-        const sessionOptions: ort.InferenceSession.SessionOptions = {
+        const sessionOptions: Ort.InferenceSession.SessionOptions = {
           executionProviders: ["cpu"],
           intraOpNumThreads: numThreads,
           interOpNumThreads: 1,
@@ -859,10 +879,11 @@ class Supertonic3Manager {
   }
 
   private getStyleTensors(
+    ort: typeof Ort,
     primaryVoice: Supertonic3VoiceIdServer,
     mixVoice?: Supertonic3VoiceIdServer | null,
     mixRatio = 0
-  ): { styleTtlTensor: ort.Tensor; styleDpTensor: ort.Tensor } {
+  ): { styleTtlTensor: Ort.Tensor; styleDpTensor: Ort.Tensor } {
     const primary = this.loadVoiceStyleRaw(primaryVoice);
     const w =
       mixVoice && mixVoice !== primaryVoice
@@ -933,6 +954,7 @@ class Supertonic3Manager {
   ): Promise<Supertonic3SynthesisResult> {
     const startMs = Date.now();
     await this.ensureLoaded();
+    const ort = await this.getOrt();
 
     const voiceId = this.normalizeVoiceId(options.voice);
     const mixVoiceId =
@@ -956,6 +978,7 @@ class Supertonic3Manager {
     const rng = seed !== undefined ? mulberry32(seed) : null;
 
     const { styleTtlTensor, styleDpTensor } = this.getStyleTensors(
+      ort,
       voiceId,
       mixVoiceId,
       mixRatio

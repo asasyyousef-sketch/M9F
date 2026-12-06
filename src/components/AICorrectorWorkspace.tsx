@@ -6,7 +6,7 @@ import {
   RotateCcw, RotateCw, Award, Zap, HelpCircle, FileText, CheckCheck, Lightbulb, MessageSquare,
   Sliders, Settings, X, Bot, User, UserCheck, Users, ChevronLeft, ChevronRight, Languages,
   Edit3, Search, Image, Link2, Loader2, CheckSquare, Info, Layers,
-  MoreHorizontal, Sun, Moon, RefreshCw, Mic, MicOff
+  MoreHorizontal, Sun, Moon, RefreshCw, Mic, Square
 } from "lucide-react";
 import {
   DEFAULT_TEMP_DARK_SELECTION,
@@ -16,6 +16,17 @@ import {
 
 import { CorrectorSession, CorrectorMessage, CorrectorAnalysis, Folder, Flashcard, Persona, PersonaReply, ExercisePersona, ExerciseChecklistItem, isImageUrlBroken, markImageUrlBroken, SUPERTONIC3_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { ReviewChatModal } from "./ReviewChatModal";
+import { useAuth } from "../context/AuthContext";
+import {
+  MAX_MIC_DURATION_SEC,
+  selectSupportedAudioMimeType,
+  getAudioUploadExtension,
+  mergeTranscriptIntoDraft,
+  shouldDisplayGermanLtr,
+  formatMicTimer,
+  mapMicMediaErrorToArabic,
+  mapTranscribeResponseErrorToArabic,
+} from "../utils/micRecorderUtils";
 
 type DarkThemePalette = ReturnType<typeof resolveDarkTheme>;
 
@@ -1984,6 +1995,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   onImportCards,
   folders = []
 }) => {
+  const { authFetch } = useAuth();
   // Load saved sessions from localStorage
   const [sessions, setSessions] = useState<CorrectorSession[]>(() => {
     try {
@@ -2324,8 +2336,23 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const [activeMediaMsgId, setActiveMediaMsgId] = useState<string | null>(null);
   const [isMediaPanelOpen, setIsMediaPanelOpen] = useState<boolean>(true);
   const [isMobileMediaSheetOpen, setIsMobileMediaSheetOpen] = useState<boolean>(false);
-  const [isListeningMic, setIsListeningMic] = useState(false);
-  const speechRecRef = useRef<any>(null);
+  const [micState, setMicState] = useState<"idle" | "recording" | "transcribing">("idle");
+  const [micElapsedSec, setMicElapsedSec] = useState<number>(0);
+  const [micAudioLevel, setMicAudioLevel] = useState<number>(0);
+  const [micError, setMicError] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const levelRafRef = useRef<number | null>(null);
+  const micTimerIntervalRef = useRef<number | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const peakMicLevelRef = useRef<number>(0);
+  const analyserFramesCountRef = useRef<number>(0);
+  const recordingRunIdRef = useRef<number>(0);
+  const discardNextStopRef = useRef<boolean>(false);
+  const transcribeAbortRef = useRef<AbortController | null>(null);
+  const pausedAudioByMicRef = useRef<HTMLAudioElement | null>(null);
   const [composerMode, setComposerMode] = useState<"persona" | "correct" | "chat">("persona");
   const [showSpecialChars, setShowSpecialChars] = useState<boolean>(() => {
     try {
@@ -2818,77 +2845,390 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }
   };
 
-  useEffect(() => {
-    return () => {
-      if (speechRecRef.current) {
+  const cleanupMicHardware = () => {
+    if (levelRafRef.current !== null) {
+      cancelAnimationFrame(levelRafRef.current);
+      levelRafRef.current = null;
+    }
+    if (micTimerIntervalRef.current !== null) {
+      window.clearInterval(micTimerIntervalRef.current);
+      micTimerIntervalRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => {
         try {
-          speechRecRef.current.abort();
+          track.stop();
         } catch {}
-      }
-    };
-  }, []);
-
-  const handleToggleMicDictation = () => {
-    if (isListeningMic && speechRecRef.current) {
+      });
+      mediaStreamRef.current = null;
+    }
+    if (analyserRef.current) {
       try {
-        speechRecRef.current.stop();
+        analyserRef.current.disconnect();
       } catch {}
-      setIsListeningMic(false);
-      return;
+      analyserRef.current = null;
     }
-
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setCardToastMessage("الإملاء الصوتي غير مدعوم في هذا المتصفح");
-      setTimeout(() => setCardToastMessage(null), 3000);
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      const targetLangCode = activeSession?.targetLanguage || targetLanguage;
-      const langLocaleMap: Record<string, string> = {
-        German: "de-DE",
-        English: "en-US",
-        French: "fr-FR",
-        Spanish: "es-ES",
-        Italian: "it-IT",
-        Turkish: "tr-TR",
-        Arabic: "ar-SA",
-      };
-      recognition.lang =
-        composerMode === "chat"
-          ? "ar-SA"
-          : langLocaleMap[targetLangCode] || "de-DE";
-      recognition.continuous = false;
-      recognition.interimResults = true;
-
-      const baseText = inputText.trim();
-      recognition.onstart = () => setIsListeningMic(true);
-      recognition.onresult = (event: any) => {
-        let transcript = "";
-        for (let i = 0; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
+    if (audioContextRef.current) {
+      try {
+        if (audioContextRef.current.state !== "closed") {
+          void audioContextRef.current.close().catch(() => {});
         }
-        const combined = baseText ? `${baseText} ${transcript}` : transcript;
-        setInputText(combined);
-      };
-      recognition.onerror = () => setIsListeningMic(false);
-      recognition.onend = () => setIsListeningMic(false);
-
-      speechRecRef.current = recognition;
-      recognition.start();
-    } catch {
-      setIsListeningMic(false);
+      } catch {}
+      audioContextRef.current = null;
     }
   };
 
-  // 1. When switching sessions: reset visible message limit to 10 and scroll INSTANTLY to bottom
+  const pauseActiveTtsForMic = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+    const activeAudio = currentAudioRef.current;
+    if (activeAudio && !activeAudio.paused && !activeAudio.ended) {
+      try {
+        activeAudio.pause();
+        pausedAudioByMicRef.current = activeAudio;
+      } catch {}
+    } else {
+      pausedAudioByMicRef.current = null;
+    }
+  };
+
+  const resumePausedTtsIfCancelled = () => {
+    const pausedAudio = pausedAudioByMicRef.current;
+    pausedAudioByMicRef.current = null;
+    if (pausedAudio && currentAudioRef.current === pausedAudio && pausedAudio.paused && !pausedAudio.ended) {
+      pausedAudio.play().catch(() => {});
+    }
+  };
+
+  const cancelMicAndTranscription = (resumeAudio = false) => {
+    recordingRunIdRef.current += 1;
+    discardNextStopRef.current = true;
+    if (transcribeAbortRef.current) {
+      try {
+        transcribeAbortRef.current.abort();
+      } catch {}
+      transcribeAbortRef.current = null;
+    }
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      try {
+        rec.stop();
+      } catch {}
+    }
+    mediaRecorderRef.current = null;
+    audioChunksRef.current = [];
+    cleanupMicHardware();
+    setMicState("idle");
+    setMicElapsedSec(0);
+    setMicAudioLevel(0);
+    if (resumeAudio) {
+      resumePausedTtsIfCancelled();
+    } else {
+      pausedAudioByMicRef.current = null;
+    }
+  };
+
+  const submitRecordedAudioBlob = async (blob: Blob, mimeType: string, runId: number) => {
+    if (runId !== recordingRunIdRef.current) return;
+
+    if (!blob || blob.size < 128) {
+      setMicState("idle");
+      setMicError("التسجيل قصير جداً أو فارغ. اضغط على المايك وتحدث بوضوح.");
+      return;
+    }
+
+    if (analyserFramesCountRef.current >= 10 && peakMicLevelRef.current < 0.0015) {
+      setMicState("idle");
+      setMicError("لم يتم التقاط صوت واضح (صمت). تأكد من الميكروفون وحاول مرة أخرى.");
+      return;
+    }
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setMicState("idle");
+      setMicError("انقطع الاتصال بالإنترنت. يمكنك متابعة الكتابة يدوياً والمحاولة عند عودة الاتصال.");
+      return;
+    }
+
+    setMicState("transcribing");
+    setMicError(null);
+
+    const controller = new AbortController();
+    transcribeAbortRef.current = controller;
+
+    try {
+      const formData = new FormData();
+      const ext = getAudioUploadExtension(mimeType);
+      formData.append("file", blob, `recording.${ext}`);
+
+      const res = await authFetch("/api/transcribe", {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      });
+
+      if (runId !== recordingRunIdRef.current) return;
+
+      const rawBody = await res.text();
+      let data: any = null;
+      try {
+        data = JSON.parse(rawBody);
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok) {
+        setMicError(
+          mapTranscribeResponseErrorToArabic(
+            res.status,
+            data,
+            typeof navigator !== "undefined" && !navigator.onLine
+          )
+        );
+        return;
+      }
+
+      const recognizedText = typeof data?.text === "string" ? data.text.trim() : "";
+      if (!recognizedText) {
+        setMicError("لم يتم التقاط كلام واضح (صمت). تأكد من قربك من الميكروفون وحاول مرة أخرى.");
+        return;
+      }
+
+      // Preserve existing draft, never auto-send, keep model output verbatim
+      setInputText((prev) => mergeTranscriptIntoDraft(prev, recognizedText));
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) {
+          el.focus();
+          const len = el.value.length;
+          try {
+            el.setSelectionRange(len, len);
+          } catch {}
+        }
+      });
+    } catch (err: any) {
+      if (runId !== recordingRunIdRef.current) return;
+      if (err?.name === "AbortError") return;
+      const offline = typeof navigator !== "undefined" && !navigator.onLine;
+      setMicError(
+        offline
+          ? "انقطع الاتصال بالشبكة أثناء إرسال التسجيل. تحقق من الإنترنت وحاول مرة أخرى."
+          : "تعذر الاتصال بخادم التحويل الصوتي. تأكد من تشغيل السيرفر أو تابع الكتابة يدوياً."
+      );
+    } finally {
+      if (runId === recordingRunIdRef.current) {
+        setMicState("idle");
+        transcribeAbortRef.current = null;
+      }
+      pausedAudioByMicRef.current = null;
+    }
+  };
+
+  const stopMicAndTranscribe = () => {
+    const rec = mediaRecorderRef.current;
+    discardNextStopRef.current = false;
+    cleanupMicHardware();
+    setMicElapsedSec(0);
+    setMicAudioLevel(0);
+    if (rec && rec.state !== "inactive") {
+      try {
+        rec.stop();
+      } catch {
+        setMicState("idle");
+      }
+    } else {
+      setMicState("idle");
+    }
+  };
+
+  const startMicRecording = async () => {
+    setMicError(null);
+    if (typeof window === "undefined") return;
+
+    if (!window.isSecureContext) {
+      setMicError("يتطلب الميكروفون فتح الموقع عبر HTTPS أو localhost. يمكنك الكتابة يدوياً.");
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function" || typeof MediaRecorder === "undefined") {
+      setMicError("المتصفح الحالي لا يدعم التسجيل الصوتي عبر الميكروفون. يمكنك الكتابة يدوياً.");
+      return;
+    }
+
+    const myRunId = recordingRunIdRef.current + 1;
+    recordingRunIdRef.current = myRunId;
+    discardNextStopRef.current = false;
+
+    let stream: MediaStream;
+    try {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch (constraintErr: any) {
+        if (constraintErr?.name === "OverconstrainedError" || constraintErr?.name === "ConstraintNotSatisfiedError") {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          throw constraintErr;
+        }
+      }
+    } catch (err: any) {
+      if (myRunId === recordingRunIdRef.current) {
+        setMicError(mapMicMediaErrorToArabic(err));
+      }
+      return;
+    }
+
+    if (myRunId !== recordingRunIdRef.current) {
+      stream.getTracks().forEach((t) => {
+        try { t.stop(); } catch {}
+      });
+      return;
+    }
+
+    // Pause Supertonic 3 / active TTS audio temporarily so mic doesn't capture playback
+    pauseActiveTtsForMic();
+
+    mediaStreamRef.current = stream;
+    audioChunksRef.current = [];
+    peakMicLevelRef.current = 0;
+    analyserFramesCountRef.current = 0;
+
+    const preferredMime = selectSupportedAudioMimeType();
+    let recorder: MediaRecorder;
+    try {
+      recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+    } catch {
+      recorder = new MediaRecorder(stream);
+    }
+    mediaRecorderRef.current = recorder;
+
+    recorder.ondataavailable = (event: BlobEvent) => {
+      if (event.data && event.data.size > 0) {
+        audioChunksRef.current.push(event.data);
+      }
+    };
+
+    recorder.onerror = () => {
+      if (myRunId !== recordingRunIdRef.current) return;
+      cleanupMicHardware();
+      setMicState("idle");
+      setMicElapsedSec(0);
+      setMicAudioLevel(0);
+      setMicError("حدث خطأ أثناء تسجيل الصوت. حاول مرة أخرى أو اكتب يدوياً.");
+    };
+
+    recorder.onstop = () => {
+      const wasDiscarded = discardNextStopRef.current || myRunId !== recordingRunIdRef.current;
+      const chunks = audioChunksRef.current;
+      const actualMime = recorder.mimeType || preferredMime || "audio/webm";
+      audioChunksRef.current = [];
+      mediaRecorderRef.current = null;
+      cleanupMicHardware();
+
+      if (wasDiscarded) {
+        return;
+      }
+
+      const audioBlob = new Blob(chunks, { type: actualMime });
+      void submitRecordedAudioBlob(audioBlob, actualMime, myRunId);
+    };
+
+    // Real-time Web Audio level meter
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        if (ctx.state === "suspended") {
+          void ctx.resume().catch(() => {});
+        }
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.45;
+        source.connect(analyser);
+
+        audioContextRef.current = ctx;
+        analyserRef.current = analyser;
+
+        const dataArray = new Uint8Array(analyser.fftSize);
+        const tickLevel = () => {
+          if (myRunId !== recordingRunIdRef.current || !analyserRef.current) return;
+          analyserRef.current.getByteTimeDomainData(dataArray);
+          let sumSq = 0;
+          for (let i = 0; i < dataArray.length; i++) {
+            const centered = (dataArray[i] - 128) / 128;
+            sumSq += centered * centered;
+          }
+          const rms = Math.sqrt(sumSq / dataArray.length);
+          analyserFramesCountRef.current += 1;
+          if (rms > peakMicLevelRef.current) {
+            peakMicLevelRef.current = rms;
+          }
+          const visualLevel = Math.min(1, rms * 5.5);
+          setMicAudioLevel(visualLevel);
+          levelRafRef.current = requestAnimationFrame(tickLevel);
+        };
+        levelRafRef.current = requestAnimationFrame(tickLevel);
+      }
+    } catch {
+      // Visualizer optional; recording still proceeds
+    }
+
+    const startTime = Date.now();
+    setMicElapsedSec(0);
+    setMicAudioLevel(0);
+    setMicState("recording");
+
+    micTimerIntervalRef.current = window.setInterval(() => {
+      if (myRunId !== recordingRunIdRef.current) return;
+      const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
+      setMicElapsedSec(Math.min(MAX_MIC_DURATION_SEC, elapsedSec));
+      if (Date.now() - startTime >= MAX_MIC_DURATION_SEC * 1000) {
+        stopMicAndTranscribe();
+      }
+    }, 200);
+
+    try {
+      recorder.start(250);
+    } catch {
+      recorder.start();
+    }
+  };
+
+  const handleToggleMicRecording = () => {
+    if (micState === "transcribing") return;
+    if (micState === "recording") {
+      stopMicAndTranscribe();
+      return;
+    }
+    void startMicRecording();
+  };
+
+  // Cleanup mic & abort in-flight transcription if user unmounts or switches chat session
+  useEffect(() => {
+    return () => {
+      cancelMicAndTranscription(false);
+    };
+  }, []);
+
+  // 1. When switching sessions: reset visible message limit to 10, cancel active mic, and scroll INSTANTLY to bottom
   useEffect(() => {
     if (!activeSessionId) return;
 
     if (prevSessionIdRef.current !== activeSessionId) {
+      if (prevSessionIdRef.current) {
+        cancelMicAndTranscription(false);
+        setMicError(null);
+      }
       prevSessionIdRef.current = activeSessionId;
       setVisibleMessagesCount(10);
       setActiveMediaMsgId(null);
@@ -4448,12 +4788,13 @@ ${personaInstruction}
                         correctionData &&
                         (correctionData.correctedText || correctionData.explanationAr || correctionData.nativeVersion || correctionData.score !== undefined);
 
+                      const isUserMsgLtr = shouldDisplayGermanLtr(msg.text, activeSession?.targetLanguage);
                       return (
                         <div key={msg.id} className="flex flex-col items-start gap-1">
                           <div
-                            dir={activeSession?.targetLanguage === "Arabic" ? "rtl" : "auto"}
+                            dir={isUserMsgLtr ? "ltr" : "rtl"}
                             className={`max-w-[84%] sm:max-w-[72%] px-4 py-1.5 rounded-[20px] text-[14px] sm:text-[14.5px] leading-relaxed font-medium whitespace-pre-wrap ${
-                              activeSession?.targetLanguage === "Arabic" ? "text-right" : "text-start"
+                              isUserMsgLtr ? "text-left" : "text-right"
                             } ${
                               isDarkChat
                                 ? activeDarkTheme.userBubble.bubbleClass
@@ -5206,62 +5547,188 @@ ${personaInstruction}
                 )}
               </AnimatePresence>
 
-              {/* Single-Row Pill Form: [Mic/Send Circle] [Input Textarea] [+ Tools] */}
+              {/* Voice Recording / Transcribing / Error Status Strip */}
+              {micState === "recording" && (
+                <div
+                  className={`mb-2 px-3 py-2 rounded-2xl border flex items-center justify-between gap-3 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.cardBg} border-rose-500/35 text-slate-100`
+                      : "bg-rose-50/90 border-rose-200 text-slate-900"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                    <span className="text-xs font-semibold shrink-0">جاري التسجيل...</span>
+
+                    {/* Live Audio Level Bars */}
+                    <div className="flex items-center gap-0.5 h-4 px-1" aria-label="مستوى الصوت">
+                      {[0.25, 0.5, 0.75, 1, 0.85, 0.6, 0.35].map((weight, idx) => {
+                        const heightPct = Math.max(20, Math.min(100, Math.round((0.18 + micAudioLevel * weight) * 100)));
+                        return (
+                          <span
+                            key={idx}
+                            className={`w-1 rounded-full transition-all duration-75 ${
+                              isDarkChat ? "bg-amber-300" : "bg-[#004ac6]"
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <span
+                      dir="ltr"
+                      className={`text-xs font-mono font-semibold tabular-nums shrink-0 ${
+                        micElapsedSec >= MAX_MIC_DURATION_SEC - 5
+                          ? "text-rose-400"
+                          : isDarkChat
+                            ? "text-slate-300"
+                            : "text-slate-600"
+                      }`}
+                    >
+                      {formatMicTimer(micElapsedSec)} / {formatMicTimer(MAX_MIC_DURATION_SEC)}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => cancelMicAndTranscription(true)}
+                    className={`px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${
+                      isDarkChat
+                        ? "bg-white/[0.08] hover:bg-white/[0.14] text-slate-200"
+                        : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200"
+                    }`}
+                    title="إلغاء التسجيل"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>إلغاء</span>
+                  </button>
+                </div>
+              )}
+
+              {micState === "transcribing" && (
+                <div
+                  className={`mb-2 px-3 py-2 rounded-2xl border flex items-center justify-between gap-2 text-xs font-medium ${
+                    isDarkChat
+                      ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} text-slate-100`
+                      : "bg-[#eef4ff] border-[#c7dbfe] text-[#004ac6]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>جارٍ تحويل الصوت إلى نص…</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => cancelMicAndTranscription(false)}
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                      isDarkChat ? "hover:bg-white/[0.1] text-slate-300" : "hover:bg-white/70 text-[#004ac6]"
+                    }`}
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              )}
+
+              {micError && (
+                <div
+                  role="alert"
+                  className={`mb-2 px-3 py-2 rounded-2xl border flex items-center justify-between gap-2 text-xs font-medium ${
+                    isDarkChat
+                      ? "bg-rose-950/50 border-rose-500/35 text-rose-200"
+                      : "bg-rose-50 border-rose-200 text-rose-700"
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                    <span>{micError}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMicError(null)}
+                    className="p-1 rounded-lg hover:bg-black/15 cursor-pointer shrink-0"
+                    title="إغلاق التنبيه"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Single-Row Pill Form: [Send + Small Mic] [Input Textarea] [+ Tools] */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  handleSendMessage(composerMode);
+                  if (inputText.trim() && !loading) {
+                    handleSendMessage(composerMode);
+                  }
                 }}
-                className={`rounded-full border transition-colors px-2 py-1.5 flex items-end gap-2 ${
+                className={`rounded-full border transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
                   isDarkChat
                     ? `${activeDarkTheme.surface.cardBg} border-white/[0.14] ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
                     : "bg-white border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_1px_3px_rgba(0,74,198,0.04)]"
                 }`}
               >
-                {/* Primary Circular Action Button (Send when text typed, Mic dictation when empty) */}
-                {inputText.trim() || loading ? (
-                  <button
-                    type="submit"
-                    disabled={!inputText.trim() || loading}
-                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                      inputText.trim() && !loading
+                {/* Primary Send Button */}
+                <button
+                  type="submit"
+                  disabled={!inputText.trim() || loading}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                    inputText.trim() && !loading
+                      ? isDarkChat
+                        ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
+                        : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
+                      : isDarkChat
+                        ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
+                        : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                  }`}
+                  title={
+                    composerMode === "correct"
+                      ? "فحص وتصحيح"
+                      : composerMode === "chat"
+                      ? "إرسال السؤال"
+                      : `إرسال إلى ${activePersona.name}`
+                  }
+                >
+                  {loading ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4 rtl:-scale-x-100" />
+                  )}
+                </button>
+
+                {/* Small Mic Button Next to Send */}
+                <button
+                  type="button"
+                  onClick={handleToggleMicRecording}
+                  disabled={micState === "transcribing" || loading}
+                  aria-label={micState === "recording" ? "إيقاف التسجيل وإرساله" : "تسجيل صوتي بالألمانية"}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 self-center transition-all ${
+                    micState === "recording"
+                      ? "bg-rose-500 hover:bg-rose-600 text-white ring-4 ring-rose-500/25 cursor-pointer active:scale-95"
+                      : micState === "transcribing" || loading
                         ? isDarkChat
-                          ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
-                          : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
-                        : isDarkChat
-                          ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
+                          ? "bg-white/[0.06] text-slate-500 cursor-not-allowed"
                           : "bg-slate-100 text-slate-400 cursor-not-allowed"
-                    }`}
-                    title={
-                      composerMode === "correct"
-                        ? "فحص وتصحيح"
-                        : composerMode === "chat"
-                        ? "إرسال السؤال"
-                        : `إرسال إلى ${activePersona.name}`
-                    }
-                  >
-                    {loading ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4 rtl:-scale-x-100" />
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleToggleMicDictation}
-                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
-                      isListeningMic
-                        ? "bg-rose-500 text-white ring-4 ring-rose-500/25"
                         : isDarkChat
-                          ? activeDarkTheme.buttonAccent.primaryBtnClass
-                          : "bg-[#004ac6] hover:bg-[#003da6] text-white"
-                    }`}
-                    title={isListeningMic ? "إيقاف التسجيل الصوتي" : "إملاء صوتي بالميكروفون"}
-                  >
-                    {isListeningMic ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  </button>
-                )}
+                          ? "bg-white/[0.07] hover:bg-white/[0.14] text-indigo-300 hover:text-white cursor-pointer active:scale-95"
+                          : "bg-[#eef4ff] hover:bg-[#dbe7fb] text-[#004ac6] cursor-pointer active:scale-95"
+                  }`}
+                  title={
+                    micState === "recording"
+                      ? "إيقاف التسجيل وتحويل الصوت إلى نص"
+                      : micState === "transcribing"
+                        ? "جارٍ تحويل الصوت إلى نص…"
+                        : "تحدث بالألمانية (يُرسل الصوت لخادم الموقع للتحويل فقط ولا يُحفظ)"
+                  }
+                >
+                  {micState === "transcribing" ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : micState === "recording" ? (
+                    <Square className="w-3.5 h-3.5 fill-current" />
+                  ) : (
+                    <Mic className="w-4 h-4" />
+                  )}
+                </button>
 
                 <textarea
                   ref={textareaRef}
@@ -5287,9 +5754,9 @@ ${personaInstruction}
                   }
                   rows={1}
                   disabled={loading}
-                  dir={!inputText.trim() || currentLangObj.code === "Arabic" || composerMode === "chat" ? "rtl" : "ltr"}
+                  dir={shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "ltr" : "rtl"}
                   className={`flex-1 min-h-[36px] max-h-28 bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
-                    !inputText.trim() || currentLangObj.code === "Arabic" || composerMode === "chat" ? "text-right" : "text-left"
+                    shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "text-left" : "text-right"
                   } ${
                     isDarkChat
                       ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
@@ -5319,6 +5786,14 @@ ${personaInstruction}
                   <Plus className="w-4.5 h-4.5" />
                 </button>
               </form>
+
+              <p
+                className={`mt-1.5 px-3 text-[10.5px] leading-tight ${
+                  isDarkChat ? "text-slate-400/70" : "text-slate-400"
+                }`}
+              >
+                يُرسل التسجيل الصوتي إلى خادم الموقع للتحويل الفوري إلى نص دون حفظ الصوت أو تسجيله.
+              </p>
             </div>
           </div>
 
