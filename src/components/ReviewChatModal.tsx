@@ -1537,6 +1537,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     setChatTheme(next);
     try {
       localStorage.setItem("settings_review_chat_theme_v2", next);
+      window.dispatchEvent(new Event("app_settings_changed"));
     } catch (e) {}
   };
 
@@ -3388,7 +3389,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         setSettingsTab("darkStudio");
                         if (!isDarkChat) {
                           setChatTheme("dark");
-                          try { localStorage.setItem("settings_review_chat_theme_v2", "dark"); } catch {}
+                          try {
+                            localStorage.setItem("settings_review_chat_theme_v2", "dark");
+                            window.dispatchEvent(new Event("app_settings_changed"));
+                          } catch {}
                         }
                       }}
                       className={`py-1.5 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
@@ -3619,7 +3623,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                             setSettingsTab("darkStudio");
                             if (!isDarkChat) {
                               setChatTheme("dark");
-                              try { localStorage.setItem("settings_review_chat_theme_v2", "dark"); } catch {}
+                              try {
+                                localStorage.setItem("settings_review_chat_theme_v2", "dark");
+                                window.dispatchEvent(new Event("app_settings_changed"));
+                              } catch {}
                             }
                           }}
                           className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-colors flex items-center gap-1.5 ${

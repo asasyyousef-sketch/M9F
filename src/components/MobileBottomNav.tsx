@@ -10,6 +10,7 @@ interface MobileBottomNavProps {
   onSelectBooks: () => void;
   onSelectAI: () => void;
   onOpenMenu: () => void;
+  isDarkTheme?: boolean;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
@@ -19,6 +20,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
   onSelectBooks,
   onSelectAI,
   onOpenMenu,
+  isDarkTheme = false,
 }) => {
   const navItems = [
     {
@@ -27,7 +29,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
       icon: FolderOpen,
       active: activeTab === "library",
       onClick: onSelectLibrary,
-      activeColor: "text-blue-600 bg-blue-50",
+      activeColor: isDarkTheme ? "text-blue-400 bg-blue-500/15" : "text-blue-600 bg-blue-50",
     },
     {
       id: "verbs",
@@ -35,7 +37,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
       icon: Languages,
       active: activeTab === "verbs",
       onClick: onSelectVerbs,
-      activeColor: "text-amber-600 bg-amber-50",
+      activeColor: isDarkTheme ? "text-amber-400 bg-amber-500/15" : "text-amber-600 bg-amber-50",
     },
     {
       id: "books",
@@ -43,7 +45,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
       icon: BookMarked,
       active: activeTab === "books",
       onClick: onSelectBooks,
-      activeColor: "text-indigo-600 bg-indigo-50",
+      activeColor: isDarkTheme ? "text-indigo-400 bg-indigo-500/15" : "text-indigo-600 bg-indigo-50",
     },
     {
       id: "ai",
@@ -51,7 +53,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
       icon: Sparkles,
       active: activeTab === "ai",
       onClick: onSelectAI,
-      activeColor: "text-violet-600 bg-violet-50",
+      activeColor: isDarkTheme ? "text-violet-400 bg-violet-500/15" : "text-violet-600 bg-violet-50",
     },
   ];
 
@@ -66,7 +68,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
 
   return (
     <nav
-      className="md:hidden shrink-0 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] z-30 shadow-[0_-4px_16px_rgba(15,23,42,0.05)]"
+      className={`md:hidden shrink-0 backdrop-blur-md border-t px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] z-30 transition-colors duration-200 ${
+        isDarkTheme
+          ? "bg-[#0B0D10]/95 border-white/[0.08] shadow-[0_-4px_16px_rgba(0,0,0,0.45)]"
+          : "bg-white/95 border-slate-200/90 shadow-[0_-4px_16px_rgba(15,23,42,0.05)]"
+      }`}
       dir="rtl"
       aria-label="التنقل السريع للجوال"
     >
@@ -81,6 +87,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
               className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition-colors cursor-pointer ${
                 item.active
                   ? `${item.activeColor} font-extrabold`
+                  : isDarkTheme
+                  ? "text-slate-400 hover:text-white hover:bg-white/[0.06] font-semibold"
                   : "text-slate-500 hover:text-slate-800 hover:bg-slate-50 font-semibold"
               }`}
             >
@@ -95,7 +103,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
           onClick={onOpenMenu}
           className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition-colors cursor-pointer ${
             isSecondaryActive
-              ? "text-slate-900 bg-slate-100 font-extrabold"
+              ? isDarkTheme
+                ? "text-white bg-white/[0.12] font-extrabold"
+                : "text-slate-900 bg-slate-100 font-extrabold"
+              : isDarkTheme
+              ? "text-slate-400 hover:text-white hover:bg-white/[0.06] font-semibold"
               : "text-slate-500 hover:text-slate-800 hover:bg-slate-50 font-semibold"
           }`}
         >

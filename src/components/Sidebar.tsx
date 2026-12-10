@@ -51,6 +51,7 @@ interface SidebarProps {
   onSelectVerbs?: () => void;
   onSelectWritingDuel?: () => void;
   onDataReloaded?: (folders: any[], cards: any[]) => void;
+  isDarkTheme?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = React.memo(({
@@ -74,7 +75,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onSelectShadowing,
   onSelectVerbs,
   onSelectWritingDuel,
-  onDataReloaded
+  onDataReloaded,
+  isDarkTheme = false
 }) => {
   // Collapsible Mini-Rail state (Slim Icon Bar)
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
@@ -168,14 +170,20 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
       {/* Mobile Backdrop Overlay */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40 md:hidden transition-opacity duration-200"
+          className={`fixed inset-0 backdrop-blur-xs z-40 md:hidden transition-opacity duration-200 ${
+            isDarkTheme ? "bg-black/65" : "bg-black/40"
+          }`}
           onClick={onClose}
         />
       )}
 
       {/* Sidebar aside */}
       <aside
-        className={`fixed inset-y-0 right-0 z-50 bg-white font-sans text-sm flex flex-col border-l border-slate-200 shrink-0 h-full overflow-hidden transition-all duration-300 ease-in-out md:translate-x-0 md:relative md:flex select-none shadow-xs ${
+        className={`fixed inset-y-0 right-0 z-50 font-sans text-sm flex flex-col border-l shrink-0 h-full overflow-hidden transition-all duration-300 ease-in-out md:translate-x-0 md:relative md:flex select-none shadow-xs ${
+          isDarkTheme
+            ? "bg-[#0B0D10] border-white/[0.08] text-slate-100"
+            : "bg-white border-slate-200"
+        } ${
           isOpen ? "translate-x-0 shadow-2xl" : "translate-x-full md:translate-x-0"
         } ${isCollapsed ? "md:w-[68px] md:min-w-[68px] md:max-w-[68px] w-64" : "w-64 min-w-[16rem] max-w-[16rem]"}`}
         dir="rtl"
@@ -183,14 +191,22 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         {/* ========================================================================= */}
         {/* 1. SIDEBAR HEADER */}
         {/* ========================================================================= */}
-        <div className={`pt-4 pb-3 flex items-center border-b border-slate-200/80 shrink-0 ${isCollapsed ? "px-2 justify-center md:flex-col gap-2" : "px-3.5 justify-between"}`}>
+        <div
+          className={`pt-4 pb-3 flex items-center border-b shrink-0 ${
+            isDarkTheme ? "border-white/[0.08]" : "border-slate-200/80"
+          } ${isCollapsed ? "px-2 justify-center md:flex-col gap-2" : "px-3.5 justify-between"}`}
+        >
           {!isCollapsed ? (
             <>
               <div 
                 onClick={onHomeClick}
                 className="flex items-center gap-2.5 cursor-pointer group"
               >
-                <div className="w-8 h-8 rounded-xl overflow-hidden shadow-2xs border border-slate-200/80 bg-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <div
+                  className={`w-8 h-8 rounded-xl overflow-hidden shadow-2xs border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
+                    isDarkTheme ? "border-white/[0.12] bg-[#161920]" : "border-slate-200/80 bg-white"
+                  }`}
+                >
                   <img
                     src="/ico.png"
                     alt="مدرب اللغات"
@@ -198,7 +214,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                   />
                 </div>
                 <div>
-                  <h1 className="text-sm font-black text-slate-900 tracking-tight leading-none">
+                  <h1 className={`text-sm font-black tracking-tight leading-none ${isDarkTheme ? "text-white" : "text-slate-900"}`}>
                     مدرب اللغات
                   </h1>
                   <span className="text-[10px] text-slate-400 font-medium">المنصة التعليمية</span>
@@ -210,7 +226,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 <button
                   type="button"
                   onClick={toggleCollapsed}
-                  className="hidden md:flex p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                  className={`hidden md:flex p-1.5 rounded-lg transition-colors cursor-pointer ${
+                    isDarkTheme
+                      ? "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                      : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                  }`}
                   title="طي القائمة الجانبية"
                 >
                   <PanelRightClose className="w-4 h-4" />
@@ -221,7 +241,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="md:hidden p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                    className={`md:hidden p-1.5 rounded-lg transition-colors cursor-pointer ${
+                      isDarkTheme
+                        ? "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                        : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    }`}
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -232,7 +256,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             <>
               <div 
                 onClick={onHomeClick}
-                className="w-9 h-9 rounded-xl overflow-hidden shadow-2xs border border-slate-200/80 bg-white flex items-center justify-center cursor-pointer hover:scale-105 transition-transform" 
+                className={`w-9 h-9 rounded-xl overflow-hidden shadow-2xs border flex items-center justify-center cursor-pointer hover:scale-105 transition-transform ${
+                  isDarkTheme ? "border-white/[0.12] bg-[#161920]" : "border-slate-200/80 bg-white"
+                }`}
                 title="مدرب اللغات"
               >
                 <img
@@ -244,7 +270,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               <button
                 type="button"
                 onClick={toggleCollapsed}
-                className="hidden md:flex p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                className={`hidden md:flex p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  isDarkTheme
+                    ? "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                    : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                }`}
                 title="توسيع القائمة الجانبية"
               >
                 <PanelRightOpen className="w-4 h-4" />
@@ -262,7 +292,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           <div className="space-y-1.5">
             {!isCollapsed && (
               <div className="px-2 pb-0.5 flex items-center justify-between">
-                <span className="text-[11px] font-extrabold text-slate-500 tracking-wide">
+                <span className={`text-[11px] font-extrabold tracking-wide ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`}>
                   التعلّم والمحتوى
                 </span>
               </div>
@@ -281,6 +311,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               } ${
                 activeTab === "library"
                   ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                  : isDarkTheme
+                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                   : "bg-blue-50/45 text-slate-800 border-blue-100 hover:bg-blue-50 hover:border-blue-300"
               }`}
             >
@@ -288,6 +320,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                   activeTab === "library"
                     ? "bg-white/20 text-white"
+                    : isDarkTheme
+                    ? "bg-blue-500/15 text-blue-400 group-hover:bg-blue-600 group-hover:text-white"
                     : "bg-blue-100 text-blue-600 group-hover:bg-blue-600 group-hover:text-white"
                 }`}
               >
@@ -311,6 +345,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               } ${
                 activeTab === "books"
                   ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                  : isDarkTheme
+                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                   : "bg-indigo-50/45 text-slate-800 border-indigo-100 hover:bg-indigo-50 hover:border-indigo-300"
               }`}
             >
@@ -318,6 +354,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                   activeTab === "books"
                     ? "bg-white/20 text-white"
+                    : isDarkTheme
+                    ? "bg-indigo-500/15 text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white"
                     : "bg-indigo-100 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white"
                 }`}
               >
@@ -341,6 +379,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               } ${
                 activeTab === "verbs"
                   ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                  : isDarkTheme
+                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                   : "bg-amber-50/50 text-slate-800 border-amber-200/70 hover:bg-amber-50 hover:border-amber-300"
               }`}
             >
@@ -348,6 +388,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                   activeTab === "verbs"
                     ? "bg-white/20 text-white"
+                    : isDarkTheme
+                    ? "bg-amber-500/15 text-amber-400 group-hover:bg-amber-500 group-hover:text-white"
                     : "bg-amber-100 text-amber-700 group-hover:bg-amber-500 group-hover:text-white"
                 }`}
               >
@@ -371,6 +413,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               } ${
                 activeTab === "writing-duel"
                   ? "bg-orange-500 text-white border-orange-500 shadow-sm"
+                  : isDarkTheme
+                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                   : "bg-orange-50/60 text-slate-800 border-orange-200/80 hover:bg-orange-50 hover:border-orange-300"
               }`}
             >
@@ -378,6 +422,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                   activeTab === "writing-duel"
                     ? "bg-white/20 text-white"
+                    : isDarkTheme
+                    ? "bg-orange-500/15 text-orange-400 group-hover:bg-orange-500 group-hover:text-white"
                     : "bg-orange-100 text-orange-700 group-hover:bg-orange-500 group-hover:text-white"
                 }`}
               >
@@ -389,13 +435,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             </button>
           </div>
 
-          <div className="border-t border-slate-100" />
+          <div className={`border-t ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
 
           {/* CATEGORY 2: الأدوات الذكية (SMART TOOLS) */}
           <div className="space-y-1.5">
             {!isCollapsed && (
               <div className="px-2 pb-0.5 flex items-center justify-between">
-                <span className="text-[11px] font-extrabold text-slate-500 tracking-wide">
+                <span className={`text-[11px] font-extrabold tracking-wide ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`}>
                   الأدوات الذكية
                 </span>
               </div>
@@ -414,6 +460,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               } ${
                 activeTab === "ai"
                   ? "bg-violet-600 text-white border-violet-600 shadow-sm"
+                  : isDarkTheme
+                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                   : "bg-violet-50/45 text-slate-800 border-violet-100 hover:bg-violet-50 hover:border-violet-300"
               }`}
             >
@@ -421,6 +469,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                   activeTab === "ai"
                     ? "bg-white/20 text-white"
+                    : isDarkTheme
+                    ? "bg-violet-500/15 text-violet-400 group-hover:bg-violet-600 group-hover:text-white"
                     : "bg-violet-100 text-violet-600 group-hover:bg-violet-600 group-hover:text-white"
                 }`}
               >
@@ -444,6 +494,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               } ${
                 activeTab === "ask-ai"
                   ? "bg-sky-600 text-white border-sky-600 shadow-sm"
+                  : isDarkTheme
+                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                   : "bg-sky-50/45 text-slate-800 border-sky-100 hover:bg-sky-50 hover:border-sky-300"
               }`}
             >
@@ -451,6 +503,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                   activeTab === "ask-ai"
                     ? "bg-white/20 text-white"
+                    : isDarkTheme
+                    ? "bg-sky-500/15 text-sky-400 group-hover:bg-sky-600 group-hover:text-white"
                     : "bg-sky-100 text-sky-600 group-hover:bg-sky-600 group-hover:text-white"
                 }`}
               >
@@ -475,6 +529,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 } ${
                   activeTab === "corrector"
                     ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                    : isDarkTheme
+                    ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                     : "bg-emerald-50/45 text-slate-800 border-emerald-100 hover:bg-emerald-50 hover:border-emerald-300"
                 }`}
               >
@@ -482,6 +538,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                   className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                     activeTab === "corrector"
                       ? "bg-white/20 text-white"
+                      : isDarkTheme
+                      ? "bg-emerald-500/15 text-emerald-400 group-hover:bg-emerald-600 group-hover:text-white"
                       : "bg-emerald-100 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white"
                   }`}
                 >
@@ -497,11 +555,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           {/* CATEGORY 3: الأقسام الثانوية (MEDIA & EXTRA PRACTICE - Hidden by default unless toggled in Settings) */}
           {hasAnySecondaryMediaSection && (
             <>
-              <div className="border-t border-slate-100" />
+              <div className={`border-t ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
               <div className="space-y-1.5">
                 {!isCollapsed && (
                   <div className="px-2 pb-0.5 flex items-center justify-between">
-                    <span className="text-[11px] font-extrabold text-slate-500 tracking-wide">
+                    <span className={`text-[11px] font-extrabold tracking-wide ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`}>
                       الوسائط والممارسة
                     </span>
                   </div>
@@ -521,6 +579,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                     } ${
                       activeTab === "media"
                         ? "bg-cyan-600 text-white border-cyan-600 shadow-sm"
+                        : isDarkTheme
+                        ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                         : "bg-cyan-50/45 text-slate-800 border-cyan-100 hover:bg-cyan-50 hover:border-cyan-300"
                     }`}
                   >
@@ -528,6 +588,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                         activeTab === "media"
                           ? "bg-white/20 text-white"
+                          : isDarkTheme
+                          ? "bg-cyan-500/15 text-cyan-400 group-hover:bg-cyan-600 group-hover:text-white"
                           : "bg-cyan-100 text-cyan-700 group-hover:bg-cyan-600 group-hover:text-white"
                       }`}
                     >
@@ -553,6 +615,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                     } ${
                       activeTab === "notes"
                         ? "bg-teal-600 text-white border-teal-600 shadow-sm"
+                        : isDarkTheme
+                        ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                         : "bg-teal-50/45 text-slate-800 border-teal-100 hover:bg-teal-50 hover:border-teal-300"
                     }`}
                   >
@@ -560,6 +624,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                         activeTab === "notes"
                           ? "bg-white/20 text-white"
+                          : isDarkTheme
+                          ? "bg-teal-500/15 text-teal-400 group-hover:bg-teal-600 group-hover:text-white"
                           : "bg-teal-100 text-teal-700 group-hover:bg-teal-600 group-hover:text-white"
                       }`}
                     >
@@ -585,6 +651,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                     } ${
                       activeTab === "shadowing"
                         ? "bg-orange-600 text-white border-orange-600 shadow-sm"
+                        : isDarkTheme
+                        ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                         : "bg-orange-50/45 text-slate-800 border-orange-100 hover:bg-orange-50 hover:border-orange-300"
                     }`}
                   >
@@ -592,6 +660,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                         activeTab === "shadowing"
                           ? "bg-white/20 text-white"
+                          : isDarkTheme
+                          ? "bg-orange-500/15 text-orange-400 group-hover:bg-orange-600 group-hover:text-white"
                           : "bg-orange-100 text-orange-600 group-hover:bg-orange-600 group-hover:text-white"
                       }`}
                     >
@@ -606,13 +676,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             </>
           )}
 
-          <div className="border-t border-slate-100" />
+          <div className={`border-t ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
 
           {/* CATEGORY 4: النظام (SYSTEM) */}
           <div className="space-y-1.5">
             {!isCollapsed && (
               <div className="px-2 pb-0.5 flex items-center justify-between">
-                <span className="text-[11px] font-extrabold text-slate-500 tracking-wide">
+                <span className={`text-[11px] font-extrabold tracking-wide ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`}>
                   النظام
                 </span>
               </div>
@@ -631,6 +701,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               } ${
                 activeTab === "trash"
                   ? "bg-rose-600 text-white border-rose-600 shadow-sm"
+                  : isDarkTheme
+                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
                   : "bg-rose-50/40 text-slate-800 border-rose-100 hover:bg-rose-50 hover:border-rose-300"
               }`}
             >
@@ -638,6 +710,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                   activeTab === "trash"
                     ? "bg-white/20 text-white"
+                    : isDarkTheme
+                    ? "bg-rose-500/15 text-rose-400 group-hover:bg-rose-600 group-hover:text-white"
                     : "bg-rose-100 text-rose-600 group-hover:bg-rose-600 group-hover:text-white"
                 }`}
               >
@@ -651,19 +725,29 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
         {/* ========================================================================= */}
         {/* 4. SLEEK COMPACT FOOTER (SYNC STATUS + SETTINGS) */}
         {/* ========================================================================= */}
-        <div className={`p-2.5 border-t border-slate-200 bg-slate-50/70 backdrop-blur-xs space-y-1.5 shrink-0 ${isCollapsed ? "flex flex-col items-center" : ""}`}>
+        <div
+          className={`p-2.5 border-t backdrop-blur-xs space-y-1.5 shrink-0 ${
+            isDarkTheme ? "border-white/[0.08] bg-[#08090C]/90" : "border-slate-200 bg-slate-50/70"
+          } ${isCollapsed ? "flex flex-col items-center" : ""}`}
+        >
           
           {/* Supabase Status Pill */}
           {dbStatus && dbStatus.supabaseActive ? (
             !isCollapsed ? (
-              <div className="p-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs shadow-2xs">
+              <div
+                className={`p-2 rounded-xl border flex items-center justify-between text-xs shadow-2xs ${
+                  isDarkTheme
+                    ? "bg-[#14171D] border-white/[0.09]"
+                    : "bg-white border-slate-200"
+                }`}
+              >
                 <div className="flex items-center gap-2 min-w-0">
                   {dbStatus.tablesExist ? (
                     <span className="inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                   ) : (
                     <span className="w-2 h-2 rounded-full bg-amber-500"></span>
                   )}
-                  <span className="font-semibold text-[11px] text-slate-700 truncate">
+                  <span className={`font-semibold text-[11px] truncate ${isDarkTheme ? "text-slate-200" : "text-slate-700"}`}>
                     {dbStatus.tablesExist ? "مزامنة سحابية نشطة" : "إعداد جداول Supabase"}
                   </span>
                 </div>
@@ -683,9 +767,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 type="button"
                 onClick={() => !dbStatus.tablesExist && setIsSqlModalOpen(true)}
                 title={dbStatus.tablesExist ? "مزامنة سحابية نشطة (Supabase Connected)" : "جداول Supabase مفقودة - اضغط للتهيئة"}
-                className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer relative shadow-2xs"
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer relative shadow-2xs ${
+                  isDarkTheme
+                    ? "bg-[#14171D] border-white/[0.09] hover:bg-white/[0.08]"
+                    : "bg-white border-slate-200 hover:bg-slate-100"
+                }`}
               >
-                <Database className="w-4 h-4 text-slate-600" />
+                <Database className={`w-4 h-4 ${isDarkTheme ? "text-slate-300" : "text-slate-600"}`} />
                 <span
                   className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
                     dbStatus.tablesExist ? "bg-emerald-500" : "bg-amber-500"
@@ -696,7 +784,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
           ) : null}
 
           {/* PWA Install Action (hidden automatically when already installed or unsupported) */}
-          <PWAInstallButton variant="sidebar" collapsed={isCollapsed} />
+          <PWAInstallButton variant="sidebar" collapsed={isCollapsed} dark={isDarkTheme} />
 
           {/* Settings Button */}
           <button
@@ -706,11 +794,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               onClose?.();
             }}
             title="إعدادات النظام"
-            className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors font-semibold text-xs cursor-pointer ${
+            className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right transition-colors font-semibold text-xs cursor-pointer ${
+              isDarkTheme
+                ? "text-slate-300 hover:text-white hover:bg-white/[0.08]"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+            } ${
               isCollapsed ? "justify-center px-0 w-9 h-9 mx-auto" : ""
             }`}
           >
-            <Settings className="w-4 h-4 text-slate-500 shrink-0" />
+            <Settings className={`w-4 h-4 shrink-0 ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`} />
             {!isCollapsed && <span>إعدادات النظام</span>}
           </button>
 
@@ -723,11 +815,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="تسجيل الخروج"
-              className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors font-semibold text-xs cursor-pointer ${
+              className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right transition-colors font-semibold text-xs cursor-pointer ${
+                isDarkTheme
+                  ? "text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
+                  : "text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+              } ${
                 isCollapsed ? "justify-center px-0 w-9 h-9 mx-auto" : ""
               }`}
             >
-              <LogOut className="w-4 h-4 text-rose-500 shrink-0" />
+              <LogOut className={`w-4 h-4 shrink-0 ${isDarkTheme ? "text-rose-400" : "text-rose-500"}`} />
               {!isCollapsed && <span>تسجيل الخروج</span>}
             </button>
           )}

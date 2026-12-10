@@ -5,11 +5,13 @@ import { usePWAInstall, useOnlineStatus } from "../hooks/usePWAInstall";
 interface PWAInstallButtonProps {
   variant?: "compact" | "sidebar" | "settings";
   collapsed?: boolean;
+  dark?: boolean;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = "compact",
   collapsed = false,
+  dark = false,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
@@ -66,11 +68,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           type="button"
           onClick={handleClick}
           title="تثبيت التطبيق على الجهاز"
-          className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right text-blue-700 bg-blue-50/80 hover:bg-blue-100 border border-blue-200/80 transition-colors font-bold text-xs cursor-pointer ${
+          className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right border transition-colors font-bold text-xs cursor-pointer ${
+            dark
+              ? "text-blue-300 bg-blue-500/15 hover:bg-blue-500/25 border-blue-400/25"
+              : "text-blue-700 bg-blue-50/80 hover:bg-blue-100 border-blue-200/80"
+          } ${
             collapsed ? "justify-center px-0 w-9 h-9 mx-auto" : ""
           }`}
         >
-          <Smartphone className="w-4 h-4 text-blue-600 shrink-0" />
+          <Smartphone className={`w-4 h-4 shrink-0 ${dark ? "text-blue-400" : "text-blue-600"}`} />
           {!collapsed && <span>تثبيت التطبيق</span>}
         </button>
         {showGuideModal && (

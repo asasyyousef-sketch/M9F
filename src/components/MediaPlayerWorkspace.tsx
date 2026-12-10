@@ -5244,6 +5244,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     };
   }, [isFullscreen, showFullscreenControls, controlsBarHeight]);
 
+  useEffect(() => {
+    const isDarkMedia = Boolean(isPlayerOpen && currentFile && isSkyTheme);
+    window.dispatchEvent(new CustomEvent("media_player_dark_mode", { detail: isDarkMedia }));
+  }, [isPlayerOpen, currentFile, isSkyTheme]);
+
+  useEffect(() => {
+    return () => {
+      window.dispatchEvent(new CustomEvent("media_player_dark_mode", { detail: false }));
+    };
+  }, []);
+
   if (isReturningToBooks) {
     return null;
   }

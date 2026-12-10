@@ -154,6 +154,40 @@ function MainStudyApp() {
     return () => window.removeEventListener("app_settings_changed", handleSettingsChange);
   }, [viewMode]);
 
+  const [isAssistantDarkTheme, setIsAssistantDarkTheme] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("settings_review_chat_theme_v2") !== "light";
+    } catch {
+      return true;
+    }
+  });
+  const [isMediaPlayerDark, setIsMediaPlayerDark] = useState<boolean>(false);
+
+  useEffect(() => {
+    const syncTheme = () => {
+      try {
+        setIsAssistantDarkTheme(localStorage.getItem("settings_review_chat_theme_v2") !== "light");
+      } catch {}
+    };
+    const handleMediaDark = (e: Event) => {
+      const custom = e as CustomEvent<boolean>;
+      setIsMediaPlayerDark(Boolean(custom?.detail));
+    };
+    window.addEventListener("app_settings_changed", syncTheme);
+    window.addEventListener("storage", syncTheme);
+    window.addEventListener("media_player_dark_mode", handleMediaDark);
+    return () => {
+      window.removeEventListener("app_settings_changed", syncTheme);
+      window.removeEventListener("storage", syncTheme);
+      window.removeEventListener("media_player_dark_mode", handleMediaDark);
+    };
+  }, []);
+
+  const isDarkWorkspace =
+    viewMode === "shadowing" ||
+    ((viewMode === "corrector" || viewMode === "ask-ai") && isAssistantDarkTheme) ||
+    (viewMode === "media" && isMediaPlayerDark);
+
   // YouTube transcripts (spT) state
   const [transcripts, setTranscripts] = useState<TranscriptDocument[]>(() => {
     try {
@@ -1493,6 +1527,7 @@ function MainStudyApp() {
           onSelectVerbs={handleSelectVerbs}
           onSelectWritingDuel={handleSelectWritingDuel}
           onDataReloaded={handleDataReloaded}
+          isDarkTheme={isDarkWorkspace}
         />
 
         {/* Center Canvas Workspace */}
@@ -1635,6 +1670,7 @@ function MainStudyApp() {
           onSelectBooks={handleSelectBooks}
           onSelectAI={handleSelectAI}
           onOpenMenu={handleToggleSidebar}
+          isDarkTheme={isDarkWorkspace}
         />
       )}
 
