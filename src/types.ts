@@ -886,9 +886,9 @@ export interface Supertonic3Config {
 }
 
 export const DEFAULT_SUPERTONIC3_CONFIG: Supertonic3Config = {
-  totalStep: 8,
-  speed: 1.05,
-  silenceDuration: 0.3,
+  totalStep: 10,
+  speed: 1.0,
+  silenceDuration: 0.2,
   langMode: "auto",
   mixEnabled: false,
   mixVoice: "F3",
@@ -969,6 +969,7 @@ export function buildSupertonic3QueryParams(overrides?: Partial<Supertonic3Confi
   if (cfg.seedMode === "fixed") {
     params.set("st3_seed", String(cfg.seed));
   }
+  params.set("st3_v", "2");
   return `&${params.toString()}`;
 }
 

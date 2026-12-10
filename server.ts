@@ -7593,7 +7593,9 @@ When fixing an item:
     if (!str) return "";
     return str
       .replace(/\p{Extended_Pictographic}/gu, "")
-      .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, "")
+      .replace(/[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]/gu, "")
+      .replace(/[\uFE0E\uFE0F\u200B\u200D\u20E3\uFEFF]/g, "")
+      .replace(/[•●▪▫▸▹➔➜➤★☆♥♡©®™]/g, " ")
       .replace(/[*_~`#]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
@@ -8089,9 +8091,9 @@ When fixing an item:
 
         try {
           const voiceCode = (requestedVoice || "M3").replace(/^supertonic3[:_]?/i, "").trim() || "M3";
-          const st3Steps = req.query.st3_steps !== undefined ? Number(req.query.st3_steps) : 8;
-          const st3Speed = req.query.st3_speed !== undefined ? Number(req.query.st3_speed) : 1.05;
-          const st3Silence = req.query.st3_silence !== undefined ? Number(req.query.st3_silence) : 0.3;
+          const st3Steps = req.query.st3_steps !== undefined ? Number(req.query.st3_steps) : 10;
+          const st3Speed = req.query.st3_speed !== undefined ? Number(req.query.st3_speed) : 1.0;
+          const st3Silence = req.query.st3_silence !== undefined ? Number(req.query.st3_silence) : 0.2;
           const st3Lang = (req.query.st3_lang as string) || "auto";
           const st3Norm = req.query.st3_norm !== "0";
           const st3Tags = req.query.st3_tags !== "0";
@@ -8118,8 +8120,10 @@ When fixing an item:
           res.setHeader("X-Supertonic3-Duration", st3Res.audioDurationSec.toFixed(2));
           res.setHeader("X-Supertonic3-Time-Ms", String(st3Res.processingTimeMs));
           res.setHeader("X-Supertonic3-Lang", st3Res.detectedLang);
-          if (!bypassCache) {
+          if (!bypassCache && st3Seed !== undefined) {
             res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else if (!bypassCache) {
+            res.setHeader("Cache-Control", "private, max-age=300");
           } else {
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
           }

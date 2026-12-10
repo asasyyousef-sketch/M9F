@@ -99,23 +99,31 @@ class UnicodeProcessor {
   encode(
     processedTexts: string[]
   ): { textIds: number[][]; textMask: number[][][] } {
-    const textIdsLengths = processedTexts.map((t) => Array.from(t).length);
-    const maxLen = Math.max(1, ...textIdsLengths);
-    const textIds: number[][] = [];
+    const encodedRows: number[][] = [];
 
     for (let i = 0; i < processedTexts.length; i++) {
-      const row = new Array(maxLen).fill(0);
+      const row: number[] = [];
       const chars = Array.from(processedTexts[i]);
       for (let j = 0; j < chars.length; j++) {
-        const code = chars[j].charCodeAt(0);
+        const code = chars[j].codePointAt(0);
+        if (code === undefined) continue;
         const indexValue = this.indexer[code];
-        row[j] =
-          indexValue === undefined || indexValue === null || indexValue === -1
-            ? 0
-            : indexValue;
+        if (indexValue !== undefined && indexValue !== null && indexValue !== -1) {
+          row.push(indexValue);
+        }
       }
-      textIds.push(row);
+      if (row.length === 0) row.push(0);
+      encodedRows.push(row);
     }
+
+    const textIdsLengths = encodedRows.map((r) => r.length);
+    const maxLen = Math.max(1, ...textIdsLengths);
+    const textIds = encodedRows.map((row) => {
+      if (row.length === maxLen) return row;
+      const padded = new Array(maxLen).fill(0);
+      for (let j = 0; j < row.length; j++) padded[j] = row[j];
+      return padded;
+    });
 
     const textMask = lengthToMask(textIdsLengths, maxLen);
     return { textIds, textMask };
@@ -282,48 +290,77 @@ export function detectSupertonic3Language(text: string): string | null {
   return maxScore >= 4 ? detectedLang : null;
 }
 
-function preprocessSupertonic3Text(
+function detectNonLatinScript(text: string): string | null {
+  if (!text) return null;
+  const normalized = text.normalize("NFC").toLowerCase();
+  if (/[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/.test(normalized)) return "ko";
+  if (/[\u3040-\u30FF]/.test(normalized)) return "ja";
+  if (/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(normalized)) return "ar";
+  if (/[\u0900-\u097F]/.test(normalized)) return "hi";
+  if (/[\u0370-\u03FF]/.test(normalized)) return "el";
+  if (/[\u0400-\u04FF]/.test(normalized)) {
+    if (/[іїєґ]/.test(normalized)) return "uk";
+    if (/ъ/.test(normalized) && !/[ыэё]/.test(normalized)) return "bg";
+    return "ru";
+  }
+  return null;
+}
+
+function sanitizeSupertonic3Body(
   rawText: string,
-  lang: string | null,
   options: { normalizeText: boolean; enableExpressionTags: boolean }
 ): string {
-  let text = rawText;
+  let text = (rawText || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/[\uFE0E\uFE0F\u200B\u200D\u20E3\uFEFF]/g, "");
 
   if (!options.enableExpressionTags) {
     text = text.replace(/<\s*(laugh|breath|sigh)\s*>/gi, " ");
   }
 
   if (options.normalizeText) {
-    text = text.normalize("NFKD");
     text = text.replace(
-      /[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F1E6}-\u{1F1FF}]+/gu,
-      ""
+      /\p{Extended_Pictographic}|[\u{1F600}-\u{1F64F}\u{1F300}-\u{1F5FF}\u{1F680}-\u{1F6FF}\u{1F700}-\u{1F77F}\u{1F780}-\u{1F7FF}\u{1F800}-\u{1F8FF}\u{1F900}-\u{1F9FF}\u{1FA00}-\u{1FA6F}\u{1FA70}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]+/gu,
+      " "
     );
+    text = text.normalize("NFKD");
 
     const replacements: Record<string, string> = {
-      "–": "-",
+      "–": ", ",
       "‑": "-",
-      "—": "-",
+      "—": ", ",
       "_": " ",
       "\u201C": '"',
       "\u201D": '"',
+      "\u201E": '"',
+      "\u00AB": '"',
+      "\u00BB": '"',
       "\u2018": "'",
       "\u2019": "'",
+      "\u201A": "'",
+      "\u2039": "'",
+      "\u203A": "'",
       "´": "'",
       "`": "'",
+      "…": "...",
       "[": " ",
       "]": " ",
       "|": " ",
       "/": " ",
       "#": " ",
+      "*": " ",
+      "~": " ",
       "→": " ",
-      "←": " "
+      "←": " ",
+      "➔": " ",
+      "➜": " ",
+      "➤": " "
     };
     for (const [k, v] of Object.entries(replacements)) {
       text = text.replaceAll(k, v);
     }
 
-    text = text.replace(/[♥☆♡©\\]/g, "");
+    text = text.replace(/[♥☆★♡©®™•●▪▫▸▹\\]/g, " ");
 
     const exprReplacements: Record<string, string> = {
       "@": " at ",
@@ -335,25 +372,51 @@ function preprocessSupertonic3Text(
     }
 
     text = text
+      .replace(/[\(\[\{]\s*[\)\]\}]/g, " ")
+      .replace(/\s+([.,!?;:])/g, "$1")
       .replace(/ ,/g, ",")
       .replace(/ \./g, ".")
       .replace(/ !/g, "!")
       .replace(/ \?/g, "?")
       .replace(/ ;/g, ";")
       .replace(/ :/g, ":")
-      .replace(/ '/g, "'");
+      .replace(/ '/g, "'")
+      .replace(/,\s*([.!?])/g, "$1")
+      .replace(/([.!?])\s*,/g, "$1");
 
     while (text.includes('""')) text = text.replace(/""/g, '"');
     while (text.includes("''")) text = text.replace(/''/g, "'");
     while (text.includes("``")) text = text.replace(/``/g, "`");
 
-    text = text.replace(/\s+/g, " ").trim();
-
-    if (text && !/[.!?;:,'"')\]}…。」』】〉》›»؟؛،]$/.test(text)) {
-      text += ".";
-    }
+    // Preserve line breaks for sentence boundary awareness while normalizing horizontal spaces
+    text = text
+      .split(/\n+/)
+      .map((line) => line.replace(/[ \t]+/g, " ").trim())
+      .filter((line) => line.length > 0 && /[\p{L}\p{N}]/u.test(line))
+      .join("\n");
   } else {
-    text = text.replace(/\s+/g, " ").trim();
+    text = text
+      .split(/\n+/)
+      .map((line) => line.replace(/[ \t]+/g, " ").trim())
+      .filter((line) => line.length > 0 && /[\p{L}\p{N}]/u.test(line))
+      .join("\n");
+  }
+
+  return text;
+}
+
+function wrapSupertonic3Lang(
+  cleanChunk: string,
+  lang: string | null,
+  normalizeText: boolean
+): string {
+  let text = cleanChunk.replace(/\s+/g, " ").trim();
+  if (
+    normalizeText &&
+    text &&
+    !/[.!?;:,'"')\]}…。」』】〉》›»؟؛،]$/.test(text)
+  ) {
+    text += ".";
   }
 
   if (lang && (SUPERTONIC3_AVAILABLE_LANGS as readonly string[]).includes(lang)) {
@@ -362,57 +425,89 @@ function preprocessSupertonic3Text(
   return `<na>${text}</na>`;
 }
 
+function splitSentencesRespectingAbbreviations(text: string): string[] {
+  // Normalize newlines into clean sentence breaks only if a line doesn't already end with sentence punctuation
+  const lines = text
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && /[\p{L}\p{N}]/u.test(l));
+
+  const joined = lines
+    .map((line, i) => {
+      if (i === lines.length - 1) return line;
+      return /[.!?؟؛。:]$/.test(line) ? line : `${line}.`;
+    })
+    .join(" ");
+
+  if (!joined) return [];
+
+  // Temporarily protect German/English abbreviations & ordinal numbers from false splits
+  const ABBR_PLACEHOLDER = "\u0007";
+  let protectedText = joined
+    .replace(/\b(z\.\s*B|d\.\s*h|u\.\s*a|o\.\s*ä|s\.\s*o|v\.\s*a|i\.\s*d\.\s*R|Dr|Prof|Nr|Str|ca|etc|bzw|vgl|Abs|Tel|Mio|Mrd|Std|Min|Sek|Mr|Mrs|Ms|St)\./gi, (m) =>
+      m.replaceAll(".", ABBR_PLACEHOLDER)
+    )
+    .replace(/\b(\d+)\.(?=\s+[A-Za-zÄÖÜäöüß\d])/g, `$1${ABBR_PLACEHOLDER}`);
+
+  const rawSentences = protectedText
+    .split(/(?<=[.!?؟؛。])\s+/)
+    .map((s) => s.replaceAll(ABBR_PLACEHOLDER, ".").trim())
+    .filter((s) => s.length > 0 && /[\p{L}\p{N}]/u.test(s));
+
+  return rawSentences.length > 0 ? rawSentences : [joined];
+}
+
 function chunkTextForSupertonic3(text: string, maxLen: number): string[] {
-  const paragraphs = text
-    .trim()
-    .split(/\n\s*\n+/)
-    .filter((p) => p.trim().length > 0);
-  const chunks: string[] = [];
-
-  for (const para of paragraphs) {
-    const trimmedPara = para.trim();
-    if (!trimmedPara) continue;
-
-    // Split on English & Arabic sentence punctuation while preserving punctuation
-    const sentences = trimmedPara
-      .split(/(?<=[.!?؟؛。])\s+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    if (sentences.length === 0) {
-      chunks.push(trimmedPara);
-      continue;
-    }
-
-    let currentChunk = "";
-    for (const sentence of sentences) {
-      if (sentence.length > maxLen) {
-        if (currentChunk) {
-          chunks.push(currentChunk.trim());
-          currentChunk = "";
-        }
-        const words = sentence.split(/\s+/);
-        let wordBuf = "";
-        for (const w of words) {
-          if (wordBuf.length + w.length + 1 <= maxLen) {
-            wordBuf += (wordBuf ? " " : "") + w;
-          } else {
-            if (wordBuf) chunks.push(wordBuf.trim());
-            wordBuf = w;
-          }
-        }
-        if (wordBuf) chunks.push(wordBuf.trim());
-      } else if (currentChunk.length + sentence.length + 1 <= maxLen) {
-        currentChunk += (currentChunk ? " " : "") + sentence;
-      } else {
-        if (currentChunk) chunks.push(currentChunk.trim());
-        currentChunk = sentence;
-      }
-    }
-    if (currentChunk) chunks.push(currentChunk.trim());
+  const sentences = splitSentencesRespectingAbbreviations(text);
+  if (sentences.length === 0) {
+    const trimmed = text.trim();
+    return trimmed && /[\p{L}\p{N}]/u.test(trimmed) ? [trimmed] : [];
   }
 
-  return chunks.length > 0 ? chunks : [text.trim()];
+  const chunks: string[] = [];
+  let currentChunk = "";
+
+  for (const sentence of sentences) {
+    if (sentence.length > maxLen) {
+      if (currentChunk) {
+        chunks.push(currentChunk.trim());
+        currentChunk = "";
+      }
+      const words = sentence.split(/\s+/);
+      let wordBuf = "";
+      for (const w of words) {
+        if (wordBuf.length + w.length + 1 <= maxLen) {
+          wordBuf += (wordBuf ? " " : "") + w;
+        } else {
+          if (wordBuf) chunks.push(wordBuf.trim());
+          wordBuf = w;
+        }
+      }
+      if (wordBuf) chunks.push(wordBuf.trim());
+    } else if (!currentChunk) {
+      currentChunk = sentence;
+    } else if (currentChunk.length + sentence.length + 1 <= maxLen) {
+      currentChunk += " " + sentence;
+    } else {
+      chunks.push(currentChunk.trim());
+      currentChunk = sentence;
+    }
+  }
+  if (currentChunk) chunks.push(currentChunk.trim());
+
+  return chunks.filter((c) => c.length > 0 && /[\p{L}\p{N}]/u.test(c));
+}
+
+function applyChunkEdgeFade(pcm: Float32Array, sampleRate: number, fadeMs = 8): Float32Array {
+  const fadeSamples = Math.min(Math.floor((fadeMs / 1000) * sampleRate), Math.floor(pcm.length / 4));
+  if (fadeSamples <= 1) return pcm;
+  const out = pcm.slice();
+  for (let i = 0; i < fadeSamples; i++) {
+    const gain = 0.5 * (1 - Math.cos((Math.PI * i) / fadeSamples));
+    out[i] *= gain;
+    out[out.length - 1 - i] *= gain;
+  }
+  return out;
 }
 
 function writeWavBuffer(audioData: Float32Array, sampleRate: number): Buffer {
@@ -963,11 +1058,11 @@ class Supertonic3Manager {
         : null;
     const mixRatio = Number.isFinite(options.mixRatio) ? Number(options.mixRatio) : 0;
 
-    const totalStep = Math.max(2, Math.min(16, Math.round(Number(options.totalStep) || 8)));
-    const speed = Math.max(0.7, Math.min(1.5, Number(options.speed) || 1.05));
+    const totalStep = Math.max(2, Math.min(16, Math.round(Number(options.totalStep) || 10)));
+    const speed = Math.max(0.7, Math.min(1.5, Number(options.speed) || 1.0));
     const silenceDuration = Math.max(
       0,
-      Math.min(1.0, Number.isFinite(options.silenceDuration) ? Number(options.silenceDuration) : 0.3)
+      Math.min(1.0, Number.isFinite(options.silenceDuration) ? Number(options.silenceDuration) : 0.2)
     );
     const normalizeText = options.normalizeText !== false;
     const enableExpressionTags = options.enableExpressionTags !== false;
@@ -988,10 +1083,18 @@ class Supertonic3Manager {
     const baseChunkSize: number = this.cfgs?.ae?.base_chunk_size || 512;
     const chunkCompressFactor: number = this.cfgs?.ttl?.chunk_compress_factor || 6;
     const ldim: number = this.cfgs?.ttl?.latent_dim ?? this.cfgs?.ae?.ldim ?? 24;
-    const durationFactor = 1.0 / (speed + 0.05);
+    const durationFactor = 1.0 / speed;
+
+    const cleanedInput = sanitizeSupertonic3Body(options.text, {
+      normalizeText,
+      enableExpressionTags
+    });
+    const inputForSynth = cleanedInput || options.text.trim();
 
     const requestedLangMode = (options.langMode || "auto").toLowerCase().trim();
     const hintShort = (options.langHint || "").toLowerCase().split(/[-_]/)[0];
+    const hasValidHint = (SUPERTONIC3_AVAILABLE_LANGS as readonly string[]).includes(hintShort);
+    const globalNonLatinScript = detectNonLatinScript(inputForSynth);
 
     let resolvedGlobalLang: string | null = null;
     if (
@@ -999,37 +1102,44 @@ class Supertonic3Manager {
       (SUPERTONIC3_AVAILABLE_LANGS as readonly string[]).includes(requestedLangMode)
     ) {
       resolvedGlobalLang = requestedLangMode;
-    } else {
-      const detected = detectSupertonic3Language(options.text);
-      if (detected) {
-        resolvedGlobalLang = detected;
-      } else if ((SUPERTONIC3_AVAILABLE_LANGS as readonly string[]).includes(hintShort)) {
+    } else if (hasValidHint) {
+      // Trust explicit session langHint (e.g. "de") for Latin texts so short sentences never flip to en/nl,
+      // while allowing non-Latin scripts (e.g. Arabic) to be detected automatically if different from hint.
+      if (globalNonLatinScript && globalNonLatinScript !== hintShort) {
+        resolvedGlobalLang = globalNonLatinScript;
+      } else {
         resolvedGlobalLang = hintShort;
       }
+    } else {
+      resolvedGlobalLang = detectSupertonic3Language(inputForSynth);
     }
 
     const maxChunkLen =
-      resolvedGlobalLang === "ko" || resolvedGlobalLang === "ja" ? 120 : 300;
-    const chunks = chunkTextForSupertonic3(options.text, maxChunkLen);
+      resolvedGlobalLang === "ko" || resolvedGlobalLang === "ja" ? 140 : 420;
+    const chunks = chunkTextForSupertonic3(inputForSynth, maxChunkLen);
+    if (chunks.length === 0) {
+      throw new Error("لا يوجد نص صالح للنطق بعد تنظيف الرموز.");
+    }
     const pcmChunks: Float32Array[] = [];
     let totalAudioDurationSec = 0;
 
     for (let idx = 0; idx < chunks.length; idx++) {
       const chunkRaw = chunks[idx];
-      if (!chunkRaw.trim()) continue;
+      if (!chunkRaw.trim() || !/[\p{L}\p{N}]/u.test(chunkRaw)) continue;
 
       let chunkLang = resolvedGlobalLang;
       if (requestedLangMode === "auto") {
-        const chunkDetected = detectSupertonic3Language(chunkRaw);
-        if (chunkDetected) {
-          chunkLang = chunkDetected;
+        // Only switch language per-chunk if the chunk uses a completely different non-Latin script;
+        // never switch Latin languages mid-utterance (prevents jarring accent/prosody jumps).
+        const chunkScript = detectNonLatinScript(chunkRaw);
+        if (chunkScript && chunkScript !== chunkLang) {
+          chunkLang = chunkScript;
+        } else if (!chunkLang) {
+          chunkLang = detectSupertonic3Language(chunkRaw);
         }
       }
 
-      const processed = preprocessSupertonic3Text(chunkRaw, chunkLang, {
-        normalizeText,
-        enableExpressionTags
-      });
+      const processed = wrapSupertonic3Lang(chunkRaw, chunkLang, normalizeText);
 
       const { textIds, textMask } = this.unicodeProcessor!.encode([processed]);
       const seqLen = textIds[0].length;
@@ -1111,7 +1221,11 @@ class Supertonic3Manager {
       });
       const wavRaw = vocoderResult.wav_tts.data as Float32Array;
       const sliceLen = Math.min(wavRaw.length, wavLen);
-      pcmChunks.push(wavRaw.slice(0, sliceLen));
+      const chunkWav =
+        chunks.length > 1
+          ? applyChunkEdgeFade(wavRaw.slice(0, sliceLen), sampleRate, 8)
+          : wavRaw.slice(0, sliceLen);
+      pcmChunks.push(chunkWav);
 
       if (idx < chunks.length - 1 && silenceDuration > 0) {
         const silSamples = Math.floor(silenceDuration * sampleRate);
