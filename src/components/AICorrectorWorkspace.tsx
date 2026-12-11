@@ -6,7 +6,7 @@ import {
   RotateCcw, RotateCw, Award, Zap, HelpCircle, FileText, CheckCheck, Lightbulb, MessageSquare,
   Sliders, Settings, X, Bot, User, UserCheck, Users, ChevronLeft, ChevronRight, Languages,
   Edit3, Search, Image, Link2, Loader2, CheckSquare, Info, Layers,
-  MoreHorizontal, Sun, Moon, RefreshCw, Mic, Square
+  MoreHorizontal, Sun, Moon, RefreshCw, Mic, Square, ArrowUp
 } from "lucide-react";
 import {
   DEFAULT_TEMP_DARK_SELECTION,
@@ -641,7 +641,7 @@ const ResponseMediaPanel: React.FC<{
               onDoubleClick={() => setShowFullScreenImage(activeUrl)}
               title="انقر مرتين للتكبير"
             >
-              <AnimatePresence mode="popLayout" initial={false}>
+              <AnimatePresence initial={false}>
                 <motion.img
                   key={`${msg?.id}-${activeUrl}`}
                   src={activeUrl}
@@ -653,22 +653,22 @@ const ResponseMediaPanel: React.FC<{
                       reportBrokenUrl(activeUrl, activeEntry.origIdx);
                     }
                   }}
-                  initial={{ opacity: 0.25, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0.25, scale: 0.98 }}
-                  transition={{ duration: 0.22, ease: "easeOut" }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18, ease: "easeOut" }}
                   className="w-full h-full object-cover pointer-events-none absolute inset-0"
                 />
               </AnimatePresence>
 
               {/* Subtle Bottom Contrast Scrim */}
-              <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/55 via-black/15 to-transparent pointer-events-none" />
+              <div className="absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-black/25 to-transparent pointer-events-none" />
 
               {/* Centered Bottom Pagination Pill: < 1 / 3 > */}
               {imageUrls.length > 0 && (
                 <div
                   dir="ltr"
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium tabular-nums shadow-lg z-10"
+                  className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm border border-white/10 text-white text-xs font-medium tabular-nums shadow-md z-10"
                 >
                   <button
                     type="button"
@@ -2344,9 +2344,11 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const [isMediaPanelOpen, setIsMediaPanelOpen] = useState<boolean>(true);
   const [isMobileMediaSheetOpen, setIsMobileMediaSheetOpen] = useState<boolean>(false);
   const [activeMediaImageUrl, setActiveMediaImageUrl] = useState<string>("");
+  const MIC_WAVEFORM_BARS = 54;
   const [micState, setMicState] = useState<"idle" | "recording" | "transcribing">("idle");
   const [micElapsedSec, setMicElapsedSec] = useState<number>(0);
   const [micAudioLevel, setMicAudioLevel] = useState<number>(0);
+  const [micWaveform, setMicWaveform] = useState<number[]>(() => Array(54).fill(0));
   const [micError, setMicError] = useState<string | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -2360,8 +2362,14 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const analyserFramesCountRef = useRef<number>(0);
   const recordingRunIdRef = useRef<number>(0);
   const discardNextStopRef = useRef<boolean>(false);
+  const autoSendAfterMicRef = useRef<boolean>(false);
+  const lastWavePushRef = useRef<number>(0);
   const transcribeAbortRef = useRef<AbortController | null>(null);
   const pausedAudioByMicRef = useRef<HTMLAudioElement | null>(null);
+  const inputTextRef = useRef<string>(inputText);
+  useEffect(() => {
+    inputTextRef.current = inputText;
+  }, [inputText]);
   const [composerMode, setComposerMode] = useState<"persona" | "correct" | "chat">("persona");
   const [showSpecialChars, setShowSpecialChars] = useState<boolean>(() => {
     try {
@@ -2919,6 +2927,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const cancelMicAndTranscription = (resumeAudio = false) => {
     recordingRunIdRef.current += 1;
     discardNextStopRef.current = true;
+    autoSendAfterMicRef.current = false;
     if (transcribeAbortRef.current) {
       try {
         transcribeAbortRef.current.abort();
@@ -2937,6 +2946,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     setMicState("idle");
     setMicElapsedSec(0);
     setMicAudioLevel(0);
+    setMicWaveform(Array(MIC_WAVEFORM_BARS).fill(0));
     if (resumeAudio) {
       resumePausedTtsIfCancelled();
     } else {
@@ -3013,18 +3023,27 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
         return;
       }
 
-      // Preserve existing draft, never auto-send, keep model output verbatim
-      setInputText((prev) => mergeTranscriptIntoDraft(prev, recognizedText));
-      requestAnimationFrame(() => {
-        const el = textareaRef.current;
-        if (el) {
-          el.focus();
-          const len = el.value.length;
-          try {
-            el.setSelectionRange(len, len);
-          } catch {}
-        }
-      });
+      // Preserve existing draft, keep model output verbatim, auto-send if triggered via send arrow
+      const shouldAutoSend = autoSendAfterMicRef.current;
+      autoSendAfterMicRef.current = false;
+      const combinedText = mergeTranscriptIntoDraft(inputTextRef.current, recognizedText);
+
+      if (shouldAutoSend && !loading) {
+        setInputText("");
+        void handleSendMessage(composerMode, combinedText);
+      } else {
+        setInputText(combinedText);
+        requestAnimationFrame(() => {
+          const el = textareaRef.current;
+          if (el) {
+            el.focus();
+            const len = el.value.length;
+            try {
+              el.setSelectionRange(len, len);
+            } catch {}
+          }
+        });
+      }
     } catch (err: any) {
       if (runId !== recordingRunIdRef.current) return;
       if (err?.name === "AbortError") return;
@@ -3039,14 +3058,16 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
         setMicState("idle");
         transcribeAbortRef.current = null;
       }
+      autoSendAfterMicRef.current = false;
       pausedAudioByMicRef.current = null;
     }
   };
 
-  const stopMicAndTranscribe = () => {
+  const stopMicAndTranscribe = (autoSend = false) => {
     if (stopTailTimeoutRef.current !== null) return;
     const rec = mediaRecorderRef.current;
     discardNextStopRef.current = false;
+    autoSendAfterMicRef.current = autoSend;
 
     if (levelRafRef.current !== null) {
       cancelAnimationFrame(levelRafRef.current);
@@ -3060,12 +3081,12 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     setMicAudioLevel(0);
 
     if (!rec || rec.state === "inactive") {
-      cleanupMicHardware();
-      setMicState("idle");
+      // User clicked stop/send before hardware stream finished initializing -> cleanly cancel
+      cancelMicAndTranscription(true);
       return;
     }
 
-    // Lock UI immediately while keeping stream open ~260ms so the final spoken syllables finish flushing
+    // Lock UI immediately while flushing final ~120ms audio tail
     setMicState("transcribing");
     const targetRunId = recordingRunIdRef.current;
 
@@ -3091,7 +3112,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
         cleanupMicHardware();
         setMicState("idle");
       }
-    }, 260);
+    }, 120);
   };
 
   const startMicRecording = async () => {
@@ -3110,6 +3131,15 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     const myRunId = recordingRunIdRef.current + 1;
     recordingRunIdRef.current = myRunId;
     discardNextStopRef.current = false;
+    autoSendAfterMicRef.current = false;
+    lastWavePushRef.current = 0;
+
+    // Instant UI transition & pause any active TTS right away so tap feels instantaneous
+    pauseActiveTtsForMic();
+    setMicElapsedSec(0);
+    setMicAudioLevel(0);
+    setMicWaveform(Array(MIC_WAVEFORM_BARS).fill(0));
+    setMicState("recording");
 
     let stream: MediaStream;
     try {
@@ -3131,6 +3161,8 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       }
     } catch (err: any) {
       if (myRunId === recordingRunIdRef.current) {
+        setMicState("idle");
+        resumePausedTtsIfCancelled();
         setMicError(mapMicMediaErrorToArabic(err));
       }
       return;
@@ -3142,9 +3174,6 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       });
       return;
     }
-
-    // Pause Supertonic 3 / active TTS audio temporarily so mic doesn't capture playback
-    pauseActiveTtsForMic();
 
     mediaStreamRef.current = stream;
     audioChunksRef.current = [];
@@ -3174,6 +3203,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       setMicState("idle");
       setMicElapsedSec(0);
       setMicAudioLevel(0);
+      setMicWaveform(Array(MIC_WAVEFORM_BARS).fill(0));
       setMicError("حدث خطأ أثناء تسجيل الصوت. حاول مرة أخرى أو اكتب يدوياً.");
     };
 
@@ -3193,25 +3223,25 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       void submitRecordedAudioBlob(audioBlob, actualMime, myRunId);
     };
 
-    // Real-time Web Audio level meter
+    // Real-time Web Audio scrolling waveform & level meter
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (AudioCtx) {
-        const ctx = new AudioCtx();
+        const ctx = new AudioCtx({ latencyHint: "interactive" });
         if (ctx.state === "suspended") {
           void ctx.resume().catch(() => {});
         }
         const source = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.45;
+        analyser.smoothingTimeConstant = 0.42;
         source.connect(analyser);
 
         audioContextRef.current = ctx;
         analyserRef.current = analyser;
 
         const dataArray = new Uint8Array(analyser.fftSize);
-        const tickLevel = () => {
+        const tickLevel = (now: number) => {
           if (myRunId !== recordingRunIdRef.current || !analyserRef.current) return;
           analyserRef.current.getByteTimeDomainData(dataArray);
           let sumSq = 0;
@@ -3226,6 +3256,12 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
           }
           const visualLevel = Math.min(1, rms * 5.5);
           setMicAudioLevel(visualLevel);
+
+          if (now - lastWavePushRef.current >= 48) {
+            lastWavePushRef.current = now;
+            const sample = rms < 0.012 ? 0 : Math.min(1, (rms - 0.012) * 7.2);
+            setMicWaveform((prev) => [...prev.slice(1), sample]);
+          }
           levelRafRef.current = requestAnimationFrame(tickLevel);
         };
         levelRafRef.current = requestAnimationFrame(tickLevel);
@@ -3235,30 +3271,26 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }
 
     const startTime = Date.now();
-    setMicElapsedSec(0);
-    setMicAudioLevel(0);
-    setMicState("recording");
-
     micTimerIntervalRef.current = window.setInterval(() => {
       if (myRunId !== recordingRunIdRef.current) return;
       const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
       setMicElapsedSec(Math.min(MAX_MIC_DURATION_SEC, elapsedSec));
       if (Date.now() - startTime >= MAX_MIC_DURATION_SEC * 1000) {
-        stopMicAndTranscribe();
+        stopMicAndTranscribe(false);
       }
     }, 200);
 
     try {
-      recorder.start();
+      recorder.start(100);
     } catch {
-      recorder.start(1000);
+      recorder.start();
     }
   };
 
   const handleToggleMicRecording = () => {
     if (micState === "transcribing") return;
     if (micState === "recording") {
-      stopMicAndTranscribe();
+      stopMicAndTranscribe(false);
       return;
     }
     void startMicRecording();
@@ -4766,41 +4798,34 @@ ${personaInstruction}
         {/* 2. SPLIT WORKSPACE BODY: CHAT COLUMN (RIGHT IN RTL) + RESPONSE PHOTOS PANEL (LEFT IN RTL) */}
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden relative">
           {/* YOUTUBE-STYLE AMBIENT GLOW BACKDROP SPANNING BOTH CHAT & RESPONSE PHOTOS */}
-          <AnimatePresence>
-            {(() => {
-              if (!isMediaPanelOpen || !activeMediaMessage?.personaReply) return null;
-              const urls = (activeMediaMessage.personaReply.imageUrls || []).filter(
-                (u) => Boolean(u) && !isImageUrlBroken(u)
-              );
-              const ambientUrl =
-                activeMediaImageUrl && urls.includes(activeMediaImageUrl)
-                  ? activeMediaImageUrl
-                  : urls[0] || "";
-              if (!ambientUrl) return null;
-              return (
-                <motion.div
-                  key={ambientUrl}
-                  aria-hidden="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.7, ease: "easeOut" }}
-                  className="pointer-events-none absolute inset-0 overflow-hidden z-0"
-                >
-                  <img
-                    src={ambientUrl}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    className={`w-full h-full object-cover scale-150 select-none [mask-image:radial-gradient(ellipse_95%_85%_at_18%_48%,rgba(0,0,0,0.9)_0%,rgba(0,0,0,0.42)_48%,transparent_88%)] ${
-                      isDarkChat
-                        ? "blur-[96px] sm:blur-[120px] saturate-125 brightness-90 opacity-[0.16]"
-                        : "blur-[96px] sm:blur-[120px] saturate-125 brightness-105 opacity-[0.09]"
-                    }`}
-                  />
-                </motion.div>
-              );
-            })()}
-          </AnimatePresence>
+          {(() => {
+            if (!isMediaPanelOpen || !activeMediaMessage?.personaReply) return null;
+            const urls = (activeMediaMessage.personaReply.imageUrls || []).filter(
+              (u) => Boolean(u) && !isImageUrlBroken(u)
+            );
+            const ambientUrl =
+              activeMediaImageUrl && urls.includes(activeMediaImageUrl)
+                ? activeMediaImageUrl
+                : urls[0] || "";
+            if (!ambientUrl) return null;
+            return (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden z-0 transition-opacity duration-500"
+              >
+                <img
+                  src={ambientUrl}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className={`w-full h-full object-cover scale-150 select-none transition-opacity duration-500 [mask-image:radial-gradient(ellipse_95%_85%_at_18%_48%,rgba(0,0,0,0.9)_0%,rgba(0,0,0,0.42)_48%,transparent_88%)] ${
+                    isDarkChat
+                      ? "blur-[96px] sm:blur-[120px] saturate-125 brightness-90 opacity-[0.16]"
+                      : "blur-[96px] sm:blur-[120px] saturate-125 brightness-105 opacity-[0.09]"
+                  }`}
+                />
+              </div>
+            );
+          })()}
 
           {/* MAIN CHAT COLUMN */}
           <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden relative z-10">
@@ -5635,89 +5660,6 @@ ${personaInstruction}
                 )}
               </AnimatePresence>
 
-              {/* Voice Recording / Transcribing / Error Status Strip */}
-              {micState === "recording" && (
-                <div
-                  className={`mb-2 px-3 py-2 rounded-2xl border flex items-center justify-between gap-3 ${
-                    isDarkChat
-                      ? `${activeDarkTheme.surface.cardBg} border-rose-500/35 text-slate-100`
-                      : "bg-rose-50/90 border-rose-200 text-slate-900"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
-                    <span className="text-xs font-semibold shrink-0">جاري التسجيل...</span>
-
-                    {/* Live Audio Level Bars */}
-                    <div className="flex items-center gap-0.5 h-4 px-1" aria-label="مستوى الصوت">
-                      {[0.25, 0.5, 0.75, 1, 0.85, 0.6, 0.35].map((weight, idx) => {
-                        const heightPct = Math.max(20, Math.min(100, Math.round((0.18 + micAudioLevel * weight) * 100)));
-                        return (
-                          <span
-                            key={idx}
-                            className={`w-1 rounded-full transition-all duration-75 ${
-                              isDarkChat ? "bg-amber-300" : "bg-[#004ac6]"
-                            }`}
-                            style={{ height: `${heightPct}%` }}
-                          />
-                        );
-                      })}
-                    </div>
-
-                    <span
-                      dir="ltr"
-                      className={`text-xs font-mono font-semibold tabular-nums shrink-0 ${
-                        micElapsedSec >= MAX_MIC_DURATION_SEC - 5
-                          ? "text-rose-400"
-                          : isDarkChat
-                            ? "text-slate-300"
-                            : "text-slate-600"
-                      }`}
-                    >
-                      {formatMicTimer(micElapsedSec)} / {formatMicTimer(MAX_MIC_DURATION_SEC)}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => cancelMicAndTranscription(true)}
-                    className={`px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors shrink-0 ${
-                      isDarkChat
-                        ? "bg-white/[0.08] hover:bg-white/[0.14] text-slate-200"
-                        : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200"
-                    }`}
-                    title="إلغاء التسجيل"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>إلغاء</span>
-                  </button>
-                </div>
-              )}
-
-              {micState === "transcribing" && (
-                <div
-                  className={`mb-2 px-3 py-2 rounded-2xl border flex items-center justify-between gap-2 text-xs font-medium ${
-                    isDarkChat
-                      ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} text-slate-100`
-                      : "bg-[#eef4ff] border-[#c7dbfe] text-[#004ac6]"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>جارٍ تحويل الصوت إلى نص…</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => cancelMicAndTranscription(false)}
-                    className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
-                      isDarkChat ? "hover:bg-white/[0.1] text-slate-300" : "hover:bg-white/70 text-[#004ac6]"
-                    }`}
-                  >
-                    إلغاء
-                  </button>
-                </div>
-              )}
-
               {micError && (
                 <div
                   role="alert"
@@ -5742,146 +5684,230 @@ ${personaInstruction}
                 </div>
               )}
 
-              {/* Single-Row Pill Form: [Send + Small Mic] [Input Textarea] [+ Tools] */}
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (inputText.trim() && !loading) {
-                    handleSendMessage(composerMode);
-                  }
-                }}
-                className={`rounded-full border backdrop-blur-md transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
-                  isDarkChat
-                    ? `${activeDarkTheme.surface.cardBg} border-white/[0.14] ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
-                    : "bg-white/90 border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
-                }`}
-              >
-                {/* Primary Send Button */}
-                <button
-                  type="submit"
-                  disabled={!inputText.trim() || loading}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                    inputText.trim() && !loading
-                      ? isDarkChat
-                        ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
-                        : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
-                      : isDarkChat
-                        ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
-                        : "bg-slate-100 text-slate-400 cursor-not-allowed"
+              {micState === "recording" || micState === "transcribing" ? (
+                <div
+                  dir="ltr"
+                  className={`rounded-full border backdrop-blur-md transition-colors px-2 py-1.5 flex items-center justify-between gap-2 min-h-[50px] ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.cardBg} border-white/[0.12]`
+                      : "bg-white/90 border-[#dbe7fb] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
                   }`}
-                  title={
-                    composerMode === "correct"
-                      ? "فحص وتصحيح"
-                      : composerMode === "chat"
-                      ? "إرسال السؤال"
-                      : `إرسال إلى ${activePersona.name}`
-                  }
                 >
-                  {loading ? (
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4 rtl:-scale-x-100" />
-                  )}
-                </button>
+                  {/* Left: Cancel Circle Button (X) */}
+                  <button
+                    type="button"
+                    onClick={() => cancelMicAndTranscription(micState === "recording")}
+                    aria-label="إلغاء التسجيل"
+                    title="إلغاء التسجيل"
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border transition-colors cursor-pointer active:scale-95 ${
+                      isDarkChat
+                        ? "border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.1] text-slate-200"
+                        : "border-slate-200 bg-slate-100/80 hover:bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
 
-                {/* Small Mic Button Next to Send */}
-                <button
-                  type="button"
-                  onClick={handleToggleMicRecording}
-                  disabled={micState === "transcribing" || loading}
-                  aria-label={micState === "recording" ? "إيقاف التسجيل وإرساله" : "تسجيل صوتي بالألمانية"}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 self-center transition-all ${
-                    micState === "recording"
-                      ? "bg-rose-500 hover:bg-rose-600 text-white ring-4 ring-rose-500/25 cursor-pointer active:scale-95"
-                      : micState === "transcribing" || loading
+                  {/* Center: Scrolling Dot-to-Bar Waveform (or Subtle Transcribing Status) */}
+                  {micState === "recording" ? (
+                    <div
+                      aria-label="مؤشر الصوت المباشر"
+                      className="flex-1 min-w-0 flex items-center justify-between gap-[2.5px] h-8 px-1.5 overflow-hidden [mask-image:linear-gradient(to_right,transparent_0%,black_6%,black_94%,transparent_100%)]"
+                    >
+                      {micWaveform.map((sample, idx) => {
+                        const heightClass =
+                          sample <= 0.04
+                            ? "h-[2px] opacity-35"
+                            : sample < 0.14
+                              ? "h-1 opacity-65"
+                              : sample < 0.24
+                                ? "h-1.5 opacity-75"
+                                : sample < 0.34
+                                  ? "h-2 opacity-80"
+                                  : sample < 0.45
+                                    ? "h-2.5 opacity-85"
+                                    : sample < 0.56
+                                      ? "h-3 opacity-90"
+                                      : sample < 0.68
+                                        ? "h-4 opacity-95"
+                                        : sample < 0.8
+                                          ? "h-5 opacity-95"
+                                          : sample < 0.9
+                                            ? "h-6 opacity-100"
+                                            : "h-7 opacity-100";
+                        return (
+                          <span
+                            key={idx}
+                            className={`w-[2px] rounded-full shrink-0 transition-[height,opacity] duration-75 ${heightClass} ${
+                              isDarkChat ? "bg-slate-200" : "bg-[#004ac6]"
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div dir="rtl" className="flex-1 min-w-0 flex items-center justify-center gap-2 px-2">
+                      <span className={`text-xs font-medium truncate ${isDarkChat ? "text-slate-300" : "text-slate-600"}`}>
+                        جارٍ تحويل الصوت إلى نص…
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Right: Stop (■) + Blue Send (↑) */}
+                  {micState === "recording" ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => stopMicAndTranscribe(false)}
+                        aria-label="إيقاف وتحويل إلى نص"
+                        title="إيقاف وتحويل إلى نص"
+                        className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors cursor-pointer active:scale-95 ${
+                          isDarkChat
+                            ? "border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.12] text-white"
+                            : "border-slate-200 bg-slate-100/80 hover:bg-slate-200 text-slate-800"
+                        }`}
+                      >
+                        <Square className="w-3 h-3 fill-current" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => stopMicAndTranscribe(true)}
+                        aria-label="تحويل وإرسال فوري"
+                        title="تحويل وإرسال فوري"
+                        className="w-9 h-9 rounded-full flex items-center justify-center bg-[#1a73e8] hover:bg-[#1557b0] text-white shadow-sm transition-all cursor-pointer active:scale-95"
+                      >
+                        <ArrowUp className="w-4 h-4 stroke-[2.25]" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center shrink-0">
+                      <div className="w-9 h-9 rounded-full flex items-center justify-center bg-[#1a73e8]/85 text-white">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* Single-Row Pill Form: [Send + Small Mic] [Input Textarea] [+ Tools] */
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (inputText.trim() && !loading) {
+                      handleSendMessage(composerMode);
+                    }
+                  }}
+                  className={`rounded-full border backdrop-blur-md transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.cardBg} border-white/[0.14] ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                      : "bg-white/90 border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
+                  }`}
+                >
+                  {/* Primary Send Button */}
+                  <button
+                    type="submit"
+                    disabled={!inputText.trim() || loading}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                      inputText.trim() && !loading
+                        ? isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
+                          : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
+                        : isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
+                          : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                    }`}
+                    title={
+                      composerMode === "correct"
+                        ? "فحص وتصحيح"
+                        : composerMode === "chat"
+                        ? "إرسال السؤال"
+                        : `إرسال إلى ${activePersona.name}`
+                    }
+                  >
+                    {loading ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4 rtl:-scale-x-100" />
+                    )}
+                  </button>
+
+                  {/* Small Mic Button Next to Send */}
+                  <button
+                    type="button"
+                    onClick={handleToggleMicRecording}
+                    disabled={loading}
+                    aria-label="تسجيل صوتي"
+                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 self-center transition-all ${
+                      loading
                         ? isDarkChat
                           ? "bg-white/[0.06] text-slate-500 cursor-not-allowed"
                           : "bg-slate-100 text-slate-400 cursor-not-allowed"
                         : isDarkChat
                           ? "bg-white/[0.07] hover:bg-white/[0.14] text-indigo-300 hover:text-white cursor-pointer active:scale-95"
                           : "bg-[#eef4ff] hover:bg-[#dbe7fb] text-[#004ac6] cursor-pointer active:scale-95"
-                  }`}
-                  title={
-                    micState === "recording"
-                      ? "إيقاف التسجيل وتحويل الصوت إلى نص"
-                      : micState === "transcribing"
-                        ? "جارٍ تحويل الصوت إلى نص…"
-                        : "تحدث بالألمانية (يُرسل الصوت لخادم الموقع للتحويل فقط ولا يُحفظ)"
-                  }
-                >
-                  {micState === "transcribing" ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : micState === "recording" ? (
-                    <Square className="w-3.5 h-3.5 fill-current" />
-                  ) : (
+                    }`}
+                    title="تحدث بالألمانية (يُرسل الصوت لخادم الموقع للتحويل فقط ولا يُحفظ)"
+                  >
                     <Mic className="w-4 h-4" />
-                  )}
-                </button>
+                  </button>
 
-                <textarea
-                  ref={textareaRef}
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  spellCheck={false}
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      if (inputText.trim() && !loading) {
-                        handleSendMessage(composerMode);
+                  <textarea
+                    ref={textareaRef}
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        if (inputText.trim() && !loading) {
+                          handleSendMessage(composerMode);
+                        }
                       }
+                    }}
+                    placeholder={
+                      composerMode === "correct"
+                        ? `اكتب نصاً بـ${currentLangObj.label} لتصحيحه...`
+                        : composerMode === "chat"
+                        ? "اكتب سؤالك اللغوي..."
+                        : `اكتب بـ${currentLangObj.label}...`
                     }
-                  }}
-                  placeholder={
-                    composerMode === "correct"
-                      ? `اكتب نصاً بـ${currentLangObj.label} لتصحيحه...`
-                      : composerMode === "chat"
-                      ? "اكتب سؤالك اللغوي..."
-                      : `اكتب بـ${currentLangObj.label}...`
-                  }
-                  rows={1}
-                  disabled={loading}
-                  dir={shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "ltr" : "rtl"}
-                  className={`flex-1 min-h-[36px] max-h-28 bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
-                    shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "text-left" : "text-right"
-                  } ${
-                    isDarkChat
-                      ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
-                      : "text-slate-900 placeholder:text-slate-400"
-                  }`}
-                />
+                    rows={1}
+                    disabled={loading}
+                    dir={shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "ltr" : "rtl"}
+                    className={`flex-1 min-h-[36px] max-h-28 bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
+                      shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "text-left" : "text-right"
+                    } ${
+                      isDarkChat
+                        ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
+                        : "text-slate-900 placeholder:text-slate-400"
+                    }`}
+                  />
 
-                {/* "+" Tools Menu Button inside Pill */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsComposerMenuOpen((prev) => !prev);
-                    if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
-                  }}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                    isComposerMenuOpen
-                      ? isDarkChat
-                        ? "bg-white/[0.12] text-white"
-                        : "bg-[#eef4ff] text-[#004ac6]"
-                      : isDarkChat
-                        ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
-                        : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                  }`}
-                  title="تغيير الوضع، الأحرف الخاصة، والنماذج"
-                >
-                  <Plus className="w-4.5 h-4.5" />
-                </button>
-              </form>
-
-              <p
-                className={`mt-1.5 px-3 text-[10.5px] leading-tight ${
-                  isDarkChat ? "text-slate-400/70" : "text-slate-400"
-                }`}
-              >
-                يُرسل التسجيل الصوتي إلى خادم الموقع للتحويل الفوري إلى نص دون حفظ الصوت أو تسجيله.
-              </p>
+                  {/* "+" Tools Menu Button inside Pill */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsComposerMenuOpen((prev) => !prev);
+                      if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
+                    }}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                      isComposerMenuOpen
+                        ? isDarkChat
+                          ? "bg-white/[0.12] text-white"
+                          : "bg-[#eef4ff] text-[#004ac6]"
+                        : isDarkChat
+                          ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                          : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                    }`}
+                    title="تغيير الوضع، الأحرف الخاصة، والنماذج"
+                  >
+                    <Plus className="w-4.5 h-4.5" />
+                  </button>
+                </form>
+              )}
             </div>
           </div>
 
