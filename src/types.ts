@@ -579,6 +579,8 @@ export interface Persona {
   relationship?: string; // صلة القرابة / العلاقة بالمستخدم (اختياري)
   toneStyle: string; // أسلوبه في الكلام
   backgroundTopics: string; // مواضيع أخرى مهمة عن الشخصية
+  voiceURI?: string; // الصوت المخصص للشخصية
+  gender?: "male" | "female";
   isDefault?: boolean;
 }
 
@@ -625,6 +627,8 @@ export interface ExercisePersona {
   roleDescriptionAr?: string;
   imageSearchQuery?: string;
   promptInstructions?: string;
+  voiceURI?: string; // الصوت المخصص للشخصية في التمرين
+  gender?: "male" | "female";
 }
 
 export interface ExerciseChecklistItem {
@@ -641,6 +645,8 @@ export interface CorrectorSession {
   createdAt: string;
   messages: CorrectorMessage[];
   personaId?: string;
+  participantPersonaIds?: string[]; // شخصيات المحادثة الجماعية الحرة
+  pinnedSpeakerId?: string | null; // null/undefined = تلقائي يختاره الذكاء، أو معرف شخصية محددة
   chatType?: "free" | "exercise";
   exerciseContext?: string;
   exerciseVariables?: string;

@@ -209,6 +209,8 @@ const DEFAULT_PERSONAS: Persona[] = [
     relationship: "",
     toneStyle: "عفوية، ودودة، سريعة في الكلام، أسلوب تعامل زبائن عملي ويومي",
     backgroundTopics: "تعرف كل ركن في السوبرماركت، تساعد المشترين، تحب المنتجات والمخبوزات الطازجة",
+    gender: "female",
+    voiceURI: "supertonic3:F2",
     isDefault: true
   },
   {
@@ -221,6 +223,8 @@ const DEFAULT_PERSONAS: Persona[] = [
     relationship: "صديق وزميل دراسة",
     toneStyle: "مرح، شاب، يتحدث بعامية راقية وسريعة، يحب المزاح والمحادثات اليومية",
     backgroundTopics: "يستيقظ مبكراً للجامعة، يحب الرياضة وطهي البيتزا، دائم التخطيط لعطلة نهاية الأسبوع",
+    gender: "male",
+    voiceURI: "supertonic3:M4",
     isDefault: true
   },
   {
@@ -233,6 +237,8 @@ const DEFAULT_PERSONAS: Persona[] = [
     relationship: "طبيبك الخاص ومستشارك",
     toneStyle: "مؤدب، مهني، دقيق جداً في مفرداته، يشرح الأمور بحكمة واهتمام",
     backgroundTopics: "مهتم بالصحة والأبحاث العلمية، القراءة، القهوة المختصة، والتنس",
+    gender: "male",
+    voiceURI: "supertonic3:M2",
     isDefault: true
   },
   {
@@ -245,15 +251,55 @@ const DEFAULT_PERSONAS: Persona[] = [
     relationship: "صديقة مقربة ألمانية",
     toneStyle: "مبدعة، متفائلة، تعبر بمشاعر وتشبيهات بصرية ممتازة",
     backgroundTopics: "الفنون الحديثة، المعارض، التصوير، السفر واستكشاف الكافيهات",
+    gender: "female",
+    voiceURI: "supertonic3:F5",
     isDefault: true
   }
 ];
+
+interface SpeakingMeta {
+  msgId?: string;
+  personaId?: string;
+  personaName?: string;
+}
+
+const resolvePersonaVoice = (persona?: Partial<Persona | ExercisePersona> | null): string | undefined => {
+  if (!persona) return undefined;
+  if (persona.voiceURI && persona.voiceURI.trim()) return persona.voiceURI.trim();
+  const defMatch = DEFAULT_PERSONAS.find(
+    (dp) =>
+      (persona.id && dp.id === persona.id) ||
+      (persona.name && dp.name.trim().toLowerCase() === persona.name.trim().toLowerCase())
+  );
+  if (defMatch?.voiceURI) return defMatch.voiceURI;
+  if (persona.gender === "female") return "supertonic3:F2";
+  if (persona.gender === "male") return "supertonic3:M4";
+  const hint = `${persona.name || ""} ${persona.job || ""} ${persona.toneStyle || ""}`;
+  if (/(ة\b|أنثى|سيدة|فتاة|بائعة|طبيبة|مصممة|طالبة|أخت|صديقة|frau|ellie|sarah|elena|clara|anna|sofia|emma|lily|jessica|olivia|emily)/i.test(hint)) {
+    return "supertonic3:F1";
+  }
+  if (/(طبيب|بائع|طالب|طاه|رجل|أستاذ|مهندس|مدير|سائق|موظف|peter|hans|alex|james|robert|sam|daniel|pierre|marco|david|thomas|herr)/i.test(hint)) {
+    return "supertonic3:M1";
+  }
+  return undefined;
+};
+
+const getVoiceShortLabel = (voiceURI?: string): string => {
+  if (!voiceURI) return "تلقائي";
+  if (isSupertonic3Voice(voiceURI)) {
+    const found = SUPERTONIC3_VOICES.find((v) => v.voiceKey === voiceURI);
+    if (found) return found.name;
+  }
+  if (voiceURI === "google") return "Google TTS";
+  if (voiceURI === "webspeech") return "صوت المتصفح";
+  return voiceURI.split("-").slice(0, 2).join(" ") || voiceURI;
+};
 
 // Persona Reply Message (Clean Unboxed Canvas Layout with Inline Controls & Photo Panel Trigger)
 const PersonaMessageCard: React.FC<{
   msg: CorrectorMessage;
   personas: any[];
-  onSpeak: (text: string, lang?: string) => void;
+  onSpeak: (text: string, lang?: string, customVoice?: string, speakingMeta?: SpeakingMeta) => void;
   onCopy: (text: string, id: string) => void;
   isCopied: boolean;
   onSaveFlashcards?: (msgId: string, analysis: CorrectorAnalysis) => void;
@@ -267,6 +313,7 @@ const PersonaMessageCard: React.FC<{
   isMediaOpen?: boolean;
   onSelectMedia?: (msgId: string) => void;
   isLatestPersonaMsg?: boolean;
+  isSpeakingThisMsg?: boolean;
 }> = ({
   msg,
   personas,
@@ -282,6 +329,7 @@ const PersonaMessageCard: React.FC<{
   isMediaOpen = false,
   onSelectMedia,
   isLatestPersonaMsg = false,
+  isSpeakingThisMsg = false,
 }) => {
   const [showArabicTranslation, setShowArabicTranslation] = useState(false);
 
@@ -296,6 +344,18 @@ const PersonaMessageCard: React.FC<{
 
   const displayAvatar = matchedPersona?.avatar || reply.personaAvatar || "🎭";
   const displayName = matchedPersona?.name || reply.personaName || "الشخصية";
+  const personaVoice = resolvePersonaVoice(
+    matchedPersona || {
+      id: reply.personaId,
+      name: reply.personaName,
+      job: reply.personaJob,
+    }
+  );
+  const speakingMeta: SpeakingMeta = {
+    msgId: msg.id,
+    personaId: matchedPersona?.id || reply.personaId,
+    personaName: displayName,
+  };
 
   const rawImageUrls = reply.imageUrls || [];
   const imageUrls = rawImageUrls.filter((u) => Boolean(u) && !isImageUrlBroken(u));
@@ -305,7 +365,7 @@ const PersonaMessageCard: React.FC<{
 
   return (
     <div className="space-y-2 group/persona">
-      {/* Optional Speaker Kicker (Shown in Multi-Character Exercises) */}
+      {/* Optional Speaker Kicker (Shown in Multi-Character Chats & Exercises) */}
       {showSpeakerLabel && (
         <div className="flex items-center gap-2 pb-0.5" dir="auto">
           <PersonaAvatarDisplay avatar={displayAvatar} name={displayName} sizeClass="w-6 h-6 text-xs" />
@@ -326,7 +386,7 @@ const PersonaMessageCard: React.FC<{
           text={showArabicTranslation && reply.replyTextArabic ? reply.replyTextArabic : reply.replyText}
           isDark={isDark}
           darkTheme={darkTheme}
-          onSpeak={(t) => onSpeak(t, msg.targetLanguage)}
+          onSpeak={(t) => onSpeak(t, msg.targetLanguage, personaVoice, speakingMeta)}
           onCopy={(t) => onCopy(t, msg.id)}
           onCreateCard={onCreateCard}
           onOpenChat={onOpenChat}
@@ -337,7 +397,7 @@ const PersonaMessageCard: React.FC<{
       <div
         dir="ltr"
         className={`flex items-center gap-3 pt-0.5 transition-opacity duration-150 ${
-          isLatestPersonaMsg || (isMediaSelected && isMediaOpen) || showArabicTranslation
+          isLatestPersonaMsg || (isMediaSelected && isMediaOpen) || showArabicTranslation || isSpeakingThisMsg
             ? "opacity-100"
             : "opacity-35 group-hover/persona:opacity-100"
         }`}
@@ -347,15 +407,23 @@ const PersonaMessageCard: React.FC<{
           onClick={() =>
             onSpeak(
               showArabicTranslation && reply.replyTextArabic ? reply.replyTextArabic : reply.replyText,
-              msg.targetLanguage
+              msg.targetLanguage,
+              personaVoice,
+              speakingMeta
             )
           }
           className={`p-1 rounded-lg transition-colors cursor-pointer ${
-            isDark ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-[#004ac6]"
+            isSpeakingThisMsg
+              ? isDark
+                ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]")
+                : "text-[#004ac6]"
+              : isDark
+                ? "text-slate-400 hover:text-white"
+                : "text-slate-500 hover:text-[#004ac6]"
           }`}
-          title="استماع للرد"
+          title={`استماع بصوت ${displayName.split(" (")[0]}`}
         >
-          <Volume2 className="w-4 h-4" />
+          <Volume2 className={`w-4 h-4 ${isSpeakingThisMsg ? "animate-pulse" : ""}`} />
         </button>
 
         {reply.replyTextArabic && (
@@ -420,13 +488,32 @@ const PersonaMessageCard: React.FC<{
 const ResponseMediaPanel: React.FC<{
   msg: CorrectorMessage | null;
   onClose: () => void;
-  onSpeak: (text: string, lang?: string) => void;
+  onSpeak: (text: string, lang?: string, customVoice?: string, speakingMeta?: SpeakingMeta) => void;
   onBrokenImage?: (msgId: string, failedUrl: string, failedIndex: number) => void;
   onActiveImageChange?: (url: string) => void;
   isDark: boolean;
   darkTheme?: DarkThemePalette;
   autoSlideInterval?: number;
-}> = ({ msg, onClose, onSpeak, onBrokenImage, onActiveImageChange, isDark, darkTheme, autoSlideInterval = 0 }) => {
+  participants?: Array<Partial<Persona & ExercisePersona>>;
+  activeSpeakerId?: string | null;
+  liveSpeakingPersonaId?: string | null;
+  pinnedSpeakerId?: string | null;
+  onSelectSpeaker?: (personaId: string | null) => void;
+}> = ({
+  msg,
+  onClose,
+  onSpeak,
+  onBrokenImage,
+  onActiveImageChange,
+  isDark,
+  darkTheme,
+  autoSlideInterval = 0,
+  participants = [],
+  activeSpeakerId = null,
+  liveSpeakingPersonaId = null,
+  pinnedSpeakerId = null,
+  onSelectSpeaker,
+}) => {
   const [currentImgIndex, setCurrentImgIndex] = useState(0);
   const [showFullScreenImage, setShowFullScreenImage] = useState<string | null>(null);
   const [localBrokenUrls, setLocalBrokenUrls] = useState<Record<string, boolean>>({});
@@ -435,6 +522,55 @@ const ResponseMediaPanel: React.FC<{
   const reply = msg?.personaReply;
   const rawImageUrls = reply?.imageUrls || [];
   const rawImageQueries = reply?.imageQueries || [];
+
+  const participantsList: Array<Partial<Persona & ExercisePersona>> =
+    participants && participants.length > 0
+      ? participants
+      : reply
+      ? [
+          {
+            id: reply.personaId || "speaker",
+            name: reply.personaName || "الشخصية",
+            avatar: reply.personaAvatar || "🎭",
+            job: reply.personaJob,
+          },
+        ]
+      : [];
+
+  const matchesPersonaRef = (
+    p: Partial<Persona & ExercisePersona>,
+    refId?: string | null,
+    refName?: string | null
+  ) => {
+    if (refId && p.id && p.id === refId) return true;
+    if (refName && p.name) {
+      const pn = p.name.trim().toLowerCase();
+      const rn = refName.trim().toLowerCase();
+      if (pn === rn || pn.includes(rn) || rn.includes(pn)) return true;
+      const base = pn.split("(")[0].trim();
+      if (base && (base.includes(rn) || rn.includes(base))) return true;
+    }
+    return false;
+  };
+
+  const currentSpeakerPersona =
+    participantsList.find((p) =>
+      liveSpeakingPersonaId
+        ? matchesPersonaRef(p, liveSpeakingPersonaId, liveSpeakingPersonaId)
+        : matchesPersonaRef(p, reply?.personaId || activeSpeakerId, reply?.personaName)
+    ) || participantsList[0];
+
+  const isAnyParticipantSpeakingLive = Boolean(
+    liveSpeakingPersonaId &&
+      participantsList.some((p) => matchesPersonaRef(p, liveSpeakingPersonaId, liveSpeakingPersonaId))
+  );
+  const activeSpeakerDisplayName = (
+    (pinnedSpeakerId
+      ? participantsList.find((p) => p.id === pinnedSpeakerId)?.name
+      : currentSpeakerPersona?.name) ||
+    reply?.personaName ||
+    "الشخصية"
+  ).split(" (")[0];
   const validEntries = rawImageUrls
     .map((url, origIdx) => ({ url, query: rawImageQueries[origIdx] || "", origIdx }))
     .filter((entry) => Boolean(entry.url) && !isImageUrlBroken(entry.url) && !localBrokenUrls[entry.url]);
@@ -661,6 +797,128 @@ const ResponseMediaPanel: React.FC<{
                 />
               </AnimatePresence>
 
+              {/* Floating Participant Avatars & Live Speaker Overlay at Top Edge */}
+              {participantsList.length > 0 && (
+                <>
+                  <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/70 via-black/30 to-transparent pointer-events-none z-10" />
+                  <div className="absolute top-2.5 inset-x-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap pointer-events-auto">
+                        {participantsList.map((p, idx) => {
+                          const pKey = p.id || p.name || `p-${idx}`;
+                          const isLastSpeaker = matchesPersonaRef(p, reply?.personaId, reply?.personaName);
+                          const isLiveSpeaking = Boolean(
+                            liveSpeakingPersonaId &&
+                              matchesPersonaRef(p, liveSpeakingPersonaId, liveSpeakingPersonaId)
+                          );
+                          const isPinned = Boolean(pinnedSpeakerId && p.id && pinnedSpeakerId === p.id);
+                          const isHighlighted =
+                            isLiveSpeaking ||
+                            isPinned ||
+                            (!pinnedSpeakerId && !isAnyParticipantSpeakingLive && isLastSpeaker);
+                          const canSelect = participantsList.length > 1 && Boolean(onSelectSpeaker) && Boolean(p.id);
+
+                          return (
+                            <button
+                              key={pKey}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (canSelect && p.id) {
+                                  onSelectSpeaker?.(isPinned ? null : p.id);
+                                }
+                              }}
+                              title={
+                                canSelect
+                                  ? isPinned
+                                    ? `${p.name || ""} (مثبت — اضغط لإلغاء التثبيت)`
+                                    : `تثبيت ${p.name || "الشخصية"} كمتحدث تالٍ`
+                                  : p.name || ""
+                              }
+                              className={`relative rounded-full transition-all duration-300 ${
+                                canSelect ? "cursor-pointer" : "cursor-default"
+                              } ${
+                                isHighlighted
+                                  ? "scale-110 opacity-100 z-10"
+                                  : "scale-95 opacity-70 hover:opacity-100 hover:scale-100"
+                              }`}
+                            >
+                              {isLiveSpeaking && (
+                                <span
+                                  aria-hidden="true"
+                                  className={`absolute -inset-1 rounded-full animate-ping opacity-60 ${
+                                    isDark
+                                      ? (darkTheme?.buttonAccent.primaryBtnClass.split(" ")[0] || "bg-[#67C6EE]")
+                                      : "bg-sky-400"
+                                  }`}
+                                />
+                              )}
+                              <div
+                                className={`relative rounded-full transition-all duration-300 ${
+                                  isLiveSpeaking
+                                    ? "ring-2 ring-sky-400 shadow-[0_0_16px_rgba(56,189,248,0.65)]"
+                                    : isPinned
+                                    ? "ring-2 ring-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.5)]"
+                                    : isHighlighted
+                                    ? "ring-2 ring-white/95 shadow-[0_0_12px_rgba(255,255,255,0.4)]"
+                                    : "ring-1 ring-white/40"
+                                }`}
+                              >
+                                <PersonaAvatarDisplay
+                                  avatar={p.avatar || "🎭"}
+                                  name={p.name || "شخصية"}
+                                  sizeClass={participantsList.length > 3 ? "w-8 h-8 text-xs" : "w-9 h-9 text-sm"}
+                                />
+                              </div>
+                              {isLiveSpeaking && (
+                                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-sky-500 text-white flex items-center justify-center ring-2 ring-black/70">
+                                  <Volume2 className="w-2 h-2 animate-pulse" />
+                                </span>
+                              )}
+                              {!isLiveSpeaking && isPinned && (
+                                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center ring-2 ring-black/70">
+                                  <UserCheck className="w-2 h-2 stroke-[2.5]" />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {participantsList.length > 1 && onSelectSpeaker && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectSpeaker(null);
+                          }}
+                          title="ترك الذكاء يختار المتحدث تلقائياً حسب السياق"
+                          className={`pointer-events-auto shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-md transition-all cursor-pointer flex items-center gap-1 ${
+                            !pinnedSpeakerId
+                              ? "bg-white/90 text-slate-900 shadow-sm"
+                              : "bg-black/45 text-white/85 hover:bg-black/65 hover:text-white border border-white/15"
+                          }`}
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>تلقائي</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-[11px] text-white/90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+                      <span className="font-semibold truncate">{activeSpeakerDisplayName}</span>
+                      {isAnyParticipantSpeakingLive ? (
+                        <span className="text-sky-300 font-medium">• يتحدث الآن</span>
+                      ) : pinnedSpeakerId ? (
+                        <span className="text-amber-300 font-medium">• المتحدث التالي</span>
+                      ) : participantsList.length > 1 ? (
+                        <span className="text-white/70 font-normal">• اختيار تلقائي</span>
+                      ) : null}
+                    </div>
+                  </div>
+                </>
+              )}
+
               {/* Subtle Bottom Contrast Scrim */}
               {imageUrls.length > 1 && (
                 <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/25 to-transparent pointer-events-none" />
@@ -795,7 +1053,18 @@ const ResponseMediaPanel: React.FC<{
             <div className="absolute top-3 left-3 flex items-center gap-2 z-20">
               <button
                 type="button"
-                onClick={() => onSpeak(reply.replyText, msg?.targetLanguage)}
+                onClick={() =>
+                  onSpeak(
+                    reply.replyText,
+                    msg?.targetLanguage,
+                    resolvePersonaVoice(currentSpeakerPersona),
+                    {
+                      msgId: msg?.id,
+                      personaId: reply.personaId || currentSpeakerPersona?.id,
+                      personaName: reply.personaName || currentSpeakerPersona?.name,
+                    }
+                  )
+                }
                 className="h-9 px-3 rounded-full bg-black/75 hover:bg-black text-white flex items-center gap-1.5 cursor-pointer border border-white/15 text-xs font-medium"
               >
                 <Volume2 className="w-4 h-4 text-[#67C6EE]" />
@@ -2151,6 +2420,8 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
         relationship: safeStr(p.relationship) || safeStr(prev?.relationship) || "",
         toneStyle: safeStr(p.toneStyle) || safeStr(prev?.toneStyle) || "ودود وعفوي",
         backgroundTopics: safeStr(p.backgroundTopics) || safeStr(prev?.backgroundTopics) || "محادثات يومية عامة",
+        gender: p.gender === "male" || p.gender === "female" ? p.gender : prev?.gender,
+        voiceURI: safeStr(p.voiceURI) || prev?.voiceURI || "",
         avatar: generatedAvatar
       }));
 
@@ -2263,6 +2534,8 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     const pRel = safeStr(personaData.relationship);
     const pTone = safeStr(personaData.toneStyle) || "ودود وعفوي";
     const pBg = safeStr(personaData.backgroundTopics) || "محادثات يومية عامة";
+    const pVoice = safeStr(personaData.voiceURI) || undefined;
+    const pGender = personaData.gender;
 
     if (isNewPersona || !personaData.id) {
       const newP: Persona = {
@@ -2275,6 +2548,8 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
         relationship: pRel,
         toneStyle: pTone,
         backgroundTopics: pBg,
+        voiceURI: pVoice,
+        gender: pGender,
         isDefault: false
       };
       setPersonas((prev) => {
@@ -2298,6 +2573,8 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
         relationship: pRel,
         toneStyle: pTone,
         backgroundTopics: pBg,
+        voiceURI: pVoice,
+        gender: pGender,
         isDefault: personaData.isDefault || false
       };
       setPersonas((prev) => {
@@ -2467,6 +2744,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const [showNewChatModal, setShowNewChatModal] = useState(false);
   const [selectedChatType, setSelectedChatType] = useState<"free" | "exercise">("free");
   const [selectedPersonaForNewChat, setSelectedPersonaForNewChat] = useState<string>("");
+  const [selectedPersonasForNewChat, setSelectedPersonasForNewChat] = useState<string[]>([]);
   const [exerciseContext, setExerciseContext] = useState<string>("");
   const [exerciseVariables, setExerciseVariables] = useState<string>("");
   const [showExercisePersonasPreviewModal, setShowExercisePersonasPreviewModal] = useState(false);
@@ -2663,6 +2941,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [activeSpeakingInfo, setActiveSpeakingInfo] = useState<SpeakingMeta | null>(null);
   const triggeredGreetingsRef = useRef<Set<string>>(new Set());
 
   // Pagination & Scroll State
@@ -2776,6 +3055,89 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       : null) || latestMediaMsg;
   const latestPersonaMsgId =
     [...allSessionMessages].reverse().find((m) => Boolean(m.personaReply))?.id || null;
+
+  const sessionParticipants: Array<Persona | ExercisePersona> = React.useMemo(() => {
+    if (activeSession?.chatType === "exercise" && activeSession.exercisePersonas?.length) {
+      return activeSession.exercisePersonas;
+    }
+    if (activeSession?.participantPersonaIds && activeSession.participantPersonaIds.length > 0) {
+      const resolved = activeSession.participantPersonaIds
+        .map((id) => personas.find((p) => p.id === id))
+        .filter((p): p is Persona => Boolean(p));
+      if (resolved.length > 0) return resolved;
+    }
+    return activePersona ? [activePersona] : [DEFAULT_PERSONAS[0]];
+  }, [activeSession, personas, activePersona]);
+
+  const isGroupSession = sessionParticipants.length > 1;
+  const pinnedSpeakerId = activeSession?.pinnedSpeakerId || null;
+  const activeTargetSpeaker =
+    (pinnedSpeakerId ? sessionParticipants.find((p) => p.id === pinnedSpeakerId) : null) ||
+    (activeSession?.chatType === "exercise" ? sessionParticipants[0] : activePersona) ||
+    sessionParticipants[0];
+
+  const handleSetPinnedSpeaker = (speakerId: string | null) => {
+    if (!activeSessionId) return;
+    setSessions((prev) =>
+      prev.map((s) => (s.id === activeSessionId ? { ...s, pinnedSpeakerId: speakerId } : s))
+    );
+    if (speakerId && activeSession?.chatType !== "exercise" && personas.some((p) => p.id === speakerId)) {
+      setActivePersonaId(speakerId);
+    }
+  };
+
+  const handleToggleSessionParticipant = (personaId: string) => {
+    if (!activeSessionId || activeSession?.chatType === "exercise") return;
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== activeSessionId) return s;
+        const currentIds =
+          s.participantPersonaIds && s.participantPersonaIds.length > 0
+            ? s.participantPersonaIds
+            : [s.personaId || activePersonaId || personas[0]?.id].filter(Boolean);
+        const exists = currentIds.includes(personaId);
+        let nextIds: string[];
+        if (exists) {
+          if (currentIds.length <= 1) return s; // Must keep at least 1 participant
+          nextIds = currentIds.filter((id) => id !== personaId);
+        } else {
+          nextIds = [...currentIds, personaId];
+        }
+        const nextPrimary = nextIds.includes(s.personaId || "") ? s.personaId : nextIds[0];
+        const nextPinned = s.pinnedSpeakerId && nextIds.includes(s.pinnedSpeakerId) ? s.pinnedSpeakerId : null;
+        if (nextPrimary && nextPrimary !== activePersonaId) {
+          setActivePersonaId(nextPrimary);
+        }
+        return {
+          ...s,
+          personaId: nextPrimary,
+          participantPersonaIds: nextIds,
+          pinnedSpeakerId: nextPinned,
+        };
+      })
+    );
+  };
+
+  const handleUpdatePersonaVoiceInSession = (personaId: string, voiceURI: string) => {
+    const cleanVoice = voiceURI || undefined;
+    setPersonas((prev) => {
+      if (!prev.some((p) => p.id === personaId)) return prev;
+      return prev.map((p) => (p.id === personaId ? { ...p, voiceURI: cleanVoice } : p));
+    });
+    if (activeSession?.chatType === "exercise" && activeSession.exercisePersonas?.length) {
+      setSessions((prev) =>
+        prev.map((s) => {
+          if (s.id !== activeSessionId || !s.exercisePersonas) return s;
+          return {
+            ...s,
+            exercisePersonas: s.exercisePersonas.map((ep) =>
+              ep.id === personaId ? { ...ep, voiceURI: cleanVoice } : ep
+            ),
+          };
+        })
+      );
+    }
+  };
 
   const handleBrokenMediaImage = (msgId: string, failedUrl: string, failedIndex: number) => {
     if (!msgId || !failedUrl) return;
@@ -2924,6 +3286,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   };
 
   const pauseActiveTtsForMic = () => {
+    setActiveSpeakingInfo(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
@@ -3676,7 +4039,16 @@ ${personaInstruction}
         }
 
         if ((autoSpeak || localStorage.getItem("ai_corrector_auto_speak") === "true") && updatedPersonaReply.replyText) {
-          handleSpeakText(updatedPersonaReply.replyText, langCode);
+          handleSpeakText(
+            updatedPersonaReply.replyText,
+            langCode,
+            resolvePersonaVoice(matchedPersona),
+            {
+              msgId: aiMsg.id,
+              personaId: updatedPersonaReply.personaId,
+              personaName: updatedPersonaReply.personaName,
+            }
+          );
         }
       }
     } catch (err) {
@@ -3696,15 +4068,35 @@ ${personaInstruction}
     exTitle?: string,
     uRole?: string,
     exPersonas?: ExercisePersona[],
-    exChecklist?: ExerciseChecklistItem[]
+    exChecklist?: ExerciseChecklistItem[],
+    participantIds?: string[]
   ) => {
     const langObj = LANGUAGES.find((l) => l.code === langCode) || LANGUAGES[0];
+    const cleanParticipantIds =
+      chatType === "free"
+        ? Array.from(
+            new Set(
+              (participantIds && participantIds.length > 0
+                ? participantIds
+                : [chosenPersonaId || activePersonaId]
+              ).filter(Boolean)
+            )
+          )
+        : undefined;
+    const primaryFreeId = cleanParticipantIds?.[0] || chosenPersonaId || activePersonaId;
+
     let defaultTitle = "";
     if (chatType === "exercise") {
       defaultTitle = customTitle || exTitle || (ctxInput ? `تمرين: ${ctxInput.length > 25 ? ctxInput.slice(0, 25) + "..." : ctxInput} (${langObj.flag})` : `تمرين سيناريو (${langObj.flag})`);
+    } else if (cleanParticipantIds && cleanParticipantIds.length > 1) {
+      const names = cleanParticipantIds
+        .map((id) => personas.find((p) => p.id === id)?.name.split(" (")[0])
+        .filter(Boolean)
+        .slice(0, 3)
+        .join("، ");
+      defaultTitle = customTitle || `محادثة جماعية (${names}) (${langObj.flag})`;
     } else {
-      const personaToUse = chosenPersonaId || activePersonaId;
-      const personaObj = personas.find((p) => p.id === personaToUse) || activePersona;
+      const personaObj = personas.find((p) => p.id === primaryFreeId) || activePersona;
       defaultTitle = customTitle || `محادثة حرة مع ${personaObj.name} (${langObj.flag})`;
     }
 
@@ -3713,7 +4105,9 @@ ${personaInstruction}
       title: defaultTitle,
       targetLanguage: langCode,
       createdAt: new Date().toISOString(),
-      personaId: (chatType === "exercise" && exPersonas?.[0]?.id) ? exPersonas[0].id : (chosenPersonaId || activePersonaId),
+      personaId: (chatType === "exercise" && exPersonas?.[0]?.id) ? exPersonas[0].id : primaryFreeId,
+      participantPersonaIds: cleanParticipantIds,
+      pinnedSpeakerId: null,
       chatType,
       exerciseContext: ctxInput,
       exerciseVariables: varInput,
@@ -3724,8 +4118,8 @@ ${personaInstruction}
       messages: []
     };
 
-    if (chosenPersonaId && chatType === "free") {
-      setActivePersonaId(chosenPersonaId);
+    if (primaryFreeId && chatType === "free") {
+      setActivePersonaId(primaryFreeId);
     }
 
     setSessions((prev) => [newSession, ...prev]);
@@ -3812,6 +4206,21 @@ ${personaInstruction}
     }
 
     const currentLang = currentSession.targetLanguage || targetLanguage;
+    const sessionParticipantsForSend: Array<Persona | ExercisePersona> =
+      currentSession.chatType === "exercise" && currentSession.exercisePersonas?.length
+        ? currentSession.exercisePersonas
+        : currentSession.participantPersonaIds?.length
+          ? currentSession.participantPersonaIds
+              .map((id) => personas.find((p) => p.id === id))
+              .filter((p): p is Persona => Boolean(p))
+          : [activePersona];
+    const effectiveParticipants = sessionParticipantsForSend.length > 0 ? sessionParticipantsForSend : [activePersona];
+    const isMultiParticipant = effectiveParticipants.length > 1;
+    const pinnedId = currentSession.pinnedSpeakerId || null;
+    const selectedSpeakerForSend =
+      (pinnedId ? effectiveParticipants.find((p) => p.id === pinnedId) : null) ||
+      (currentSession.chatType === "exercise" ? effectiveParticipants[0] : activePersona) ||
+      effectiveParticipants[0];
 
     // Create user message
     const userMsg: CorrectorMessage = {
@@ -3820,8 +4229,8 @@ ${personaInstruction}
       text: content,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       sendMode,
-      personaId: sendMode === "persona" ? activePersona?.id : undefined,
-      personaName: sendMode === "persona" ? activePersona?.name : undefined
+      personaId: sendMode === "persona" ? selectedSpeakerForSend?.id : undefined,
+      personaName: sendMode === "persona" ? selectedSpeakerForSend?.name : undefined
     };
 
     const targetRemoveId = removeMessageId || editingMessageId;
@@ -3893,11 +4302,12 @@ ${personaInstruction}
           return true;
         }
         if (sendMode === "persona") {
-          // STRICT ISOLATION: ONLY include messages belonging to this persona roleplay exchange
+          // Retain persona dialog messages; in multi-persona chats, share memory across all participants
           const isPersonaMsg = m.sendMode === "persona" || !!m.personaReply || !!m.personaId;
           if (!isPersonaMsg) return false;
+          if (isMultiParticipant) return true;
 
-          // Filter strictly by activePersona if available
+          // Filter strictly by activePersona when conversing with a single persona
           if (activePersona) {
             if (m.personaReply) {
               const matchId = m.personaReply.personaId === activePersona.id;
@@ -3921,7 +4331,9 @@ ${personaInstruction}
       const chatHistory = previousMessages.map((m) => {
         if (m.sender === "user") {
           const modeLabel = m.sendMode === "persona"
-            ? `محادثة شخصية (${m.personaName || activePersona?.name || "شخصية"})`
+            ? isMultiParticipant
+              ? "حوار جماعي (المستخدم)"
+              : `محادثة شخصية (${m.personaName || activePersona?.name || "شخصية"})`
             : m.sendMode === "chat"
             ? "سؤال / حوار عام"
             : "تصحيح لغوي";
@@ -3936,12 +4348,14 @@ ${personaInstruction}
           let modeLabel = "تصحيح وتحليل لغوي";
           let summaryText = m.text;
           let extraDetails = "";
+          let speakerName: string | undefined;
 
           if (m.personaReply) {
             modeText = "persona";
-            modeLabel = `رد الشخصية (${m.personaReply.personaName || "الشخصية"})`;
+            speakerName = m.personaReply.personaName || "الشخصية";
+            modeLabel = `رد الشخصية (${speakerName})`;
             summaryText = m.personaReply.replyText || m.text;
-            extraDetails = `الشخصية: ${m.personaReply.personaName || "الشخصية"}`;
+            extraDetails = `الشخصية: ${speakerName}`;
           } else if (m.chatReply) {
             modeText = "chat";
             modeLabel = "إجابة سؤال / توضيح حوار";
@@ -3959,6 +4373,7 @@ ${personaInstruction}
             text: summaryText,
             sendMode: modeText,
             modeLabel,
+            personaName: speakerName,
             extraDetails
           };
         }
@@ -3982,8 +4397,10 @@ ${personaInstruction}
           exerciseVariables: currentSession.exerciseVariables,
           exerciseChecklist: currentSession.exerciseChecklist,
           exercisePersonas: currentSession.exercisePersonas,
+          participantPersonas: currentSession.chatType !== "exercise" ? effectiveParticipants : undefined,
+          speakerSelectionMode: pinnedId ? "manual" : "auto",
           selectedModel: activeModelForButton,
-          selectedPersona: activePersona,
+          selectedPersona: selectedSpeakerForSend,
           enablePersonaCorrection,
           geminiApiKey: savedGeminiKey,
           groqApiKey: savedGroqKey,
@@ -4001,31 +4418,32 @@ ${personaInstruction}
           ? data.personaReply.imageSearchQueries
           : [];
 
-        let matchedExPersona: any = null;
-        if (currentSession.chatType === "exercise" && currentSession.exercisePersonas?.length) {
+        let matchedPersonaFromGroup: Persona | ExercisePersona = selectedSpeakerForSend;
+        if (effectiveParticipants.length > 0) {
           const replyPId = data.personaReply?.personaId?.trim();
           const replyPName = data.personaReply?.personaName?.trim().toLowerCase();
 
-          matchedExPersona = currentSession.exercisePersonas.find((p) => {
-            if (replyPId && p.id === replyPId) return true;
-            if (replyPName) {
-              const pName = p.name.trim().toLowerCase();
-              if (pName === replyPName || pName.includes(replyPName) || replyPName.includes(pName)) return true;
-              const baseName = pName.split("(")[0].trim();
-              if (baseName && (baseName.includes(replyPName) || replyPName.includes(baseName))) return true;
-              const firstName = baseName.split(" ")[0];
-              if (firstName && firstName.length >= 2 && replyPName.includes(firstName)) return true;
-            }
-            return false;
-          }) || currentSession.exercisePersonas[0];
+          matchedPersonaFromGroup =
+            effectiveParticipants.find((p) => {
+              if (replyPId && p.id === replyPId) return true;
+              if (replyPName) {
+                const pName = p.name.trim().toLowerCase();
+                if (pName === replyPName || pName.includes(replyPName) || replyPName.includes(pName)) return true;
+                const baseName = pName.split("(")[0].trim();
+                if (baseName && (baseName.includes(replyPName) || replyPName.includes(baseName))) return true;
+                const firstName = baseName.split(" ")[0];
+                if (firstName && firstName.length >= 2 && replyPName.includes(firstName)) return true;
+              }
+              return false;
+            }) || selectedSpeakerForSend;
         }
 
         const personaReplyObj: PersonaReply = {
           ...data.personaReply,
-          personaId: matchedExPersona?.id || data.personaReply.personaId || activePersona.id,
-          personaName: matchedExPersona?.name || data.personaReply.personaName || activePersona.name,
-          personaAvatar: matchedExPersona?.avatar || data.personaReply.personaAvatar || activePersona.avatar || "🎭",
-          personaJob: matchedExPersona?.job || data.personaReply.personaJob || activePersona.job,
+          personaId: matchedPersonaFromGroup?.id || data.personaReply.personaId || activePersona.id,
+          personaName: matchedPersonaFromGroup?.name || data.personaReply.personaName || activePersona.name,
+          personaAvatar: matchedPersonaFromGroup?.avatar || data.personaReply.personaAvatar || activePersona.avatar || "🎭",
+          personaJob: matchedPersonaFromGroup?.job || data.personaReply.personaJob || activePersona.job,
           imageUrls: [],
           imageQueries
         };
@@ -4086,7 +4504,16 @@ ${personaInstruction}
         }
 
         if (autoSpeak) {
-          handleSpeakText(aiMsg.text, currentLang);
+          handleSpeakText(
+            aiMsg.text,
+            currentLang,
+            resolvePersonaVoice(matchedPersonaFromGroup),
+            {
+              msgId: aiMsg.id,
+              personaId: personaReplyObj.personaId,
+              personaName: personaReplyObj.personaName,
+            }
+          );
         }
       } else if (data.sendMode === "chat" && data.chatReply) {
         const aiMsg: CorrectorMessage = {
@@ -4232,7 +4659,7 @@ ${personaInstruction}
     return Array.from(map.values());
   };
 
-  const handleSpeakText = (text: string, langCode?: string, customVoice?: string) => {
+  const handleSpeakText = (text: string, langCode?: string, customVoice?: string, speakingMeta?: SpeakingMeta) => {
     // Local filter function to strip all emojis, invisible emoji modifiers, markdown, and stray symbols before speech synthesis
     let textToSpeak = (text || "")
       .replace(/\p{Extended_Pictographic}/gu, "")
@@ -4245,7 +4672,7 @@ ${personaInstruction}
 
     if (!textToSpeak || !/[\p{L}\p{N}]/u.test(textToSpeak)) return;
 
-    let voiceToUse = customVoice !== undefined ? customVoice : selectedVoiceURI;
+    let voiceToUse = customVoice !== undefined && customVoice !== "" ? customVoice : selectedVoiceURI;
     const currentLang = langCode || activeSession?.targetLanguage || targetLanguage;
     const langObj =
       LANGUAGES.find(
@@ -4301,6 +4728,7 @@ ${personaInstruction}
     }
 
     // Cancel existing audio playback without triggering spurious error events on src reset
+    setActiveSpeakingInfo(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -4348,6 +4776,12 @@ ${personaInstruction}
           if (langVoice) utterance.voice = langVoice;
         }
 
+        if (speakingMeta) {
+          utterance.onstart = () => setActiveSpeakingInfo(speakingMeta);
+          utterance.onend = () => setActiveSpeakingInfo((prev) => (prev?.msgId === speakingMeta.msgId && prev?.personaId === speakingMeta.personaId ? null : prev));
+          utterance.onerror = () => setActiveSpeakingInfo(null);
+        }
+
         window.speechSynthesis.speak(utterance);
       }
     };
@@ -4361,20 +4795,31 @@ ${personaInstruction}
       audio.playbackRate = speechRate;
       currentAudioRef.current = audio;
 
+      if (speakingMeta) {
+        setActiveSpeakingInfo(speakingMeta);
+      }
+      audio.onplay = () => {
+        if (currentAudioRef.current === audio && speakingMeta) {
+          setActiveSpeakingInfo(speakingMeta);
+        }
+      };
       audio.onended = () => {
         if (currentAudioRef.current === audio) {
           currentAudioRef.current = null;
+          setActiveSpeakingInfo(null);
         }
       };
       audio.onerror = (e) => {
         if (currentAudioRef.current !== audio) return;
         currentAudioRef.current = null;
+        setActiveSpeakingInfo(null);
         console.error("TTS audio playback failed for chosen voice:", voiceToUse, e);
       };
       audio.play().catch((err) => {
         if (currentAudioRef.current !== audio) return;
         if (err && typeof err === "object" && (err as any).name === "AbortError") return;
         currentAudioRef.current = null;
+        setActiveSpeakingInfo(null);
         console.error("TTS audio play failed for chosen voice:", voiceToUse, err);
       });
       return;
@@ -4617,13 +5062,52 @@ ${personaInstruction}
               className={`flex items-center gap-2.5 min-w-0 rounded-full py-1 px-1.5 -mr-1.5 transition-colors cursor-pointer ${
                 isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-200/50"
               }`}
-              title="تغيير الشخصية"
+              title={isGroupSession ? "إدارة المشاركين والمتحدث" : "تغيير الشخصية"}
             >
-              <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-8 h-8 text-sm" />
-              <span className={`font-bold text-[14.5px] sm:text-[15px] truncate max-w-[140px] sm:max-w-[200px] ${
+              {isGroupSession ? (
+                <div className="flex items-center -space-x-2 space-x-reverse shrink-0">
+                  {sessionParticipants.slice(0, 3).map((p) => {
+                    const isPinnedOrActive = pinnedSpeakerId ? p.id === pinnedSpeakerId : p.id === activeTargetSpeaker?.id;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`rounded-full ring-2 transition-transform ${
+                          isPinnedOrActive
+                            ? isDarkChat
+                              ? "ring-sky-400 z-10 scale-105"
+                              : "ring-[#004ac6] z-10 scale-105"
+                            : isDarkChat
+                              ? "ring-[#11151C]"
+                              : "ring-white"
+                        }`}
+                      >
+                        <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-7 h-7 text-xs" />
+                      </div>
+                    );
+                  })}
+                  {sessionParticipants.length > 3 && (
+                    <span
+                      className={`w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center ring-2 ${
+                        isDarkChat
+                          ? "bg-white/10 text-slate-200 ring-[#11151C]"
+                          : "bg-slate-200 text-slate-700 ring-white"
+                      }`}
+                    >
+                      +{sessionParticipants.length - 3}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <PersonaAvatarDisplay avatar={activeTargetSpeaker.avatar} name={activeTargetSpeaker.name} sizeClass="w-8 h-8 text-sm" />
+              )}
+              <span className={`font-bold text-[14.5px] sm:text-[15px] truncate max-w-[150px] sm:max-w-[220px] ${
                 isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
               }`}>
-                {activePersona.name.split(" (")[0]}
+                {isGroupSession
+                  ? pinnedSpeakerId
+                    ? `${activeTargetSpeaker.name.split(" (")[0]} (+${sessionParticipants.length - 1})`
+                    : `محادثة جماعية (${sessionParticipants.length})`
+                  : activeTargetSpeaker.name.split(" (")[0]}
               </span>
             </button>
 
@@ -4653,7 +5137,9 @@ ${personaInstruction}
             <button
               type="button"
               onClick={() => {
-                setSelectedPersonaForNewChat(activePersonaId || personas[0]?.id || "");
+                const defaultId = activePersonaId || personas[0]?.id || "";
+                setSelectedPersonaForNewChat(defaultId);
+                setSelectedPersonasForNewChat(defaultId ? [defaultId] : []);
                 setShowNewChatModal(true);
               }}
               title="محادثة جديدة"
@@ -4872,13 +5358,30 @@ ${personaInstruction}
               {visibleMessages.length === 0 && !loading ? (
                 <div className="min-h-full flex flex-col items-center justify-center py-8 text-center">
                   <div className="max-w-sm space-y-3 flex flex-col items-center">
-                    <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-14 h-14 text-2xl" />
+                    {isGroupSession ? (
+                      <div className="flex items-center -space-x-2.5 space-x-reverse">
+                        {sessionParticipants.slice(0, 4).map((p) => (
+                          <div
+                            key={p.id}
+                            className={`rounded-full ring-2 ${isDarkChat ? "ring-[#11151C]" : "ring-white"}`}
+                          >
+                            <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-12 h-12 text-xl" />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <PersonaAvatarDisplay avatar={activeTargetSpeaker.avatar} name={activeTargetSpeaker.name} sizeClass="w-14 h-14 text-2xl" />
+                    )}
                     <div className="space-y-1">
                       <p className={`text-[15px] font-semibold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
-                        تحدث مع {activePersona.name.split(" (")[0]} بـ{currentLangObj.label}
+                        {isGroupSession
+                          ? `تحدث مع ${sessionParticipants.map((p) => p.name.split(" (")[0]).slice(0, 3).join(" و")} بـ${currentLangObj.label}`
+                          : `تحدث مع ${activeTargetSpeaker.name.split(" (")[0]} بـ${currentLangObj.label}`}
                       </p>
                       <p className={`text-xs ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                        اكتب رسالتك في الأسفل للبدء فوراً
+                        {isGroupSession
+                          ? "يرد المتحدث الأنسب تلقائياً أو اضغط على أي شخصية لاختيارها"
+                          : "اكتب رسالتك في الأسفل للبدء فوراً"}
                       </p>
                     </div>
                   </div>
@@ -5070,14 +5573,12 @@ ${personaInstruction}
                             onOpenChat={handleOpenSentenceChat}
                             isDark={isDarkChat}
                             darkTheme={activeDarkTheme}
-                            showSpeakerLabel={
-                              activeSession?.chatType === "exercise" &&
-                              (activeSession?.exercisePersonas?.length || 0) > 1
-                            }
+                            showSpeakerLabel={isGroupSession}
                             isMediaSelected={activeMediaMessage?.id === msg.id}
                             isMediaOpen={isMediaPanelOpen}
                             onSelectMedia={handleToggleSelectMedia}
                             isLatestPersonaMsg={msg.id === latestPersonaMsgId}
+                            isSpeakingThisMsg={activeSpeakingInfo?.msgId === msg.id}
                           />
                         </div>
                       );
@@ -5505,6 +6006,59 @@ ${personaInstruction}
                 </div>
               )}
 
+              {/* Subtle 1-Line Multi-Persona Speaker Bar Above Composer */}
+              {composerMode === "persona" && isGroupSession && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-2 px-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSetPinnedSpeaker(null)}
+                    className={`shrink-0 h-7 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer border ${
+                      !pinnedSpeakerId
+                        ? isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent`
+                          : "bg-[#004ac6] text-white border-[#004ac6]"
+                        : isDarkChat
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.surface.mutedText} hover:text-white`
+                          : "bg-white border-[#dbe7fb] text-slate-600 hover:bg-slate-50"
+                    }`}
+                    title="الذكاء يختار المتحدث تلقائياً حسب السياق"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>تلقائي</span>
+                  </button>
+
+                  {sessionParticipants.map((p) => {
+                    const isPinned = pinnedSpeakerId === p.id;
+                    const isSpeakingLive =
+                      activeSpeakingInfo?.personaId === p.id ||
+                      (activeSpeakingInfo?.personaName &&
+                        activeSpeakingInfo.personaName.trim().toLowerCase() === p.name.trim().toLowerCase());
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSetPinnedSpeaker(isPinned ? null : p.id)}
+                        className={`shrink-0 h-7 pl-2.5 pr-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer border ${
+                          isPinned
+                            ? isDarkChat
+                              ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} text-white`
+                              : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6]"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.surface.mutedText} hover:text-white`
+                              : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                        title={isPinned ? "إلغاء تثبيت المتحدث" : `الرد التالي من ${p.name.split(" (")[0]}`}
+                      >
+                        <div className={`relative rounded-full ${isSpeakingLive ? "ring-2 ring-sky-400" : ""}`}>
+                          <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-5 h-5 text-[10px]" />
+                        </div>
+                        <span className="max-w-[78px] truncate">{p.name.split(" (")[0].split(" ")[0]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Quiet Non-Default Mode Indicator (Only shown when switched to Correct or Question mode) */}
               {composerMode !== "persona" && (
                 <div className="flex items-center justify-between mb-2 px-1">
@@ -5924,6 +6478,16 @@ ${personaInstruction}
                 isDark={isDarkChat}
                 darkTheme={activeDarkTheme}
                 autoSlideInterval={autoSlideInterval}
+                participants={sessionParticipants}
+                activeSpeakerId={
+                  pinnedSpeakerId ||
+                  activeMediaMessage?.personaReply?.personaId ||
+                  activeTargetSpeaker?.id ||
+                  null
+                }
+                liveSpeakingPersonaId={activeSpeakingInfo?.personaId || activeSpeakingInfo?.personaName || null}
+                pinnedSpeakerId={pinnedSpeakerId}
+                onSelectSpeaker={isGroupSession ? handleSetPinnedSpeaker : undefined}
               />
             </aside>
           )}
@@ -5983,6 +6547,16 @@ ${personaInstruction}
                 isDark={isDarkChat}
                 darkTheme={activeDarkTheme}
                 autoSlideInterval={autoSlideInterval}
+                participants={sessionParticipants}
+                activeSpeakerId={
+                  pinnedSpeakerId ||
+                  activeMediaMessage?.personaReply?.personaId ||
+                  activeTargetSpeaker?.id ||
+                  null
+                }
+                liveSpeakingPersonaId={activeSpeakingInfo?.personaId || activeSpeakingInfo?.personaName || null}
+                pinnedSpeakerId={pinnedSpeakerId}
+                onSelectSpeaker={isGroupSession ? handleSetPinnedSpeaker : undefined}
               />
             </motion.div>
           </motion.div>
@@ -6422,15 +6996,15 @@ ${personaInstruction}
         </div>
       )}
 
-      {/* 4.8. SIMPLE PERSONA SELECTION MODAL */}
+      {/* 4.8. SIMPLE PERSONA & MULTI-SPEAKER SELECTION MODAL */}
       {showSimplePersonaModal && (
-        <div 
+        <div
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
           onClick={() => setShowSimplePersonaModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*85)] flex flex-col"
+          <div
+            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*88)] flex flex-col"
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
@@ -6438,11 +7012,19 @@ ${personaInstruction}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
-                  <UserCheck className="w-5 h-5" />
+                  <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">شخصية المحادثة الحالية</h3>
-                  <p className="text-xs text-slate-500 font-normal">اختر المتحدث الحالي للمحادثة بضغطة واحدة</p>
+                  <h3 className="font-bold text-slate-900 text-base">
+                    {activeSession?.chatType === "exercise"
+                      ? "شخصيات التمرين وأصواتها"
+                      : "الشخصيات والمشاركون في المحادثة"}
+                  </h3>
+                  <p className="text-xs text-slate-500 font-normal">
+                    {activeSession?.chatType === "exercise"
+                      ? "اختر التحدث التلقائي أو ثبّت شخصية، وخصص صوت كل شخصية"
+                      : "اختر متحدثاً أو أضف أكثر من شخصية لمحادثة جماعية"}
+                  </p>
                 </div>
               </div>
               <button
@@ -6454,51 +7036,155 @@ ${personaInstruction}
               </button>
             </div>
 
-            {/* Simple Persona List */}
-            <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 custom-scrollbar">
-              {personas.map((p) => {
-                const isActive = p.id === activePersonaId;
+            {/* Auto-Selection Bar when Multiple Speakers are Active */}
+            {(activeSession?.chatType === "exercise" || isGroupSession) && (
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <span>تحديد المتحدث التالي</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                    {!pinnedSpeakerId
+                      ? "تلقائي: الذكاء يختار الشخصية الأنسب للسياق"
+                      : `مثبت حالياً: ${activeTargetSpeaker?.name.split(" (")[0]}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSetPinnedSpeaker(null)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+                    !pinnedSpeakerId
+                      ? "bg-[#2563EB] text-white shadow-xs"
+                      : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  تلقائي
+                </button>
+              </div>
+            )}
+
+            {/* Persona List with Speaker Selection + Group Participation + Voice Picker */}
+            <div className="flex-1 overflow-y-auto space-y-2.5 pr-0.5 custom-scrollbar">
+              {(activeSession?.chatType === "exercise" ? sessionParticipants : personas).map((p) => {
+                const isExerciseMode = activeSession?.chatType === "exercise";
+                const isParticipating = isExerciseMode
+                  ? true
+                  : sessionParticipants.some((sp) => sp.id === p.id);
+                const isPinned = pinnedSpeakerId === p.id;
+                const isSoloActive = !isGroupSession && !isExerciseMode && p.id === activePersonaId;
+                const effectiveVoice = resolvePersonaVoice(p) || "";
+                const sampleLang = activeSession?.targetLanguage || targetLanguage;
+                const samplePhrase =
+                  sampleLang === "English"
+                    ? `Hello, I am ${p.name.split(" (")[0]}.`
+                    : sampleLang === "Arabic"
+                    ? `مرحباً، أنا ${p.name.split(" (")[0]}.`
+                    : `Hallo, ich bin ${p.name.split(" (")[0]}.`;
+
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
-                    onClick={() => {
-                      handleSelectPersonaForSession(p.id);
-                      setShowSimplePersonaModal(false);
-                    }}
-                    className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
-                      isActive
+                    className={`p-3 rounded-2xl border transition-all space-y-2.5 ${
+                      isPinned || isSoloActive
                         ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
-                        : "bg-slate-50 hover:bg-slate-100 border-slate-200"
+                        : isParticipating
+                        ? "bg-slate-50 border-blue-200"
+                        : "bg-slate-50/60 border-slate-200 hover:bg-slate-100/70"
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-11 h-11 text-xl" />
-                      <div className="min-w-0">
-                        <div className="font-bold text-sm text-slate-900 truncate flex items-center gap-2">
-                          <span>{p.name}</span>
-                          {isActive && (
-                            <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full shrink-0">
-                              النشط الآن
-                            </span>
-                          )}
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isExerciseMode || isGroupSession) {
+                            handleSetPinnedSpeaker(isPinned ? null : p.id);
+                          } else {
+                            handleSelectPersonaForSession(p.id);
+                            if (activeSessionId) {
+                              setSessions((prev) =>
+                                prev.map((s) =>
+                                  s.id === activeSessionId
+                                    ? { ...s, personaId: p.id, participantPersonaIds: [p.id], pinnedSpeakerId: null }
+                                    : s
+                                )
+                              );
+                            }
+                            setShowSimplePersonaModal(false);
+                          }
+                        }}
+                        className="flex-1 min-w-0 flex items-center gap-3 text-right cursor-pointer"
+                      >
+                        <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-10 h-10 text-lg" />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-sm text-slate-900 truncate flex items-center gap-2">
+                            <span className="truncate">{p.name}</span>
+                            {(isPinned || isSoloActive) && (
+                              <span className="text-[11px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full shrink-0">
+                                {isPinned ? "متحدث مثبت" : "النشط الآن"}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
+                            {p.job || "شخصية محادثة"}
+                          </div>
                         </div>
-                        <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
-                          {p.job || "شخصية محادثة"}
-                        </div>
-                      </div>
-                    </div>
+                      </button>
 
-                    <div className="shrink-0">
-                      {isActive ? (
-                        <div className="w-7 h-7 rounded-full bg-[#2563EB] text-white flex items-center justify-center">
-                          <Check className="w-4 h-4 stroke-[2.5]" />
-                        </div>
-                      ) : (
-                        <div className="w-7 h-7 rounded-full border-2 border-slate-300" />
+                      {!isExerciseMode && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleSessionParticipant(p.id);
+                          }}
+                          className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 ${
+                            isParticipating
+                              ? "bg-[#2563EB] text-white border-[#2563EB]"
+                              : "bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-[#2563EB]"
+                          }`}
+                          title={isParticipating ? "إزالة من هذه المحادثة" : "إضافة كشخصية مشاركة في المحادثة"}
+                        >
+                          {isParticipating ? "مشارك ✓" : "+ للمحادثة"}
+                        </button>
                       )}
                     </div>
-                  </button>
+
+                    {/* Dedicated Voice Picker + Instant Preview */}
+                    <div
+                      className="flex items-center gap-2 pt-1.5 border-t border-slate-200/70"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Volume2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <select
+                        value={p.voiceURI || ""}
+                        onChange={(e) => handleUpdatePersonaVoiceInSession(p.id, e.target.value)}
+                        className="flex-1 min-w-0 bg-white text-slate-800 text-xs font-medium px-2.5 py-1.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#2563EB] cursor-pointer"
+                      >
+                        <option value="">
+                          صوت تلقائي ({getVoiceShortLabel(effectiveVoice)})
+                        </option>
+                        {SUPERTONIC3_VOICES.map((v) => (
+                          <option key={v.voiceKey} value={v.voiceKey}>
+                            {v.name} — {v.gender === "female" ? "أنثى" : "ذكر"}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSpeakText(samplePhrase, sampleLang, effectiveVoice || undefined, {
+                            personaId: p.id,
+                            personaName: p.name,
+                          })
+                        }
+                        className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] border border-slate-200 text-xs font-semibold cursor-pointer transition-colors shrink-0"
+                        title="سماع صوت الشخصية"
+                      >
+                        تجربة
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -6788,7 +7474,9 @@ ${personaInstruction}
               <button
                 onClick={() => {
                   setShowSessionsModal(false);
-                  setSelectedPersonaForNewChat(activePersonaId || personas[0]?.id || "");
+                  const defaultId = activePersonaId || personas[0]?.id || "";
+                  setSelectedPersonaForNewChat(defaultId);
+                  setSelectedPersonasForNewChat(defaultId ? [defaultId] : []);
                   setShowNewChatModal(true);
                 }}
                 className="w-full py-3 px-4 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
@@ -7054,18 +7742,38 @@ ${personaInstruction}
               {/* STEP 2 */}
               {selectedChatType === "free" ? (
                 <div className="space-y-2 pt-2 border-t border-slate-100">
-                  <label className="text-xs font-bold text-slate-700 block">
-                    2. الشخصية الأولية للمحادثة:
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-700 block">
+                      2. اختر شخصية أو عدة شخصيات للمحادثة:
+                    </label>
+                    {selectedPersonasForNewChat.length > 1 && (
+                      <span className="text-[11px] font-semibold text-[#2563EB] bg-blue-50 px-2 py-0.5 rounded-full">
+                        محادثة جماعية ({selectedPersonasForNewChat.length})
+                      </span>
+                    )}
+                  </div>
 
                   <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
                     {personas.map((p) => {
-                      const isSelected = p.id === (selectedPersonaForNewChat || activePersonaId);
+                      const activeSelection =
+                        selectedPersonasForNewChat.length > 0
+                          ? selectedPersonasForNewChat
+                          : [selectedPersonaForNewChat || activePersonaId || personas[0]?.id].filter(Boolean);
+                      const isSelected = activeSelection.includes(p.id);
                       return (
                         <button
                           key={p.id}
                           type="button"
-                          onClick={() => setSelectedPersonaForNewChat(p.id)}
+                          onClick={() => {
+                            setSelectedPersonasForNewChat((prev) => {
+                              const current = prev.length > 0 ? prev : activeSelection;
+                              if (current.includes(p.id)) {
+                                return current.length > 1 ? current.filter((id) => id !== p.id) : current;
+                              }
+                              return [...current, p.id];
+                            });
+                            setSelectedPersonaForNewChat(p.id);
+                          }}
                           className={`w-full p-3 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
                             isSelected
                               ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
@@ -7077,11 +7785,9 @@ ${personaInstruction}
                             <div className="min-w-0">
                               <div className="font-bold text-xs text-slate-900 truncate flex items-center gap-1.5">
                                 <span>{p.name}</span>
-                                {isSelected && (
-                                  <span className="text-xs font-semibold bg-white text-[#2563EB] border border-blue-200 px-2 py-0.5 rounded-full">
-                                    مختارة
-                                  </span>
-                                )}
+                                <span className="text-[11px] font-normal text-slate-400">
+                                  • {getVoiceShortLabel(resolvePersonaVoice(p))}
+                                </span>
                               </div>
                               <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
                                 {p.job || "شخصية محادثة"}
@@ -7090,7 +7796,7 @@ ${personaInstruction}
                           </div>
 
                           <div className="shrink-0">
-                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                            <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center ${
                               isSelected ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
                             }`}>
                               {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
@@ -7143,8 +7849,23 @@ ${personaInstruction}
                     setShowNewChatModal(false);
                     handleGenerateExercisePersonas(exerciseContext, exerciseVariables);
                   } else {
-                    const personaIdToUse = selectedPersonaForNewChat || activePersonaId || personas[0]?.id;
-                    handleCreateNewSession(targetLanguage, undefined, personaIdToUse, "free");
+                    const chosenList =
+                      selectedPersonasForNewChat.length > 0
+                        ? selectedPersonasForNewChat
+                        : [selectedPersonaForNewChat || activePersonaId || personas[0]?.id].filter(Boolean);
+                    handleCreateNewSession(
+                      targetLanguage,
+                      undefined,
+                      chosenList[0],
+                      "free",
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      undefined,
+                      chosenList
+                    );
                     setShowNewChatModal(false);
                   }
                 }}
@@ -8278,6 +8999,66 @@ ${personaInstruction}
                     />
                   </div>
 
+                  {/* Dedicated Voice Selector & Preview for Persona */}
+                  <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2">
+                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Volume2 className="w-4 h-4 text-[#2563EB]" />
+                      <span>صوت الشخصية المرتبط بها:</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1 min-w-0">
+                        <select
+                          value={editingPersona.voiceURI || ""}
+                          onChange={(e) => setEditingPersona({ ...editingPersona, voiceURI: e.target.value || undefined })}
+                          className="w-full appearance-none bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs p-2.5 pl-8 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+                        >
+                          <option value="">تلقائي (يُحدَّد تلقائياً حسب الشخصية أو الصوت العام)</option>
+                          <optgroup label="Supertonic 3 (أصوات واقعية سريعة)">
+                            {SUPERTONIC3_VOICES.map((v) => (
+                              <option key={v.voiceKey} value={v.voiceKey}>
+                                {v.name} — {v.gender === "female" ? "أنثوي" : "ذكوري"} ({v.tone})
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="خدمات النطق المباشرة">
+                            <option value="google">Google Translate TTS</option>
+                            <option value="webspeech">صوت المتصفح الافتراضي</option>
+                          </optgroup>
+                          {getModelsForTargetLanguage(currentLangObj.code).length > 0 && (
+                            <optgroup label={`نماذج Piper (${currentLangObj.label})`}>
+                              {getModelsForTargetLanguage(currentLangObj.code).map((m) => (
+                                <option key={m.id} value={m.id}>
+                                  {m.name} {m.isInstalled ? "(منزّل)" : "(أونلاين)"}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                        </select>
+                        <ChevronDown className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const vToPreview = editingPersona.voiceURI || resolvePersonaVoice(editingPersona);
+                          const st3Sample = SUPERTONIC3_VOICES.find((v) => v.voiceKey === vToPreview);
+                          const sampleText =
+                            currentLangObj.iso.startsWith("de")
+                              ? st3Sample?.sampleTextDe || `Hallo! Ich bin ${safeStr(editingPersona.name).split(" (")[0] || "dein Gesprächspartner"}.`
+                              : currentLangObj.iso.startsWith("ar")
+                                ? st3Sample?.sampleTextAr || `مرحباً، أنا ${safeStr(editingPersona.name).split(" (")[0] || "شخصيتك التفاعلية"}.`
+                                : st3Sample?.sampleTextEn || `Hello! I am ${safeStr(editingPersona.name).split(" (")[0] || "your conversation partner"}.`;
+                          handleSpeakText(sampleText, currentLangObj.code, vToPreview);
+                        }}
+                        className="px-3.5 py-2.5 bg-white hover:bg-blue-50 text-[#2563EB] border border-blue-200 rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer active:scale-95"
+                        title="تجربة صوت الشخصية"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>تجربة</span>
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
                     <button
                       type="button"
@@ -8412,6 +9193,10 @@ ${personaInstruction}
                                 )}
                                 <span className="bg-slate-100 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-700">
                                   {p.toneStyle || "ودود"}
+                                </span>
+                                <span className="bg-blue-50 px-2 py-0.5 rounded-lg text-xs font-medium text-[#004ac6] inline-flex items-center gap-1">
+                                  <Volume2 className="w-3 h-3" />
+                                  <span>{getVoiceShortLabel(resolvePersonaVoice(p))}</span>
                                 </span>
                               </div>
                               {p.backgroundTopics && (

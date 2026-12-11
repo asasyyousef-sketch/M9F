@@ -4388,6 +4388,8 @@ ${JSON.stringify(sentences.map((s: any, idx: number) => ({ id: s.id || `sent-${i
 - toneStyle: أسلوب ونبرة الكلام المتناسبة تماماً مع عمر الشخصية ودورها والعلاقة.
 - backgroundTopics: الاهتمامات والخلفية والمواضيع المتقنة التي تفضل الشخصية الحديث عنها.
 - emoji: رمز إيموجي تعبيري يمثل الشخصية (مثال: 👧, 👨‍💼, 👩‍⚕️, 👨‍🍳).
+- gender: جنس الشخصية حصراً إما "male" أو "female".
+- suggestedVoiceId: رمز صوت مناسب من القائمة التالية حسب العمر والأسلوب: للذكور (M1 حيوي، M2 عميق، M3 رسمي، M4 شاب، M5 هادئ)، وللإناث (F1 متزنة، F2 مشرقة، F3 احترافية، F4 واثقة، F5 ناعمة).
 - imageSearchQuery: عبارة بحث دقيقة جداً باللغة الإنجليزية للبحث عن صورة بورتريه حقيقية ومطابقة للجنس والعمر والمهنة عبر DuckDuckGo.
 
 تنسيق الاستجابة JSON حصري بدون أي نصوص أو شروحات خارج نطاق الـ JSON.`;
@@ -4410,6 +4412,8 @@ ${JSON.stringify(sentences.map((s: any, idx: number) => ({ id: s.id || `sent-${i
         toneStyle: "طبيعي وودود",
         backgroundTopics: "المحادثة اليومية والحياة في ألمانيا",
         emoji: "🎭",
+        gender: "female",
+        suggestedVoiceId: "F2",
         imageSearchQuery: `${prompt} portrait photo`
       });
 
@@ -4466,6 +4470,16 @@ ${JSON.stringify(sentences.map((s: any, idx: number) => ({ id: s.id || `sent-${i
         return "";
       };
 
+      const resolvedGender: "male" | "female" =
+        String(personaData.gender || "").toLowerCase() === "male" ? "male" : "female";
+      const validMaleIds = ["M1", "M2", "M3", "M4", "M5"];
+      const validFemaleIds = ["F1", "F2", "F3", "F4", "F5"];
+      const rawVoiceId = String(personaData.suggestedVoiceId || "").trim().toUpperCase();
+      const chosenVoiceId =
+        resolvedGender === "male"
+          ? (validMaleIds.includes(rawVoiceId) ? rawVoiceId : "M4")
+          : (validFemaleIds.includes(rawVoiceId) ? rawVoiceId : "F2");
+
       return res.json({
         success: true,
         persona: {
@@ -4478,6 +4492,8 @@ ${JSON.stringify(sentences.map((s: any, idx: number) => ({ id: s.id || `sent-${i
           backgroundTopics: formatStringValue(personaData.backgroundTopics),
           avatar: avatarUrl,
           emoji: formatStringValue(personaData.emoji) || "🎭",
+          gender: resolvedGender,
+          voiceURI: `supertonic3:${chosenVoiceId}`,
           imageSearchQuery: imageQuery
         }
       });
@@ -9567,16 +9583,22 @@ function sanitizeCardArticleAndPlural(card: any): any {
       }) : null;
 
       // Build context history with explicit message classification and memory labels
+      const reqParticipantPersonas = Array.isArray(req.body.participantPersonas) ? req.body.participantPersonas : [];
+      const reqExercisePersonas = Array.isArray(req.body.exercisePersonas) ? req.body.exercisePersonas : [];
+      const isGroupConversation = reqExercisePersonas.length > 1 || reqParticipantPersonas.length > 1;
+      const speakerSelectionMode: "auto" | "manual" = req.body.speakerSelectionMode === "manual" ? "manual" : "auto";
+
       let promptText = `اللغة المستهدفة: ${langName}\nالمستوى اللغوي للمستخدم: ${userLevel}\nالرسالة الجديدة من المستخدم:\n"${text}"`;
       if (chatHistory && Array.isArray(chatHistory) && chatHistory.length > 0) {
         const maxHistory = sendMode === "persona" ? 20 : 14;
         const historyContext = chatHistory
           .slice(-maxHistory) // Keep up to 20 recent messages for persona roleplay memory context, and 14 for standard mode
           .map((m: any, index: number) => {
+            const speakerTag = m.personaReply?.personaName || m.personaName || "Persona";
             const senderName = m.sender === "user"
               ? "المستخدم"
               : (m.sendMode === "persona" || m.personaReply
-                  ? `الشخصية التفاعلية (${m.personaReply?.personaName || "Persona"})`
+                  ? `الشخصية التفاعلية (${speakerTag})`
                   : "المساعد الذكي (طرف ثالث معلم)");
             const modeLabel = m.modeLabel || (m.sendMode === "persona" ? "محادثة شخصية (Roleplay)" : m.sendMode === "chat" ? "سؤال/حوار حر (Q&A)" : "تصحيح وتحليل لغوي (Correction)");
             const details = m.extraDetails ? ` [${m.extraDetails}]` : "";
@@ -9586,7 +9608,11 @@ function sanitizeCardArticleAndPlural(card: any): any {
 
         if (sendMode === "persona") {
           const personaName = req.body.selectedPersona?.name || "الشخصية التفاعلية";
-          promptText = `تاريخ وذاكرة المحادثة الحصرية المتبادلة مع الشخصية (${personaName}):\n${historyContext}\n\n--------------------\nالرسالة الجديدة الحالية الموجهة حصراً للشخصية (${personaName}) [المستوى اللغوي المحدد: ${userLevel}]:\n"${text}"`;
+          if (isGroupConversation) {
+            promptText = `تاريخ وذاكرة المحادثة الجماعية السابقة مع الشخصيات:\n${historyContext}\n\n--------------------\nالرسالة الجديدة الحالية من المستخدم [المستوى اللغوي المحدد: ${userLevel}]:\n"${text}"`;
+          } else {
+            promptText = `تاريخ وذاكرة المحادثة الحصرية المتبادلة مع الشخصية (${personaName}):\n${historyContext}\n\n--------------------\nالرسالة الجديدة الحالية الموجهة حصراً للشخصية (${personaName}) [المستوى اللغوي المحدد: ${userLevel}]:\n"${text}"`;
+          }
         } else {
           const currentModeName = sendMode === "chat"
             ? "سؤال واستفسار كطرف ثالث (مستشار ومُعلم لغوي مستقل)"
@@ -9599,6 +9625,7 @@ function sanitizeCardArticleAndPlural(card: any): any {
       // Handle Mode: "persona" (Roleplay Persona Chat Reply with Image Search Prompts)
       if (sendMode === "persona") {
         const selectedPersona = req.body.selectedPersona || {
+          id: "persona-ellie",
           name: "إيلي (Ellie)",
           job: "بائعة في سوبرماركت",
           age: "24 سنة",
@@ -9609,6 +9636,41 @@ function sanitizeCardArticleAndPlural(card: any): any {
 
         const enablePersonaCorrection = req.body.enablePersonaCorrection !== false;
         const { chatType, exerciseContext, exerciseVariables, exerciseChecklist, exercisePersonas } = req.body;
+        const activeGroupPersonas: any[] =
+          chatType === "exercise" && Array.isArray(exercisePersonas) && exercisePersonas.length > 0
+            ? exercisePersonas
+            : reqParticipantPersonas.length > 0
+              ? reqParticipantPersonas
+              : [selectedPersona];
+
+        let multiPersonaBlock = "";
+        if (activeGroupPersonas.length > 1 && chatType !== "exercise") {
+          const groupRosterStr = activeGroupPersonas
+            .map((p: any) => `- ID: ${p.id} | الاسم: ${p.name} | المهنة: ${p.job || "شخصية"} | الأسلوب: ${p.toneStyle || "ودود"} | المواضيع: ${p.backgroundTopics || "عامة"}`)
+            .join("\n");
+
+          if (speakerSelectionMode === "manual") {
+            multiPersonaBlock = `\n\n🎭 **محادثة جماعية — المتحدث المختار يدوياً**:
+الشخصيات المشاركة في هذه الجلسة:
+${groupRosterStr}
+
+🔒 **توجيه إلزامي للمتكلم**:
+المستخدم اختار يدوياً الشخصية **(${selectedPersona.name} — ID: ${selectedPersona.id})** لترد عليه الآن.
+- تكلّم حصراً بصفتك (${selectedPersona.name}) مع مراعاة سياق الحوار الجماعي السابق وما قالته الشخصيات الأخرى والمستخدم.
+- أرجع \`personaId: "${selectedPersona.id}"\` و \`personaName: "${selectedPersona.name}"\` بدقة.`;
+          } else {
+            multiPersonaBlock = `\n\n🎭 **محادثة جماعية ذكية (اختيار تلقائي للشخصية المتكلمة)**:
+أنت تدير حواراً جماعياً واقعياً يضم الشخصيات التالية فقط:
+${groupRosterStr}
+
+🎯 **كيف تختار الشخصية المجيبة في هذه الجولة**:
+- اقرأ رسالة المستخدم وسياق المحادثة السابقة بعناية:
+  1. إذا خاطب المستخدم شخصية محددة بالاسم أو المهنة (أو ألمح إليها)، فلترد هي فوراً.
+  2. إذا كان الموضوع أو السؤال يرتبط بتخصص أو اهتمامات إحدى الشخصيات، اخترها لترد بطبيعتها.
+  3. في الحوار العام أو المفتوح، بدّل بين الشخصيات بشكل طبيعي وحيوي حسب مجرى الحديث دون أن تحتكر شخصية واحدة كل الردود.
+- تكلّم حصراً بصوت وأسلوب الشخصية التي اخترتها في هذه الجولة، وأرجع \`personaId\` و \`personaName\` المطابقين لها بدقة من القائمة أعلاه!`;
+          }
+        }
 
         let exerciseInstructionBlock = "";
         if (chatType === "exercise" || (exerciseContext && exerciseContext.trim())) {
@@ -9655,8 +9717,10 @@ function sanitizeCardArticleAndPlural(card: any): any {
 ${availablePersonasStr}
 
 🎭 **تحديد الشخصية المتحدثة في هذه الجولة (Dynamic Persona Switching)**:
-- افحص اسم المتحدث في الخطوة الحالية/الموالية من الـ Checklist (${nextPersonaStep ? nextPersonaStep.speakerName : 'الشخصية المناسبة'}).
-- إذا كان التمرين يحتوي على أكثر من شخصية متاحة، التزم بالتحدث باسم الشخصية التي يحين دورها في الـ checklist أو الأكثر ملاءمة للموقف!
+${speakerSelectionMode === "manual"
+  ? `- اختار المستخدم يدوياً الشخصية **(${selectedPersona.name} — ID: ${selectedPersona.id})** لترد الآن! أجب حصراً بصوتها ودورها مع الحفاظ على سياق التمرين.`
+  : `- افحص اسم المتحدث في الخطوة الحالية/الموالية من الـ Checklist (${nextPersonaStep ? nextPersonaStep.speakerName : 'الشخصية المناسبة'}).
+- إذا كان التمرين يحتوي على أكثر من شخصية متاحة، التزم بالتحدث باسم الشخصية التي يحين دورها في الـ checklist أو الأكثر ملاءمة للموقف!`}
 - قم بإرجاع قيم personaName و personaId و personaJob و personaAvatar المطابقة بدقة للشخصية المتحدثة في هذه الجولة في كائن JSON الناتج!
 
 🎯 **لائحة تتبع خطوات التمرين الكاملة (Full Exercise Checklist)**:
@@ -9697,7 +9761,7 @@ ${stepTargetAnalysisStr}
 - الأصل/المدينة: ${selectedPersona.origin}
 - صلة القرابة/العلاقة بالمستخدم: ${selectedPersona.relationship || "لا توجد صلة قرابة (حوار رسمي أو موقف عام)"}
 - الأسلوب ونبرة الكلام: ${selectedPersona.toneStyle}
-- اهتمامات ومواضيع إضافية: ${selectedPersona.backgroundTopics}${exerciseInstructionBlock}
+- اهتمامات ومواضيع إضافية: ${selectedPersona.backgroundTopics}${multiPersonaBlock}${exerciseInstructionBlock}
 
 ⚠️ هام جداً - تحديد مستوى اللغة القياسي (CEFR Level):
 مستوى المتعلم المحدد في هذه المحادثة هو: ${userLevel}.
@@ -9852,18 +9916,33 @@ ${
           }
         }
 
-        if (chatType === "exercise" && exercisePersonas && Array.isArray(exercisePersonas) && exercisePersonas.length > 0) {
-          const matchedEx = exercisePersonas.find(
-            (p: any) =>
-              (p.id && personaReply.personaId === p.id) ||
-              (p.name && personaReply.personaName && p.name.trim().toLowerCase().includes(personaReply.personaName.trim().toLowerCase())) ||
-              (p.name && personaReply.personaName && personaReply.personaName.trim().toLowerCase().includes(p.name.trim().toLowerCase()))
-          ) || exercisePersonas[0];
+        if (activeGroupPersonas.length > 1) {
+          if (speakerSelectionMode === "manual" && selectedPersona) {
+            personaReply.personaId = selectedPersona.id;
+            personaReply.personaName = selectedPersona.name;
+            personaReply.personaAvatar = selectedPersona.avatar || "🎭";
+            personaReply.personaJob = selectedPersona.job || "";
+          } else {
+            const replyPId = String(personaReply.personaId || "").trim();
+            const replyPName = String(personaReply.personaName || "").trim().toLowerCase();
+            const matchedMember = activeGroupPersonas.find((p: any) => {
+              if (replyPId && p.id === replyPId) return true;
+              if (replyPName) {
+                const pName = String(p.name || "").trim().toLowerCase();
+                if (pName === replyPName || pName.includes(replyPName) || replyPName.includes(pName)) return true;
+                const baseName = pName.split("(")[0].trim();
+                if (baseName && (baseName.includes(replyPName) || replyPName.includes(baseName))) return true;
+                const firstName = baseName.split(" ")[0];
+                if (firstName && firstName.length >= 2 && replyPName.includes(firstName)) return true;
+              }
+              return false;
+            }) || activeGroupPersonas[0];
 
-          personaReply.personaId = matchedEx.id;
-          personaReply.personaName = matchedEx.name;
-          personaReply.personaAvatar = matchedEx.avatar || "🎭";
-          personaReply.personaJob = matchedEx.job || "";
+            personaReply.personaId = matchedMember.id;
+            personaReply.personaName = matchedMember.name;
+            personaReply.personaAvatar = matchedMember.avatar || "🎭";
+            personaReply.personaJob = matchedMember.job || "";
+          }
         } else {
           personaReply.personaAvatar = selectedPersona.avatar || "🎭";
           personaReply.personaJob = selectedPersona.job || "";
@@ -10608,6 +10687,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
    - name: اسم الشخصية باللغة المستهدفة مع اسمها المعرب بين قوسين (مثال: "Pierre (بيير)" أو "Elena (إلينا)")
    - job: وظيفتها أو دورها باللغة العربية (مثال: "موظف استقبال الفندق")
    - avatar: رمز تعبيري إيموجي مميز ومعبر جداً عن الدور (مثل: "🏨" أو "👨‍🍳" أو "👨‍💼" أو "👩‍⚕️" أو "👮‍♂️")
+   - gender: جنس الشخصية حصراً إما "male" أو "female"
    - imageSearchQuery: عبارة بحث ذكية ودقيقة باللغة الإنجليزية لوصف وجه أو صور البورتريه الخاصة بالشخصية لاستخدامها في إيجاد صورة حقيقية بدلاً من الإيموجي (مثال: "friendly professional female hotel receptionist portrait photography face avatar" أو "german male doctor portrait photography, professional face")
    - origin: البلد أو المدينة (مثال: "ميونخ، ألمانيا")
    - toneStyle: أسلوب ونبرة الكلام باللغة العربية (مثال: "رسمي، مهذب، سريع الاستجابة ومرحب")
@@ -10686,6 +10766,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
                         name: { type: Type.STRING, description: "اسم الشخصية" },
                         job: { type: Type.STRING, description: "وظيفة الشخصية" },
                         avatar: { type: Type.STRING, description: "الإيموجي الرمز التعبيري للشخصية" },
+                        gender: { type: Type.STRING, description: "جنس الشخصية: male أو female" },
                         imageSearchQuery: { type: Type.STRING, description: "عبارة البحث بالإنجليزية لجلب صورة البورتريه للشخصية" },
                         origin: { type: Type.STRING },
                         toneStyle: { type: Type.STRING },
@@ -10693,7 +10774,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
                         relationship: { type: Type.STRING },
                         roleDescriptionAr: { type: Type.STRING, description: "شرح دور الشخصية بالعربية" }
                       },
-                      required: ["id", "name", "job", "avatar", "toneStyle", "roleDescriptionAr"]
+                      required: ["id", "name", "job", "avatar", "gender", "toneStyle", "roleDescriptionAr"]
                     }
                   },
                   checklist: {
@@ -10736,13 +10817,29 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         checklist: []
       });
       const defaultAvatarEmojis = ["🏨", "👨‍💼", "👩‍⚕️", "👨‍🍳", "👮‍♂️", "👨‍🏫", "👩‍💻", "🎭", "🏬", "✈️"];
+      const maleVoicePool = ["supertonic3:M1", "supertonic3:M4", "supertonic3:M2", "supertonic3:M3", "supertonic3:M5"];
+      const femaleVoicePool = ["supertonic3:F2", "supertonic3:F1", "supertonic3:F4", "supertonic3:F3", "supertonic3:F5"];
+      let maleVoiceIdx = 0;
+      let femaleVoiceIdx = 0;
+
       const sanitizedPersonas = (generatedData.personas || []).map((p: any, idx: number) => {
         let av = p.avatar ? String(p.avatar).trim() : "";
         if (!av) av = defaultAvatarEmojis[idx % defaultAvatarEmojis.length];
+        const rawGender = String(p.gender || "").toLowerCase();
+        const genderHintText = `${p.name || ""} ${p.job || ""} ${p.toneStyle || ""}`;
+        const inferredFemale = rawGender === "female" || (!rawGender && /(ة|أنثى|سيدة|فتاة|فراو|frau|miss|mrs|ms|sarah|elena|clara|sofia|emma|charlotte|anna|marie)/i.test(genderHintText));
+        const resolvedGender: "male" | "female" = rawGender === "male" ? "male" : (inferredFemale ? "female" : (idx % 2 === 0 ? "male" : "female"));
+        const assignedVoice =
+          resolvedGender === "female"
+            ? femaleVoicePool[femaleVoiceIdx++ % femaleVoicePool.length]
+            : maleVoicePool[maleVoiceIdx++ % maleVoicePool.length];
+
         return {
           ...p,
           id: p.id || `ex-persona-${idx + 1}`,
-          avatar: av
+          avatar: av,
+          gender: resolvedGender,
+          voiceURI: p.voiceURI || assignedVoice
         };
       });
 
