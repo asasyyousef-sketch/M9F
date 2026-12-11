@@ -614,9 +614,9 @@ const ResponseMediaPanel: React.FC<{
             <span className="text-xs font-medium">جاري جلب الصور التوضيحية...</span>
           </div>
         ) : imageUrls.length > 0 && activeUrl ? (
-          <div className="space-y-3 relative">
+          <div className="space-y-2.5 relative">
             <div
-              className={`relative w-full aspect-square rounded-2xl overflow-hidden select-none touch-pan-y cursor-pointer ${
+              className={`group relative w-full aspect-square rounded-2xl overflow-hidden select-none touch-pan-y cursor-pointer ${
                 isDark
                   ? "bg-black/30 shadow-md"
                   : "bg-white/60 shadow-sm"
@@ -662,64 +662,87 @@ const ResponseMediaPanel: React.FC<{
               </AnimatePresence>
 
               {/* Subtle Bottom Contrast Scrim */}
-              <div className="absolute inset-x-0 bottom-0 h-11 bg-gradient-to-t from-black/25 to-transparent pointer-events-none" />
+              {imageUrls.length > 1 && (
+                <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/25 to-transparent pointer-events-none" />
+              )}
 
-              {/* Centered Bottom Pagination Pill: < 1 / 3 > */}
-              {imageUrls.length > 0 && (
-                <div
-                  dir="ltr"
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm border border-white/10 text-white text-xs font-medium tabular-nums shadow-md z-10"
-                >
+              {/* Subtle Hover Prev/Next Chevrons on Desktop */}
+              {imageUrls.length > 1 && (
+                <>
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       handlePrevImg();
                     }}
-                    disabled={imageUrls.length <= 1}
-                    className="p-0.5 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer transition-colors"
-                    title="الصورة السابقة"
+                    aria-label="الصورة السابقة"
+                    className="hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full items-center justify-center bg-black/35 hover:bg-black/60 backdrop-blur-sm text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer z-10"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <span className="min-w-[34px] text-center">
-                    {currentImgIndex + 1} / {imageUrls.length}
-                  </span>
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       handleNextImg();
                     }}
-                    disabled={imageUrls.length <= 1}
-                    className="p-0.5 rounded-full hover:bg-white/15 disabled:opacity-40 cursor-pointer transition-colors"
-                    title="الصورة التالية"
+                    aria-label="الصورة التالية"
+                    className="hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full items-center justify-center bg-black/35 hover:bg-black/60 backdrop-blur-sm text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer z-10"
                   >
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <ChevronRight className="w-4 h-4" />
                   </button>
+                </>
+              )}
+
+              {/* Slim Animated Dot/Pill Indicator Bar (No Numbers) */}
+              {imageUrls.length > 1 && (
+                <div
+                  dir="ltr"
+                  className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-full bg-black/35 backdrop-blur-md z-10"
+                >
+                  {imageUrls.map((_, idx) => {
+                    const isActive = idx === currentImgIndex;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCurrentImgIndex(idx);
+                        }}
+                        aria-label={`عرض الصورة ${idx + 1}`}
+                        className="p-0.5 cursor-pointer flex items-center justify-center"
+                      >
+                        <span
+                          className={`block h-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            isActive
+                              ? "w-5 bg-white shadow-xs"
+                              : "w-1.5 bg-white/45 hover:bg-white/75"
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
 
-            {/* Caption Row Under Image */}
-            <div className="flex items-center justify-between gap-2 text-xs px-0.5">
-              <span className={`truncate ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-                صورة {currentImgIndex + 1} من {imageUrls.length}
-              </span>
-              {activeQuery && (
+            {/* Clean Caption Under Image (No Numbers) */}
+            {activeQuery && (
+              <div className="flex items-center justify-end text-xs px-0.5">
                 <button
                   type="button"
                   onClick={() => onSpeak(activeQuery, msg?.targetLanguage)}
                   dir="ltr"
-                  className={`font-medium truncate max-w-[65%] cursor-pointer hover:underline ${
+                  className={`font-medium truncate max-w-full cursor-pointer hover:underline ${
                     isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"
                   }`}
                   title="انقر للاستماع"
                 >
                   {activeQuery}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         ) : null}
       </div>
@@ -756,13 +779,31 @@ const ResponseMediaPanel: React.FC<{
             {imageUrls.length > 1 && (
               <div
                 dir="ltr"
-                className="mb-3 flex items-center gap-3 px-4 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-xs font-medium tabular-nums"
+                className="mb-3 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-white"
               >
-                <button type="button" onClick={handlePrevImg} className="p-1 hover:bg-white/15 rounded-full cursor-pointer">
+                <button type="button" onClick={handlePrevImg} className="p-0.5 hover:bg-white/15 rounded-full cursor-pointer">
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <span>{currentImgIndex + 1} / {imageUrls.length}</span>
-                <button type="button" onClick={handleNextImg} className="p-1 hover:bg-white/15 rounded-full cursor-pointer">
+                <div className="flex items-center gap-1.5 px-1">
+                  {imageUrls.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setCurrentImgIndex(idx)}
+                      aria-label={`عرض الصورة ${idx + 1}`}
+                      className="p-0.5 cursor-pointer flex items-center justify-center"
+                    >
+                      <span
+                        className={`block h-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          idx === currentImgIndex
+                            ? "w-5 bg-white"
+                            : "w-1.5 bg-white/40 hover:bg-white/75"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+                <button type="button" onClick={handleNextImg} className="p-0.5 hover:bg-white/15 rounded-full cursor-pointer">
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
@@ -2370,6 +2411,12 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   useEffect(() => {
     inputTextRef.current = inputText;
   }, [inputText]);
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(36, Math.min(el.scrollHeight, 144))}px`;
+  }, [inputText, micState]);
   const [composerMode, setComposerMode] = useState<"persona" | "correct" | "chat">("persona");
   const [showSpecialChars, setShowSpecialChars] = useState<boolean>(() => {
     try {
@@ -5687,10 +5734,10 @@ ${personaInstruction}
               {micState === "recording" || micState === "transcribing" ? (
                 <div
                   dir="ltr"
-                  className={`rounded-full border backdrop-blur-md transition-colors px-2 py-1.5 flex items-center justify-between gap-2 min-h-[50px] ${
+                  className={`rounded-[26px] border backdrop-blur-md transition-colors px-2 py-1.5 flex items-center justify-between gap-2 min-h-[50px] ${
                     isDarkChat
-                      ? `${activeDarkTheme.surface.cardBg} border-white/[0.12]`
-                      : "bg-white/90 border-[#dbe7fb] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
+                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                      : "bg-white/95 border-[#dbe7fb] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
                   }`}
                 >
                   {/* Left: Cancel Circle Button (X) */}
@@ -5701,7 +5748,7 @@ ${personaInstruction}
                     title="إلغاء التسجيل"
                     className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border transition-colors cursor-pointer active:scale-95 ${
                       isDarkChat
-                        ? "border-white/[0.12] bg-white/[0.04] hover:bg-white/[0.1] text-slate-200"
+                        ? `${activeDarkTheme.surface.subtleBorder} bg-white/[0.03] ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
                         : "border-slate-200 bg-slate-100/80 hover:bg-slate-200 text-slate-700"
                     }`}
                   >
@@ -5715,31 +5762,37 @@ ${personaInstruction}
                       className="flex-1 min-w-0 flex items-center justify-between gap-[2.5px] h-8 px-1.5 overflow-hidden [mask-image:linear-gradient(to_right,transparent_0%,black_6%,black_94%,transparent_100%)]"
                     >
                       {micWaveform.map((sample, idx) => {
-                        const heightClass =
-                          sample <= 0.04
-                            ? "h-[2px] opacity-35"
-                            : sample < 0.14
-                              ? "h-1 opacity-65"
-                              : sample < 0.24
-                                ? "h-1.5 opacity-75"
-                                : sample < 0.34
-                                  ? "h-2 opacity-80"
-                                  : sample < 0.45
-                                    ? "h-2.5 opacity-85"
-                                    : sample < 0.56
-                                      ? "h-3 opacity-90"
-                                      : sample < 0.68
-                                        ? "h-4 opacity-95"
-                                        : sample < 0.8
-                                          ? "h-5 opacity-95"
-                                          : sample < 0.9
-                                            ? "h-6 opacity-100"
-                                            : "h-7 opacity-100";
+                        const isQuiet = sample <= 0.04;
+                        const heightClass = isQuiet
+                          ? "h-[2px] opacity-30"
+                          : sample < 0.14
+                            ? "h-1 opacity-65"
+                            : sample < 0.24
+                              ? "h-1.5 opacity-75"
+                              : sample < 0.34
+                                ? "h-2 opacity-80"
+                                : sample < 0.45
+                                  ? "h-2.5 opacity-85"
+                                  : sample < 0.56
+                                    ? "h-3 opacity-90"
+                                    : sample < 0.68
+                                      ? "h-4 opacity-95"
+                                      : sample < 0.8
+                                        ? "h-5 opacity-95"
+                                        : sample < 0.9
+                                          ? "h-6 opacity-100"
+                                          : "h-7 opacity-100";
                         return (
                           <span
                             key={idx}
-                            className={`w-[2px] rounded-full shrink-0 transition-[height,opacity] duration-75 ${heightClass} ${
-                              isDarkChat ? "bg-slate-200" : "bg-[#004ac6]"
+                            className={`w-[2px] rounded-full shrink-0 transition-[height,opacity] duration-75 bg-current ${heightClass} ${
+                              isDarkChat
+                                ? isQuiet
+                                  ? activeDarkTheme.surface.dimText
+                                  : activeDarkTheme.buttonAccent.accentTextClass
+                                : isQuiet
+                                  ? "text-slate-400"
+                                  : "text-[#004ac6]"
                             }`}
                           />
                         );
@@ -5747,13 +5800,13 @@ ${personaInstruction}
                     </div>
                   ) : (
                     <div dir="rtl" className="flex-1 min-w-0 flex items-center justify-center gap-2 px-2">
-                      <span className={`text-xs font-medium truncate ${isDarkChat ? "text-slate-300" : "text-slate-600"}`}>
+                      <span className={`text-xs font-medium truncate ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"}`}>
                         جارٍ تحويل الصوت إلى نص…
                       </span>
                     </div>
                   )}
 
-                  {/* Right: Stop (■) + Blue Send (↑) */}
+                  {/* Right: Stop (■) + Theme Primary Send (↑) */}
                   {micState === "recording" ? (
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -5763,7 +5816,7 @@ ${personaInstruction}
                         title="إيقاف وتحويل إلى نص"
                         className={`w-9 h-9 rounded-full flex items-center justify-center border transition-colors cursor-pointer active:scale-95 ${
                           isDarkChat
-                            ? "border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.12] text-white"
+                            ? `${activeDarkTheme.surface.subtleBorder} bg-white/[0.03] ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.headingBold.h1Class}`
                             : "border-slate-200 bg-slate-100/80 hover:bg-slate-200 text-slate-800"
                         }`}
                       >
@@ -5775,21 +5828,31 @@ ${personaInstruction}
                         onClick={() => stopMicAndTranscribe(true)}
                         aria-label="تحويل وإرسال فوري"
                         title="تحويل وإرسال فوري"
-                        className="w-9 h-9 rounded-full flex items-center justify-center bg-[#1a73e8] hover:bg-[#1557b0] text-white shadow-sm transition-all cursor-pointer active:scale-95"
+                        className={`w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-all cursor-pointer active:scale-95 ${
+                          isDarkChat
+                            ? activeDarkTheme.buttonAccent.primaryBtnClass
+                            : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                        }`}
                       >
                         <ArrowUp className="w-4 h-4 stroke-[2.25]" />
                       </button>
                     </div>
                   ) : (
                     <div className="flex items-center shrink-0">
-                      <div className="w-9 h-9 rounded-full flex items-center justify-center bg-[#1a73e8]/85 text-white">
+                      <div
+                        className={`w-9 h-9 rounded-full flex items-center justify-center opacity-90 ${
+                          isDarkChat
+                            ? activeDarkTheme.buttonAccent.primaryBtnClass
+                            : "bg-[#004ac6] text-white"
+                        }`}
+                      >
                         <Loader2 className="w-4 h-4 animate-spin" />
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                /* Single-Row Pill Form: [Send + Small Mic] [Input Textarea] [+ Tools] */
+                /* Expanding Pill Form: [Send + Small Mic] [Auto-Resize Textarea] [+ Tools] */
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -5797,10 +5860,10 @@ ${personaInstruction}
                       handleSendMessage(composerMode);
                     }
                   }}
-                  className={`rounded-full border backdrop-blur-md transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
+                  className={`rounded-[26px] border backdrop-blur-md transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
                     isDarkChat
-                      ? `${activeDarkTheme.surface.cardBg} border-white/[0.14] ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
-                      : "bg-white/90 border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
+                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                      : "bg-white/95 border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
                   }`}
                 >
                   {/* Primary Send Button */}
@@ -5837,13 +5900,13 @@ ${personaInstruction}
                     onClick={handleToggleMicRecording}
                     disabled={loading}
                     aria-label="تسجيل صوتي"
-                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 self-center transition-all ${
+                    className={`w-8 h-8 mb-0.5 rounded-full flex items-center justify-center shrink-0 transition-all ${
                       loading
                         ? isDarkChat
                           ? "bg-white/[0.06] text-slate-500 cursor-not-allowed"
                           : "bg-slate-100 text-slate-400 cursor-not-allowed"
                         : isDarkChat
-                          ? "bg-white/[0.07] hover:bg-white/[0.14] text-indigo-300 hover:text-white cursor-pointer active:scale-95"
+                          ? `bg-white/[0.07] hover:bg-white/[0.14] ${activeDarkTheme.buttonAccent.accentTextClass} cursor-pointer active:scale-95`
                           : "bg-[#eef4ff] hover:bg-[#dbe7fb] text-[#004ac6] cursor-pointer active:scale-95"
                     }`}
                     title="تحدث بالألمانية (يُرسل الصوت لخادم الموقع للتحويل فقط ولا يُحفظ)"
@@ -5876,7 +5939,7 @@ ${personaInstruction}
                     rows={1}
                     disabled={loading}
                     dir={shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "ltr" : "rtl"}
-                    className={`flex-1 min-h-[36px] max-h-28 bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
+                    className={`flex-1 min-h-[36px] max-h-36 overflow-y-auto bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
                       shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "text-left" : "text-right"
                     } ${
                       isDarkChat
