@@ -422,10 +422,11 @@ const ResponseMediaPanel: React.FC<{
   onClose: () => void;
   onSpeak: (text: string, lang?: string) => void;
   onBrokenImage?: (msgId: string, failedUrl: string, failedIndex: number) => void;
+  onActiveImageChange?: (url: string) => void;
   isDark: boolean;
   darkTheme?: DarkThemePalette;
   autoSlideInterval?: number;
-}> = ({ msg, onClose, onSpeak, onBrokenImage, isDark, darkTheme, autoSlideInterval = 0 }) => {
+}> = ({ msg, onClose, onSpeak, onBrokenImage, onActiveImageChange, isDark, darkTheme, autoSlideInterval = 0 }) => {
   const [currentImgIndex, setCurrentImgIndex] = useState(0);
   const [showFullScreenImage, setShowFullScreenImage] = useState<string | null>(null);
   const [localBrokenUrls, setLocalBrokenUrls] = useState<Record<string, boolean>>({});
@@ -571,25 +572,29 @@ const ResponseMediaPanel: React.FC<{
     }
   };
 
-  if (!reply) return null;
-
   const activeEntry = validEntries[currentImgIndex] || validEntries[0];
   const activeQuery = activeEntry?.query || "";
   const activeUrl = activeEntry?.url || "";
   const isFetching = rawImageUrls.length === 0 && rawImageQueries.length > 0;
 
+  useEffect(() => {
+    onActiveImageChange?.(reply ? activeUrl || "" : "");
+  }, [reply, activeUrl, onActiveImageChange]);
+
+  if (!reply) return null;
+
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full relative z-10">
       {/* Top Row: "صور الرد" + Collapse Chevron */}
       <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 shrink-0">
-        <span className={`text-[13.5px] font-semibold ${isDark ? "text-slate-200" : "text-slate-800"}`}>
+        <span className={`text-[13.5px] font-semibold ${isDark ? "text-slate-100" : "text-slate-800"}`}>
           صور الرد
         </span>
         <button
           type="button"
           onClick={onClose}
           className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-            isDark ? "text-slate-400 hover:text-white hover:bg-white/[0.07]" : "text-slate-500 hover:text-slate-900 hover:bg-slate-200/60"
+            isDark ? "text-slate-300 hover:text-white hover:bg-white/[0.08]" : "text-slate-500 hover:text-slate-900 hover:bg-slate-900/[0.06]"
           }`}
           title="إخفاء صور الرد"
         >
@@ -601,18 +606,20 @@ const ResponseMediaPanel: React.FC<{
       <div className="px-5 pb-5 flex-1 flex flex-col justify-center min-h-0">
         {isFetching ? (
           <div
-            className={`w-full aspect-square rounded-2xl border flex flex-col items-center justify-center gap-2.5 ${
-              isDark ? "bg-white/[0.03] border-white/[0.08] text-slate-400" : "bg-slate-100 border-slate-200 text-slate-500"
+            className={`w-full aspect-square rounded-2xl border flex flex-col items-center justify-center gap-2.5 backdrop-blur-sm ${
+              isDark ? "bg-white/[0.03] border-white/[0.08] text-slate-400" : "bg-white/60 border-slate-200/70 text-slate-500"
             }`}
           >
             <Loader2 className={`w-6 h-6 animate-spin ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"}`} />
             <span className="text-xs font-medium">جاري جلب الصور التوضيحية...</span>
           </div>
         ) : imageUrls.length > 0 && activeUrl ? (
-          <div className="space-y-3">
+          <div className="space-y-3 relative">
             <div
-              className={`relative w-full aspect-square rounded-2xl overflow-hidden border shadow-sm select-none touch-pan-y cursor-pointer ${
-                isDark ? "bg-black/40 border-white/[0.08]" : "bg-slate-100 border-slate-200"
+              className={`relative w-full aspect-square rounded-2xl overflow-hidden select-none touch-pan-y cursor-pointer ${
+                isDark
+                  ? "bg-black/30 shadow-md"
+                  : "bg-white/60 shadow-sm"
               }`}
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
@@ -1721,10 +1728,10 @@ const StickyExerciseHeaderBar: React.FC<{
   return (
     <>
       <div
-        className={`border-b overflow-hidden shrink-0 text-right ${
+        className={`border-b overflow-hidden shrink-0 text-right backdrop-blur-md ${
           isDark
-            ? `${darkTheme?.surface.shellBg || "bg-[#0F1318]"} ${darkTheme?.surface.subtleBorder || "border-white/[0.08]"} text-slate-100`
-            : "bg-slate-50/70 border-slate-200/80 text-slate-900"
+            ? `bg-white/[0.025] ${darkTheme?.surface.subtleBorder || "border-white/[0.07]"} text-slate-100`
+            : "bg-white/55 border-slate-200/60 text-slate-900"
         }`}
       >
         {/* Sleek Quiet Exercise Bar */}
@@ -2336,6 +2343,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const [activeMediaMsgId, setActiveMediaMsgId] = useState<string | null>(null);
   const [isMediaPanelOpen, setIsMediaPanelOpen] = useState<boolean>(true);
   const [isMobileMediaSheetOpen, setIsMobileMediaSheetOpen] = useState<boolean>(false);
+  const [activeMediaImageUrl, setActiveMediaImageUrl] = useState<string>("");
   const [micState, setMicState] = useState<"idle" | "recording" | "transcribing">("idle");
   const [micElapsedSec, setMicElapsedSec] = useState<number>(0);
   const [micAudioLevel, setMicAudioLevel] = useState<number>(0);
@@ -4756,9 +4764,46 @@ ${personaInstruction}
         </header>
 
         {/* 2. SPLIT WORKSPACE BODY: CHAT COLUMN (RIGHT IN RTL) + RESPONSE PHOTOS PANEL (LEFT IN RTL) */}
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden relative">
+          {/* YOUTUBE-STYLE AMBIENT GLOW BACKDROP SPANNING BOTH CHAT & RESPONSE PHOTOS */}
+          <AnimatePresence>
+            {(() => {
+              if (!isMediaPanelOpen || !activeMediaMessage?.personaReply) return null;
+              const urls = (activeMediaMessage.personaReply.imageUrls || []).filter(
+                (u) => Boolean(u) && !isImageUrlBroken(u)
+              );
+              const ambientUrl =
+                activeMediaImageUrl && urls.includes(activeMediaImageUrl)
+                  ? activeMediaImageUrl
+                  : urls[0] || "";
+              if (!ambientUrl) return null;
+              return (
+                <motion.div
+                  key={ambientUrl}
+                  aria-hidden="true"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.7, ease: "easeOut" }}
+                  className="pointer-events-none absolute inset-0 overflow-hidden z-0"
+                >
+                  <img
+                    src={ambientUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-full object-cover scale-150 select-none [mask-image:radial-gradient(ellipse_95%_85%_at_18%_48%,rgba(0,0,0,0.9)_0%,rgba(0,0,0,0.42)_48%,transparent_88%)] ${
+                      isDarkChat
+                        ? "blur-[96px] sm:blur-[120px] saturate-125 brightness-90 opacity-[0.16]"
+                        : "blur-[96px] sm:blur-[120px] saturate-125 brightness-105 opacity-[0.09]"
+                    }`}
+                  />
+                </motion.div>
+              );
+            })()}
+          </AnimatePresence>
+
           {/* MAIN CHAT COLUMN */}
-          <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden relative z-10">
             {/* Pinned Active Exercise Card (Only when in Exercise Mode) */}
             {activeSession && (
               <StickyExerciseHeaderBar
@@ -4773,9 +4818,7 @@ ${personaInstruction}
             <div
               ref={chatContainerRef}
               onScroll={handleChatScroll}
-              className={`flex-1 overflow-y-auto px-4 sm:px-8 py-5 select-text ${
-                isDarkChat ? activeDarkTheme.surface.shellBg : "bg-white"
-              }`}
+              className="flex-1 overflow-y-auto no-scrollbar px-4 sm:px-8 py-5 select-text bg-transparent"
             >
               {visibleMessages.length === 0 && !loading ? (
                 <div className="min-h-full flex flex-col items-center justify-center py-8 text-center">
@@ -5402,11 +5445,7 @@ ${personaInstruction}
             </div>
 
             {/* 3. ULTRA-CLEAN COMPOSER PILL MATCHING MOCKUP */}
-            <div
-              className={`px-4 sm:px-7 pb-4 pt-1.5 shrink-0 relative ${
-                isDarkChat ? activeDarkTheme.surface.shellBg : "bg-white"
-              }`}
-            >
+            <div className="px-4 sm:px-7 pb-4 pt-2 shrink-0 relative bg-transparent">
               {/* Editing Banner */}
               {editingMessageId && (
                 <div
@@ -5711,10 +5750,10 @@ ${personaInstruction}
                     handleSendMessage(composerMode);
                   }
                 }}
-                className={`rounded-full border transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
+                className={`rounded-full border backdrop-blur-md transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
                   isDarkChat
                     ? `${activeDarkTheme.surface.cardBg} border-white/[0.14] ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
-                    : "bg-white border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_1px_3px_rgba(0,74,198,0.04)]"
+                    : "bg-white/90 border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
                 }`}
               >
                 {/* Primary Send Button */}
@@ -5846,20 +5885,15 @@ ${personaInstruction}
             </div>
           </div>
 
-          {/* DEDICATED LEFT SIDE PANEL ("صور الرد") ON DESKTOP */}
+          {/* DEDICATED LEFT SIDE PANEL ("صور الرد") ON DESKTOP — SEAMLESSLY BLENDED */}
           {isMediaPanelOpen && activeMediaMessage && (
-            <aside
-              className={`hidden md:flex flex-col w-[300px] lg:w-[345px] shrink-0 border-s overflow-hidden ${
-                isDarkChat
-                  ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}`
-                  : "bg-[#f8fbff] border-[#e2ecfc]"
-              }`}
-            >
+            <aside className="hidden md:flex flex-col w-[300px] lg:w-[345px] shrink-0 overflow-hidden bg-transparent relative z-10">
               <ResponseMediaPanel
                 msg={activeMediaMessage}
                 onClose={() => setIsMediaPanelOpen(false)}
                 onSpeak={handleSpeakText}
                 onBrokenImage={handleBrokenMediaImage}
+                onActiveImageChange={setActiveMediaImageUrl}
                 isDark={isDarkChat}
                 darkTheme={activeDarkTheme}
                 autoSlideInterval={autoSlideInterval}
@@ -5885,17 +5919,40 @@ ${personaInstruction}
               exit={{ y: "100%" }}
               transition={{ duration: 0.2, ease: "easeOut" }}
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-md rounded-t-3xl border-t shadow-2xl overflow-hidden max-h-[85vh] flex flex-col ${
+              className={`w-full max-w-md rounded-t-3xl border-t shadow-2xl overflow-hidden max-h-[85vh] flex flex-col relative ${
                 isDarkChat
                   ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}`
                   : "bg-white border-slate-200"
               }`}
             >
+              {(() => {
+                const urls = (activeMediaMessage.personaReply?.imageUrls || []).filter(
+                  (u) => Boolean(u) && !isImageUrlBroken(u)
+                );
+                const ambientUrl =
+                  activeMediaImageUrl && urls.includes(activeMediaImageUrl)
+                    ? activeMediaImageUrl
+                    : urls[0] || "";
+                if (!ambientUrl) return null;
+                return (
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+                    <img
+                      src={ambientUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className={`w-full h-full object-cover scale-150 blur-[80px] saturate-125 [mask-image:radial-gradient(ellipse_85%_80%_at_50%_35%,rgba(0,0,0,0.85)_0%,transparent_85%)] ${
+                        isDarkChat ? "opacity-[0.14]" : "opacity-[0.08]"
+                      }`}
+                    />
+                  </div>
+                );
+              })()}
               <ResponseMediaPanel
                 msg={activeMediaMessage}
                 onClose={() => setIsMobileMediaSheetOpen(false)}
                 onSpeak={handleSpeakText}
                 onBrokenImage={handleBrokenMediaImage}
+                onActiveImageChange={setActiveMediaImageUrl}
                 isDark={isDarkChat}
                 darkTheme={activeDarkTheme}
                 autoSlideInterval={autoSlideInterval}
