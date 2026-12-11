@@ -9718,19 +9718,16 @@ ${stepTargetAnalysisStr}
    أنشئ من 1 إلى 3 عبارات بحث بصرية باللغة الإنجليزية تمثل الرد وسياق الموقف والمكان والأشياء المذكورة في الرد بوضوح.
 ${
   enablePersonaCorrection
-    ? `6. **تحليل وتصحيح كامل ومفصل لرسالة المستخدم (${promptText})**:
-   قم بتحليل رسالة المستخدم وإرجاع كافة مفاتيح التقييم والتصحيح الشاملة التالية في userCorrection:
-   - score: تقييم الدرجة المستحقة من 100 حسب مستوى (${userLevel}).
-   - gradeLabel: وصف مختصر للتقييم باللغة العربية مع إيموجي (مثل: "ممتاز 🌟").
+    ? `6. **تحليل وتصحيح مختصر ومباشر لرسالة المستخدم (${promptText})**:
+   التزم بالإيجاز الشديد والاختصار دون حشو أو إطالة، وأرجع الحقول التالية فقط في userCorrection:
+   - score: الدرجة المستحقة من 100 حسب مستوى (${userLevel}).
    - originalText: نص رسالة المستخدم الأصلي.
-   - correctedText: النص الخالي تماماً من الأخطاء الإملائية والقواعدية.
-   - hasErrors: boolean يحدد ما إذا كانت رسالة المستخدم تتضمن أخطاء أو أسلوب يحتاج تحسين.
-   - corrections: قائمة بكل الأخطاء الحاصلة بحقول (originalSegment, correctedSegment, type, reasonAr).
-   - nativeVersion: الصياغة العفوية الأفضل كمتحدث أصلي في سياق هذه المحادثة باللغة المستهدفة (${langName}).
-   - improvedExpressionText: صياغة أسلوبية مطوّرة وبليغة للجملة لتطوير المستوى اللغوي.
-   - improvedExpressionExplanationAr: شرح أسباب التحسين والبلاغة باللغة العربية.
-   - positiveFeedbackAr: إشادة بالنص ونقاط القوة في صياغة المستخدم.
-   - grammarSummaryAr: ملخص قاعدة لغوية هامة ينبغي للمستخدم تذكرها.`
+   - correctedText: النص المصحح الخالي من الأخطاء.
+   - hasErrors: boolean يحدد هل توجد أخطاء أم لا.
+   - corrections: قائمة بالأخطاء فقط (originalSegment, correctedSegment, type, reasonAr) بحيث يكون reasonAr ملاحظة قصيرة ومباشرة في سطر واحد توضح سبب التصحيح.
+   - nativeVersion: صياغة المتحدث الأصلي الطبيعية والمختصرة في سياق المحادثة باللغة (${langName}).
+   - improvedExpressionText: تعبير محسّن وأفصح للجملة باللغة (${langName}).
+   - improvedExpressionExplanationAr: سطر واحد مختصر جداً بالعربية يعلل لماذا استخدام هذه العبارة أفضل وأدق.`
     : `6. لا تقم بإجراء تحليل أو تصحيح لرسالة المستخدم (لا تتضمن userCorrection).`
 }
 
@@ -9780,34 +9777,31 @@ ${
             if (enablePersonaCorrection) {
               personaProps.userCorrection = {
                 type: Type.OBJECT,
-                description: "تحليل وتصحيح كامل ومفصل لرسالة المستخدم ليتعلم منها تلقائياً",
+                description: "تحليل وتصحيح مختصر ومباشر لرسالة المستخدم",
                 properties: {
-                  score: { type: Type.NUMBER, description: "الدرجة المستحقة لرسالة المستخدم من 0 إلى 100" },
-                  gradeLabel: { type: Type.STRING, description: "وصف التقييم باللغة العربية مع إيموجي" },
+                  score: { type: Type.NUMBER, description: "الدرجة المستحقة من 0 إلى 100" },
                   originalText: { type: Type.STRING, description: "نص رسالة المستخدم الأصلي" },
-                  correctedText: { type: Type.STRING, description: "النص المصحح الخالي تماماً من كافة الأخطاء" },
+                  correctedText: { type: Type.STRING, description: "النص المصحح الخالي من الأخطاء" },
                   hasErrors: { type: Type.BOOLEAN, description: "هل كانت رسالة المستخدم تتضمن أخطاء؟" },
                   corrections: {
                     type: Type.ARRAY,
-                    description: "قائمة بكافة الأخطاء المكتشفة وتفاصيلها",
+                    description: "قائمة الأخطاء وتصحيحها بإيجاز",
                     items: {
                       type: Type.OBJECT,
                       properties: {
-                        originalSegment: { type: Type.STRING, description: "الجزء المخطئ من النص الأصلي" },
+                        originalSegment: { type: Type.STRING, description: "الكلمة أو الجزء المخطئ" },
                         correctedSegment: { type: Type.STRING, description: "التصحيح الصحيح" },
                         type: { type: Type.STRING, description: "نوع الخطأ: spelling أو grammar أو vocabulary أو style" },
-                        reasonAr: { type: Type.STRING, description: "شرح القاعدة والسبب باللغة العربية" }
+                        reasonAr: { type: Type.STRING, description: "ملاحظة قصيرة في سطر واحد توضح سبب الخطأ بالعربية" }
                       },
                       required: ["originalSegment", "correctedSegment", "type", "reasonAr"]
                     }
                   },
-                  nativeVersion: { type: Type.STRING, description: "الصياغة الأفضل والأكثر ملاءمة كمتحدث أصلي في سياق المحادثة" },
-                  improvedExpressionText: { type: Type.STRING, description: "التعبير المطور والمحسّن بلاغياً وأكاديمياً للجملة" },
-                  improvedExpressionExplanationAr: { type: Type.STRING, description: "شرح التحسين الأسلوبي والبلاغي باللغة العربية" },
-                  positiveFeedbackAr: { type: Type.STRING, description: "إشادة بالنقاط الجيدة والممتازة في تعبير المستخدم" },
-                  grammarSummaryAr: { type: Type.STRING, description: "شرح أو نصيحة لغوية هامة باللغة العربية" }
+                  nativeVersion: { type: Type.STRING, description: "صياغة المتحدث الأصلي الطبيعية والمختصرة" },
+                  improvedExpressionText: { type: Type.STRING, description: "تعبير محسّن وأصح لنفس المعنى" },
+                  improvedExpressionExplanationAr: { type: Type.STRING, description: "تعليل مختصر في سطر واحد بالعربية يوضح لماذا هذه العبارة أفضل" }
                 },
-                required: ["score", "gradeLabel", "originalText", "correctedText", "hasErrors", "corrections", "nativeVersion"]
+                required: ["score", "originalText", "correctedText", "hasErrors", "corrections", "nativeVersion", "improvedExpressionText", "improvedExpressionExplanationAr"]
               };
               personaRequired.push("userCorrection");
             }
@@ -9943,34 +9937,29 @@ ${
         return res.json({ success: true, sendMode: "chat", chatReply, aiModelName: usedModelDisplay });
       }
 
-      // Handle Mode: "correct" (Full Correction Card Schema)
-      const systemInstructionCorrect = `أنت مصحح ومدرس لغات محترف ومتخصص في اللغة (${langName}).
-المستوى اللغوي للمستخدم هو (${userLevel}).
-دورك هو فحص وتقييم وتصحيح النصوص والتعبيرات والإنشاء التي يكتبها المستخدم باللغة المستهدفة (${langName}) بأسلوب مشجع ودقيق جداً ومناسب لمعايير المستوى المحدد (${userLevel}).
+      // Handle Mode: "correct" (Concise Correction Card Schema)
+      const systemInstructionCorrect = `أنت مصحح ومدرس لغات محترف في اللغة (${langName}) لمستوى (${userLevel}).
+مهمتك فحص وتصحيح نص المستخدم بدقة مع **الالتزام التام بالإيجاز والاختصار** بدون حشو أو إطالة أو خانات إضافية.
 
-⚠️ تنبيه هام جداً للتنسيق:
-- يمنع منعاً باتاً كتابة أو إدراج أي أوسمة HTML مثل <br> أو <p> في النص.
-- استخدم فقط الفواصل السطرية الطبيعية (newlines \\n) لتنظيم الأسطر والفقرات.
+⚠️ تنبيه للتنسيق:
+- يمنع كتابة أو إدراج أوسمة HTML مثل <br> أو <p>.
+- حافظ على تقسيم الأسطر الطبيعية (\\n) عند الحاجة في (correctedText) و (nativeVersion).
 
-المشترطات المطلوبة منك:
-1. تقييم النص وإعطاء درجة دقيقة ومنطقية من 100 (score) معتمدة على معايير مستوى (${userLevel}).
-2. إعطاء وصف ممتاز ومختصر للتقييم (gradeLabel) باللغة العربية (مثلاً: "ممتاز جداً 🌟"، "جيد جداً مع أخطاء طفيفة 🎖️"، "يحتاج مراجعة للقواعد 💡").
-3. تقديم النص المكتوب الأصلي (originalText).
-4. تقديم النص المصحح بالكامل (correctedText) بحيث يخلو من أي خطأ إملائي أو نحوي أو تركيب لغوي.
-5. **تنسيق وترتيب الأسطر والفقرات**: حافظ دائماً على تقسيم الأسطر والفقرات المكتوبة (\\n). إذا كان دمج أو تقسيم الأسطر ينقصه سطر جديد أو يحتاج تحسين، قم بتصحيحه وتنسيقه بالأسطر المناسبة في (correctedText) و (nativeVersion).
-6. تحديد ما إذا كان يحتوي على أخطاء أم لا (hasErrors: boolean).
-7. قائمة تفصيلية بكل الأخطاء (corrections) تشمل:
-   - originalSegment: الجزء المخطئ بالنص الأصلي
-   - correctedSegment: التصحيح المناسب
-   - type: نوع الخطأ ("spelling" أو "grammar" أو "vocabulary" أو "style")
-   - reasonAr: شرح سبب الخطأ والقاعدة النحوية/الإملائية باللغة العربية بشكل واضح ومبسط.
-8. تقديم صياغة طبيعية كمتحدث أصلي (nativeVersion) كيف يعبر ابن البلد الأصلي عن نفس المعنى مع مراعاة مستوى (${userLevel}).
-9. **تحسين التعبير للجملة (improvedExpressionText)**: اقتراح نسخة محسنة ومطوّرة تناسب الارتقاء بمستوى المتعلم إلى أعلى من (${userLevel}).
-10. **شرح تحسين التعبير (improvedExpressionExplanationAr)**: تقديم شرح باللغة العربية يوضح كيف تم تحسين التعبير والبلاغة والمفردات المتقدمة المستخدمة في النسخة المحسنة.
-11. تقديم ملاحظات إيجابية ومديح للنقاط الجيدة في التعبير (positiveFeedbackAr) باللغة العربية.
-12. تقديم ملخص لأهم قاعدة لغوية ينبغي للمستخدم تذكرها (grammarSummaryAr) باللغة العربية.
+المفاتيح المطلوبة فقط في JSON:
+1. score: درجة منطقية من 100 حسب مستوى (${userLevel}).
+2. originalText: النص المكتوب الأصلي كما هو.
+3. correctedText: النص المصحح الخالي من الأخطاء.
+4. hasErrors: boolean (هل توجد أخطاء).
+5. corrections: قائمة الأخطاء فقط، كل عنصر يحتوي:
+   - originalSegment: الجزء المخطئ
+   - correctedSegment: التصحيح الصحيح
+   - type: "spelling" أو "grammar" أو "vocabulary" أو "style"
+   - reasonAr: ملاحظة مختصرة ومباشرة جداً في سطر واحد توضح السبب بالعربية.
+6. nativeVersion: صياغة المتحدث الأصلي الطبيعية والمختصرة.
+7. improvedExpressionText: صياغة محسنة وأفصح لنفس المعنى باللغة (${langName}).
+8. improvedExpressionExplanationAr: سطر واحد مختصر جداً بالعربية يعلل لماذا استخدام هذه العبارة أفضل وأصح.
 
-قم بإرجاع النتيجة بتنسيق JSON حصرياً يحتوي على كافة المفاتيح المذكورة أعلاه.`;
+أرجع النتيجة بتنسيق JSON حصرياً يحتوي على المفاتيح الثمانية المذكورة أعلاه فقط.`;
 
       let responseText = "";
       let usedModelDisplay = aiModelName;
@@ -9987,31 +9976,28 @@ ${
               type: Type.OBJECT,
               properties: {
                 score: { type: Type.NUMBER, description: "الدرجة المستحقة للنص من 0 إلى 100" },
-                gradeLabel: { type: Type.STRING, description: "وصف التقييم باللغة العربية مع إيموجي" },
                 originalText: { type: Type.STRING, description: "النص الأصلي المكتوب" },
-                correctedText: { type: Type.STRING, description: "النص الخالي تماماً من كافة الأخطاء" },
+                correctedText: { type: Type.STRING, description: "النص الخالي تماماً من الأخطاء" },
                 hasErrors: { type: Type.BOOLEAN, description: "هل يحتوي النص على أخطاء؟" },
                 corrections: {
                   type: Type.ARRAY,
-                  description: "قائمة بكافة الأخطاء المكتشفة وتفاصيلها",
+                  description: "قائمة الأخطاء المكتشفة بإيجاز",
                   items: {
                     type: Type.OBJECT,
                     properties: {
-                      originalSegment: { type: Type.STRING, description: "الجزء المخطئ من النص الأصلي" },
+                      originalSegment: { type: Type.STRING, description: "الكلمة أو الجزء المخطئ" },
                       correctedSegment: { type: Type.STRING, description: "التصحيح الصحيح" },
                       type: { type: Type.STRING, description: "نوع الخطأ: spelling أو grammar أو vocabulary أو style" },
-                      reasonAr: { type: Type.STRING, description: "شرح القاعدة والسبب باللغة العربية" }
+                      reasonAr: { type: Type.STRING, description: "ملاحظة مختصرة في سطر واحد بالعربية" }
                     },
                     required: ["originalSegment", "correctedSegment", "type", "reasonAr"]
                   }
                 },
-                nativeVersion: { type: Type.STRING, description: "الصياغة الأفضل والأكثر ملاءمة كمتحدث أصلي" },
-                improvedExpressionText: { type: Type.STRING, description: "التعبير المطور والمحسّن بلاغياً وأكاديمياً للجملة" },
-                improvedExpressionExplanationAr: { type: Type.STRING, description: "شرح التحسين الأسلوبي والبلاغي باللغة العربية" },
-                positiveFeedbackAr: { type: Type.STRING, description: "إشادة بالنقاط الجيدة والممتازة في تعبير المستخدم" },
-                grammarSummaryAr: { type: Type.STRING, description: "شرح أو نصيحة لغوية هامة باللغة العربية" }
+                nativeVersion: { type: Type.STRING, description: "صياغة المتحدث الأصلي الطبيعية والمختصرة" },
+                improvedExpressionText: { type: Type.STRING, description: "التعبير المحسّن والأصح لنفس الجملة" },
+                improvedExpressionExplanationAr: { type: Type.STRING, description: "تعليل مختصر في سطر واحد بالعربية يوضح لماذا هذه العبارة أفضل" }
               },
-              required: ["score", "gradeLabel", "originalText", "correctedText", "hasErrors", "corrections", "nativeVersion", "improvedExpressionText", "improvedExpressionExplanationAr", "positiveFeedbackAr", "grammarSummaryAr"]
+              required: ["score", "originalText", "correctedText", "hasErrors", "corrections", "nativeVersion", "improvedExpressionText", "improvedExpressionExplanationAr"]
             }
           });
           responseText = response.text || "";
@@ -10027,16 +10013,13 @@ ${
 
       const analysis = cleanBrTagsFromObj(safeExtractAndParseJSON(responseText, {
         score: 85,
-        gradeLabel: "تقييم أولي 💡",
         originalText: promptText,
         correctedText: promptText,
         hasErrors: false,
         corrections: [],
         nativeVersion: promptText,
         improvedExpressionText: promptText,
-        improvedExpressionExplanationAr: "لا توجد تعديلات إضافية",
-        positiveFeedbackAr: "محاولة جيدة",
-        grammarSummaryAr: ""
+        improvedExpressionExplanationAr: "صياغة واضحة ومباشرة."
       }));
       return res.json({ success: true, sendMode: "correct", analysis, aiModelName: usedModelDisplay });
     } catch (err: any) {

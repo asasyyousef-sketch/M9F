@@ -556,7 +556,7 @@ export interface CorrectionItem {
 
 export interface CorrectorAnalysis {
   score: number;
-  gradeLabel: string;
+  gradeLabel?: string;
   originalText: string;
   correctedText: string;
   hasErrors: boolean;
@@ -564,8 +564,8 @@ export interface CorrectorAnalysis {
   nativeVersion: string;
   improvedExpressionText?: string;
   improvedExpressionExplanationAr?: string;
-  positiveFeedbackAr: string;
-  grammarSummaryAr: string;
+  positiveFeedbackAr?: string;
+  grammarSummaryAr?: string;
   explanationAr?: string;
 }
 

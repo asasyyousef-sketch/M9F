@@ -726,23 +726,6 @@ const ResponseMediaPanel: React.FC<{
                 </div>
               )}
             </div>
-
-            {/* Clean Caption Under Image (No Numbers) */}
-            {activeQuery && (
-              <div className="flex items-center justify-end text-xs px-0.5">
-                <button
-                  type="button"
-                  onClick={() => onSpeak(activeQuery, msg?.targetLanguage)}
-                  dir="ltr"
-                  className={`font-medium truncate max-w-full cursor-pointer hover:underline ${
-                    isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"
-                  }`}
-                  title="انقر للاستماع"
-                >
-                  {activeQuery}
-                </button>
-              </div>
-            )}
           </div>
         ) : null}
       </div>
@@ -806,12 +789,6 @@ const ResponseMediaPanel: React.FC<{
                 <button type="button" onClick={handleNextImg} className="p-0.5 hover:bg-white/15 rounded-full cursor-pointer">
                   <ChevronRight className="w-4 h-4" />
                 </button>
-              </div>
-            )}
-
-            {activeQuery && (
-              <div className="w-full bg-black/60 p-3 text-center border-t border-white/10" dir="ltr">
-                <span className="text-xs sm:text-sm text-[#67C6EE] font-medium">{activeQuery}</span>
               </div>
             )}
 
@@ -5190,24 +5167,25 @@ ${personaInstruction}
                             >
                               <div className="flex items-center gap-2.5">
                                 <span
-                                  className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm text-white tabular-nums ${
+                                  className={`px-2.5 h-8 rounded-xl flex items-center justify-center font-bold text-xs tabular-nums ${
                                     msg.analysis.score >= 85
-                                      ? "bg-emerald-600"
+                                      ? isDarkChat
+                                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                                        : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                       : msg.analysis.score >= 65
-                                      ? "bg-amber-500"
-                                      : "bg-rose-500"
+                                        ? isDarkChat
+                                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                                        : isDarkChat
+                                          ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                                          : "bg-rose-50 text-rose-700 border border-rose-200"
                                   }`}
                                 >
-                                  {msg.analysis.score}
+                                  {msg.analysis.score} / 100
                                 </span>
-                                <div>
-                                  <span className={`font-bold text-sm sm:text-base block ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
-                                    {msg.analysis.gradeLabel}
-                                  </span>
-                                  <span className={`text-[11.5px] ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                                    تصحيح {currentLangObj.label}
-                                  </span>
-                                </div>
+                                <span className={`font-bold text-sm ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                                  تحليل وتصحيح الجملة
+                                </span>
                               </div>
 
                               <div className="flex items-center gap-1.5">
@@ -5238,7 +5216,7 @@ ${personaInstruction}
                                   onClick={() =>
                                     handleOpenSentenceChat(
                                       msg.analysis!.correctedText || msg.text,
-                                      msg.analysis?.explanationAr || msg.analysis?.grammarSummaryAr
+                                      msg.analysis?.improvedExpressionExplanationAr || msg.analysis?.explanationAr
                                     )
                                   }
                                   className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
@@ -5261,7 +5239,7 @@ ${personaInstruction}
                             >
                               <span className={`text-[11.5px] font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
                                 <CheckCheck className="w-3.5 h-3.5" />
-                                <span>الصياغة الصحيحة</span>
+                                <span>المصححة</span>
                               </span>
                               <p
                                 className={`font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
@@ -5275,48 +5253,47 @@ ${personaInstruction}
                             </div>
 
                             {msg.analysis.hasErrors && msg.analysis.corrections.length > 0 ? (
-                              <div className="space-y-2.5">
+                              <div className="space-y-2">
                                 <h4 className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-slate-800"}`}>
-                                  <span>تفاصيل التصحيح ({msg.analysis.corrections.length})</span>
+                                  <span>تفاصيل التصحيح</span>
                                 </h4>
 
-                                <div className={`divide-y ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "divide-slate-100"}`}>
+                                <div className="space-y-2">
                                   {msg.analysis.corrections.map((corr, idx) => (
-                                    <div key={idx} className="py-2.5 first:pt-1 last:pb-0 space-y-1.5 text-xs">
-                                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                                        <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
-                                          <span className={`line-through font-medium ${isDarkChat ? "text-rose-400" : "text-rose-600"}`}>
-                                            {corr.originalSegment}
-                                          </span>
-                                          <span className={isDarkChat ? "text-slate-500" : "text-slate-400"}>➔</span>
-                                          <span className={`font-semibold ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
-                                            {corr.correctedSegment}
-                                          </span>
-                                        </div>
-
-                                        <span className={`text-[11px] font-medium ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                                          {corr.type === "grammar"
-                                            ? "قواعد"
-                                            : corr.type === "spelling"
-                                            ? "إملاء"
-                                            : corr.type === "vocabulary"
-                                            ? "مفردات"
-                                            : "أسلوب"}
+                                    <div
+                                      key={idx}
+                                      className={`p-3 rounded-xl border space-y-1.5 text-xs ${
+                                        isDarkChat
+                                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.subtleBorder}`
+                                          : "bg-slate-50/80 border-slate-200/80"
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md line-through font-medium ${
+                                            isDarkChat
+                                              ? "bg-rose-500/15 text-rose-300 decoration-rose-400/75"
+                                              : "bg-rose-50 text-rose-700 decoration-rose-400"
+                                          }`}
+                                        >
+                                          {corr.originalSegment}
+                                        </span>
+                                        <span className={isDarkChat ? "text-slate-500" : "text-slate-400"}>➔</span>
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold ${
+                                            isDarkChat
+                                              ? "bg-emerald-500/15 text-emerald-300"
+                                              : "bg-emerald-50 text-emerald-800"
+                                          }`}
+                                        >
+                                          {corr.correctedSegment}
                                         </span>
                                       </div>
 
                                       {corr.reasonAr && (
-                                        <div className="text-xs sm:text-[13px] leading-relaxed">
-                                          <FormattedText
-                                            text={corr.reasonAr}
-                                            isDark={isDarkChat}
-                                            darkTheme={activeDarkTheme}
-                                            onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
-                                            onCopy={(t) => handleCopyText(t, msg.id)}
-                                            onCreateCard={handleMakeCardFromQuotedText}
-                                            onOpenChat={handleOpenSentenceChat}
-                                          />
-                                        </div>
+                                        <p className={`text-xs sm:text-[13px] leading-relaxed ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"}`}>
+                                          {corr.reasonAr}
+                                        </p>
                                       )}
                                     </div>
                                   ))}
@@ -5325,7 +5302,7 @@ ${personaInstruction}
                             ) : (
                               <div className={`text-xs font-medium flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
                                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                                <span>رسالتك سليمة لغوياً وخالية من الأخطاء.</span>
+                                <span>رسالتك سليمة وخالية من الأخطاء.</span>
                               </div>
                             )}
 
@@ -5389,48 +5366,9 @@ ${personaInstruction}
                                 </p>
 
                                 {msg.analysis.improvedExpressionExplanationAr && (
-                                  <FormattedText
-                                    text={msg.analysis.improvedExpressionExplanationAr}
-                                    className="text-xs sm:text-[13px]"
-                                    isDark={isDarkChat}
-                                    darkTheme={activeDarkTheme}
-                                    onCreateCard={handleMakeCardFromQuotedText}
-                                    onOpenChat={handleOpenSentenceChat}
-                                  />
-                                )}
-                              </div>
-                            )}
-
-                            {(msg.analysis.positiveFeedbackAr || msg.analysis.grammarSummaryAr) && (
-                              <div className={`pt-3 border-t grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
-                                {msg.analysis.positiveFeedbackAr && (
-                                  <div>
-                                    <span className={`font-bold block mb-1 ${isDarkChat ? activeDarkTheme.headingBold.h2AndBoldClass : "text-slate-900"}`}>
-                                      نقاط القوة
-                                    </span>
-                                    <FormattedText
-                                      text={msg.analysis.positiveFeedbackAr}
-                                      className="text-xs"
-                                      isDark={isDarkChat}
-                                      darkTheme={activeDarkTheme}
-                                      onCreateCard={handleMakeCardFromQuotedText}
-                                    />
-                                  </div>
-                                )}
-
-                                {msg.analysis.grammarSummaryAr && (
-                                  <div>
-                                    <span className={`font-bold block mb-1 ${isDarkChat ? activeDarkTheme.headingBold.h2AndBoldClass : "text-slate-900"}`}>
-                                      قاعدة هامة
-                                    </span>
-                                    <FormattedText
-                                      text={msg.analysis.grammarSummaryAr}
-                                      className="text-xs"
-                                      isDark={isDarkChat}
-                                      darkTheme={activeDarkTheme}
-                                      onCreateCard={handleMakeCardFromQuotedText}
-                                    />
-                                  </div>
+                                  <p className={`text-xs sm:text-[13px] leading-relaxed ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"}`}>
+                                    {msg.analysis.improvedExpressionExplanationAr}
+                                  </p>
                                 )}
                               </div>
                             )}
@@ -8540,126 +8478,119 @@ ${personaInstruction}
         </div>
       )}
 
-      {/* GLOBAL USER CORRECTION MODAL POPUP */}
+      {/* GLOBAL USER CORRECTION MODAL POPUP (SIMPLIFIED & THEME-SYNCED) */}
       {activeCorrectionModalData && (() => {
         const { corr, msgId, userText: modalUserText, targetLanguage: modalLang } = activeCorrectionModalData;
         const messageInSession = activeSession?.messages.find((m) => m.id === msgId);
         const originalUserText = modalUserText || messageInSession?.text || "";
         const isModalArabic = modalLang === "Arabic";
 
+        const scoreBadgeClass =
+          corr.score >= 85
+            ? isDarkChat
+              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+            : corr.score >= 65
+              ? isDarkChat
+                ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                : "bg-amber-50 text-amber-700 border-amber-200"
+              : isDarkChat
+                ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                : "bg-rose-50 text-rose-700 border-rose-200";
+
         return (
-          <div 
-            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+          <div
+            className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+              isDarkChat ? "bg-black/65" : "bg-slate-900/45"
+            }`}
             onClick={() => setActiveCorrectionModalData(null)}
             dir="rtl"
           >
-            <div 
-              className="bg-white w-full sm:max-w-xl max-h-[calc(var(--app-vh)*90)] rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 flex flex-col text-right font-sans animate-slide-up overflow-hidden"
+            <div
+              className={`w-full sm:max-w-lg max-h-[calc(var(--app-vh)*88)] rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 shadow-2xl border flex flex-col text-right font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] animate-slide-up overflow-hidden ${
+                isDarkChat
+                  ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                  : "bg-white border-slate-200/90 text-slate-900"
+              }`}
               onClick={(e) => e.stopPropagation()}
               dir="rtl"
             >
-              {/* Modal Header */}
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
-                    <CheckCheck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-base sm:text-lg flex items-center gap-2">
-                      <span>تحليل وتصحيح الجملة</span>
-                      {corr.hasErrors && (
-                        <span className="text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">
-                          توجد ملاحظات
-                        </span>
-                      )}
-                    </h3>
-                    <p className="text-xs text-slate-500 font-normal mt-0.5">
-                      تقرير التقييم والتصحيح اللغوي لرسالتك
-                    </p>
-                  </div>
+              {/* Minimal Modal Header: Title + Score + Close */}
+              <div
+                className={`flex items-center justify-between gap-3 pb-3.5 border-b shrink-0 ${
+                  isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <h3 className={`font-bold text-base truncate ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                    تحليل وتصحيح الجملة
+                  </h3>
+                  {corr.score !== undefined && (
+                    <span
+                      dir="ltr"
+                      className={`px-2.5 py-0.5 rounded-full border text-xs font-bold tabular-nums shrink-0 ${scoreBadgeClass}`}
+                    >
+                      {corr.score} / 100
+                    </span>
+                  )}
                 </div>
+
                 <button
                   type="button"
                   onClick={() => setActiveCorrectionModalData(null)}
-                  className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.mutedText} hover:text-white hover:bg-white/[0.08]`
+                      : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                  }`}
                   title="إغلاق"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Modal Body */}
-              <div className="flex-1 overflow-y-auto space-y-4 py-4 pr-1 text-slate-900 text-sm custom-scrollbar">
-                {/* 1. Score & Grade Badge */}
-                {corr.score !== undefined && corr.gradeLabel && (
-                  <div className="flex items-center justify-between p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-lg text-white tabular-nums ${
-                          corr.score >= 85
-                            ? "bg-emerald-600"
-                            : corr.score >= 65
-                            ? "bg-amber-500"
-                            : "bg-rose-500"
-                        }`}
-                      >
-                        {corr.score}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900 text-base">
-                            {corr.gradeLabel}
-                          </span>
-                          <Award className="w-4 h-4 text-amber-500" />
-                        </div>
-                        <p className="text-xs text-slate-500 font-normal mt-0.5">
-                          نتيجة التقييم اللغوي
-                        </p>
-                      </div>
-                    </div>
-
-                    {corr.correctedText && (
-                      <button
-                        type="button"
-                        onClick={() => handleSpeakText(corr.correctedText, modalLang)}
-                        className="p-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl transition-colors cursor-pointer"
-                        title="استماع لنطق التصحيح"
-                      >
-                        <Volume2 className="w-4 h-4 text-[#2563EB]" />
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* 1.5. Original User Message */}
+              {/* Simplified Scrollable Content */}
+              <div className="flex-1 overflow-y-auto no-scrollbar space-y-3 py-3.5 text-sm">
+                {/* 1. الرسالة الحالية */}
                 {originalUserText && (
-                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                      <span className="flex items-center gap-1.5">
-                        <MessageSquare className="w-4 h-4 text-[#2563EB]" />
-                        رسالتك الأصلية:
+                  <div
+                    className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                        : "bg-slate-50/85 border-slate-200/80"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-[11.5px] font-semibold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                        الرسالة الحالية
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(originalUserText, modalLang)}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
-                          title="استماع لنطق الرسالة الأصلية"
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
+                          }`}
+                          title="استماع"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleCopyText(originalUserText, msgId + "_orig_text")}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
-                          title="نسخ النص الأصلي"
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
+                          }`}
+                          title="نسخ"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          {copiedId === msgId + "_orig_text" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </div>
                     <p
-                      className={`text-slate-900 font-medium text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      className={`font-medium text-[15px] leading-relaxed select-text ${isModalArabic ? "text-right" : "text-left"} ${
+                        isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-800"
+                      }`}
                       dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {originalUserText}
@@ -8667,35 +8598,47 @@ ${personaInstruction}
                   </div>
                 )}
 
-                {/* 2. Corrected phrasing */}
+                {/* 2. المصححة */}
                 {corr.correctedText && (
-                  <div className="p-3.5 bg-emerald-50/50 border border-emerald-200 rounded-2xl space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
-                      <span className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        الصياغة الصحيحة:
+                  <div
+                    className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                      isDarkChat
+                        ? "bg-emerald-500/[0.07] border-emerald-500/25"
+                        : "bg-emerald-50/70 border-emerald-200/80"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-[11.5px] font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        <span>المصححة</span>
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.correctedText, modalLang)}
-                          className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
-                          title="استماع لنطق التصحيح"
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat ? "text-emerald-300/80 hover:text-white hover:bg-white/[0.06]" : "text-emerald-700 hover:bg-emerald-100/70"
+                          }`}
+                          title="استماع"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.correctedText, msgId + "_corr_text")}
-                          className="p-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
-                          title="نسخ النص التصحيحي"
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat ? "text-emerald-300/80 hover:text-white hover:bg-white/[0.06]" : "text-emerald-700 hover:bg-emerald-100/70"
+                          }`}
+                          title="نسخ"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          {copiedId === msgId + "_corr_text" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </div>
                     <p
-                      className={`text-slate-900 font-semibold text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      className={`font-semibold text-[15.5px] leading-relaxed select-text ${isModalArabic ? "text-right" : "text-left"} ${
+                        isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                      }`}
                       dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {corr.correctedText}
@@ -8703,79 +8646,93 @@ ${personaInstruction}
                   </div>
                 )}
 
-                {/* 3. Discovered Errors Breakdown */}
+                {/* 3. تفاصيل التصحيح (قراءة مريحة: الغلط ➔ الصح + الملاحظة) */}
                 {corr.hasErrors && corr.corrections && corr.corrections.length > 0 ? (
-                  <div className="space-y-2.5">
-                    <h5 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                      <span>تفاصيل التصحيح ({corr.corrections.length}):</span>
-                    </h5>
+                  <div className="space-y-2">
+                    <span className={`text-xs font-bold block px-0.5 ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-slate-700"}`}>
+                      تفاصيل التصحيح
+                    </span>
                     <div className="space-y-2">
-                      {corr.corrections.map((item, idx) => {
-                        const typeLabel =
-                          item.type === "grammar"
-                            ? "قواعد"
-                            : item.type === "spelling"
-                            ? "إملاء"
-                            : item.type === "vocabulary"
-                            ? "مفردات"
-                            : "أسلوب";
-
-                        return (
+                      {corr.corrections.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className={`p-3 rounded-2xl border space-y-2 ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-slate-50/85 border-slate-200/80"
+                          }`}
+                        >
                           <div
-                            key={idx}
-                            className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2 text-xs"
+                            className="flex items-center gap-2 flex-wrap text-[13.5px]"
+                            dir={isModalArabic ? "rtl" : "ltr"}
                           >
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <div className="flex items-center gap-2 flex-wrap" dir={isModalArabic ? "rtl" : "ltr"}>
-                                <span
-                                  className={`line-through text-rose-700 font-medium bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 select-text ${isModalArabic ? "text-right" : "text-left"}`}
-                                  dir={isModalArabic ? "rtl" : "ltr"}
-                                >
-                                  {item.originalSegment}
-                                </span>
-                                <span className="text-slate-400 font-bold text-sm">➔</span>
-                                <span
-                                  className={`text-emerald-800 font-semibold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 select-text ${isModalArabic ? "text-right" : "text-left"}`}
-                                  dir={isModalArabic ? "rtl" : "ltr"}
-                                >
-                                  {item.correctedSegment}
-                                </span>
-                              </div>
-                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full border bg-white text-slate-700 border-slate-200">
-                                {typeLabel}
-                              </span>
-                            </div>
-                            {item.reasonAr && (
-                              <div className="border-t border-slate-200/80 pt-2 text-slate-700 font-normal leading-relaxed text-xs sm:text-sm">
-                                <FormattedText text={item.reasonAr} onCreateCard={handleMakeCardFromQuotedText} />
-                              </div>
-                            )}
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-lg line-through font-medium select-text ${
+                                isDarkChat
+                                  ? "bg-rose-500/15 text-rose-300 decoration-rose-400/80"
+                                  : "bg-rose-50 text-rose-700 decoration-rose-400"
+                              }`}
+                            >
+                              {item.originalSegment}
+                            </span>
+                            <span className={isDarkChat ? "text-slate-500 text-xs" : "text-slate-400 text-xs"}>➔</span>
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-lg font-semibold select-text ${
+                                isDarkChat
+                                  ? "bg-emerald-500/15 text-emerald-300"
+                                  : "bg-emerald-50 text-emerald-800"
+                              }`}
+                            >
+                              {item.correctedSegment}
+                            </span>
                           </div>
-                        );
-                      })}
+
+                          {item.reasonAr && (
+                            <p
+                              className={`text-[12.5px] leading-relaxed ${
+                                isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"
+                              }`}
+                            >
+                              {item.reasonAr}
+                            </p>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ) : (
-                  <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-xs sm:text-sm font-semibold text-emerald-900 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>ممتاز جداً! رسالتك سليمة لغوياً وخالية من الأخطاء.</span>
+                  <div
+                    className={`p-3 rounded-2xl border text-xs font-medium flex items-center gap-2 ${
+                      isDarkChat
+                        ? "bg-emerald-500/[0.07] border-emerald-500/25 text-emerald-300"
+                        : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>الجملة سليمة وخالية من الأخطاء.</span>
                   </div>
                 )}
 
-                {/* 4. Native Speaker Version */}
+                {/* 4. صياغة المتحدث الأصلي */}
                 {corr.nativeVersion && (
-                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                      <span className="flex items-center gap-1.5">
-                        <Lightbulb className="w-4 h-4 text-amber-500" />
-                        صياغة المتحدث الأصلي:
+                  <div
+                    className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                        : "bg-slate-50/85 border-slate-200/80"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-[11.5px] font-semibold ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-[#004ac6]"}`}>
+                        صياغة المتحدث الأصلي
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.nativeVersion!, modalLang)}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
+                          }`}
                           title="استماع"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
@@ -8783,15 +8740,19 @@ ${personaInstruction}
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.nativeVersion!, msgId + "_nat_text")}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
+                          }`}
                           title="نسخ"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          {copiedId === msgId + "_nat_text" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </div>
                     <p
-                      className={`text-slate-900 font-medium text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      className={`font-medium text-[15px] leading-relaxed select-text ${isModalArabic ? "text-right" : "text-left"} ${
+                        isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                      }`}
                       dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {corr.nativeVersion}
@@ -8799,100 +8760,79 @@ ${personaInstruction}
                   </div>
                 )}
 
-                {/* 5. Improved Expression */}
+                {/* 5. تحسين التعبير + ملاحظة تعليل مختصرة */}
                 {corr.improvedExpressionText && (
-                  <div className="p-3.5 bg-blue-50/40 border border-blue-200 rounded-2xl space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-[#2563EB]" />
-                        تحسين التعبير والصياغة:
+                  <div
+                    className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                        : "bg-[#f4f8ff] border-[#dbe7fb]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-[11.5px] font-semibold ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>
+                        تحسين التعبير
                       </span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handleSpeakText(corr.improvedExpressionText!, modalLang)}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
-                          title="استماع لنطق التعبير المحسن"
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
+                          }`}
+                          title="استماع"
                         >
                           <Volume2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleCopyText(corr.improvedExpressionText!, msgId + "_imp_text")}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
+                          }`}
                           title="نسخ"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          {copiedId === msgId + "_imp_text" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     </div>
                     <p
-                      className={`text-slate-900 font-semibold text-base sm:text-lg select-text leading-relaxed ${isModalArabic ? "text-right" : "text-left"}`}
+                      className={`font-semibold text-[15px] leading-relaxed select-text ${isModalArabic ? "text-right" : "text-left"} ${
+                        isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                      }`}
                       dir={isModalArabic ? "rtl" : "ltr"}
                     >
                       {corr.improvedExpressionText}
                     </p>
                     {corr.improvedExpressionExplanationAr && (
-                      <div className="text-xs text-slate-700 font-normal leading-relaxed pt-1 border-t border-blue-200/60" dir="rtl">
-                        <FormattedText text={corr.improvedExpressionExplanationAr} onCreateCard={handleMakeCardFromQuotedText} />
-                      </div>
+                      <p
+                        className={`text-[12.5px] leading-relaxed ${
+                          isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"
+                        }`}
+                      >
+                        {corr.improvedExpressionExplanationAr}
+                      </p>
                     )}
                   </div>
                 )}
-
-                {/* 6. Positive Feedback & Grammar Summary */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                  {corr.positiveFeedbackAr && (
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                      <span className="font-bold text-slate-900 block mb-1">نقاط القوة:</span>
-                      <div className="text-slate-700 font-normal leading-relaxed">
-                        <FormattedText text={corr.positiveFeedbackAr} onCreateCard={handleMakeCardFromQuotedText} />
-                      </div>
-                    </div>
-                  )}
-
-                  {corr.grammarSummaryAr && (
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                      <span className="font-bold text-slate-900 block mb-1">قاعدة هامة:</span>
-                      <div className="text-slate-700 font-normal leading-relaxed">
-                        <FormattedText text={corr.grammarSummaryAr} onCreateCard={handleMakeCardFromQuotedText} />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Legacy Explanation if present */}
-                {corr.explanationAr && !corr.grammarSummaryAr && (
-                  <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-slate-800 text-xs sm:text-sm font-normal leading-relaxed">
-                    <span className="font-bold text-slate-900 block mb-1">ملحوظة تعليمية:</span>
-                    {corr.explanationAr}
-                  </div>
-                )}
-
-                {/* 7. Flashcard Action Button */}
-                <div className="pt-1 flex items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleCreateFlashcardsFromAnalysis(msgId + "_user_corr", corr);
-                      setActiveCorrectionModalData(null);
-                    }}
-                    className="w-full sm:w-auto px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <BookOpen className="w-4 h-4 text-slate-200" />
-                    <span>حفظ الأخطاء كبطاقات استذكار</span>
-                  </button>
-                </div>
               </div>
 
-              {/* Modal Footer */}
-              <div className="pt-3 border-t border-slate-100 shrink-0">
+              {/* Compact Theme-Matched Footer */}
+              <div
+                className={`pt-3 border-t shrink-0 ${
+                  isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => setActiveCorrectionModalData(null)}
-                  className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm rounded-2xl transition-all cursor-pointer active:scale-98"
+                  className={`w-full py-2.5 font-bold text-sm rounded-2xl transition-all cursor-pointer active:scale-[0.99] ${
+                    isDarkChat
+                      ? activeDarkTheme.buttonAccent.primaryBtnClass
+                      : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                  }`}
                 >
-                  إغلاق والعودة للمحادثة
+                  إغلاق
                 </button>
               </div>
             </div>
