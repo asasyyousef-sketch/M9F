@@ -1257,14 +1257,22 @@ const QuotedTextInteractiveSpan: React.FC<{
 
           <div
             dir="rtl"
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 bg-white text-slate-800 p-1.5 rounded-2xl shadow-xl border border-slate-200 flex items-center flex-wrap justify-center gap-1.5 max-w-[calc(100vw-2rem)] animate-scale-up whitespace-nowrap text-xs font-sans select-none"
+            className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 p-1.5 rounded-2xl shadow-xl border flex items-center flex-wrap justify-center gap-1.5 max-w-[calc(100vw-2rem)] animate-scale-up whitespace-nowrap text-xs font-sans select-none ${
+              isDark
+                ? `${darkTheme?.surface.shellBg || "bg-[#15181E]"} ${darkTheme?.surface.shellBorder || "border-white/15"} text-slate-100`
+                : "bg-white text-slate-800 border-slate-200"
+            }`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Listen / Speak Button */}
             <button
               type="button"
               onClick={handleSpeakAction}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer ${
+                isDark
+                  ? (darkTheme?.buttonAccent.primaryBtnClass || "bg-[#67C6EE] text-[#090B0E]")
+                  : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+              }`}
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>استماع</span>
@@ -1277,13 +1285,15 @@ const QuotedTextInteractiveSpan: React.FC<{
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer border ${
                 copied
                   ? "bg-emerald-600 text-white border-emerald-600"
-                  : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                  : isDark
+                    ? `${darkTheme?.surface.cardBg || "bg-white/[0.05]"} ${darkTheme?.surface.cardHoverBg || "hover:bg-white/[0.1]"} text-slate-200 ${darkTheme?.surface.cardBorder || "border-white/10"}`
+                    : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
               }`}
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-white stroke-[2.5]" />
               ) : (
-                <Copy className="w-3.5 h-3.5 text-slate-500" />
+                <Copy className={`w-3.5 h-3.5 ${isDark ? "text-slate-400" : "text-slate-500"}`} />
               )}
               <span>{copied ? "تم النسخ" : "نسخ"}</span>
             </button>
@@ -1294,12 +1304,16 @@ const QuotedTextInteractiveSpan: React.FC<{
                 type="button"
                 onClick={handleCreateCardAction}
                 disabled={isCreatingCard}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-amber-50 text-slate-800 hover:text-amber-800 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer border border-slate-200 hover:border-amber-300 disabled:opacity-50"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer border disabled:opacity-50 ${
+                  isDark
+                    ? `${darkTheme?.surface.cardBg || "bg-white/[0.05]"} hover:bg-amber-500/15 text-slate-200 hover:text-amber-300 ${darkTheme?.surface.cardBorder || "border-white/10"} hover:border-amber-400/30`
+                    : "bg-slate-50 hover:bg-amber-50 text-slate-800 hover:text-amber-800 border-slate-200 hover:border-amber-300"
+                }`}
               >
                 {isCreatingCard ? (
-                  <Loader2 className="w-3.5 h-3.5 text-amber-600 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin" />
                 ) : (
-                  <Layers className="w-3.5 h-3.5 text-amber-600" />
+                  <Layers className="w-3.5 h-3.5 text-amber-500" />
                 )}
                 <span>بطاقة</span>
               </button>
@@ -1315,9 +1329,13 @@ const QuotedTextInteractiveSpan: React.FC<{
                   setShowTooltip(false);
                   onOpenChat(quotedText);
                 }}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer"
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-semibold transition-colors active:scale-95 cursor-pointer ${
+                  isDark
+                    ? "bg-white/10 hover:bg-white/15 text-white border border-white/10"
+                    : "bg-slate-900 hover:bg-slate-800 text-white"
+                }`}
               >
-                <MessageSquare className="w-3.5 h-3.5 text-blue-300" />
+                <MessageSquare className={`w-3.5 h-3.5 ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-blue-300"}`} />
                 <span>شات للجملة</span>
               </button>
             )}
@@ -1816,7 +1834,9 @@ const resolveSpeakerInfo = (speakerName?: string, personas?: ExercisePersona[]) 
 const ExerciseChecklistWidget: React.FC<{
   session: CorrectorSession;
   onToggleStep: (stepId: string) => void;
-}> = ({ session, onToggleStep }) => {
+  isDark?: boolean;
+  darkTheme?: DarkThemePalette;
+}> = ({ session, onToggleStep, isDark = false, darkTheme }) => {
   const [isExpanded, setIsExpanded] = useState(true);
   const activeStepRef = useRef<HTMLDivElement | null>(null);
 
@@ -1841,28 +1861,50 @@ const ExerciseChecklistWidget: React.FC<{
   }, [isExpanded, activeStepId]);
 
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3 font-sans text-right text-slate-900 my-2 animate-fade-in">
+    <div
+      className={`border rounded-2xl p-3.5 space-y-3 font-sans text-right my-2 animate-fade-in ${
+        isDark
+          ? `${darkTheme?.surface.cardBg || "bg-white/[0.03]"} ${darkTheme?.surface.cardBorder || "border-white/[0.08]"} ${darkTheme?.bodyText.bodyClass || "text-slate-100"}`
+          : "bg-slate-50 border-slate-200 text-slate-900"
+      }`}
+    >
       {/* Clean Minimalist Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center shrink-0">
+          <div
+            className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
+              isDark
+                ? `${darkTheme?.buttonAccent.accentSoftCardClass || "bg-white/[0.06] border-white/15"} ${darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]"}`
+                : "bg-blue-50 border-blue-200 text-[#004ac6]"
+            }`}
+          >
             <CheckSquare className="w-4 h-4" />
           </div>
-          <h4 className="font-bold text-xs sm:text-sm text-slate-900 flex items-center gap-1.5">
+          <h4 className={`font-bold text-xs sm:text-sm flex items-center gap-1.5 ${isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"}`}>
             <span>خطوات التمرين</span>
-            <span className="text-xs font-medium text-slate-500 tabular-nums">({completedCount}/{totalCount})</span>
+            <span className={`text-xs font-medium tabular-nums ${isDark ? (darkTheme?.surface.mutedText || "text-slate-400") : "text-slate-500"}`}>
+              ({completedCount}/{totalCount})
+            </span>
           </h4>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md tabular-nums">
+          <div
+            className={`text-xs font-semibold border px-2 py-0.5 rounded-md tabular-nums ${
+              isDark
+                ? "text-emerald-300 bg-emerald-500/15 border-emerald-500/30"
+                : "text-emerald-700 bg-emerald-50 border-emerald-200"
+            }`}
+          >
             {progressPercent}%
           </div>
 
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="p-1 hover:bg-slate-200/70 text-slate-500 hover:text-slate-800 rounded-lg transition-colors cursor-pointer"
+            className={`p-1 rounded-lg transition-colors cursor-pointer ${
+              isDark ? "hover:bg-white/[0.08] text-slate-400 hover:text-white" : "hover:bg-slate-200/70 text-slate-500 hover:text-slate-800"
+            }`}
             title={isExpanded ? "طي اللائحة" : "توسيع اللائحة"}
           >
             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1871,24 +1913,30 @@ const ExerciseChecklistWidget: React.FC<{
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+      <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? "bg-white/10" : "bg-slate-200"}`}>
         <div
-          className="h-full bg-emerald-600 transition-all duration-500 rounded-full"
+          className="h-full bg-emerald-500 transition-all duration-500 rounded-full"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
 
       {/* All Completed Celebration Banner */}
       {isAllCompleted && (
-        <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 text-xs font-semibold animate-fade-in">
-          <Award className="w-4 h-4 text-emerald-600 shrink-0" />
+        <div
+          className={`p-2.5 border rounded-xl flex items-center gap-2 text-xs font-semibold animate-fade-in ${
+            isDark
+              ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800"
+          }`}
+        >
+          <Award className={`w-4 h-4 shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
           <span>تم إنجاز كافة خطوات التمرين بنجاح</span>
         </div>
       )}
 
       {/* Checklist Items list */}
       {isExpanded && (
-        <div className="space-y-2 pt-2 border-t border-slate-200">
+        <div className={`space-y-2 pt-2 border-t ${isDark ? (darkTheme?.surface.subtleBorder || "border-white/[0.08]") : "border-slate-200"}`}>
           {checklist.map((item, idx) => {
             const isDone = item.isCompleted;
             const isActive = item.id === activeStepId;
@@ -1901,22 +1949,32 @@ const ExerciseChecklistWidget: React.FC<{
                 onClick={() => onToggleStep(item.id)}
                 className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 text-xs sm:text-sm relative ${
                   isDone
-                    ? "bg-slate-100/70 border-slate-200 text-slate-400"
+                    ? isDark
+                      ? "bg-white/[0.02] border-white/[0.05] text-slate-500"
+                      : "bg-slate-100/70 border-slate-200 text-slate-400"
                     : isActive
-                    ? "bg-white border-blue-500 ring-1 ring-blue-500/20 text-slate-900 shadow-2xs"
-                    : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
+                      ? isDark
+                        ? `${darkTheme?.buttonAccent.accentSoftCardClass || "bg-white/[0.06]"} ${darkTheme?.buttonAccent.accentBorderClass || "border-[#67C6EE]/40"} ${darkTheme?.headingBold.h1Class || "text-white"}`
+                        : "bg-white border-blue-500 ring-1 ring-blue-500/20 text-slate-900 shadow-2xs"
+                      : isDark
+                        ? `${darkTheme?.surface.cardBg || "bg-white/[0.03]"} ${darkTheme?.surface.cardBorder || "border-white/[0.08]"} ${darkTheme?.bodyText.bodyClass || "text-slate-200"} hover:border-white/20`
+                        : "bg-white border-slate-200 text-slate-700 hover:border-slate-300"
                 }`}
               >
                 {/* Checkbox Icon */}
                 <div className="shrink-0 mt-0.5">
                   {isDone ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <CheckCircle2 className={`w-4 h-4 ${isDark ? "text-emerald-400" : "text-emerald-600"}`} />
                   ) : isActive ? (
-                    <div className="w-4 h-4 rounded-md border-2 border-blue-600 bg-blue-50 flex items-center justify-center">
-                      <div className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                    <div className={`w-4 h-4 rounded-md border-2 flex items-center justify-center ${
+                      isDark
+                        ? `${darkTheme?.buttonAccent.accentBorderClass || "border-[#67C6EE]"} bg-white/10`
+                        : "border-blue-600 bg-blue-50"
+                    }`}>
+                      <div className={`w-1.5 h-1.5 rounded-full ${isDark ? "bg-current" : "bg-blue-600"}`} />
                     </div>
                   ) : (
-                    <div className="w-4 h-4 rounded-md border border-slate-300 bg-white" />
+                    <div className={`w-4 h-4 rounded-md border ${isDark ? "border-white/25 bg-white/[0.03]" : "border-slate-300 bg-white"}`} />
                   )}
                 </div>
 
@@ -1925,10 +1983,14 @@ const ExerciseChecklistWidget: React.FC<{
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${
                       isDone
-                        ? "text-slate-400 line-through"
+                        ? "text-slate-500 line-through"
                         : isActive
-                        ? "text-blue-700"
-                        : "text-slate-500"
+                          ? isDark
+                            ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]")
+                            : "text-[#004ac6]"
+                          : isDark
+                            ? "text-slate-400"
+                            : "text-slate-500"
                     }`}>
                       #{idx + 1}
                     </span>
@@ -1936,14 +1998,20 @@ const ExerciseChecklistWidget: React.FC<{
                     {speakerInfo && (
                       <div className="inline-flex items-center gap-1.5 shrink-0">
                         <PersonaAvatarDisplay avatar={speakerInfo.avatar} name={speakerInfo.name} sizeClass="w-4 h-4 text-[10px]" />
-                        <span className={`font-semibold text-xs ${isDone ? "text-slate-400 line-through" : "text-slate-700"}`}>
+                        <span className={`font-semibold text-xs ${isDone ? "text-slate-500 line-through" : isDark ? "text-slate-200" : "text-slate-700"}`}>
                           {speakerInfo.name}
                         </span>
                       </div>
                     )}
 
                     {isActive && (
-                      <span className="text-[11px] font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md mr-auto">
+                      <span
+                        className={`text-[11px] font-medium px-2 py-0.5 rounded-md mr-auto ${
+                          isDark
+                            ? `${darkTheme?.buttonAccent.accentSoftCardClass || "bg-white/10"} ${darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]"}`
+                            : "text-[#004ac6] bg-blue-50"
+                        }`}
+                      >
                         الخطوة الحالية
                       </span>
                     )}
@@ -1951,10 +2019,14 @@ const ExerciseChecklistWidget: React.FC<{
 
                   <p className={`text-xs sm:text-sm leading-relaxed ${
                     isDone
-                      ? "text-slate-400 line-through font-normal"
+                      ? "text-slate-500 line-through font-normal"
                       : isActive
-                      ? "text-slate-900 font-medium"
-                      : "text-slate-700 font-normal"
+                        ? isDark
+                          ? `${darkTheme?.headingBold.h1Class || "text-white"} font-medium`
+                          : "text-slate-900 font-medium"
+                        : isDark
+                          ? `${darkTheme?.bodyText.secondaryClass || "text-slate-300"} font-normal`
+                          : "text-slate-700 font-normal"
                   }`}>
                     {item.objective}
                   </p>
@@ -2105,26 +2177,51 @@ const StickyExerciseHeaderBar: React.FC<{
                 <span>تفاصيل السيناريو</span>
               </button>
             </div>
-            <ExerciseChecklistWidget session={session} onToggleStep={onToggleStep} />
+            <ExerciseChecklistWidget session={session} onToggleStep={onToggleStep} isDark={isDark} darkTheme={darkTheme} />
           </div>
         )}
       </div>
 
-      {/* Exercise Info Modal (Clean Light Surface) */}
+      {/* Exercise Info Modal (Theme-Synced) */}
       {showInfoModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans text-right" dir="rtl">
-          <div className="relative max-w-2xl w-full bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)]">
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in font-sans text-right ${
+            isDark ? "bg-black/65" : "bg-slate-900/50"
+          }`}
+          onClick={() => setShowInfoModal(false)}
+          dir="rtl"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`relative max-w-2xl w-full border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] ${
+              isDark
+                ? `${darkTheme?.surface.shellBg || "bg-[#15181E]"} ${darkTheme?.surface.shellBorder || "border-white/10"} ${darkTheme?.bodyText.bodyClass || "text-slate-100"}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
+          >
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 flex items-center justify-between gap-3">
+            <div
+              className={`p-4 sm:p-5 border-b flex items-center justify-between gap-3 ${
+                isDark ? (darkTheme?.surface.subtleBorder || "border-white/[0.08]") : "bg-white border-slate-100"
+              }`}
+            >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                <div
+                  className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                    isDark
+                      ? `${darkTheme?.buttonAccent.accentSoftCardClass || "bg-white/[0.06] border-white/15"} ${darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]"}`
+                      : "bg-blue-50 border-blue-100 text-[#004ac6]"
+                  }`}
+                >
                   <Info className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                  <h3 className={`text-sm sm:text-base font-bold truncate ${isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"}`}>
                     {session.exerciseTitle || "تفاصيل سيناريو التمرين"}
                   </h3>
-                  <p className="text-xs text-slate-500 font-normal">معلومات التمرين والشخصيات الكاملة</p>
+                  <p className={`text-xs font-normal ${isDark ? (darkTheme?.surface.mutedText || "text-slate-400") : "text-slate-500"}`}>
+                    معلومات التمرين والشخصيات الكاملة
+                  </p>
                 </div>
               </div>
 
@@ -2132,16 +2229,20 @@ const StickyExerciseHeaderBar: React.FC<{
                 <button
                   type="button"
                   onClick={handleCopyAll}
-                  className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-medium rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  className={`px-3 py-1.5 border text-xs font-medium rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    isDark
+                      ? `${darkTheme?.surface.cardBg || "bg-white/[0.05]"} ${darkTheme?.surface.cardHoverBg || "hover:bg-white/[0.1]"} text-slate-200 ${darkTheme?.surface.cardBorder || "border-white/10"}`
+                      : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                  }`}
                 >
                   {copiedField === "all" ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span className="text-emerald-700">تم النسخ</span>
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span className={isDark ? "text-emerald-300" : "text-emerald-700"}>تم النسخ</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3.5 h-3.5 text-slate-500" />
+                      <Copy className={`w-3.5 h-3.5 ${isDark ? "text-slate-400" : "text-slate-500"}`} />
                       <span className="hidden sm:inline">نسخ الكل</span>
                     </>
                   )}
@@ -2150,7 +2251,9 @@ const StickyExerciseHeaderBar: React.FC<{
                 <button
                   type="button"
                   onClick={() => setShowInfoModal(false)}
-                  className="p-1.5 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-xl transition-colors cursor-pointer"
+                  className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                    isDark ? "hover:bg-white/[0.08] text-slate-400 hover:text-white" : "hover:bg-slate-100 text-slate-400 hover:text-slate-700"
+                  }`}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2161,22 +2264,28 @@ const StickyExerciseHeaderBar: React.FC<{
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs sm:text-sm leading-relaxed">
               {/* Scenario Context */}
               {session.exerciseContext && (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <div
+                  className={`border rounded-xl p-4 space-y-2 ${
+                    isDark ? `${darkTheme?.surface.cardBg || "bg-white/[0.03]"} ${darkTheme?.surface.cardBorder || "border-white/[0.08]"}` : "bg-slate-50 border-slate-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900 text-xs sm:text-sm">
+                    <span className={`font-semibold text-xs sm:text-sm ${isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"}`}>
                       سياق التمرين والجملة الرئيسية
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyText(session.exerciseContext!, "context")}
-                      className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
+                      className={`p-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium ${
+                        isDark ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70"
+                      }`}
                       title="نسخ السياق"
                     >
-                      {copiedField === "context" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedField === "context" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedField === "context" ? "تم النسخ" : "نسخ"}</span>
                     </button>
                   </div>
-                  <p className="text-slate-700 font-normal leading-relaxed">
+                  <p className={`font-normal leading-relaxed ${isDark ? (darkTheme?.bodyText.bodyClass || "text-slate-200") : "text-slate-700"}`}>
                     {session.exerciseContext}
                   </p>
                 </div>
@@ -2184,22 +2293,28 @@ const StickyExerciseHeaderBar: React.FC<{
 
               {/* Variables / Conditions */}
               {session.exerciseVariables && (
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <div
+                  className={`border rounded-xl p-4 space-y-2 ${
+                    isDark ? `${darkTheme?.surface.cardBg || "bg-white/[0.03]"} ${darkTheme?.surface.cardBorder || "border-white/[0.08]"}` : "bg-slate-50 border-slate-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900 text-xs sm:text-sm">
+                    <span className={`font-semibold text-xs sm:text-sm ${isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"}`}>
                       الشروط والمتغيرات المطلوبة
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyText(session.exerciseVariables!, "variables")}
-                      className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
+                      className={`p-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium ${
+                        isDark ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/70"
+                      }`}
                       title="نسخ الشروط"
                     >
-                      {copiedField === "variables" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedField === "variables" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedField === "variables" ? "تم النسخ" : "نسخ"}</span>
                     </button>
                   </div>
-                  <p className="text-slate-700 font-normal leading-relaxed">
+                  <p className={`font-normal leading-relaxed ${isDark ? (darkTheme?.bodyText.bodyClass || "text-slate-200") : "text-slate-700"}`}>
                     {session.exerciseVariables}
                   </p>
                 </div>
@@ -2208,7 +2323,7 @@ const StickyExerciseHeaderBar: React.FC<{
               {/* Personas Grid */}
               {session.exercisePersonas && session.exercisePersonas.length > 0 && (
                 <div className="space-y-2.5">
-                  <span className="font-semibold text-slate-900 text-xs sm:text-sm block">
+                  <span className={`font-semibold text-xs sm:text-sm block ${isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"}`}>
                     الشخصيات المشاركة ({session.exercisePersonas.length})
                   </span>
 
@@ -2216,17 +2331,19 @@ const StickyExerciseHeaderBar: React.FC<{
                     {session.exercisePersonas.map((persona, pIdx) => (
                       <div
                         key={persona.id || pIdx}
-                        className="bg-white border border-slate-200 rounded-xl p-3 flex items-start justify-between gap-3"
+                        className={`border rounded-xl p-3 flex items-start justify-between gap-3 ${
+                          isDark ? `${darkTheme?.surface.cardBg || "bg-white/[0.03]"} ${darkTheme?.surface.cardBorder || "border-white/[0.08]"}` : "bg-white border-slate-200"
+                        }`}
                       >
                         <div className="flex items-start gap-2.5 min-w-0">
                           <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-10 h-10 text-lg" />
                           <div className="space-y-0.5 min-w-0">
-                            <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate">{persona.name}</h4>
+                            <h4 className={`font-bold text-xs sm:text-sm truncate ${isDark ? (darkTheme?.headingBold.h1Class || "text-white") : "text-slate-900"}`}>{persona.name}</h4>
                             {persona.job && (
-                              <p className="text-xs text-blue-700 font-medium truncate">{persona.job}</p>
+                              <p className={`text-xs font-medium truncate ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"}`}>{persona.job}</p>
                             )}
                             {persona.promptInstructions && (
-                              <p className="text-xs text-slate-500 line-clamp-2 leading-snug mt-1">
+                              <p className={`text-xs line-clamp-2 leading-snug mt-1 ${isDark ? (darkTheme?.surface.mutedText || "text-slate-400") : "text-slate-500"}`}>
                                 {persona.promptInstructions}
                               </p>
                             )}
@@ -2236,10 +2353,12 @@ const StickyExerciseHeaderBar: React.FC<{
                         <button
                           type="button"
                           onClick={() => handleCopyText(`${persona.name} (${persona.job || "شخصية"}): ${persona.promptInstructions || ""}`, `p_${pIdx}`)}
-                          className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
+                            isDark ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                          }`}
                           title="نسخ تفاصيل الشخصية"
                         >
-                          {copiedField === `p_${pIdx}` ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedField === `p_${pIdx}` ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
                       </div>
                     ))}
@@ -2249,17 +2368,27 @@ const StickyExerciseHeaderBar: React.FC<{
 
               {/* User Role */}
               {session.userRole && (
-                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 flex items-center justify-between gap-2">
+                <div
+                  className={`border rounded-xl p-3.5 flex items-center justify-between gap-2 ${
+                    isDark
+                      ? `${darkTheme?.buttonAccent.accentSoftCardClass || "bg-white/[0.05]"} ${darkTheme?.buttonAccent.accentBorderClass || "border-[#67C6EE]/25"}`
+                      : "bg-blue-50/70 border-blue-200"
+                  }`}
+                >
                   <div className="flex items-center gap-2 text-xs sm:text-sm">
-                    <span className="text-blue-800 font-semibold">دورك المقترح:</span>
-                    <span className="text-slate-900 font-normal">{session.userRole}</span>
+                    <span className={`font-semibold ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"}`}>دورك المقترح:</span>
+                    <span className={`font-normal ${isDark ? (darkTheme?.bodyText.bodyClass || "text-slate-100") : "text-slate-900"}`}>{session.userRole}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopyText(session.userRole!, "userRole")}
-                    className="p-1.5 text-blue-700 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium"
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-xs font-medium shrink-0 ${
+                      isDark
+                        ? `${darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]"} hover:bg-white/[0.08]`
+                        : "text-[#004ac6] hover:bg-blue-100"
+                    }`}
                   >
-                    {copiedField === "userRole" ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedField === "userRole" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedField === "userRole" ? "تم النسخ" : "نسخ"}</span>
                   </button>
                 </div>
@@ -2267,11 +2396,19 @@ const StickyExerciseHeaderBar: React.FC<{
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
+            <div
+              className={`p-3 sm:p-4 border-t flex items-center justify-end ${
+                isDark ? `${darkTheme?.surface.drawerBg || "bg-white/[0.02]"} ${darkTheme?.surface.subtleBorder || "border-white/[0.08]"}` : "bg-slate-50 border-slate-100"
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => setShowInfoModal(false)}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition-colors cursor-pointer"
+                className={`px-5 py-2 font-semibold text-xs rounded-xl transition-colors cursor-pointer ${
+                  isDark
+                    ? (darkTheme?.buttonAccent.primaryBtnClass || "bg-[#67C6EE] text-[#090B0E]")
+                    : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                }`}
               >
                 إغلاق
               </button>
@@ -2369,6 +2506,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const [showPersonaModal, setShowPersonaModal] = useState(false);
   const [editingPersona, setEditingPersona] = useState<Partial<Persona> | null>(null);
   const [isNewPersona, setIsNewPersona] = useState(false);
+  const [confirmResetPersonas, setConfirmResetPersonas] = useState(false);
 
   // Avatar Selection & DuckDuckGo Image Search State
   const [avatarTab, setAvatarTab] = useState<"duckduckgo" | "link" | "emoji">("duckduckgo");
@@ -2855,6 +2993,7 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     persona: string;
     exerciseAnalysis: string;
     makeCard: string;
+    suggestReply: string;
   }>(() => {
     try {
       const saved = localStorage.getItem("ai_corrector_button_models");
@@ -2865,7 +3004,8 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
           chat: parsed.chat || "gemini-3.5-flash-lite",
           persona: parsed.persona || "gemini-3.6-flash",
           exerciseAnalysis: parsed.exerciseAnalysis || "gemini-3.6-flash",
-          makeCard: parsed.makeCard || "gemini-2.5-flash"
+          makeCard: parsed.makeCard || "gemini-2.5-flash",
+          suggestReply: parsed.suggestReply || "gemini-3.5-flash-lite"
         };
       }
     } catch {
@@ -2876,9 +3016,15 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       chat: "gemini-3.5-flash-lite",
       persona: "gemini-3.6-flash",
       exerciseAnalysis: "gemini-3.6-flash",
-      makeCard: "gemini-2.5-flash"
+      makeCard: "gemini-2.5-flash",
+      suggestReply: "gemini-3.5-flash-lite"
     };
   });
+  const [replySuggestions, setReplySuggestions] = useState<
+    Array<{ text: string; translationAr: string; toneLabel?: string }>
+  >([]);
+  const [isSuggestingReplies, setIsSuggestingReplies] = useState(false);
+  const [suggestReplyError, setSuggestReplyError] = useState<string | null>(null);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingSessionTitle, setEditingSessionTitle] = useState<string>("");
   const [selectedModel, setSelectedModel] = useState<string>(() => {
@@ -4174,6 +4320,64 @@ ${personaInstruction}
     });
   };
 
+  useEffect(() => {
+    setReplySuggestions([]);
+    setSuggestReplyError(null);
+  }, [activeSessionId]);
+
+  const handleFetchReplySuggestions = async () => {
+    if (isSuggestingReplies) return;
+    setIsSuggestingReplies(true);
+    setSuggestReplyError(null);
+    try {
+      const currentSession = sessions.find((s) => s.id === activeSessionId) || activeSession;
+      const currentLang = currentSession?.targetLanguage || targetLanguage;
+      const recentMsgs = (currentSession?.messages || []).slice(-6).map((m) => ({
+        role: m.sender === "user" ? "user" : "model",
+        speaker: m.personaReply?.personaName || activePersona.name,
+        text: m.personaReply?.replyText || m.chatReply?.replyText || m.text
+      }));
+
+      const savedGeminiKey = localStorage.getItem("settings_gemini_api_key") || "";
+      const savedGroqKey = localStorage.getItem("settings_groq_api_key") || "";
+      const modelToUse = buttonModels.suggestReply || selectedModel || "gemini-3.5-flash-lite";
+
+      const res = await fetch("/api/ai/suggest-replies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetLanguage: currentLang,
+          targetLevel,
+          chatHistory: recentMsgs,
+          chatType: currentSession?.chatType || "free",
+          exerciseContext: currentSession?.exerciseContext || "",
+          exerciseVariables: currentSession?.exerciseVariables || "",
+          exerciseChecklist: currentSession?.exerciseChecklist || [],
+          selectedPersona: activeTargetSpeaker || activePersona,
+          model: modelToUse,
+          geminiApiKey: savedGeminiKey,
+          groqApiKey: savedGroqKey,
+          customApiKey: modelToUse.includes("groq") ? savedGroqKey : savedGeminiKey
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "تعذر اقتراح ردود حالياً");
+      }
+
+      if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+        setReplySuggestions(data.suggestions);
+      } else {
+        setSuggestReplyError("لم يتم استلام اقتراحات، حاول مرة أخرى.");
+      }
+    } catch (err: any) {
+      setSuggestReplyError(err.message || "تعذر الاتصال لتوليد اقتراحات الرد.");
+    } finally {
+      setIsSuggestingReplies(false);
+    }
+  };
+
   const handleSendMessage = async (
     sendMode: "correct" | "chat" | "persona" = "correct",
     textToSend?: string,
@@ -4184,6 +4388,8 @@ ${personaInstruction}
     if (!content || loading) return;
 
     if (!textToSend) setInputText("");
+    setReplySuggestions([]);
+    setSuggestReplyError(null);
 
     let currentSessionId = activeSessionId;
     let currentSession = sessions.find((s) => s.id === currentSessionId);
@@ -4657,6 +4863,112 @@ ${personaInstruction}
     }
 
     return Array.from(map.values());
+  };
+
+  const handleStopSpeaking = () => {
+    setActiveSpeakingInfo(null);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+    if (currentAudioRef.current) {
+      const prevAudio = currentAudioRef.current;
+      prevAudio.onerror = null;
+      prevAudio.onended = null;
+      prevAudio.onplay = null;
+      prevAudio.pause();
+      prevAudio.removeAttribute("src");
+      try {
+        prevAudio.load();
+      } catch {}
+      currentAudioRef.current = null;
+    }
+  };
+
+  const buildPersonaVoiceSampleText = (
+    persona: Partial<Persona | ExercisePersona> | null | undefined,
+    langCode: string,
+    voiceURI?: string
+  ): string => {
+    const cleanName = (persona?.name || "").split("(")[0].trim();
+    const st3Sample = voiceURI ? SUPERTONIC3_VOICES.find((v) => v.voiceKey === voiceURI) : undefined;
+    const lObj =
+      LANGUAGES.find(
+        (l) =>
+          l.code === langCode ||
+          l.iso === langCode ||
+          l.code.toLowerCase() === langCode.toLowerCase()
+      ) || LANGUAGES[0];
+    if (lObj.iso.startsWith("de")) {
+      return st3Sample?.sampleTextDe || `Hallo! Ich bin ${cleanName || "dein Gesprächspartner"}.`;
+    }
+    if (lObj.iso.startsWith("ar")) {
+      return st3Sample?.sampleTextAr || `مرحباً، أنا ${cleanName || "شخصيتك التفاعلية"}.`;
+    }
+    if (lObj.iso.startsWith("fr")) {
+      return `Bonjour ! Je suis ${cleanName || "votre partenaire de conversation"}.`;
+    }
+    if (lObj.iso.startsWith("es")) {
+      return `¡Hola! Soy ${cleanName || "tu compañero de conversación"}.`;
+    }
+    return st3Sample?.sampleTextEn || `Hello! I am ${cleanName || "your conversation partner"}.`;
+  };
+
+  const handleTogglePersonaVoicePreview = (
+    persona: Partial<Persona | ExercisePersona>,
+    langCode: string,
+    explicitVoice?: string
+  ) => {
+    const previewId = persona.id || `preview-${persona.name || "persona"}`;
+    const isPlayingThisPreview =
+      activeSpeakingInfo?.personaId === previewId && !activeSpeakingInfo?.msgId;
+    if (isPlayingThisPreview) {
+      handleStopSpeaking();
+      return;
+    }
+    const voiceToUse = explicitVoice || resolvePersonaVoice(persona);
+    const samplePhrase = buildPersonaVoiceSampleText(persona, langCode, voiceToUse);
+    handleSpeakText(samplePhrase, langCode, voiceToUse, {
+      personaId: previewId,
+      personaName: persona.name || "الشخصية",
+    });
+  };
+
+  const renderPersonaVoiceSelectOptions = (effectiveVoice?: string, langCode?: string) => {
+    const targetLangForVoices = langCode || activeSession?.targetLanguage || targetLanguage;
+    const targetLangMeta = LANGUAGES.find((l) => l.code === targetLangForVoices) || currentLangObj;
+    const piperList = getModelsForTargetLanguage(targetLangMeta.code);
+    const optClass = isDarkChat ? "bg-[#151922] text-slate-100" : "bg-white text-slate-900";
+    const autoLabel = effectiveVoice ? getVoiceShortLabel(effectiveVoice) : "النظام الافتراضي";
+
+    return (
+      <>
+        <option value="" className={optClass}>
+          تلقائي ({autoLabel})
+        </option>
+        <optgroup label="Supertonic 3 (أصوات واقعية سريعة)" className={optClass}>
+          {SUPERTONIC3_VOICES.map((v) => (
+            <option key={v.voiceKey} value={v.voiceKey} className={optClass}>
+              {v.name} — {v.gender === "female" ? "أنثوي" : "ذكوري"} ({v.tone})
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="خدمات النطق المباشرة" className={optClass}>
+          <option value="google" className={optClass}>Google Translate TTS</option>
+          <option value="webspeech" className={optClass}>صوت المتصفح الافتراضي</option>
+        </optgroup>
+        {piperList.length > 0 && (
+          <optgroup label={`نماذج Piper (${targetLangMeta.label})`} className={optClass}>
+            {piperList.map((m) => (
+              <option key={m.id} value={m.id} className={optClass}>
+                {m.name} {m.isInstalled ? "(منزّل)" : "(أونلاين)"}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </>
+    );
   };
 
   const handleSpeakText = (text: string, langCode?: string, customVoice?: string, speakingMeta?: SpeakingMeta) => {
@@ -6006,58 +6318,166 @@ ${personaInstruction}
                 </div>
               )}
 
-              {/* Subtle 1-Line Multi-Persona Speaker Bar Above Composer */}
-              {composerMode === "persona" && isGroupSession && (
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-2 px-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleSetPinnedSpeaker(null)}
-                    className={`shrink-0 h-7 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 transition-all cursor-pointer border ${
-                      !pinnedSpeakerId
-                        ? isDarkChat
-                          ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent`
-                          : "bg-[#004ac6] text-white border-[#004ac6]"
-                        : isDarkChat
-                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.surface.mutedText} hover:text-white`
-                          : "bg-white border-[#dbe7fb] text-slate-600 hover:bg-slate-50"
-                    }`}
-                    title="الذكاء يختار المتحدث تلقائياً حسب السياق"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>تلقائي</span>
-                  </button>
+              {/* Simple "Suggest Reply" Helper Above Composer */}
+              <div className="mb-2 px-0.5 space-y-1.5">
+                {replySuggestions.length > 0 ? (
+                  <div className={`rounded-2xl border p-2 space-y-1.5 animate-fade-in ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                      : "bg-[#f8fbff] border-[#dbe7fb]"
+                  }`}>
+                    <div className="flex items-center justify-between px-1">
+                      <span className={`text-[11px] font-bold flex items-center gap-1.5 ${
+                        isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"
+                      }`}>
+                        <Lightbulb className="w-3.5 h-3.5" />
+                        <span>اقتراح رد</span>
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={handleFetchReplySuggestions}
+                          disabled={isSuggestingReplies}
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat
+                              ? "text-slate-400 hover:text-white hover:bg-white/[0.06]"
+                              : "text-slate-500 hover:text-[#004ac6] hover:bg-white"
+                          }`}
+                          title="توليد اقتراحات جديدة"
+                        >
+                          <RotateCw className={`w-3.5 h-3.5 ${isSuggestingReplies ? "animate-spin" : ""}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReplySuggestions([])}
+                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                            isDarkChat
+                              ? "text-slate-400 hover:text-white hover:bg-white/[0.06]"
+                              : "text-slate-500 hover:text-slate-800 hover:bg-white"
+                          }`}
+                          title="إخفاء الاقتراحات"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
 
-                  {sessionParticipants.map((p) => {
-                    const isPinned = pinnedSpeakerId === p.id;
-                    const isSpeakingLive =
-                      activeSpeakingInfo?.personaId === p.id ||
-                      (activeSpeakingInfo?.personaName &&
-                        activeSpeakingInfo.personaName.trim().toLowerCase() === p.name.trim().toLowerCase());
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => handleSetPinnedSpeaker(isPinned ? null : p.id)}
-                        className={`shrink-0 h-7 pl-2.5 pr-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer border ${
-                          isPinned
-                            ? isDarkChat
-                              ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} text-white`
-                              : "bg-[#eef4ff] border-[#004ac6] text-[#004ac6]"
-                            : isDarkChat
-                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.surface.mutedText} hover:text-white`
-                              : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                        }`}
-                        title={isPinned ? "إلغاء تثبيت المتحدث" : `الرد التالي من ${p.name.split(" (")[0]}`}
-                      >
-                        <div className={`relative rounded-full ${isSpeakingLive ? "ring-2 ring-sky-400" : ""}`}>
-                          <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-5 h-5 text-[10px]" />
+                    <div className="space-y-1">
+                      {replySuggestions.map((item, idx) => (
+                        <div
+                          key={idx}
+                          onClick={() => {
+                            setInputText(item.text);
+                            setTimeout(() => {
+                              const el = textareaRef.current;
+                              if (el) {
+                                el.focus();
+                                const len = item.text.length;
+                                el.setSelectionRange(len, len);
+                              }
+                            }, 20);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 group ${
+                            isDarkChat
+                              ? `bg-white/[0.03] hover:bg-white/[0.07] ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-white hover:bg-[#eef4ff] border-[#dbe7fb]/80"
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div
+                              dir={shouldDisplayGermanLtr(item.text, currentLangObj.code, "persona") ? "ltr" : "rtl"}
+                              className={`text-xs font-semibold leading-snug ${
+                                shouldDisplayGermanLtr(item.text, currentLangObj.code, "persona") ? "text-left" : "text-right"
+                              } ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}
+                            >
+                              {item.text}
+                            </div>
+                            {item.translationAr && (
+                              <div className={`text-[11px] leading-snug truncate ${
+                                isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                              }`}>
+                                {item.translationAr}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            {item.toneLabel && (
+                              <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md border ${
+                                isDarkChat
+                                  ? "bg-white/[0.04] border-white/10 text-slate-300"
+                                  : "bg-slate-50 border-slate-200 text-slate-600"
+                              }`}>
+                                {item.toneLabel}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSpeakText(item.text, currentLangObj.code);
+                              }}
+                              className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                isDarkChat
+                                  ? "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                                  : "text-slate-400 hover:text-[#004ac6] hover:bg-blue-50"
+                              }`}
+                              title="استماع للنطق"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <span className="max-w-[78px] truncate">{p.name.split(" (")[0].split(" ")[0]}</span>
+                      ))}
+                    </div>
+                  </div>
+                ) : suggestReplyError ? (
+                  <div className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs ${
+                    isDarkChat
+                      ? "bg-rose-950/40 border-rose-500/30 text-rose-200"
+                      : "bg-rose-50 border-rose-200 text-rose-700"
+                  }`}>
+                    <span className="truncate">{suggestReplyError}</span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleFetchReplySuggestions}
+                        className="font-bold underline cursor-pointer px-1"
+                      >
+                        إعادة
                       </button>
-                    );
-                  })}
-                </div>
-              )}
+                      <button
+                        type="button"
+                        onClick={() => setSuggestReplyError(null)}
+                        className="p-0.5 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      onClick={handleFetchReplySuggestions}
+                      disabled={isSuggestingReplies || loading}
+                      className={`h-7 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 transition-all cursor-pointer border disabled:opacity-50 ${
+                        isDarkChat
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentTextClass} hover:bg-white/[0.08]`
+                          : "bg-white hover:bg-[#eef4ff] border-[#dbe7fb] text-[#004ac6]"
+                      }`}
+                      title="عرض 3 اقتراحات ردود طبيعية مناسبة للحوار"
+                    >
+                      {isSuggestingReplies ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Lightbulb className="w-3 h-3" />
+                      )}
+                      <span>{isSuggestingReplies ? "جاري الاقتراح..." : "اقتراح رد"}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               {/* Quiet Non-Default Mode Indicator (Only shown when switched to Correct or Question mode) */}
               {composerMode !== "persona" && (
@@ -6168,31 +6588,16 @@ ${personaInstruction}
                     <button
                       type="button"
                       onClick={() => {
-                        setShowSpecialChars((p) => !p);
                         setIsComposerMenuOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                        isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-100"
-                      }`}
-                    >
-                      <span>الأحرف الخاصة ({(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).slice(0, 3).join("")})</span>
-                      <span className="text-[11px] opacity-70">{showSpecialChars ? "مفعل" : "مخفي"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsComposerMenuOpen(false);
-                        setQuickMenuAction(composerMode);
-                        setShowQuickModelMenu(true);
+                        handleFetchReplySuggestions();
                       }}
                       className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                         isDarkChat ? "hover:bg-white/[0.05]" : "hover:bg-slate-100"
                       }`}
                     >
                       <span className="flex items-center gap-2.5">
-                        <Zap className="w-3.5 h-3.5 text-amber-400" />
-                        <span>تغيير نموذج الذكاء</span>
+                        <Lightbulb className={`w-3.5 h-3.5 ${isDarkChat ? "text-amber-300" : "text-amber-500"}`} />
+                        <span>اقتراح رد</span>
                       </span>
                     </button>
                   </motion.div>
@@ -6457,7 +6862,7 @@ ${personaInstruction}
                           ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
                           : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
                     }`}
-                    title="تغيير الوضع، الأحرف الخاصة، والنماذج"
+                    title="تغيير وضع المحادثة أو اقتراح رد"
                   >
                     <Plus className="w-4.5 h-4.5" />
                   </button>
@@ -6565,31 +6970,43 @@ ${personaInstruction}
 
       {/* 4.5. GENERAL SETTINGS & APP/PERSONA SETTINGS MENU MODAL */}
       {showMobileSettingsMenu && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/65" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowMobileSettingsMenu(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Menu Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Settings className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">إعدادات المحادثة</h3>
-                  <p className="text-xs text-slate-500 font-normal">النماذج، اللغة، الصوت، والشخصيات</p>
+                  <h3 className={`font-bold text-base ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>إعدادات المحادثة</h3>
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>النماذج، اللغة، الصوت، والشخصيات</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowMobileSettingsMenu(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -6599,47 +7016,133 @@ ${personaInstruction}
             <div className="space-y-4 pt-1 flex-1 overflow-y-auto custom-scrollbar pr-0.5">
               {/* SECTION 1 */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-500 px-1">
+                <div className={`text-xs font-semibold px-1 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                   الإعدادات العامة
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl divide-y divide-slate-200/80 overflow-hidden">
+                <div className={`border rounded-2xl divide-y overflow-hidden ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} divide-white/[0.08]`
+                    : "bg-slate-50 border-slate-200 divide-slate-200/80"
+                }`}>
                   <button
                     type="button"
                     onClick={() => {
                       setShowMobileSettingsMenu(false);
                       setShowQuickAccessModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDarkChat ? activeDarkTheme.surface.cardHoverBg : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-amber-600 shrink-0">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                        isDarkChat ? "bg-amber-500/15 border-amber-400/30 text-amber-300" : "bg-white border-slate-200 text-amber-600"
+                      }`}>
                         <Zap className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                        <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                           <span>الوصول السريع للنماذج</span>
-                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full tabular-nums">
+                          <span className={`text-xs font-semibold border px-2 py-0.5 rounded-full tabular-nums ${
+                            isDarkChat ? "bg-white/[0.06] border-white/15 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+                          }`}>
                             {quickAccessModels.length} / 5
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                           النماذج التي تظهر عند الضغط المطول على أزرار الإرسال
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-slate-500" : "text-slate-400"}`} />
                   </button>
+
+                  {/* Quick Switch AI Model */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileSettingsMenu(false);
+                      setQuickMenuAction(composerMode);
+                      setShowQuickModelMenu(true);
+                    }}
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDarkChat ? activeDarkTheme.surface.cardHoverBg : "hover:bg-slate-100/80"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                        isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                          : "bg-white border-slate-200 text-[#004ac6]"
+                      }`}>
+                        <Bot className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className={`font-bold text-sm ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                          تغيير نموذج الذكاء
+                        </div>
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                          التبديل السريع للنموذج المستخدم في الإرسال الحالي
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-slate-500" : "text-slate-400"}`} />
+                  </button>
+
+                  {/* Special Characters Bar Toggle */}
+                  <div className={`w-full p-3.5 flex items-center justify-between gap-3 text-right ${
+                    isDarkChat ? "" : ""
+                  }`}>
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 font-mono text-xs font-bold ${
+                        isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                          : "bg-white border-slate-200 text-[#004ac6]"
+                      }`}>
+                        {(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).slice(0, 2).join("")}
+                      </div>
+                      <div>
+                        <div className={`font-bold text-sm ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                          الأحرف الخاصة ({(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).slice(0, 3).join("")})
+                        </div>
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                          إظهار شريط الأحرف الإضافية فوق مربع الكتابة
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowSpecialChars((p) => !p)}
+                      className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                        showSpecialChars
+                          ? isDarkChat
+                            ? activeDarkTheme.buttonAccent.toggleActiveClass
+                            : "bg-[#004ac6]"
+                          : isDarkChat
+                            ? "bg-slate-700"
+                            : "bg-slate-300"
+                      }`}
+                    >
+                      <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
+                        showSpecialChars ? "right-6" : "right-0.5"
+                      }`} />
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {/* SECTION 2 */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-500 px-1">
+                <div className={`text-xs font-semibold px-1 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                   إعدادات المحادثة والشخصيات
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl divide-y divide-slate-200/80 overflow-hidden">
+                <div className={`border rounded-2xl divide-y overflow-hidden ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} divide-white/[0.08]`
+                    : "bg-slate-50 border-slate-200 divide-slate-200/80"
+                }`}>
                   {/* Button Models */}
                   <button
                     type="button"
@@ -6647,22 +7150,28 @@ ${personaInstruction}
                       setShowMobileSettingsMenu(false);
                       setShowButtonModelsModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDarkChat ? activeDarkTheme.surface.cardHoverBg : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#2563EB] shrink-0">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                        isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                          : "bg-white border-slate-200 text-[#004ac6]"
+                      }`}>
                         <Sliders className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="font-bold text-sm text-slate-900">
+                        <div className={`font-bold text-sm ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                           نماذج الأزرار
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                           تحديد نموذج لكل زر (تصحيح، سؤال، شخصية، تحليل)
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-slate-500" : "text-slate-400"}`} />
                   </button>
 
                   {/* Language & Level */}
@@ -6672,25 +7181,33 @@ ${personaInstruction}
                       setShowMobileSettingsMenu(false);
                       setShowLangLevelModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDarkChat ? activeDarkTheme.surface.cardHoverBg : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-[#2563EB] shrink-0">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                        isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                          : "bg-white border-slate-200 text-[#004ac6]"
+                      }`}>
                         <Languages className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                        <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                           <span>لغة ومستوى المحادثة</span>
-                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                          <span className={`text-xs font-semibold border px-2 py-0.5 rounded-full ${
+                            isDarkChat ? "bg-white/[0.06] border-white/15 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+                          }`}>
                             {currentLangObj.label} ({targetLevel})
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                           اختيار اللغة المستهدفة ومستوى الصعوبة
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-slate-500" : "text-slate-400"}`} />
                   </button>
 
                   {/* Current Persona */}
@@ -6700,23 +7217,27 @@ ${personaInstruction}
                       setShowMobileSettingsMenu(false);
                       setShowSimplePersonaModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDarkChat ? activeDarkTheme.surface.cardHoverBg : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
                       <PersonaAvatarDisplay avatar={activePersona.avatar} name={activePersona.name} sizeClass="w-10 h-10 text-xl" />
                       <div>
-                        <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                        <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                           <span>شخصية المحادثة الحالية</span>
-                          <span className="text-xs font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+                          <span className={`text-xs font-semibold border px-2 py-0.5 rounded-full ${
+                            isDarkChat ? "bg-white/[0.06] border-white/15 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+                          }`}>
                             {activePersona.name}
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
-                          تبديل أو إدارة الشخصيات ({activePersona.job || "شخصية تفاعلية"})
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                          تبديل أو تخصيص أصوات الشخصيات ({activePersona.job || "شخصية تفاعلية"})
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-slate-500" : "text-slate-400"}`} />
                   </button>
 
                   {/* Voice & Default Model */}
@@ -6726,22 +7247,26 @@ ${personaInstruction}
                       setShowMobileSettingsMenu(false);
                       setShowSettingsModal(true);
                     }}
-                    className="w-full p-3.5 hover:bg-slate-100/80 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer"
+                    className={`w-full p-3.5 flex items-center justify-between gap-3 text-right transition-colors cursor-pointer ${
+                      isDarkChat ? activeDarkTheme.surface.cardHoverBg : "hover:bg-slate-100/80"
+                    }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shrink-0">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                        isDarkChat ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300" : "bg-white border-slate-200 text-emerald-600"
+                      }`}>
                         <Volume2 className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="font-bold text-sm text-slate-900">
+                        <div className={`font-bold text-sm ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                           الصوت والنموذج الافتراضي
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                           سرعة النطق، اختيار الصوت، والنموذج الافتراضي
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-slate-400 shrink-0" />
+                    <ChevronLeft className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-slate-500" : "text-slate-400"}`} />
                   </button>
                 </div>
               </div>
@@ -6750,7 +7275,9 @@ ${personaInstruction}
             <button
               type="button"
               onClick={() => setShowMobileSettingsMenu(false)}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer shrink-0"
+              className={`w-full py-2.5 font-bold text-xs rounded-xl transition-colors cursor-pointer shrink-0 ${
+                isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+              }`}
             >
               إغلاق
             </button>
@@ -6760,42 +7287,60 @@ ${personaInstruction}
 
       {/* 4.6. DEDICATED QUICK MODEL ACCESS SETTINGS MODAL */}
       {showQuickAccessModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/65" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowQuickAccessModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
+          <div
+            className={`w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Zap className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">الوصول السريع للنماذج</h3>
-                  <p className="text-xs text-slate-500 font-normal">اختر حتى 5 نماذج تظهر بضغطة مطولة أو زر الفأرة الأيمن</p>
+                  <h3 className={`font-bold text-base ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>الوصول السريع للنماذج</h3>
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>اختر حتى 5 نماذج تظهر بضغطة مطولة أو زر الفأرة الأيمن</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowQuickAccessModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Quick Access Info */}
-            <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 text-xs shrink-0">
-              <p className="text-xs text-slate-600 font-normal leading-relaxed">
+            <div className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 text-xs shrink-0 ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                : "bg-slate-50 border-slate-200"
+            }`}>
+              <p className={`text-xs font-normal leading-relaxed ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"}`}>
                 عند الضغط المطول (على الجوال) أو الزر الأيمن (على الحاسوب) على أي زر إرسال، تظهر هذه القائمة لاختيار النموذج لهذه المرة فقط.
               </p>
-              <div className="bg-white border border-slate-200 text-slate-900 font-bold px-3 py-1.5 rounded-xl shrink-0 text-center text-xs tabular-nums">
+              <div className={`border font-bold px-3 py-1.5 rounded-xl shrink-0 text-center text-xs tabular-nums ${
+                isDarkChat ? "bg-white/[0.06] border-white/15 text-white" : "bg-white border-slate-200 text-slate-900"
+              }`}>
                 {quickAccessModels.length} / 5
               </div>
             </div>
@@ -6819,31 +7364,49 @@ ${personaInstruction}
                     }}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
                       isSelected
-                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
-                        : "bg-slate-50 hover:bg-slate-100 border-slate-200"
+                        ? isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                          : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
+                        : isDarkChat
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                          : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected ? "bg-[#2563EB] text-white" : "bg-white border border-slate-300 text-slate-400"
+                        isSelected
+                          ? isDarkChat
+                            ? activeDarkTheme.buttonAccent.primaryBtnClass
+                            : "bg-[#004ac6] text-white"
+                          : isDarkChat
+                            ? "bg-white/[0.05] border border-white/15 text-slate-500"
+                            : "bg-white border border-slate-300 text-slate-400"
                       }`}>
                         {isSelected ? <Check className="w-4 h-4 stroke-[2.5]" /> : null}
                       </div>
                       <div>
-                        <div className="font-bold text-xs text-slate-900 flex items-center gap-2">
+                        <div className={`font-bold text-xs flex items-center gap-2 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                           <span>{m.name}</span>
-                          <span className="text-xs font-medium bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-md">
+                          <span className={`text-xs font-medium border px-2 py-0.5 rounded-md ${
+                            isDarkChat ? "bg-white/[0.06] border-white/15 text-slate-300" : "bg-white border-slate-200 text-slate-600"
+                          }`}>
                             {m.badge}
                           </span>
                         </div>
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                           {m.desc}
                         </div>
                       </div>
                     </div>
 
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-xl shrink-0 ${
-                      isSelected ? "bg-white text-[#2563EB] border border-blue-200" : "text-slate-500 bg-white border border-slate-200"
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-xl shrink-0 border ${
+                      isSelected
+                        ? isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                          : "bg-white text-[#004ac6] border-blue-200"
+                        : isDarkChat
+                          ? "text-slate-400 bg-white/[0.04] border-white/10"
+                          : "text-slate-500 bg-white border-slate-200"
                     }`}>
                       {isSelected ? "مضاف" : "+ إضافة"}
                     </span>
@@ -6853,11 +7416,13 @@ ${personaInstruction}
             </div>
 
             {/* Modal Footer */}
-            <div className="pt-2 border-t border-slate-100 shrink-0">
+            <div className={`pt-2 border-t shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <button
                 type="button"
                 onClick={() => setShowQuickAccessModal(false)}
-                className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer"
+                className={`w-full py-3 font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer ${
+                  isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                }`}
               >
                 حفظ الاختيارات
               </button>
@@ -6868,37 +7433,49 @@ ${personaInstruction}
 
       {/* 4.7. QUICK MODEL ACCESS EXECUTION POPUP */}
       {showQuickModelMenu && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/65" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowQuickModelMenu(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className={`flex items-center justify-between pb-3 border-b ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Zap className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">
+                  <h3 className={`font-bold text-base ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                     {quickMenuAction === "correct"
                       ? "التنفيذ السريع: تصحيح"
                       : quickMenuAction === "chat"
                       ? "التنفيذ السريع: سؤال"
                       : `التنفيذ السريع: لـ ${activePersona.name}`}
                   </h3>
-                  <p className="text-xs text-slate-500 font-normal">اختر النموذج للتنفيذ به لهذه المرة فقط</p>
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>اختر النموذج للتنفيذ به لهذه المرة فقط</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowQuickModelMenu(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -6911,12 +7488,20 @@ ${personaInstruction}
               const defaultName = defaultModelObj ? defaultModelObj.name : getFriendlyModelName(defaultModelKey);
 
               return (
-                <div className="p-3.5 bg-blue-50/50 border border-blue-200 rounded-2xl space-y-2">
+                <div className={`p-3.5 border rounded-2xl space-y-2 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                    : "bg-blue-50/50 border-blue-200"
+                }`}>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800">
+                    <span className={`text-xs font-bold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
                       النموذج الافتراضي للزر:
                     </span>
-                    <span className="text-xs font-semibold bg-white border border-blue-200 text-[#2563EB] px-2 py-0.5 rounded-md">
+                    <span className={`text-xs font-semibold border px-2 py-0.5 rounded-md ${
+                      isDarkChat
+                        ? `bg-white/[0.06] ${activeDarkTheme.buttonAccent.accentBorderClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                        : "bg-white border-blue-200 text-[#004ac6]"
+                    }`}>
                       أساسي
                     </span>
                   </div>
@@ -6927,17 +7512,23 @@ ${personaInstruction}
                       setShowQuickModelMenu(false);
                       handleSendMessage(quickMenuAction, undefined, defaultModelKey);
                     }}
-                    className="w-full p-3 bg-white hover:bg-blue-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2 transition-all cursor-pointer active:scale-98 text-right"
+                    className={`w-full p-3 border rounded-xl flex items-center justify-between gap-2 transition-all cursor-pointer active:scale-98 text-right ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                        : "bg-white hover:bg-blue-50 border-slate-200"
+                    }`}
                   >
                     <div>
-                      <div className="font-bold text-xs text-slate-900">
+                      <div className={`font-bold text-xs ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                         {defaultName}
                       </div>
-                      <div className="text-xs text-slate-500 font-normal mt-0.5">
+                      <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                         إرسال بالنموذج الافتراضي لهذا الزر
                       </div>
                     </div>
-                    <span className="text-xs font-semibold text-white bg-[#2563EB] px-2.5 py-1 rounded-lg shrink-0">
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg shrink-0 ${
+                      isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "text-white bg-[#004ac6]"
+                    }`}>
                       إرسال
                     </span>
                   </button>
@@ -6947,7 +7538,7 @@ ${personaInstruction}
 
             {/* Quick Access Models List */}
             <div className="space-y-2 pt-1">
-              <label className="text-xs font-bold text-slate-700 block">
+              <label className={`text-xs font-bold block ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-700"}`}>
                 النماذج السريعة المحددة:
               </label>
 
@@ -6964,20 +7555,28 @@ ${personaInstruction}
                       setShowQuickModelMenu(false);
                       handleSendMessage(quickMenuAction, undefined, mKey);
                     }}
-                    className="w-full p-3 bg-slate-50 hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 group"
+                    className={`w-full p-3 border rounded-2xl flex items-center justify-between gap-3 text-right transition-all cursor-pointer active:scale-98 group ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                        : "bg-slate-50 hover:bg-blue-50/60 border-slate-200 hover:border-blue-300"
+                    }`}
                   >
                     <div>
-                      <div className="font-bold text-xs text-slate-900 group-hover:text-[#2563EB] transition-colors">
+                      <div className={`font-bold text-xs transition-colors ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900 group-hover:text-[#004ac6]"}`}>
                         {mName}
                       </div>
                       {mDesc && (
-                        <div className="text-xs text-slate-500 font-normal mt-0.5">
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                           {mDesc}
                         </div>
                       )}
                     </div>
 
-                    <span className="text-xs font-semibold bg-white group-hover:bg-[#2563EB] text-slate-700 group-hover:text-white px-2.5 py-1 rounded-xl border border-slate-200 group-hover:border-[#2563EB] shrink-0 transition-all">
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-xl border shrink-0 transition-all ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} text-slate-200 ${activeDarkTheme.surface.cardBorder}`
+                        : "bg-white group-hover:bg-[#004ac6] text-slate-700 group-hover:text-white border-slate-200 group-hover:border-[#004ac6]"
+                    }`}>
                       إرسال
                     </span>
                   </button>
@@ -6988,7 +7587,9 @@ ${personaInstruction}
             <button
               type="button"
               onClick={() => setShowQuickModelMenu(false)}
-              className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer mt-2"
+              className={`w-full py-2.5 font-bold text-xs rounded-xl transition-colors cursor-pointer mt-2 ${
+                isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+              }`}
             >
               إلغاء
             </button>
@@ -6999,38 +7600,50 @@ ${personaInstruction}
       {/* 4.8. SIMPLE PERSONA & MULTI-SPEAKER SELECTION MODAL */}
       {showSimplePersonaModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/65" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowSimplePersonaModal(false)}
           dir="rtl"
         >
           <div
-            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*88)] flex flex-col"
+            className={`w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*88)] flex flex-col ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">
+                  <h3 className={`font-bold text-base ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                     {activeSession?.chatType === "exercise"
                       ? "شخصيات التمرين وأصواتها"
                       : "الشخصيات والمشاركون في المحادثة"}
                   </h3>
-                  <p className="text-xs text-slate-500 font-normal">
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                     {activeSession?.chatType === "exercise"
                       ? "اختر التحدث التلقائي أو ثبّت شخصية، وخصص صوت كل شخصية"
-                      : "اختر متحدثاً أو أضف أكثر من شخصية لمحادثة جماعية"}
+                      : "اختر متحدثاً أو أضف أكثر من شخصية وخصص صوتاً لكل منها"}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSimplePersonaModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -7038,13 +7651,15 @@ ${personaInstruction}
 
             {/* Auto-Selection Bar when Multiple Speakers are Active */}
             {(activeSession?.chatType === "exercise" || isGroupSession) && (
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 shrink-0">
+              <div className={`p-3 rounded-2xl border flex items-center justify-between gap-3 shrink-0 ${
+                isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-slate-50 border-slate-200"
+              }`}>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <div className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
+                    <Sparkles className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                     <span>تحديد المتحدث التالي</span>
                   </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                  <p className={`text-[11px] mt-0.5 truncate ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                     {!pinnedSpeakerId
                       ? "تلقائي: الذكاء يختار الشخصية الأنسب للسياق"
                       : `مثبت حالياً: ${activeTargetSpeaker?.name.split(" (")[0]}`}
@@ -7055,8 +7670,12 @@ ${personaInstruction}
                   onClick={() => handleSetPinnedSpeaker(null)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                     !pinnedSpeakerId
-                      ? "bg-[#2563EB] text-white shadow-xs"
-                      : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
+                      ? isDarkChat
+                        ? activeDarkTheme.buttonAccent.primaryBtnClass
+                        : "bg-[#004ac6] text-white shadow-xs"
+                      : isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} border ${activeDarkTheme.surface.cardBorder} text-slate-300 hover:text-white`
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-100"
                   }`}
                 >
                   تلقائي
@@ -7075,22 +7694,24 @@ ${personaInstruction}
                 const isSoloActive = !isGroupSession && !isExerciseMode && p.id === activePersonaId;
                 const effectiveVoice = resolvePersonaVoice(p) || "";
                 const sampleLang = activeSession?.targetLanguage || targetLanguage;
-                const samplePhrase =
-                  sampleLang === "English"
-                    ? `Hello, I am ${p.name.split(" (")[0]}.`
-                    : sampleLang === "Arabic"
-                    ? `مرحباً، أنا ${p.name.split(" (")[0]}.`
-                    : `Hallo, ich bin ${p.name.split(" (")[0]}.`;
+                const isPreviewingVoice =
+                  activeSpeakingInfo?.personaId === p.id && !activeSpeakingInfo?.msgId;
 
                 return (
                   <div
                     key={p.id}
                     className={`p-3 rounded-2xl border transition-all space-y-2.5 ${
                       isPinned || isSoloActive
-                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
+                        ? isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                          : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
                         : isParticipating
-                        ? "bg-slate-50 border-blue-200"
-                        : "bg-slate-50/60 border-slate-200 hover:bg-slate-100/70"
+                          ? isDarkChat
+                            ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                            : "bg-slate-50 border-blue-200"
+                          : isDarkChat
+                            ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                            : "bg-slate-50/60 border-slate-200 hover:bg-slate-100/70"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -7117,15 +7738,17 @@ ${personaInstruction}
                       >
                         <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-10 h-10 text-lg" />
                         <div className="min-w-0 flex-1">
-                          <div className="font-bold text-sm text-slate-900 truncate flex items-center gap-2">
+                          <div className={`font-bold text-sm truncate flex items-center gap-2 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                             <span className="truncate">{p.name}</span>
                             {(isPinned || isSoloActive) && (
-                              <span className="text-[11px] font-semibold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full shrink-0">
+                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                                isDarkChat ? "bg-emerald-500/20 text-emerald-300" : "bg-emerald-100 text-emerald-800"
+                              }`}>
                                 {isPinned ? "متحدث مثبت" : "النشط الآن"}
                               </span>
                             )}
                           </div>
-                          <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
+                          <div className={`text-xs font-normal truncate mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"}`}>
                             {p.job || "شخصية محادثة"}
                           </div>
                         </div>
@@ -7140,8 +7763,12 @@ ${personaInstruction}
                           }}
                           className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 ${
                             isParticipating
-                              ? "bg-[#2563EB] text-white border-[#2563EB]"
-                              : "bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-[#2563EB]"
+                              ? isDarkChat
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] text-white border-[#004ac6]"
+                              : isDarkChat
+                                ? `${activeDarkTheme.surface.cardBg} text-slate-300 ${activeDarkTheme.surface.cardBorder} hover:text-white`
+                                : "bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-[#004ac6]"
                           }`}
                           title={isParticipating ? "إزالة من هذه المحادثة" : "إضافة كشخصية مشاركة في المحادثة"}
                         >
@@ -7152,36 +7779,44 @@ ${personaInstruction}
 
                     {/* Dedicated Voice Picker + Instant Preview */}
                     <div
-                      className="flex items-center gap-2 pt-1.5 border-t border-slate-200/70"
+                      className={`flex items-center gap-2 pt-2 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-200/70"}`}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <Volume2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <Volume2 className={`w-3.5 h-3.5 shrink-0 ${
+                        isPreviewingVoice
+                          ? isDarkChat
+                            ? `${activeDarkTheme.buttonAccent.accentTextClass} animate-pulse`
+                            : "text-[#004ac6] animate-pulse"
+                          : isDarkChat
+                            ? "text-slate-400"
+                            : "text-slate-400"
+                      }`} />
                       <select
                         value={p.voiceURI || ""}
                         onChange={(e) => handleUpdatePersonaVoiceInSession(p.id, e.target.value)}
-                        className="flex-1 min-w-0 bg-white text-slate-800 text-xs font-medium px-2.5 py-1.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#2563EB] cursor-pointer"
+                        className={`flex-1 min-w-0 text-xs font-medium px-2.5 py-1.5 rounded-xl border focus:outline-none cursor-pointer ${
+                          isDarkChat
+                            ? `bg-[#12161F] text-slate-100 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass} [color-scheme:dark]`
+                            : "bg-white text-slate-800 border-slate-200 focus:border-[#004ac6]"
+                        }`}
                       >
-                        <option value="">
-                          صوت تلقائي ({getVoiceShortLabel(effectiveVoice)})
-                        </option>
-                        {SUPERTONIC3_VOICES.map((v) => (
-                          <option key={v.voiceKey} value={v.voiceKey}>
-                            {v.name} — {v.gender === "female" ? "أنثى" : "ذكر"}
-                          </option>
-                        ))}
+                        {renderPersonaVoiceSelectOptions(effectiveVoice, sampleLang)}
                       </select>
                       <button
                         type="button"
-                        onClick={() =>
-                          handleSpeakText(samplePhrase, sampleLang, effectiveVoice || undefined, {
-                            personaId: p.id,
-                            personaName: p.name,
-                          })
-                        }
-                        className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] border border-slate-200 text-xs font-semibold cursor-pointer transition-colors shrink-0"
-                        title="سماع صوت الشخصية"
+                        onClick={() => handleTogglePersonaVoicePreview(p, sampleLang, effectiveVoice || undefined)}
+                        className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors shrink-0 flex items-center gap-1 ${
+                          isPreviewingVoice
+                            ? isDarkChat
+                              ? activeDarkTheme.buttonAccent.primaryBtnClass
+                              : "bg-[#004ac6] text-white border-[#004ac6]"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-white hover:bg-blue-50 text-[#004ac6] border-slate-200"
+                        }`}
+                        title={isPreviewingVoice ? "إيقاف الصوت" : "سماع صوت الشخصية"}
                       >
-                        تجربة
+                        {isPreviewingVoice ? "إيقاف" : "تجربة"}
                       </button>
                     </div>
                   </div>
@@ -7190,14 +7825,18 @@ ${personaInstruction}
             </div>
 
             {/* Footer */}
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0">
+            <div className={`pt-2 border-t flex items-center justify-between gap-2 shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <button
                 type="button"
                 onClick={() => {
                   setShowSimplePersonaModal(false);
                   setShowPersonaModal(true);
                 }}
-                className="text-xs font-bold text-[#2563EB] hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                className={`text-xs font-bold px-3.5 py-2 rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 border ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                    : "text-[#004ac6] hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border-blue-200/70"
+                }`}
               >
                 <Sliders className="w-4 h-4" />
                 <span>إدارة الشخصيات وإضافة جديدة</span>
@@ -7206,7 +7845,9 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowSimplePersonaModal(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                className={`px-4 py-2 font-bold text-xs rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                }`}
               >
                 إغلاق
               </button>
@@ -7217,30 +7858,42 @@ ${personaInstruction}
 
       {/* 4.5.5. DEDICATED LANGUAGE & LEVEL SETTINGS MODAL */}
       {showLangLevelModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/65" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowLangLevelModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className={`flex items-center justify-between pb-3 border-b ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Languages className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">لغة ومستوى المحادثة</h3>
-                  <p className="text-xs text-slate-500 font-normal">تخصيص اللغة المستهدفة ومستوى الصعوبة (CEFR)</p>
+                  <h3 className={`font-bold text-base ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>لغة ومستوى المحادثة</h3>
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>تخصيص اللغة المستهدفة ومستوى الصعوبة (CEFR)</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowLangLevelModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -7250,8 +7903,8 @@ ${personaInstruction}
             <div className="space-y-4">
               {/* Target Language Selection */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Languages className="w-4 h-4 text-[#2563EB]" />
+                <label className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
+                  <Languages className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                   <span>اللغة المستهدفة لممارسة المحادثة</span>
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -7264,10 +7917,14 @@ ${personaInstruction}
                           setTargetLanguage(lang.code);
                           handleCreateNewSession(lang.code);
                         }}
-                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95 border ${
                           isSelected
-                            ? "bg-[#2563EB] text-white ring-2 ring-blue-500/20"
-                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200"
+                            ? isDarkChat
+                              ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent`
+                              : "bg-[#004ac6] text-white border-[#004ac6] ring-2 ring-blue-500/20"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} text-slate-200 ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
                         }`}
                       >
                         <div className="flex items-center gap-2">
@@ -7282,9 +7939,9 @@ ${personaInstruction}
               </div>
 
               {/* CEFR Level Selection */}
-              <div className="space-y-2 pt-3 border-t border-slate-100">
-                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Award className="w-4 h-4 text-emerald-600" />
+              <div className={`space-y-2 pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                <label className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
+                  <Award className="w-4 h-4 text-emerald-500" />
                   <span>مستوى الصعوبة والقواعد (CEFR)</span>
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -7299,14 +7956,16 @@ ${personaInstruction}
                             localStorage.setItem("ai_corrector_target_level", lvl.code);
                           } catch (err) {}
                         }}
-                        className={`flex flex-col items-center justify-center p-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-95 ${
+                        className={`flex flex-col items-center justify-center p-2.5 rounded-xl text-center transition-all cursor-pointer active:scale-95 border ${
                           isSelected
-                            ? "bg-emerald-600 text-white ring-2 ring-emerald-500/20"
-                            : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200"
+                            ? "bg-emerald-600 text-white border-emerald-600 ring-2 ring-emerald-500/20"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} text-slate-200 ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200"
                         }`}
                       >
                         <span className="font-bold text-xs">{lvl.code}</span>
-                        <span className={`text-xs mt-0.5 truncate max-w-full ${isSelected ? "text-emerald-50 font-semibold" : "text-slate-500 font-normal"}`}>
+                        <span className={`text-xs mt-0.5 truncate max-w-full ${isSelected ? "text-emerald-50 font-semibold" : isDarkChat ? "text-slate-400 font-normal" : "text-slate-500 font-normal"}`}>
                           {lvl.label}
                         </span>
                       </button>
@@ -7319,7 +7978,9 @@ ${personaInstruction}
             {/* Save / Close Button */}
             <button
               onClick={() => setShowLangLevelModal(false)}
-              className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3"
+              className={`w-full py-3 font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3 ${
+                isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+              }`}
             >
               حفظ وإغلاق
             </button>
@@ -7329,30 +7990,42 @@ ${personaInstruction}
 
       {/* 4.5.6. DEDICATED BUTTON MODELS SETTINGS MODAL */}
       {showButtonModelsModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/65" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowButtonModelsModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto"
+          <div
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] overflow-y-auto ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div className={`flex items-center justify-between pb-3 border-b ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Sliders className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">تحديد موديلات الأزرار</h3>
-                  <p className="text-xs text-slate-500 font-normal">تعيين النموذج الأنسب لكل إجراء</p>
+                  <h3 className={`font-bold text-base ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>تحديد موديلات الأزرار</h3>
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>تعيين النموذج الأنسب لكل إجراء</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowButtonModelsModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -7365,58 +8038,78 @@ ${personaInstruction}
                   key: "correct" as const,
                   title: 'زر "تصحيح"',
                   desc: "مخصص لفحص النص، القواعد، واكتشاف الأخطاء.",
-                  icon: <CheckCheck className="w-4 h-4 text-emerald-600" />,
+                  icon: <CheckCheck className="w-4 h-4 text-emerald-500" />,
                   val: buttonModels.correct,
                 },
                 {
                   key: "chat" as const,
                   title: 'زر "سؤال"',
                   desc: "مخصص للأسئلة الشارحة والاستفسارات اللغوية.",
-                  icon: <MessageSquare className="w-4 h-4 text-[#2563EB]" />,
+                  icon: <MessageSquare className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />,
                   val: buttonModels.chat,
                 },
                 {
                   key: "persona" as const,
                   title: 'زر "الشخصية"',
                   desc: "مخصص للحوار التفاعلي بشخصية المحادثة.",
-                  icon: <UserCheck className="w-4 h-4 text-indigo-600" />,
+                  icon: <UserCheck className="w-4 h-4 text-indigo-400" />,
                   val: buttonModels.persona,
                 },
                 {
                   key: "exerciseAnalysis" as const,
                   title: "تحليل السيناريو وتوليد الشخصيات",
                   desc: "مخصص لإنشاء شخصيات وخطوات تمارين المحاكاة.",
-                  icon: <Sparkles className="w-4 h-4 text-amber-600" />,
+                  icon: <Sparkles className="w-4 h-4 text-amber-500" />,
                   val: buttonModels.exerciseAnalysis || "gemini-3.6-flash",
                 },
                 {
                   key: "makeCard" as const,
                   title: "إنشاء بطاقة من النص المقتبس",
                   desc: "مخصص لتحويل العبارات المقتبسة إلى بطاقات استذكار.",
-                  icon: <Layers className="w-4 h-4 text-rose-600" />,
+                  icon: <Layers className="w-4 h-4 text-rose-500" />,
                   val: buttonModels.makeCard || "gemini-2.5-flash",
                 },
+                {
+                  key: "suggestReply" as const,
+                  title: 'زر "اقتراح رد"',
+                  desc: "مخصص لاقتراح 2–3 ردود طبيعية مناسبة لسياق المحادثة.",
+                  icon: <Lightbulb className="w-4 h-4 text-amber-500" />,
+                  val: buttonModels.suggestReply || "gemini-3.5-flash-lite",
+                },
               ].map((item) => (
-                <div key={item.key} className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+                <div
+                  key={item.key}
+                  className={`p-3.5 border rounded-2xl space-y-2 ${
+                    isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-slate-50 border-slate-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                      <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
+                        isDarkChat ? "bg-white/[0.06] border-white/15" : "bg-white border-slate-200"
+                      }`}>
                         {item.icon}
                       </div>
-                      <span className="font-bold text-xs text-slate-900">{item.title}</span>
+                      <span className={`font-bold text-xs ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>{item.title}</span>
                     </div>
-                    <span className="text-xs font-medium bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-md">
+                    <span className={`text-xs font-medium border px-2 py-0.5 rounded-md ${
+                      isDarkChat ? "bg-white/[0.06] border-white/15 text-slate-300" : "bg-white border-slate-200 text-slate-700"
+                    }`}>
                       {getFriendlyModelName(item.val)}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 font-normal">{item.desc}</p>
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>{item.desc}</p>
                   <select
                     value={item.val}
                     onChange={(e) => setButtonModels((prev) => ({ ...prev, [item.key]: e.target.value }))}
-                    className="w-full bg-white text-slate-900 font-semibold text-xs px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
+                    className={`w-full font-semibold text-xs px-3 py-2 rounded-xl border focus:outline-none cursor-pointer ${
+                      isDarkChat
+                        ? `bg-[#12161F] text-slate-100 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass} [color-scheme:dark]`
+                        : "bg-white text-slate-900 border-slate-300 focus:border-[#004ac6]"
+                    }`}
                   >
                     {ALL_AVAILABLE_MODELS.map((m) => (
-                      <option key={m.key} value={m.key}>
+                      <option key={m.key} value={m.key} className={isDarkChat ? "bg-[#151922] text-slate-100" : "bg-white text-slate-900"}>
                         {m.name} — {m.badge}
                       </option>
                     ))}
@@ -7428,7 +8121,9 @@ ${personaInstruction}
             {/* Save / Close Button */}
             <button
               onClick={() => setShowButtonModelsModal(false)}
-              className="w-full py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3"
+              className={`w-full py-3 font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer mt-3 ${
+                isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+              }`}
             >
               حفظ وتطبيق الموديلات
             </button>
@@ -7439,38 +8134,50 @@ ${personaInstruction}
       {/* 4.6. STORED CONVERSATIONS NAVIGATION MODAL */}
       {showSessionsModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/65" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowSessionsModal(false)}
           dir="rtl"
         >
           <div
-            className="bg-white w-full sm:max-w-lg max-h-[calc(var(--app-vh)*85)] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 flex flex-col text-right font-sans animate-slide-up"
+            className={`w-full sm:max-w-lg max-h-[calc(var(--app-vh)*85)] rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border flex flex-col text-right font-sans animate-slide-up ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">المحادثات المخزنة</h3>
-                  <p className="text-xs text-slate-500 font-normal">
+                  <h3 className={`font-bold text-base ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>المحادثات المخزنة</h3>
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                     تنقل بين محادثاتك السابقة أو أنشئ محادثة جديدة
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setShowSessionsModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Quick Action: New Conversation */}
-            <div className="py-3 border-b border-slate-100 shrink-0">
+            <div className={`py-3 border-b shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <button
                 onClick={() => {
                   setShowSessionsModal(false);
@@ -7479,7 +8186,9 @@ ${personaInstruction}
                   setSelectedPersonasForNewChat(defaultId ? [defaultId] : []);
                   setShowNewChatModal(true);
                 }}
-                className="w-full py-3 px-4 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-sm rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
+                className={`w-full py-3 px-4 font-bold text-sm rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98 ${
+                  isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                }`}
               >
                 <Plus className="w-4 h-4" />
                 <span>بدء محادثة جديدة</span>
@@ -7489,7 +8198,7 @@ ${personaInstruction}
             {/* Sessions Scrollable List */}
             <div className="flex-1 overflow-y-auto space-y-2 py-3 pr-1 min-h-[180px]">
               {sessions.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 font-normal text-xs">
+                <div className={`text-center py-8 font-normal text-xs ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>
                   لا توجد محادثات مخزنة حالياً
                 </div>
               ) : (
@@ -7515,8 +8224,12 @@ ${personaInstruction}
                       key={session.id}
                       className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
                         isActive
-                          ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
-                          : "bg-slate-50 hover:bg-slate-100 border-slate-200"
+                          ? isDarkChat
+                            ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                            : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
+                          : isDarkChat
+                            ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                            : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                       }`}
                     >
                       <div
@@ -7533,7 +8246,7 @@ ${personaInstruction}
                         <div className="relative shrink-0">
                           <PersonaAvatarDisplay avatar={sessionPersona.avatar} name={sessionPersona.name} sizeClass="w-11 h-11 text-xl" />
                           {isActive && (
-                            <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
+                            <span className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 border-2 rounded-full ${isDarkChat ? "border-[#15181E]" : "border-white"}`} />
                           )}
                         </div>
 
@@ -7550,7 +8263,11 @@ ${personaInstruction}
                                     handleRenameSession(session.id, editingSessionTitle);
                                   }
                                 }}
-                                className="flex-1 bg-white border border-[#2563EB] rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                className={`flex-1 border rounded-xl px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                                  isDarkChat
+                                    ? `bg-[#12161F] text-white ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                                    : "bg-white border-[#004ac6] text-slate-900 focus:ring-2 focus:ring-blue-500/20"
+                                }`}
                                 autoFocus
                               />
                               <button
@@ -7562,7 +8279,9 @@ ${personaInstruction}
                               </button>
                               <button
                                 onClick={() => setEditingSessionId(null)}
-                                className="p-1.5 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 cursor-pointer"
+                                className={`p-1.5 rounded-lg cursor-pointer ${
+                                  isDarkChat ? "bg-white/10 text-slate-300 hover:bg-white/20" : "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                                }`}
                                 title="إلغاء"
                               >
                                 <X className="w-4 h-4" />
@@ -7570,10 +8289,10 @@ ${personaInstruction}
                             </div>
                           ) : (
                             <div>
-                              <div className="font-bold text-sm text-slate-900 truncate">
+                              <div className={`font-bold text-sm truncate ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                                 {session.title}
                               </div>
-                              <div className="text-xs text-slate-500 font-normal truncate mt-0.5">
+                              <div className={`text-xs font-normal truncate mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                                 {lastMsgText}
                               </div>
                             </div>
@@ -7587,8 +8306,12 @@ ${personaInstruction}
                           <div
                             className={`h-7 min-w-[30px] px-2 text-xs font-bold rounded-lg border flex items-center justify-center select-none tabular-nums ${
                               isActive
-                                ? "bg-white text-[#2563EB] border-blue-200"
-                                : "bg-white text-slate-600 border-slate-200"
+                                ? isDarkChat
+                                  ? `bg-white/[0.08] ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                                  : "bg-white text-[#004ac6] border-blue-200"
+                                : isDarkChat
+                                  ? `bg-white/[0.04] text-slate-300 ${activeDarkTheme.surface.cardBorder}`
+                                  : "bg-white text-slate-600 border-slate-200"
                             }`}
                             title={`عدد الرسائل: ${session.messages?.length || 0}`}
                           >
@@ -7601,7 +8324,11 @@ ${personaInstruction}
                               setEditingSessionId(session.id);
                               setEditingSessionTitle(session.title);
                             }}
-                            className="p-2 text-slate-400 hover:text-[#2563EB] hover:bg-blue-50 rounded-xl transition-colors cursor-pointer"
+                            className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                              isDarkChat
+                                ? `text-slate-400 hover:${activeDarkTheme.buttonAccent.accentTextClass} hover:bg-white/[0.08]`
+                                : "text-slate-400 hover:text-[#004ac6] hover:bg-blue-50"
+                            }`}
                             title="تعديل اسم المحادثة"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -7611,7 +8338,9 @@ ${personaInstruction}
                               e.stopPropagation();
                               handleDeleteSession(session.id);
                             }}
-                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+                            className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                              isDarkChat ? "text-slate-400 hover:text-rose-400 hover:bg-rose-500/15" : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            }`}
                             title="حذف هذه المحادثة"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -7625,10 +8354,12 @@ ${personaInstruction}
             </div>
 
             {/* Footer */}
-            <div className="pt-3 border-t border-slate-100 shrink-0">
+            <div className={`pt-3 border-t shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <button
                 onClick={() => setShowSessionsModal(false)}
-                className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                className={`w-full py-2.5 font-bold text-xs rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                }`}
               >
                 إغلاق
               </button>
@@ -7639,31 +8370,43 @@ ${personaInstruction}
 
       {/* 4.6.5. START NEW CONVERSATION MODAL */}
       {showNewChatModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/65" : "bg-slate-900/60"
+          }`}
           onClick={() => setShowNewChatModal(false)}
           dir="rtl"
         >
-          <div 
-            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col"
+          <div
+            className={`w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border space-y-4 text-right font-sans animate-slide-up max-h-[calc(var(--app-vh)*90)] flex flex-col ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-200 text-slate-900"
+            }`}
             onClick={(e) => e.stopPropagation()}
             dir="rtl"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+            <div className={`flex items-center justify-between pb-3 border-b shrink-0 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <MessageSquare className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base">بدء محادثة جديدة</h3>
-                  <p className="text-xs text-slate-500 font-normal">اختر نوع المحادثة للبدء في ممارسة اللغة</p>
+                  <h3 className={`font-bold text-base ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>بدء محادثة جديدة</h3>
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>اختر نوع المحادثة للبدء في ممارسة اللغة</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNewChatModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -7672,35 +8415,47 @@ ${personaInstruction}
             <div className="flex-1 overflow-y-auto space-y-4 pr-0.5 custom-scrollbar">
               {/* STEP 1 */}
               <div className="space-y-2">
-                <label className="text-xs font-bold text-slate-700 block">
+                <label className={`text-xs font-bold block ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-700"}`}>
                   1. نوع المحادثة:
                 </label>
-                
+
                 <div className="space-y-2.5">
                   <button
                     type="button"
                     onClick={() => setSelectedChatType("free")}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-start justify-between gap-3 cursor-pointer ${
                       selectedChatType === "free"
-                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
-                        : "bg-slate-50 hover:bg-slate-100 border-slate-200"
+                        ? isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                          : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
+                        : isDarkChat
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                          : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                      <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                         <span>محادثة حرة</span>
-                        <span className="text-xs font-medium bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-full">
+                        <span className={`text-xs font-medium border px-2 py-0.5 rounded-full ${
+                          isDarkChat ? "bg-white/[0.06] border-white/15 text-slate-300" : "bg-white border-slate-200 text-slate-600"
+                        }`}>
                           حوار مفتوح
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 font-normal leading-relaxed">
+                      <p className={`text-xs font-normal leading-relaxed ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"}`}>
                         حوار تلقائي ومفتوح مع الشخصية المختارة دون قيود محددة.
                       </p>
                     </div>
 
                     <div className="shrink-0 mt-0.5">
                       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                        selectedChatType === "free" ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
+                        selectedChatType === "free"
+                          ? isDarkChat
+                            ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent`
+                            : "border-[#004ac6] bg-[#004ac6] text-white"
+                          : isDarkChat
+                            ? "border-white/25"
+                            : "border-slate-300"
                       }`}>
                         {selectedChatType === "free" && <Check className="w-3 h-3 stroke-[2.5]" />}
                       </div>
@@ -7712,25 +8467,39 @@ ${personaInstruction}
                     onClick={() => setSelectedChatType("exercise")}
                     className={`w-full p-3.5 rounded-2xl border transition-all text-right flex items-start justify-between gap-3 cursor-pointer ${
                       selectedChatType === "exercise"
-                        ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
-                        : "bg-slate-50 hover:bg-slate-100 border-slate-200"
+                        ? isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                          : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
+                        : isDarkChat
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                          : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                     }`}
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <div className="font-bold text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                      <div className={`font-bold text-sm flex items-center gap-2 flex-wrap ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                         <span>محادثة تمرين وسيناريو</span>
-                        <span className="text-xs font-medium bg-white border border-slate-200 text-[#2563EB] px-2 py-0.5 rounded-full">
+                        <span className={`text-xs font-medium border px-2 py-0.5 rounded-full ${
+                          isDarkChat
+                            ? `bg-white/[0.06] border-white/15 ${activeDarkTheme.buttonAccent.accentTextClass}`
+                            : "bg-white border-slate-200 text-[#004ac6]"
+                        }`}>
                           توليد شخصيات تلقائي
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 font-normal leading-relaxed">
+                      <p className={`text-xs font-normal leading-relaxed ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"}`}>
                         أدخل وصف التمرين والشروط، وسيتم توليد الشخصيات وخطوات الحوار تلقائياً.
                       </p>
                     </div>
 
                     <div className="shrink-0 mt-0.5">
                       <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                        selectedChatType === "exercise" ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
+                        selectedChatType === "exercise"
+                          ? isDarkChat
+                            ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent`
+                            : "border-[#004ac6] bg-[#004ac6] text-white"
+                          : isDarkChat
+                            ? "border-white/25"
+                            : "border-slate-300"
                       }`}>
                         {selectedChatType === "exercise" && <Check className="w-3 h-3 stroke-[2.5]" />}
                       </div>
@@ -7741,13 +8510,17 @@ ${personaInstruction}
 
               {/* STEP 2 */}
               {selectedChatType === "free" ? (
-                <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className={`space-y-2 pt-2 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-bold text-slate-700 block">
+                    <label className={`text-xs font-bold block ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-700"}`}>
                       2. اختر شخصية أو عدة شخصيات للمحادثة:
                     </label>
                     {selectedPersonasForNewChat.length > 1 && (
-                      <span className="text-[11px] font-semibold text-[#2563EB] bg-blue-50 px-2 py-0.5 rounded-full">
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                        isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                          : "text-[#004ac6] bg-blue-50"
+                      }`}>
                         محادثة جماعية ({selectedPersonasForNewChat.length})
                       </span>
                     )}
@@ -7776,20 +8549,24 @@ ${personaInstruction}
                           }}
                           className={`w-full p-3 rounded-2xl border transition-all text-right flex items-center justify-between gap-3 cursor-pointer ${
                             isSelected
-                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20"
-                              : "bg-slate-50 hover:bg-slate-100 border-slate-200"
+                              ? isDarkChat
+                                ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                                : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20"
+                              : isDarkChat
+                                ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                                : "bg-slate-50 hover:bg-slate-100 border-slate-200"
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-10 h-10 text-xl" />
                             <div className="min-w-0">
-                              <div className="font-bold text-xs text-slate-900 truncate flex items-center gap-1.5">
+                              <div className={`font-bold text-xs truncate flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                                 <span>{p.name}</span>
-                                <span className="text-[11px] font-normal text-slate-400">
+                                <span className={`text-[11px] font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>
                                   • {getVoiceShortLabel(resolvePersonaVoice(p))}
                                 </span>
                               </div>
-                              <div className="text-xs font-normal text-slate-600 truncate mt-0.5">
+                              <div className={`text-xs font-normal truncate mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"}`}>
                                 {p.job || "شخصية محادثة"}
                               </div>
                             </div>
@@ -7797,7 +8574,13 @@ ${personaInstruction}
 
                           <div className="shrink-0">
                             <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center ${
-                              isSelected ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-slate-300"
+                              isSelected
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent`
+                                  : "border-[#004ac6] bg-[#004ac6] text-white"
+                                : isDarkChat
+                                  ? "border-white/25"
+                                  : "border-slate-300"
                             }`}>
                               {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
                             </div>
@@ -7808,9 +8591,9 @@ ${personaInstruction}
                   </div>
                 </div>
               ) : (
-                <div className="space-y-3.5 pt-2 border-t border-slate-100 animate-fade-in">
+                <div className={`space-y-3.5 pt-2 border-t animate-fade-in ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-800 block">
+                    <label className={`text-xs font-bold block ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
                       سياق التمرين أو الموقف <span className="text-rose-500">*</span>
                     </label>
                     <textarea
@@ -7818,12 +8601,16 @@ ${personaInstruction}
                       onChange={(e) => setExerciseContext(e.target.value)}
                       placeholder="مثال: حجز غرفة في فندق، مقابلة عمل، أو طلب طعام في مطعم..."
                       rows={3}
-                      className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-300 rounded-2xl text-xs sm:text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] transition-all resize-none"
+                      className={`w-full p-3 border rounded-2xl text-xs sm:text-sm font-normal focus:outline-none transition-all resize-none ${
+                        isDarkChat
+                          ? `bg-[#12161F] text-slate-100 placeholder:text-slate-500 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                          : "bg-slate-50 focus:bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-[#004ac6]"
+                      }`}
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-800 block">
+                    <label className={`text-xs font-bold block ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
                       شروط أو تفاصيل إضافية (اختياري)
                     </label>
                     <textarea
@@ -7831,7 +8618,11 @@ ${personaInstruction}
                       onChange={(e) => setExerciseVariables(e.target.value)}
                       placeholder="مثال: التحدث بصيغة رسمية، التركيز على أفعال الماضي..."
                       rows={2.5}
-                      className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-300 rounded-2xl text-xs sm:text-sm font-normal text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#2563EB] transition-all resize-none"
+                      className={`w-full p-3 border rounded-2xl text-xs sm:text-sm font-normal focus:outline-none transition-all resize-none ${
+                        isDarkChat
+                          ? `bg-[#12161F] text-slate-100 placeholder:text-slate-500 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                          : "bg-slate-50 focus:bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 focus:border-[#004ac6]"
+                      }`}
                     />
                   </div>
                 </div>
@@ -7839,7 +8630,7 @@ ${personaInstruction}
             </div>
 
             {/* Modal Footer */}
-            <div className="pt-3 border-t border-slate-100 shrink-0 flex items-center gap-2">
+            <div className={`pt-3 border-t shrink-0 flex items-center gap-2 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
               <button
                 type="button"
                 disabled={selectedChatType === "exercise" && !exerciseContext.trim()}
@@ -7869,7 +8660,11 @@ ${personaInstruction}
                     setShowNewChatModal(false);
                   }
                 }}
-                className="flex-1 py-3 bg-[#2563EB] hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                className={`flex-1 py-3 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:cursor-not-allowed ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.primaryBtnClass} disabled:opacity-40`
+                    : "bg-[#004ac6] hover:bg-[#003da6] disabled:bg-slate-200 disabled:text-slate-400 text-white"
+                }`}
               >
                 <Sparkles className="w-4 h-4" />
                 <span>
@@ -7880,7 +8675,9 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowNewChatModal(false)}
-                className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                className={`px-4 py-3 font-bold text-xs rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                }`}
               >
                 إلغاء
               </button>
@@ -7891,25 +8688,39 @@ ${personaInstruction}
 
       {/* 4.6.6. EXERCISE PERSONAS PREVIEW & CONFIRMATION MODAL */}
       {showExercisePersonasPreviewModal && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
+        <div
+          className={`fixed inset-0 z-50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+            isDarkChat ? "bg-black/70" : "bg-slate-900/70"
+          }`}
           dir="rtl"
         >
-          <div className="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-slate-100 animate-slide-up sm:animate-scale-up">
+          <div
+            className={`w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border animate-slide-up sm:animate-scale-up ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                : "bg-white border-slate-100 text-slate-900"
+            }`}
+          >
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between gap-3 shrink-0">
+            <div className={`p-4 sm:p-5 border-b flex items-center justify-between gap-3 shrink-0 ${
+              isDarkChat ? activeDarkTheme.surface.subtleBorder : "bg-white border-slate-100 text-slate-900"
+            }`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <h3 className={`font-bold text-base flex items-center gap-2 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
                     <span>شخصيات سيناريو التمرين</span>
                   </h3>
-                  <p className="text-xs text-slate-500 font-normal">
+                  <p className={`text-xs font-normal ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                     {isGeneratingExercisePersonas
                       ? "جاري تحليل السيناريو وتوليد الشخصيات المناسبة..."
-                      : generatedExerciseData?.exerciseTitle || "شخصيات المحاكاة الخاصة بهذا التمرين"}
+                      : generatedExerciseData?.exerciseTitle || "شخصيات المحاكاة الخاصة بهذا التمرين — خصص صوت كل شخصية"}
                   </p>
                 </div>
               </div>
@@ -7917,7 +8728,9 @@ ${personaInstruction}
               <button
                 type="button"
                 onClick={() => setShowExercisePersonasPreviewModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.08]" : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -7927,13 +8740,17 @@ ${personaInstruction}
             <div className="p-4 sm:p-6 flex-1 overflow-y-auto space-y-4 custom-scrollbar">
               {/* Warnings / Error Banner & Model Switcher Suggestion */}
               {!isGeneratingExercisePersonas && (personaGenWarnings.length > 0 || personaGenError) && (
-                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 sm:p-4 space-y-3 text-xs animate-fade-in">
-                  <div className="flex items-center gap-2 font-bold text-amber-950 text-xs sm:text-sm">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <div className={`border rounded-2xl p-3.5 sm:p-4 space-y-3 text-xs animate-fade-in ${
+                  isDarkChat ? "bg-amber-500/10 border-amber-500/30" : "bg-amber-50/70 border-amber-200"
+                }`}>
+                  <div className={`flex items-center gap-2 font-bold text-xs sm:text-sm ${isDarkChat ? "text-amber-300" : "text-amber-950"}`}>
+                    <AlertTriangle className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-amber-400" : "text-amber-600"}`} />
                     <span>تنبيه من نموذج التحليل ({getFriendlyModelName(personaGenUsedModel || buttonModels.exerciseAnalysis || "gemini-3.6-flash")}):</span>
                   </div>
 
-                  <div className="space-y-1 bg-white p-2.5 rounded-xl border border-amber-200 text-amber-900 font-normal leading-relaxed">
+                  <div className={`space-y-1 p-2.5 rounded-xl border font-normal leading-relaxed ${
+                    isDarkChat ? "bg-black/25 border-amber-500/20 text-amber-200" : "bg-white border-amber-200 text-amber-900"
+                  }`}>
                     {personaGenWarnings.map((w, idx) => (
                       <p key={idx} className="flex items-start gap-1.5">
                         <span className="text-amber-500 font-bold">•</span>
@@ -7943,8 +8760,8 @@ ${personaInstruction}
                   </div>
 
                   {/* Model Switch Suggestion Dropdown */}
-                  <div className="pt-2 border-t border-amber-200/80 space-y-2">
-                    <div className="text-amber-950 font-bold text-xs">
+                  <div className={`pt-2 border-t space-y-2 ${isDarkChat ? "border-amber-500/20" : "border-amber-200/80"}`}>
+                    <div className={`font-bold text-xs ${isDarkChat ? "text-amber-200" : "text-amber-950"}`}>
                       جرّب إعادة التحليل باستخدام نموذج آخر:
                     </div>
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -7955,10 +8772,14 @@ ${personaInstruction}
                           setButtonModels((prev) => ({ ...prev, exerciseAnalysis: newM }));
                           handleGenerateExercisePersonas(exerciseContext, exerciseVariables, newM);
                         }}
-                        className="flex-1 bg-white text-slate-900 font-semibold text-xs px-3 py-2 rounded-xl border border-amber-300 focus:outline-none focus:border-[#2563EB] cursor-pointer"
+                        className={`flex-1 font-semibold text-xs px-3 py-2 rounded-xl border focus:outline-none cursor-pointer ${
+                          isDarkChat
+                            ? "bg-[#12161F] text-slate-100 border-amber-500/30 [color-scheme:dark]"
+                            : "bg-white text-slate-900 border-amber-300 focus:border-[#004ac6]"
+                        }`}
                       >
                         {ALL_AVAILABLE_MODELS.map((m) => (
-                          <option key={m.key} value={m.key}>
+                          <option key={m.key} value={m.key} className={isDarkChat ? "bg-[#151922] text-slate-100" : "bg-white text-slate-900"}>
                             {m.name} — {m.badge}
                           </option>
                         ))}
@@ -7981,12 +8802,14 @@ ${personaInstruction}
                 /* Loading Skeleton */
                 <div className="py-12 flex flex-col items-center justify-center text-center space-y-4">
                   <div className="relative">
-                    <div className="w-16 h-16 rounded-full border-4 border-blue-100 border-t-[#2563EB] animate-spin flex items-center justify-center"></div>
-                    <Sparkles className="w-6 h-6 text-[#2563EB] absolute inset-0 m-auto animate-pulse" />
+                    <div className={`w-16 h-16 rounded-full border-4 animate-spin flex items-center justify-center ${
+                      isDarkChat ? "border-white/10 border-t-[#67C6EE]" : "border-blue-100 border-t-[#004ac6]"
+                    }`}></div>
+                    <Sparkles className={`w-6 h-6 absolute inset-0 m-auto animate-pulse ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="font-bold text-slate-800 text-sm">جاري إنشاء الشخصيات والسيناريو...</h4>
-                    <p className="text-xs text-slate-500 font-normal max-w-xs">
+                    <h4 className={`font-bold text-sm ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>جاري إنشاء الشخصيات والسيناريو...</h4>
+                    <p className={`text-xs font-normal max-w-xs ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
                       يتم تحليل سياق التمرين وصياغة الأدوار والخطوات
                     </p>
                   </div>
@@ -7995,12 +8818,16 @@ ${personaInstruction}
                 /* Personas Preview Content */
                 <div className="space-y-4 animate-fade-in">
                   {/* User Role Banner */}
-                  <div className="bg-blue-50/50 border border-blue-200 rounded-2xl p-4 space-y-1">
-                    <div className="flex items-center gap-2 text-slate-900 font-bold text-xs">
-                      <UserCheck className="w-4 h-4 text-[#2563EB]" />
+                  <div className={`border rounded-2xl p-4 space-y-1 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                      : "bg-blue-50/50 border-blue-200"
+                  }`}>
+                    <div className={`flex items-center gap-2 font-bold text-xs ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                      <UserCheck className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                       <span>دورك في التمرين:</span>
                     </div>
-                    <p className="text-xs text-slate-700 font-normal leading-relaxed">
+                    <p className={`text-xs font-normal leading-relaxed ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>
                       {generatedExerciseData.userRole}
                     </p>
                   </div>
@@ -8008,81 +8835,163 @@ ${personaInstruction}
                   {/* Generated Personas Section */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <Users className="w-4 h-4 text-[#2563EB]" />
+                      <label className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
+                        <Users className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                         <span>الشخصيات المشاركة ({generatedExerciseData.personas.length})</span>
                       </label>
-                      <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      <span className={`text-xs font-medium px-2 py-0.5 rounded-md ${
+                        isDarkChat ? "text-slate-300 bg-white/[0.06]" : "text-slate-500 bg-slate-100"
+                      }`}>
                         خاصة بهذا التمرين
                       </span>
                     </div>
 
                     <div className="space-y-3">
-                      {generatedExerciseData.personas.map((persona, index) => (
-                        <div 
-                          key={persona.id || index}
-                          className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5"
-                        >
-                          <div className="flex items-center gap-3">
-                            <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-12 h-12 text-2xl" />
-                            <div>
-                              <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                                <span>{persona.name}</span>
-                                <span className="text-xs font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full tabular-nums">
-                                  #{index + 1}
-                                </span>
-                              </h4>
-                              <div className="text-xs font-medium text-slate-600 mt-0.5">
-                                {persona.job}
+                      {generatedExerciseData.personas.map((persona, index) => {
+                        const effectiveExVoice = resolvePersonaVoice(persona) || "";
+                        const previewKey = persona.id || `preview-${persona.name || "persona"}`;
+                        const isPreviewingExVoice =
+                          activeSpeakingInfo?.personaId === previewKey && !activeSpeakingInfo?.msgId;
+
+                        return (
+                          <div
+                            key={persona.id || index}
+                            className={`border rounded-2xl p-4 space-y-2.5 ${
+                              isDarkChat
+                                ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                                : "bg-white border-slate-200"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <PersonaAvatarDisplay avatar={persona.avatar} name={persona.name} sizeClass="w-12 h-12 text-2xl" />
+                              <div className="min-w-0 flex-1">
+                                <h4 className={`font-bold text-sm flex items-center gap-2 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                                  <span className="truncate">{persona.name}</span>
+                                  <span className={`text-xs font-medium px-2 py-0.5 rounded-full tabular-nums shrink-0 ${
+                                    isDarkChat ? "bg-white/[0.08] text-slate-300" : "bg-slate-100 text-slate-700"
+                                  }`}>
+                                    #{index + 1}
+                                  </span>
+                                </h4>
+                                <div className={`text-xs font-medium mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"}`}>
+                                  {persona.job}
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          <div className="pt-2 border-t border-slate-100 space-y-1 text-xs">
-                            {persona.roleDescriptionAr && (
-                              <p className="text-slate-700 font-normal leading-relaxed">
-                                <span className="font-semibold text-slate-900">طريقة التفاعل:</span> {persona.roleDescriptionAr}
-                              </p>
-                            )}
-                            {persona.toneStyle && (
-                              <p className="text-slate-500 font-normal text-xs">
-                                <span className="font-semibold text-slate-700">النبرة والأسلوب:</span> {persona.toneStyle}
-                              </p>
-                            )}
+                            <div className={`pt-2 border-t space-y-1 text-xs ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                              {persona.roleDescriptionAr && (
+                                <p className={`font-normal leading-relaxed ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>
+                                  <span className={`font-semibold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>طريقة التفاعل:</span> {persona.roleDescriptionAr}
+                                </p>
+                              )}
+                              {persona.toneStyle && (
+                                <p className={`font-normal text-xs ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                                  <span className={`font-semibold ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-700"}`}>النبرة والأسلوب:</span> {persona.toneStyle}
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Pre-start Dedicated Voice Picker & Preview */}
+                            <div className={`pt-2 border-t flex items-center gap-2 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                              <Volume2 className={`w-3.5 h-3.5 shrink-0 ${
+                                isPreviewingExVoice
+                                  ? `${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"} animate-pulse`
+                                  : isDarkChat
+                                    ? "text-slate-400"
+                                    : "text-slate-400"
+                              }`} />
+                              <select
+                                value={persona.voiceURI || ""}
+                                onChange={(e) => {
+                                  const nextVoice = e.target.value || undefined;
+                                  setGeneratedExerciseData((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          personas: prev.personas.map((ep, epIdx) =>
+                                            (persona.id ? ep.id === persona.id : epIdx === index)
+                                              ? { ...ep, voiceURI: nextVoice }
+                                              : ep
+                                          ),
+                                        }
+                                      : prev
+                                  );
+                                }}
+                                className={`flex-1 min-w-0 text-xs font-medium px-2.5 py-1.5 rounded-xl border focus:outline-none cursor-pointer ${
+                                  isDarkChat
+                                    ? `bg-[#12161F] text-slate-100 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass} [color-scheme:dark]`
+                                    : "bg-slate-50 text-slate-800 border-slate-200 focus:border-[#004ac6]"
+                                }`}
+                              >
+                                {renderPersonaVoiceSelectOptions(effectiveExVoice, targetLanguage)}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleTogglePersonaVoicePreview(
+                                    persona,
+                                    targetLanguage,
+                                    effectiveExVoice || undefined
+                                  )
+                                }
+                                className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition-colors shrink-0 ${
+                                  isPreviewingExVoice
+                                    ? isDarkChat
+                                      ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                      : "bg-[#004ac6] text-white border-[#004ac6]"
+                                    : isDarkChat
+                                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.surface.cardBorder}`
+                                      : "bg-slate-50 hover:bg-blue-50 text-[#004ac6] border-slate-200"
+                                }`}
+                                title={isPreviewingExVoice ? "إيقاف الصوت" : "تجربة صوت الشخصية"}
+                              >
+                                {isPreviewingExVoice ? "إيقاف" : "تجربة"}
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
 
                   {/* Generated Interactive Checklist Steps Preview */}
                   {generatedExerciseData.checklist && generatedExerciseData.checklist.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <div className={`space-y-2 pt-2 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                          <CheckSquare className="w-4 h-4 text-[#2563EB]" />
+                        <label className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
+                          <CheckSquare className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                           <span>خطوات وأهداف التمرين ({generatedExerciseData.checklist.length})</span>
                         </label>
                       </div>
 
                       <div className="space-y-1.5">
                         {generatedExerciseData.checklist.map((step, sIdx) => (
-                          <div key={step.id || sIdx} className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-start gap-2.5 text-xs">
-                            <span className="w-5 h-5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 tabular-nums">
+                          <div
+                            key={step.id || sIdx}
+                            className={`p-2.5 border rounded-xl flex items-start gap-2.5 text-xs ${
+                              isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-slate-50 border-slate-200"
+                            }`}
+                          >
+                            <span className={`w-5 h-5 rounded-lg border font-bold text-xs flex items-center justify-center shrink-0 tabular-nums ${
+                              isDarkChat ? "bg-white/[0.06] border-white/15 text-slate-200" : "bg-white border-slate-200 text-slate-700"
+                            }`}>
                               {sIdx + 1}
                             </span>
                             <div className="space-y-0.5 min-w-0">
                               {step.speakerName && (() => {
                                 const info = resolveSpeakerInfo(step.speakerName, generatedExerciseData.personas);
-                                if (!info) return <span className="font-bold text-slate-900 block">{step.speakerName}:</span>;
+                                if (!info) return <span className={`font-bold block ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>{step.speakerName}:</span>;
                                 return (
-                                  <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 px-2 py-0.5 rounded-lg text-xs font-semibold text-slate-800 mb-1">
+                                  <div className={`inline-flex items-center gap-1.5 border px-2 py-0.5 rounded-lg text-xs font-semibold mb-1 ${
+                                    isDarkChat ? "bg-white/[0.06] border-white/15 text-slate-200" : "bg-white border-slate-200 text-slate-800"
+                                  }`}>
                                     <PersonaAvatarDisplay avatar={info.avatar} name={info.name} sizeClass="w-4 h-4 text-xs" />
                                     <span>{info.name}</span>
                                   </div>
                                 );
                               })()}
-                              <span className="text-slate-600 font-normal leading-relaxed block">{step.objective}</span>
+                              <span className={`font-normal leading-relaxed block ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"}`}>{step.objective}</span>
                             </div>
                           </div>
                         ))}
@@ -8095,7 +9004,9 @@ ${personaInstruction}
 
             {/* Modal Footer */}
             {!isGeneratingExercisePersonas && generatedExerciseData && (
-              <div className="p-4 bg-slate-50 border-t border-slate-100 shrink-0 flex items-center gap-2">
+              <div className={`p-4 border-t shrink-0 flex items-center gap-2 ${
+                isDarkChat ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.subtleBorder}` : "bg-slate-50 border-slate-100"
+              }`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -8113,7 +9024,9 @@ ${personaInstruction}
                     );
                     setShowExercisePersonasPreviewModal(false);
                   }}
-                  className="flex-1 py-3 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
+                  className={`flex-1 py-3 font-bold text-xs rounded-xl transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 ${
+                    isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                  }`}
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>بدء التفاعل والسيناريو</span>
@@ -8122,10 +9035,14 @@ ${personaInstruction}
                 <button
                   type="button"
                   onClick={() => handleGenerateExercisePersonas(exerciseContext, exerciseVariables)}
-                  className="px-3.5 py-3 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  className={`px-3.5 py-3 border font-bold text-xs rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} text-slate-200`
+                      : "bg-white border-slate-200 hover:bg-slate-100 text-slate-700"
+                  }`}
                   title="إعادة توليد شخصيات وسيناريو تمرين جديد"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                  <RotateCcw className={`w-3.5 h-3.5 ${isDarkChat ? "text-slate-400" : "text-slate-500"}`} />
                   <span>إعادة التوليد</span>
                 </button>
               </div>
@@ -8135,40 +9052,70 @@ ${personaInstruction}
       )}
 
       {/* 5. CHAT & VOICE SETTINGS MODAL */}
-      {showSettingsModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" dir="rtl">
-          <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden space-y-0 flex flex-col max-h-[calc(var(--app-vh)*90)]">
+      {showSettingsModal && (() => {
+        const isTestingSettingsVoice =
+          activeSpeakingInfo?.personaId === "settings-voice-test" && !activeSpeakingInfo?.msgId;
+        const optClass = isDarkChat ? "bg-[#151922] text-slate-100" : "bg-white text-slate-900";
+        return (
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in ${
+          isDarkChat ? "bg-black/75 backdrop-blur-sm" : "bg-slate-900/60 backdrop-blur-xs"
+        }`} dir="rtl">
+          <div className={`w-full max-w-lg rounded-3xl shadow-2xl border overflow-hidden space-y-0 flex flex-col max-h-[calc(var(--app-vh)*90)] ${
+            isDarkChat ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}` : "bg-white border-slate-100"
+          }`}>
             {/* Modal Header */}
-            <div className="px-6 py-4 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
+            <div className={`px-6 py-4 border-b flex items-center justify-between shrink-0 ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.subtleBorder} ${activeDarkTheme.headingBold.h1Class}`
+                : "bg-white border-slate-100 text-slate-900"
+            }`}>
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Sliders className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base tracking-tight text-slate-900">إعدادات المحادثة والصوت</h3>
-                  <p className="text-xs text-slate-500 font-medium">تخصيص نموذج الذكاء الاصطناعي وصوت النطق</p>
+                  <h3 className={`font-bold text-base tracking-tight ${
+                    isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                  }`}>إعدادات المحادثة والصوت</h3>
+                  <p className={`text-xs font-medium ${
+                    isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                  }`}>تخصيص نموذج الذكاء الاصطناعي وصوت النطق</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowSettingsModal(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  isDarkChat
+                    ? "text-slate-400 hover:text-white hover:bg-white/10"
+                    : "text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                }`}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Modal Content */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-1">
+            <div className={`p-6 overflow-y-auto space-y-6 flex-1 ${
+              isDarkChat ? activeDarkTheme.surface.shellBg : "bg-white"
+            }`}>
               {/* Section 1: AI Model Selection */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <Bot className="w-4 h-4 text-[#2563EB]" />
-                  <h4 className="font-bold text-sm text-slate-900">اختيار نموذج الذكاء الاصطناعي الافتراضي</h4>
+                  <Bot className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                  <h4 className={`font-bold text-sm ${
+                    isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                  }`}>اختيار نموذج الذكاء الاصطناعي الافتراضي</h4>
                 </div>
 
                 {/* Group A: High Capacity Models */}
                 <div className="space-y-2">
-                  <span className="font-semibold text-xs text-slate-600 block px-1">
+                  <span className={`font-semibold text-xs block px-1 ${
+                    isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"
+                  }`}>
                     نماذج بسعة استخدام عالية
                   </span>
                   
@@ -8181,23 +9128,43 @@ ${personaInstruction}
                           onClick={() => setSelectedModel(m.key)}
                           className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             isSelected
-                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20 text-slate-900"
-                              : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
+                              ? isDarkChat
+                                ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass} ${activeDarkTheme.headingBold.h1Class}`
+                                : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20 text-slate-900"
+                              : isDarkChat
+                                ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                                : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              isSelected ? "border-[#2563EB] bg-[#2563EB]" : "border-slate-300 bg-white"
+                              isSelected
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.toggleActiveClass} border-transparent`
+                                  : "border-[#004ac6] bg-[#004ac6]"
+                                : isDarkChat
+                                  ? "border-slate-600 bg-transparent"
+                                  : "border-slate-300 bg-white"
                             }`}>
                               {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
                             </div>
                             <div>
-                              <div className="font-bold text-sm text-slate-900">{m.name}</div>
-                              <div className="text-xs text-slate-500 font-normal mt-0.5">{m.desc}</div>
+                              <div className={`font-bold text-sm ${
+                                isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                              }`}>{m.name}</div>
+                              <div className={`text-xs font-normal mt-0.5 ${
+                                isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                              }`}>{m.desc}</div>
                             </div>
                           </div>
                           <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
-                            isSelected ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-white text-slate-600 border-slate-200"
+                            isSelected
+                              ? isDarkChat
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] text-white border-[#004ac6]"
+                              : isDarkChat
+                                ? `${activeDarkTheme.surface.drawerBg} text-slate-300 ${activeDarkTheme.surface.cardBorder}`
+                                : "bg-white text-slate-600 border-slate-200"
                           }`}>
                             {m.badge}
                           </span>
@@ -8209,7 +9176,9 @@ ${personaInstruction}
 
                 {/* Group B: General & Advanced Models */}
                 <div className="space-y-2 pt-1">
-                  <span className="font-semibold text-xs text-slate-600 block px-1">
+                  <span className={`font-semibold text-xs block px-1 ${
+                    isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"
+                  }`}>
                     النماذج العامة والمتقدمة
                   </span>
 
@@ -8222,23 +9191,43 @@ ${personaInstruction}
                           onClick={() => setSelectedModel(m.key)}
                           className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                             isSelected
-                              ? "bg-blue-50/70 border-[#2563EB] ring-1 ring-blue-500/20 text-slate-900"
-                              : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
+                              ? isDarkChat
+                                ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass} ${activeDarkTheme.headingBold.h1Class}`
+                                : "bg-blue-50/70 border-[#004ac6] ring-1 ring-blue-500/20 text-slate-900"
+                              : isDarkChat
+                                ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.bodyText.bodyClass}`
+                                : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700"
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              isSelected ? "border-[#2563EB] bg-[#2563EB]" : "border-slate-300 bg-white"
+                              isSelected
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.toggleActiveClass} border-transparent`
+                                  : "border-[#004ac6] bg-[#004ac6]"
+                                : isDarkChat
+                                  ? "border-slate-600 bg-transparent"
+                                  : "border-slate-300 bg-white"
                             }`}>
                               {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
                             </div>
                             <div>
-                              <div className="font-bold text-sm text-slate-900">{m.name}</div>
-                              <div className="text-xs text-slate-500 font-normal mt-0.5">{m.desc}</div>
+                              <div className={`font-bold text-sm ${
+                                isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                              }`}>{m.name}</div>
+                              <div className={`text-xs font-normal mt-0.5 ${
+                                isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                              }`}>{m.desc}</div>
                             </div>
                           </div>
                           <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${
-                            isSelected ? "bg-[#2563EB] text-white border-[#2563EB]" : "bg-white text-slate-600 border-slate-200"
+                            isSelected
+                              ? isDarkChat
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] text-white border-[#004ac6]"
+                              : isDarkChat
+                                ? `${activeDarkTheme.surface.drawerBg} text-slate-300 ${activeDarkTheme.surface.cardBorder}`
+                                : "bg-white text-slate-600 border-slate-200"
                           }`}>
                             {m.badge}
                           </span>
@@ -8249,18 +9238,22 @@ ${personaInstruction}
                 </div>
               </div>
 
-              <hr className="border-slate-100" />
+              <hr className={isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"} />
 
               {/* Section 2: Voice & TTS Settings */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <Volume2 className="w-4 h-4 text-[#0056f6]" />
-                  <h4 className="font-extrabold text-xs text-slate-900 uppercase tracking-wider">إعدادات الصوت ونطق النصوص</h4>
+                  <Volume2 className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                  <h4 className={`font-extrabold text-xs uppercase tracking-wider ${
+                    isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                  }`}>إعدادات الصوت ونطق النصوص</h4>
                 </div>
 
                 {/* Voice Model Selector */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block">قارئ الصوت (Voice Speaker Model):</label>
+                  <label className={`text-xs font-bold block ${
+                    isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"
+                  }`}>قارئ الصوت العام (Voice Speaker Model):</label>
                   <div className="relative">
                     <select
                       value={selectedVoiceURI}
@@ -8273,50 +9266,58 @@ ${personaInstruction}
                           localStorage.setItem("settings_primary_piper_model", val);
                         }
                       }}
-                      className="w-full appearance-none bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-xs p-3 pl-8 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0056f6]/30 cursor-pointer transition-all"
+                      className={`w-full appearance-none font-bold text-xs p-3 pl-8 rounded-2xl border focus:outline-none cursor-pointer transition-all ${
+                        isDarkChat
+                          ? `bg-[#12161F] text-slate-100 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass} [color-scheme:dark]`
+                          : "bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200 focus:ring-2 focus:ring-[#004ac6]/30"
+                      }`}
                     >
-                      <option value="">تلقائي (صوت النظام الافتراضي للغة)</option>
+                      <option value="" className={optClass}>تلقائي (صوت النظام الافتراضي للغة)</option>
 
-                      <optgroup label="⚡ Supertonic 3 (أحدث إصدار · 31 لغة · 44.1kHz)">
+                      <optgroup label="Supertonic 3 (أحدث إصدار · 31 لغة · 44.1kHz)" className={optClass}>
                         {SUPERTONIC3_VOICES.map((v) => (
-                          <option key={v.voiceKey} value={v.voiceKey}>
-                            ⚡ {v.name} ({v.gender === "female" ? "أنثوي" : "ذكوري"})
+                          <option key={v.voiceKey} value={v.voiceKey} className={optClass}>
+                            {v.name} ({v.gender === "female" ? "أنثوي" : "ذكوري"})
                           </option>
                         ))}
                       </optgroup>
 
-                      <optgroup label="⚡ خدمات النطق المباشرة">
-                        <option value="google">⚡ Google Translate TTS (خدمة سريعة لسيرفرات جوجل)</option>
-                        <option value="webspeech">🌐 Web Speech API (نطق المتصفح المباشر)</option>
+                      <optgroup label="خدمات النطق المباشرة" className={optClass}>
+                        <option value="google" className={optClass}>Google Translate TTS (خدمة سريعة لسيرفرات جوجل)</option>
+                        <option value="webspeech" className={optClass}>Web Speech API (نطق المتصفح المباشر)</option>
                       </optgroup>
 
-                      <optgroup label={`🧠 نماذج Piper العصبية المتاحة (${currentLangObj.flag} ${currentLangObj.label})`}>
+                      <optgroup label={`نماذج Piper العصبية المتاحة (${currentLangObj.label})`} className={optClass}>
                         {getModelsForTargetLanguage(currentLangObj.code).map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.flag} {m.name} {m.isInstalled ? "💾 (منزّل أوفلاين)" : "☁️ (متاح أونلاين)"}
+                          <option key={m.id} value={m.id} className={optClass}>
+                            {m.flag} {m.name} {m.isInstalled ? "(منزّل أوفلاين)" : "(متاح أونلاين)"}
                           </option>
                         ))}
                       </optgroup>
 
-                      <optgroup label={`🎙️ أصوات المتصفح (${currentLangObj.label})`}>
+                      <optgroup label={`أصوات المتصفح (${currentLangObj.label})`} className={optClass}>
                         {availableVoices
                           .filter((v) =>
                             v.lang.toLowerCase().includes(currentLangObj.iso.split("-")[0].toLowerCase())
                           )
                           .map((v) => (
-                            <option key={v.voiceURI} value={v.voiceURI}>
-                              🗣️ {v.name} ({v.lang})
+                            <option key={v.voiceURI} value={v.voiceURI} className={optClass}>
+                              {v.name} ({v.lang})
                             </option>
                           ))}
                       </optgroup>
                     </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <ChevronDown className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                      isDarkChat ? "text-slate-400" : "text-slate-400"
+                    }`} />
                   </div>
                 </div>
 
                 {/* Speech Speed Rate */}
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-700 block">سرعة النطق:</label>
+                  <label className={`text-xs font-bold block ${
+                    isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"
+                  }`}>سرعة النطق:</label>
                   <div className="grid grid-cols-3 gap-2">
                     {[
                       { rate: 0.8, label: "بطيء (0.8x)" },
@@ -8329,8 +9330,12 @@ ${personaInstruction}
                         onClick={() => setSpeechRate(item.rate)}
                         className={`py-2 px-3 rounded-xl font-bold text-xs transition-all border cursor-pointer tabular-nums ${
                           speechRate === item.rate
-                            ? "bg-[#2563EB] text-white border-[#2563EB] shadow-2xs"
-                            : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200"
+                            ? isDarkChat
+                              ? `${activeDarkTheme.buttonAccent.primaryBtnClass} shadow-2xs`
+                              : "bg-[#004ac6] text-white border-[#004ac6] shadow-2xs"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200"
                         }`}
                       >
                         {item.label}
@@ -8340,13 +9345,21 @@ ${personaInstruction}
                 </div>
 
                 {/* Auto-read Toggle (Persona Replies Only) */}
-                <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-200 gap-3">
+                <div className={`flex items-center justify-between p-3.5 rounded-2xl border gap-3 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-slate-50 border-slate-200"
+                }`}>
                   <div>
-                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                      <Volume2 className="w-4 h-4 text-emerald-600" />
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${
+                      isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                    }`}>
+                      <Volume2 className={`w-4 h-4 ${isDarkChat ? "text-emerald-400" : "text-emerald-600"}`} />
                       <span>نطق رد الشخصية تلقائياً</span>
                     </div>
-                    <div className="text-xs text-slate-500 font-normal mt-0.5">
+                    <div className={`text-xs font-normal mt-0.5 ${
+                      isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                    }`}>
                       عند التفعيل، يتم نطق ردود الشخصيات تلقائياً فور وصولها
                     </div>
                   </div>
@@ -8354,7 +9367,11 @@ ${personaInstruction}
                     type="button"
                     onClick={() => setAutoSpeak(!autoSpeak)}
                     className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                      autoSpeak ? "bg-emerald-600" : "bg-slate-300"
+                      autoSpeak
+                        ? "bg-emerald-600"
+                        : isDarkChat
+                          ? "bg-slate-700"
+                          : "bg-slate-300"
                     }`}
                   >
                     <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
@@ -8364,13 +9381,21 @@ ${personaInstruction}
                 </div>
 
                 {/* Auto-Slide Carousel Images Setting */}
-                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                <div className={`p-3.5 rounded-2xl border space-y-2 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-slate-50 border-slate-200"
+                }`}>
                   <div>
-                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                      <Image className="w-4 h-4 text-[#2563EB]" />
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${
+                      isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                    }`}>
+                      <Image className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                       <span>تقليب الصور التلقائي</span>
                     </div>
-                    <div className="text-xs text-slate-500 font-normal mt-0.5">
+                    <div className={`text-xs font-normal mt-0.5 ${
+                      isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                    }`}>
                       التبديل التلقائي بين صور معارض ردود الشخصيات
                     </div>
                   </div>
@@ -8391,8 +9416,12 @@ ${personaInstruction}
                         onClick={() => setAutoSlideInterval(opt.val)}
                         className={`py-1.5 px-2 rounded-xl text-xs font-semibold transition-all border cursor-pointer tabular-nums ${
                           autoSlideInterval === opt.val
-                            ? "bg-[#2563EB] text-white border-[#2563EB]"
-                            : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
+                            ? isDarkChat
+                              ? activeDarkTheme.buttonAccent.primaryBtnClass
+                              : "bg-[#004ac6] text-white border-[#004ac6]"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
                         }`}
                       >
                         {opt.label}
@@ -8402,13 +9431,21 @@ ${personaInstruction}
                 </div>
 
                 {/* Enable Persona Text Correction Toggle */}
-                <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-200 gap-3">
+                <div className={`flex items-center justify-between p-3.5 rounded-2xl border gap-3 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-slate-50 border-slate-200"
+                }`}>
                   <div>
-                    <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${
+                      isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                    }`}>
+                      <Sparkles className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                       <span>تصحيح النص ضمن رد الشخصية</span>
                     </div>
-                    <div className="text-xs text-slate-500 font-normal mt-0.5">
+                    <div className={`text-xs font-normal mt-0.5 ${
+                      isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                    }`}>
                       إظهار درجة التصحيح الملونة أسفل رسائلك أثناء الحوار
                     </div>
                   </div>
@@ -8416,7 +9453,13 @@ ${personaInstruction}
                     type="button"
                     onClick={() => setEnablePersonaCorrection(!enablePersonaCorrection)}
                     className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
-                      enablePersonaCorrection ? "bg-[#2563EB]" : "bg-slate-300"
+                      enablePersonaCorrection
+                        ? isDarkChat
+                          ? activeDarkTheme.buttonAccent.toggleActiveClass
+                          : "bg-[#004ac6]"
+                        : isDarkChat
+                          ? "bg-slate-700"
+                          : "bg-slate-300"
                     }`}
                   >
                     <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
@@ -8425,10 +9468,54 @@ ${personaInstruction}
                   </button>
                 </div>
 
+                {/* Special Characters Bar Toggle */}
+                <div className={`flex items-center justify-between p-3.5 rounded-2xl border gap-3 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-slate-50 border-slate-200"
+                }`}>
+                  <div>
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${
+                      isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                    }`}>
+                      <span className={`font-mono text-xs ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>
+                        {(SPECIAL_CHARS[currentLangObj.code] || SPECIAL_CHARS["German"]).slice(0, 3).join("")}
+                      </span>
+                      <span>شريط الأحرف الخاصة</span>
+                    </div>
+                    <div className={`text-xs font-normal mt-0.5 ${
+                      isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                    }`}>
+                      إظهار أزرار الأحرف الإضافية فوق مربع الكتابة
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSpecialChars((p) => !p)}
+                    className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                      showSpecialChars
+                        ? isDarkChat
+                          ? activeDarkTheme.buttonAccent.toggleActiveClass
+                          : "bg-[#004ac6]"
+                        : isDarkChat
+                          ? "bg-slate-700"
+                          : "bg-slate-300"
+                    }`}
+                  >
+                    <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
+                      showSpecialChars ? "right-6" : "right-0.5"
+                    }`} />
+                  </button>
+                </div>
+
                 {/* Test Voice Button */}
                 <button
                   type="button"
                   onClick={() => {
+                    if (isTestingSettingsVoice) {
+                      handleStopSpeaking();
+                      return;
+                    }
                     const sampleTexts: Record<string, string> = {
                       German: "Hallo! Das ist ein Hörtest für die Sprachausgabe.",
                       English: "Hello! This is a voice synthesis test.",
@@ -8437,43 +9524,99 @@ ${personaInstruction}
                       Arabic: "مرحباً! هذا اختبار لصوت ونطق الذكاء الاصطناعي."
                     };
                     const sample = sampleTexts[currentLangObj.code] || "Hallo! Das ist ein Test.";
-                    handleSpeakText(sample, currentLangObj.code);
+                    handleSpeakText(sample, currentLangObj.code, undefined, {
+                      personaId: "settings-voice-test",
+                      personaName: currentLangObj.label,
+                    });
                   }}
-                  className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl flex items-center justify-center gap-2 border border-slate-200 transition-all cursor-pointer"
+                  className={`w-full py-2.5 font-bold text-xs rounded-xl flex items-center justify-center gap-2 border transition-all cursor-pointer ${
+                    isTestingSettingsVoice
+                      ? isDarkChat
+                        ? activeDarkTheme.buttonAccent.primaryBtnClass
+                        : "bg-[#004ac6] text-white border-[#004ac6]"
+                      : isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.headingBold.h1Class} ${activeDarkTheme.surface.cardBorder}`
+                        : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200"
+                  }`}
                 >
-                  <Volume2 className="w-4 h-4 text-[#2563EB]" />
-                  <span>تجربة الصوت الآن ({currentLangObj.label})</span>
+                  <Volume2 className={`w-4 h-4 ${
+                    isTestingSettingsVoice
+                      ? "text-white animate-pulse"
+                      : isDarkChat
+                        ? activeDarkTheme.buttonAccent.accentTextClass
+                        : "text-[#004ac6]"
+                  }`} />
+                  <span>
+                    {isTestingSettingsVoice
+                      ? `إيقاف تجربة الصوت (${currentLangObj.label})`
+                      : `تجربة الصوت الآن (${currentLangObj.label})`}
+                  </span>
                 </button>
               </div>
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200/80 flex justify-end shrink-0">
+            <div className={`p-4 border-t flex justify-end shrink-0 ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.subtleBorder}`
+                : "bg-slate-50 border-slate-200/80"
+            }`}>
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer"
+                className={`px-6 py-2.5 font-bold text-xs rounded-xl transition-all cursor-pointer ${
+                  isDarkChat
+                    ? activeDarkTheme.buttonAccent.primaryBtnClass
+                    : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                }`}
               >
                 حفظ وإغلاق
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* 5. PERSONA SELECTION & CUSTOM PERSONA MODAL */}
-      {showPersonaModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in" dir="rtl">
-          <div className="bg-white max-w-2xl w-full rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*92)] sm:max-h-[calc(var(--app-vh)*88)] border border-slate-100">
+      {showPersonaModal && (() => {
+        const personaModalLang = activeSession?.targetLanguage || targetLanguage || currentLangObj.code;
+        const inputClass = isDarkChat
+          ? `w-full bg-[#12161F] text-slate-100 placeholder:text-slate-500 font-bold text-xs sm:text-sm p-3 rounded-xl border ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass} focus:outline-none`
+          : "w-full bg-white text-slate-900 placeholder:text-slate-400 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:border-[#004ac6] focus:ring-2 focus:ring-blue-500/20 focus:outline-none shadow-2xs";
+        const editorPreviewId = editingPersona?.id || `preview-${editingPersona?.name || "persona"}`;
+        const isPreviewingEditorVoice =
+          !!editingPersona && activeSpeakingInfo?.personaId === editorPreviewId && !activeSpeakingInfo?.msgId;
+        const effectiveEditingVoice = editingPersona ? (editingPersona.voiceURI || resolvePersonaVoice(editingPersona)) : "";
+
+        return (
+        <div className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in ${
+          isDarkChat ? "bg-black/75 backdrop-blur-sm" : "bg-slate-950/75 backdrop-blur-sm"
+        }`} dir="rtl">
+          <div className={`max-w-2xl w-full rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*92)] sm:max-h-[calc(var(--app-vh)*88)] border ${
+            isDarkChat ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}` : "bg-white border-slate-100"
+          }`}>
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
+            <div className={`p-4 sm:p-5 border-b flex items-center justify-between shrink-0 ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.subtleBorder} ${activeDarkTheme.headingBold.h1Class}`
+                : "bg-white border-slate-100 text-slate-900"
+            }`}>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                    : "bg-blue-50 text-[#004ac6]"
+                }`}>
                   <Users className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base sm:text-lg tracking-tight leading-tight text-slate-900">إعداد واختيار شخصيات المحادثة</h3>
-                  <p className="text-xs text-slate-500 font-medium mt-0.5">اختر شخصية تفاعلية للتحاور معها أو أنشئ شخصية مخصصة</p>
+                  <h3 className={`font-bold text-base sm:text-lg tracking-tight leading-tight ${
+                    isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                  }`}>إعداد واختيار شخصيات المحادثة</h3>
+                  <p className={`text-xs font-medium mt-0.5 ${
+                    isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                  }`}>اختر شخصية تفاعلية للتحاور معها أو خصّص صوتها ومواصفاتها</p>
                 </div>
               </div>
               <button
@@ -8481,8 +9624,13 @@ ${personaInstruction}
                   setShowPersonaModal(false);
                   setEditingPersona(null);
                   setIsNewPersona(false);
+                  setConfirmResetPersonas(false);
                 }}
-                className="p-2 hover:bg-slate-100 text-slate-400 hover:text-slate-600 rounded-xl transition-colors cursor-pointer shrink-0"
+                className={`p-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
+                  isDarkChat
+                    ? "text-slate-400 hover:text-white hover:bg-white/10"
+                    : "hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+                }`}
                 title="إغلاق"
               >
                 <X className="w-5 h-5" />
@@ -8490,7 +9638,11 @@ ${personaInstruction}
             </div>
 
             {/* Navigation Tabs Bar */}
-            <div className="flex items-center border-b border-slate-200 bg-slate-50 px-3 pt-2 shrink-0 gap-2">
+            <div className={`flex items-center border-b px-3 pt-2 shrink-0 gap-2 ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.subtleBorder}`
+                : "border-slate-200 bg-slate-50"
+            }`}>
               <button
                 type="button"
                 onClick={() => {
@@ -8499,12 +9651,20 @@ ${personaInstruction}
                 }}
                 className={`flex-1 py-2.5 px-3 text-xs sm:text-sm font-bold rounded-t-xl transition-all border-b-2 flex items-center justify-center gap-1.5 cursor-pointer ${
                   !editingPersona
-                    ? "bg-white text-[#2563EB] border-[#2563EB]"
-                    : "text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-100/80"
+                    ? isDarkChat
+                      ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                      : "bg-white text-[#004ac6] border-[#004ac6]"
+                    : isDarkChat
+                      ? "text-slate-400 hover:text-slate-200 border-transparent hover:bg-white/5"
+                      : "text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-100/80"
                 }`}
               >
                 <span>قائمة الشخصيات المتاحة</span>
-                <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-2 py-0.5 rounded-full border border-slate-200 tabular-nums">
+                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border tabular-nums ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} text-slate-300 ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-slate-100 text-slate-700 border-slate-200"
+                }`}>
                   {personas.length}
                 </span>
               </button>
@@ -8527,23 +9687,37 @@ ${personaInstruction}
                 }}
                 className={`flex-1 py-2.5 px-3 text-xs sm:text-sm font-bold rounded-t-xl transition-all border-b-2 flex items-center justify-center gap-1.5 cursor-pointer ${
                   editingPersona
-                    ? "bg-white text-[#2563EB] border-[#2563EB]"
-                    : "text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-100/80"
+                    ? isDarkChat
+                      ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                      : "bg-white text-[#004ac6] border-[#004ac6]"
+                    : isDarkChat
+                      ? "text-slate-400 hover:text-slate-200 border-transparent hover:bg-white/5"
+                      : "text-slate-600 hover:text-slate-900 border-transparent hover:bg-slate-100/80"
                 }`}
               >
-                <Plus className="w-4 h-4 text-[#2563EB] shrink-0" />
+                <Plus className={`w-4 h-4 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                 <span>{editingPersona ? (isNewPersona ? "إضافة شخصية جديدة" : "تعديل الشخصية") : "إضافة شخصية جديدة"}</span>
               </button>
             </div>
 
             {/* Modal Content Scroll Area */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar bg-slate-50/50">
+            <div className={`p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar ${
+              isDarkChat ? activeDarkTheme.surface.shellBg : "bg-slate-50/50"
+            }`}>
               {/* VIEW 1: PERSONA EDITOR FORM */}
               {editingPersona ? (
-                <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <h4 className="font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                <div className={`p-4 sm:p-5 rounded-2xl border space-y-4 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-white border-slate-200"
+                }`}>
+                  <div className={`flex items-center justify-between pb-3 border-b ${
+                    isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"
+                  }`}>
+                    <h4 className={`font-bold text-sm sm:text-base flex items-center gap-2 ${
+                      isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                    }`}>
+                      <Sparkles className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                       <span>{isNewPersona ? "إنشاء وتخصيص شخصية جديدة" : `تعديل مواصفات: ${editingPersona.name}`}</span>
                     </h4>
                     <button
@@ -8552,28 +9726,48 @@ ${personaInstruction}
                         setEditingPersona(null);
                         setIsNewPersona(false);
                       }}
-                      className="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+                      className={`text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors cursor-pointer border ${
+                        isDarkChat
+                          ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass} ${activeDarkTheme.surface.cardBorder}`
+                          : "text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border-transparent"
+                      }`}
                     >
                       العودة للقائمة
                     </button>
                   </div>
 
                   {/* AI PERSONA GENERATOR WIDGET */}
-                  <div className="bg-blue-50/60 text-slate-900 p-4 rounded-2xl border border-blue-200 space-y-3">
+                  <div className={`p-4 rounded-2xl border space-y-3 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass} ${activeDarkTheme.bodyText.bodyClass}`
+                      : "bg-blue-50/60 text-slate-900 border-blue-200"
+                  }`}>
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center border border-blue-200 text-[#2563EB] shrink-0">
+                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center border shrink-0 ${
+                        isDarkChat
+                          ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                          : "bg-white border-blue-200 text-[#004ac6]"
+                      }`}>
                         <Bot className="w-4 h-4" />
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h5 className="font-bold text-sm text-slate-900">
+                          <h5 className={`font-bold text-sm ${
+                            isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                          }`}>
                             مساعد توليد الشخصيات بالذكاء الاصطناعي
                           </h5>
-                          <span className="text-xs font-medium bg-white text-slate-600 border border-slate-200 px-2 py-0.5 rounded-full">
+                          <span className={`text-xs font-medium border px-2 py-0.5 rounded-full ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.drawerBg} text-slate-300 ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-white text-slate-600 border-slate-200"
+                          }`}>
                             {getFriendlyModelName(buttonModels?.persona || selectedModel)}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-600 font-normal mt-0.5">
+                        <p className={`text-xs font-normal mt-0.5 ${
+                          isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"
+                        }`}>
                           اكتب وصفاً مختصراً ليتم توليد التفاصيل والصورة المناسبة تلقائياً
                         </p>
                       </div>
@@ -8591,13 +9785,21 @@ ${personaInstruction}
                           }
                         }}
                         placeholder="مثال: طبيبة أسنان مرحة في برلين، مدير شركة..."
-                        className="flex-1 bg-white text-slate-900 placeholder:text-slate-400 font-normal text-xs sm:text-sm p-3 rounded-xl border border-slate-300 focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-500/20"
+                        className={`flex-1 font-normal text-xs sm:text-sm p-3 rounded-xl border focus:outline-none ${
+                          isDarkChat
+                            ? `bg-[#12161F] text-slate-100 placeholder:text-slate-500 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                            : "bg-white text-slate-900 placeholder:text-slate-400 border-slate-300 focus:border-[#004ac6] focus:ring-2 focus:ring-blue-500/20"
+                        }`}
                       />
                       <button
                         type="button"
                         onClick={handleGeneratePersonaAI}
                         disabled={isGeneratingAiPersona || !aiPersonaPrompt.trim()}
-                        className="px-4 py-3 bg-[#2563EB] hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+                        className={`px-4 py-3 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                          isDarkChat
+                            ? activeDarkTheme.buttonAccent.primaryBtnClass
+                            : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                        }`}
                       >
                         {isGeneratingAiPersona ? (
                           <>
@@ -8615,7 +9817,7 @@ ${personaInstruction}
 
                     {/* Quick Preset Prompts */}
                     <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                      <span className="text-xs font-semibold text-slate-500">أمثلة سريعة:</span>
+                      <span className={`text-xs font-semibold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>أمثلة سريعة:</span>
                       {[
                         "طفلة عمرها 15 طالبة مدرسة",
                         "رئيس شركة تقنية كبرى",
@@ -8629,7 +9831,11 @@ ${personaInstruction}
                           onClick={() => {
                             setAiPersonaPrompt(promptEx);
                           }}
-                          className="text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 transition-colors cursor-pointer"
+                          className={`text-xs font-medium px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-white hover:bg-slate-50 text-slate-700 border-slate-200"
+                          }`}
                         >
                           + {promptEx}
                         </button>
@@ -8637,13 +9843,21 @@ ${personaInstruction}
                     </div>
 
                     {aiPersonaError && (
-                      <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-semibold">
+                      <div className={`p-2.5 rounded-xl border text-xs font-semibold ${
+                        isDarkChat
+                          ? "bg-rose-950/50 border-rose-500/30 text-rose-300"
+                          : "bg-rose-50 border-rose-200 text-rose-800"
+                      }`}>
                         {aiPersonaError}
                       </div>
                     )}
 
                     {aiPersonaSuccess && (
-                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 flex-wrap animate-fade-in">
+                      <div className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 flex-wrap animate-fade-in ${
+                        isDarkChat
+                          ? "bg-emerald-950/50 border-emerald-500/30 text-emerald-200"
+                          : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                      }`}>
                         <span>{aiPersonaSuccess}</span>
                         <button
                           type="button"
@@ -8659,12 +9873,20 @@ ${personaInstruction}
                   </div>
 
                   {/* Multi-source Avatar Selector (DuckDuckGo, Image Link, Emojis) */}
-                  <div className="space-y-2.5 bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200">
+                  <div className={`space-y-2.5 p-3.5 sm:p-4 rounded-2xl border ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardBorder}`
+                      : "bg-slate-50 border-slate-200"
+                  }`}>
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <label className="text-xs font-bold text-slate-800">
+                      <label className={`text-xs font-bold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"}`}>
                         صورة أو رمز الشخصية:
                       </label>
-                      <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs font-semibold">
+                      <div className={`flex items-center gap-1 p-1 rounded-xl border text-xs font-semibold ${
+                        isDarkChat
+                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                          : "bg-white border-slate-200"
+                      }`}>
                         <button
                           type="button"
                           onClick={() => {
@@ -8677,8 +9899,12 @@ ${personaInstruction}
                           }}
                           className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                             avatarTab === "duckduckgo"
-                              ? "bg-[#2563EB] text-white"
-                              : "text-slate-600 hover:text-slate-900"
+                              ? isDarkChat
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] text-white"
+                              : isDarkChat
+                                ? "text-slate-400 hover:text-white"
+                                : "text-slate-600 hover:text-slate-900"
                           }`}
                         >
                           <Search className="w-3 h-3" />
@@ -8690,8 +9916,12 @@ ${personaInstruction}
                           onClick={() => setAvatarTab("link")}
                           className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                             avatarTab === "link"
-                              ? "bg-purple-700 text-white shadow-2xs"
-                              : "text-slate-600 hover:text-slate-900"
+                              ? isDarkChat
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] text-white"
+                              : isDarkChat
+                                ? "text-slate-400 hover:text-white"
+                                : "text-slate-600 hover:text-slate-900"
                           }`}
                         >
                           <Link2 className="w-3 h-3" />
@@ -8703,8 +9933,12 @@ ${personaInstruction}
                           onClick={() => setAvatarTab("emoji")}
                           className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                             avatarTab === "emoji"
-                              ? "bg-purple-700 text-white shadow-2xs"
-                              : "text-slate-600 hover:text-slate-900"
+                              ? isDarkChat
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] text-white"
+                              : isDarkChat
+                                ? "text-slate-400 hover:text-white"
+                                : "text-slate-600 hover:text-slate-900"
                           }`}
                         >
                           <span>🎭 إيموجي</span>
@@ -8713,15 +9947,19 @@ ${personaInstruction}
                     </div>
 
                     {/* Current Avatar Live Preview Badge */}
-                    <div className="flex items-center gap-3 bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs">
-                      <span className="text-xs font-extrabold text-slate-500 shrink-0">المعاينة الحالية:</span>
+                    <div className={`flex items-center gap-3 p-2.5 rounded-xl border shadow-2xs ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                        : "bg-white border-slate-200/90"
+                    }`}>
+                      <span className={`text-xs font-extrabold shrink-0 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>المعاينة الحالية:</span>
                       <PersonaAvatarDisplay avatar={editingPersona.avatar} name={editingPersona.name} sizeClass="w-10 h-10 text-xl" />
                       <div className="text-xs">
-                        <span className="font-bold text-slate-900">{editingPersona.name || "اسم الشخصية"}</span>
+                        <span className={`font-bold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>{editingPersona.name || "اسم الشخصية"}</span>
                         {editingPersona.avatar?.startsWith("http") ? (
-                          <span className="block text-[10px] text-emerald-600 font-bold">صورة بورتريه حقيقية 🖼️</span>
+                          <span className={`block text-[10px] font-bold ${isDarkChat ? "text-emerald-400" : "text-emerald-600"}`}>صورة بورتريه حقيقية</span>
                         ) : (
-                          <span className="block text-[10px] text-purple-600 font-bold">أيقونة تعبيرية 🎭</span>
+                          <span className={`block text-[10px] font-bold ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>أيقونة تعبيرية</span>
                         )}
                       </div>
                     </div>
@@ -8742,7 +9980,11 @@ ${personaInstruction}
                                 }
                               }}
                               placeholder="اكتب كلمة بحث بصرية (مثال: teacher portrait, barista female...)"
-                              className="w-full bg-white text-slate-900 font-bold text-xs p-2.5 pr-8 rounded-xl border border-slate-300 focus:ring-2 focus:ring-purple-500/30"
+                              className={`w-full font-bold text-xs p-2.5 pr-8 rounded-xl border focus:outline-none ${
+                                isDarkChat
+                                  ? `bg-[#12161F] text-slate-100 placeholder:text-slate-500 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                                  : "bg-white text-slate-900 border-slate-300 focus:border-[#004ac6] focus:ring-2 focus:ring-blue-500/20"
+                              }`}
                             />
                             <Search className="w-4 h-4 text-slate-400 absolute right-2.5 top-3" />
                           </div>
@@ -8750,20 +9992,24 @@ ${personaInstruction}
                             type="button"
                             onClick={() => handleSearchDdgImages()}
                             disabled={ddgLoading}
-                            className="px-4 py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-extrabold text-xs rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                            className={`px-4 py-2.5 font-extrabold text-xs rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                              isDarkChat
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                            }`}
                           >
                             {ddgLoading ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
                               <Search className="w-4 h-4" />
                             )}
-                            <span>بحث DuckDuckGo</span>
+                            <span>بحث صور</span>
                           </button>
                         </div>
 
                         {/* Quick preset query chips */}
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[10px] font-bold text-slate-500">مقترحات سريعة:</span>
+                          <span className={`text-[10px] font-bold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>مقترحات سريعة:</span>
                           {["female teacher portrait", "male doctor portrait", "barista woman", "tour guide portrait", "young student portrait"].map((q) => (
                             <button
                               key={q}
@@ -8772,7 +10018,11 @@ ${personaInstruction}
                                 setDdgSearchQuery(q);
                                 handleSearchDdgImages(q);
                               }}
-                              className="text-[10px] font-bold bg-white hover:bg-purple-100 text-purple-900 px-2 py-0.5 rounded-lg border border-purple-200 cursor-pointer transition-colors"
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                                isDarkChat
+                                  ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.surface.cardBorder}`
+                                  : "bg-white hover:bg-blue-50 text-[#004ac6] border-blue-200"
+                              }`}
                             >
                               + {q}
                             </button>
@@ -8781,12 +10031,20 @@ ${personaInstruction}
 
                         {/* Image Results Grid */}
                         {ddgLoading ? (
-                          <div className="p-8 text-center bg-white rounded-xl border border-slate-200 space-y-2">
-                            <Loader2 className="w-6 h-6 text-purple-600 animate-spin mx-auto" />
-                            <p className="text-xs font-bold text-purple-900">جاري جلب صور البورتريه عبر محرك DuckDuckGo...</p>
+                          <div className={`p-8 text-center rounded-xl border space-y-2 ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-white border-slate-200"
+                          }`}>
+                            <Loader2 className={`w-6 h-6 animate-spin mx-auto ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                            <p className={`text-xs font-bold ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>جاري جلب صور البورتريه...</p>
                           </div>
                         ) : ddgResults.length > 0 ? (
-                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto p-1.5 bg-white rounded-xl border border-slate-200 custom-scrollbar">
+                          <div className={`grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto p-1.5 rounded-xl border custom-scrollbar ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-white border-slate-200"
+                          }`}>
                             {ddgResults.map((item, idx) => {
                               const isSelected = editingPersona.avatar === item.image;
                               return (
@@ -8796,8 +10054,12 @@ ${personaInstruction}
                                   onClick={() => setEditingPersona({ ...editingPersona, avatar: item.image })}
                                   className={`relative aspect-square rounded-xl overflow-hidden border-2 transition-all cursor-pointer group ${
                                     isSelected
-                                      ? "border-purple-600 ring-2 ring-purple-500/40 scale-95"
-                                      : "border-slate-200 hover:border-purple-400 hover:scale-102"
+                                      ? isDarkChat
+                                        ? `${activeDarkTheme.buttonAccent.accentBorderClass} scale-95`
+                                        : "border-[#004ac6] ring-2 ring-blue-500/30 scale-95"
+                                      : isDarkChat
+                                        ? "border-white/10 hover:border-white/30 hover:scale-102"
+                                        : "border-slate-200 hover:border-blue-400 hover:scale-102"
                                   }`}
                                   title={item.title}
                                 >
@@ -8810,7 +10072,7 @@ ${personaInstruction}
                                     }}
                                   />
                                   {isSelected && (
-                                    <div className="absolute inset-0 bg-purple-900/40 flex items-center justify-center">
+                                    <div className="absolute inset-0 bg-black/45 flex items-center justify-center">
                                       <CheckCircle2 className="w-6 h-6 text-white drop-shadow-md" />
                                     </div>
                                   )}
@@ -8819,8 +10081,12 @@ ${personaInstruction}
                             })}
                           </div>
                         ) : (
-                          <div className="p-4 text-center bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-500">
-                            انقر على "بحث DuckDuckGo" لعرض واستعراض صور شخصية حقيقية 🔍
+                          <div className={`p-4 text-center rounded-xl border text-xs font-bold ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.surface.mutedText}`
+                              : "bg-white border-slate-200 text-slate-500"
+                          }`}>
+                            انقر على "بحث صور" لعرض واستعراض صور شخصية حقيقية
                           </div>
                         )}
                       </div>
@@ -8829,16 +10095,20 @@ ${personaInstruction}
                     {/* TAB 2: DIRECT IMAGE URL */}
                     {avatarTab === "link" && (
                       <div className="space-y-2 animate-fade-in pt-1">
-                        <label className="block text-xs font-bold text-slate-700">أدخل رابط الصورة المباشر (Direct Image URL):</label>
+                        <label className={`block text-xs font-bold ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>أدخل رابط الصورة المباشر (Direct Image URL):</label>
                         <input
                           type="url"
                           value={editingPersona.avatar?.startsWith("http") ? editingPersona.avatar : ""}
                           onChange={(e) => setEditingPersona({ ...editingPersona, avatar: e.target.value })}
                           placeholder="مثال: https://images.unsplash.com/photo-1534528741775-53994a69daeb..."
-                          className="w-full bg-white text-slate-900 font-bold text-xs p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-purple-500/30"
+                          className={`w-full font-bold text-xs p-3 rounded-xl border focus:outline-none ${
+                            isDarkChat
+                              ? `bg-[#12161F] text-slate-100 placeholder:text-slate-500 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                              : "bg-white text-slate-900 border-slate-300 focus:border-[#004ac6] focus:ring-2 focus:ring-blue-500/20"
+                          }`}
                         />
-                        <p className="text-[10px] font-medium text-slate-500">
-                          يمكنك إدخال أي رابط صورة من الإنترنت (Unsplash, Google Images, إلخ) وسيتم اعتمادها كصورة شخصية حقيقية!
+                        <p className={`text-[10px] font-medium ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                          يمكنك إدخال أي رابط صورة من الإنترنت وسيتم اعتمادها كصورة شخصية حقيقية.
                         </p>
                       </div>
                     )}
@@ -8854,8 +10124,12 @@ ${personaInstruction}
                               onClick={() => setEditingPersona({ ...editingPersona, avatar: emoji })}
                               className={`w-10 h-10 rounded-xl text-xl flex items-center justify-center transition-all cursor-pointer border ${
                                 editingPersona.avatar === emoji
-                                  ? "bg-purple-100 border-purple-500 ring-2 ring-purple-500/30 scale-105"
-                                  : "bg-white hover:bg-purple-50 border-slate-200"
+                                  ? isDarkChat
+                                    ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass} scale-105`
+                                    : "bg-blue-50 border-[#004ac6] ring-2 ring-blue-500/20 scale-105"
+                                  : isDarkChat
+                                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder}`
+                                    : "bg-white hover:bg-blue-50 border-slate-200"
                               }`}
                             >
                               {emoji}
@@ -8863,13 +10137,17 @@ ${personaInstruction}
                           ))}
                         </div>
                         <div className="flex items-center gap-2 pt-1">
-                          <span className="text-xs font-bold text-slate-500 shrink-0">أو اكتب رمز إيموجي مخصص:</span>
+                          <span className={`text-xs font-bold shrink-0 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>أو اكتب رمز إيموجي مخصص:</span>
                           <input
                             type="text"
                             value={editingPersona.avatar || ""}
                             onChange={(e) => setEditingPersona({ ...editingPersona, avatar: e.target.value })}
                             placeholder="مثال: 👩‍🚀"
-                            className="w-24 bg-white text-slate-900 font-black text-center text-lg p-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-purple-500/30"
+                            className={`w-24 font-black text-center text-lg p-2 rounded-xl border focus:outline-none ${
+                              isDarkChat
+                                ? `bg-[#12161F] text-slate-100 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                                : "bg-white text-slate-900 border-slate-300 focus:border-[#004ac6]"
+                            }`}
                           />
                         </div>
                       </div>
@@ -8878,33 +10156,37 @@ ${personaInstruction}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">اسم الشخصية <span className="text-rose-500">*</span>:</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>اسم الشخصية <span className="text-rose-500">*</span>:</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.name)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, name: e.target.value })}
                         placeholder="مثال: إيلي / Ellie"
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={inputClass}
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">المهنة / الوظيفة:</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>المهنة / الوظيفة:</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.job)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, job: e.target.value })}
                         placeholder="مثال: بائعة في سوبرماركت"
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={inputClass}
                       />
                       <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                        <span className="text-[10px] font-bold text-slate-400">نماذج سريعة:</span>
+                        <span className={`text-[10px] font-bold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>نماذج سريعة:</span>
                         {["بائع سوبرماركت", "مستقبل فنادق", "طبيب عيادة", "مرشد سياحي", "صديق مقرب"].map((preset) => (
                           <button
                             key={preset}
                             type="button"
                             onClick={() => setEditingPersona({ ...editingPersona, job: preset })}
-                            className="text-[10px] font-bold bg-purple-50 hover:bg-purple-100 text-purple-900 px-2 py-0.5 rounded-lg border border-purple-200 cursor-pointer"
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                              isDarkChat
+                                ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                                : "bg-blue-50 hover:bg-blue-100 text-[#004ac6] border-blue-200"
+                            }`}
                           >
                             + {preset}
                           </button>
@@ -8913,38 +10195,38 @@ ${personaInstruction}
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">العمر:</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>العمر:</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.age)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, age: e.target.value })}
                         placeholder="مثال: 24 سنة"
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={inputClass}
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">الأصل / المدينة والبلد:</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>الأصل / المدينة والبلد:</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.origin)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, origin: e.target.value })}
                         placeholder="مثال: برلين، ألمانيا"
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        className={inputClass}
                       />
                     </div>
 
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-bold text-slate-700 mb-1">صلة القرابة / العلاقة بالمستخدم (اختياري):</label>
+                      <label className={`block text-xs font-bold mb-1 ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>صلة القرابة / العلاقة بالمستخدم (اختياري):</label>
                       <input
                         type="text"
                         value={safeStr(editingPersona.relationship)}
                         onChange={(e) => setEditingPersona({ ...editingPersona, relationship: e.target.value })}
-                        placeholder="مثال: اتركه فارغاً إذا لا توجد صلة (طبيب، بائع...) أو اكتب: صديقة ألمانية، جارك في البناية، أختك الصغرى..."
-                        className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                        placeholder="مثال: اتركه فارغاً إذا لا توجد صلة (طبيب، بائع...) أو اكتب: صديقة ألمانية، جارك في البناية..."
+                        className={inputClass}
                       />
                       <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                        <span className="text-[10px] font-bold text-slate-400">خيارات سريعة:</span>
+                        <span className={`text-[10px] font-bold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>خيارات سريعة:</span>
                         {["فارغة (لا توجد صلة / رسمية)", "صديقة ألمانية", "أختك الصغرى", "جارك في البناية", "زميل عمل"].map((relPreset) => (
                           <button
                             key={relPreset}
@@ -8955,7 +10237,11 @@ ${personaInstruction}
                                 relationship: relPreset.startsWith("فارغة") ? "" : relPreset
                               })
                             }
-                            className="text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 px-2 py-0.5 rounded-lg border border-amber-200 cursor-pointer"
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                              isDarkChat
+                                ? "bg-amber-950/40 hover:bg-amber-900/50 text-amber-200 border-amber-500/30"
+                                : "bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200"
+                            }`}
                           >
                             + {relPreset}
                           </button>
@@ -8965,22 +10251,26 @@ ${personaInstruction}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">الأسلوب ونبرة الكلام:</label>
+                    <label className={`block text-xs font-bold mb-1 ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>الأسلوب ونبرة الكلام:</label>
                     <input
                       type="text"
                       value={safeStr(editingPersona.toneStyle)}
                       onChange={(e) => setEditingPersona({ ...editingPersona, toneStyle: e.target.value })}
-                      placeholder="مثال: عفوية، ودودة، سريعة، لغة يومية عملاتية"
-                      className="w-full bg-white text-slate-900 font-bold text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 shadow-2xs"
+                      placeholder="مثال: عفوية، ودودة، سريعة، لغة يومية عملية"
+                      className={inputClass}
                     />
                     <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                      <span className="text-[10px] font-bold text-slate-400">نماذج نبرة:</span>
+                      <span className={`text-[10px] font-bold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-400"}`}>نماذج نبرة:</span>
                       {["ودود ومرح", "رسمي واحترافي", "عفوي وسريع", "مرح وفكاهي"].map((tone) => (
                         <button
                           key={tone}
                           type="button"
                           onClick={() => setEditingPersona({ ...editingPersona, toneStyle: tone })}
-                          className="text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 cursor-pointer"
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border cursor-pointer transition-colors ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200"
+                          }`}
                         >
                           + {tone}
                         </button>
@@ -8989,84 +10279,88 @@ ${personaInstruction}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">اهتمامات وخلفية موضوعات الشخصية:</label>
+                    <label className={`block text-xs font-bold mb-1 ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>اهتمامات وخلفية موضوعات الشخصية:</label>
                     <textarea
                       rows={2.5}
                       value={safeStr(editingPersona.backgroundTopics)}
                       onChange={(e) => setEditingPersona({ ...editingPersona, backgroundTopics: e.target.value })}
                       placeholder="مثال: تعرف كل منتجات المحل، تحب مساعدة الزبائن، تناقش العروض والمخبوزات الطازجة..."
-                      className="w-full bg-white text-slate-900 font-medium text-xs sm:text-sm p-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500/30 resize-none shadow-2xs"
+                      className={`w-full font-medium text-xs sm:text-sm p-3 rounded-xl border resize-none focus:outline-none ${
+                        isDarkChat
+                          ? `bg-[#12161F] text-slate-100 placeholder:text-slate-500 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                          : "bg-white text-slate-900 placeholder:text-slate-400 border-slate-200 focus:border-[#004ac6] focus:ring-2 focus:ring-blue-500/20 shadow-2xs"
+                      }`}
                     />
                   </div>
 
                   {/* Dedicated Voice Selector & Preview for Persona */}
-                  <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2">
-                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <Volume2 className="w-4 h-4 text-[#2563EB]" />
-                      <span>صوت الشخصية المرتبط بها:</span>
+                  <div className={`p-3.5 rounded-2xl border space-y-2 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardBorder}`
+                      : "bg-slate-50 border-slate-200"
+                  }`}>
+                    <label className={`text-xs font-bold flex items-center gap-1.5 ${
+                      isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-800"
+                    }`}>
+                      <Volume2 className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      <span>صوت الشخصية المخصص المرتبط بها:</span>
                     </label>
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1 min-w-0">
                         <select
                           value={editingPersona.voiceURI || ""}
                           onChange={(e) => setEditingPersona({ ...editingPersona, voiceURI: e.target.value || undefined })}
-                          className="w-full appearance-none bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs p-2.5 pl-8 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer"
+                          className={`w-full appearance-none font-semibold text-xs p-2.5 pl-8 rounded-xl border focus:outline-none cursor-pointer ${
+                            isDarkChat
+                              ? `bg-[#12161F] text-slate-100 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass} [color-scheme:dark]`
+                              : "bg-white hover:bg-slate-50 text-slate-800 border-slate-200 focus:border-[#004ac6] focus:ring-2 focus:ring-blue-500/20"
+                          }`}
                         >
-                          <option value="">تلقائي (يُحدَّد تلقائياً حسب الشخصية أو الصوت العام)</option>
-                          <optgroup label="Supertonic 3 (أصوات واقعية سريعة)">
-                            {SUPERTONIC3_VOICES.map((v) => (
-                              <option key={v.voiceKey} value={v.voiceKey}>
-                                {v.name} — {v.gender === "female" ? "أنثوي" : "ذكوري"} ({v.tone})
-                              </option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="خدمات النطق المباشرة">
-                            <option value="google">Google Translate TTS</option>
-                            <option value="webspeech">صوت المتصفح الافتراضي</option>
-                          </optgroup>
-                          {getModelsForTargetLanguage(currentLangObj.code).length > 0 && (
-                            <optgroup label={`نماذج Piper (${currentLangObj.label})`}>
-                              {getModelsForTargetLanguage(currentLangObj.code).map((m) => (
-                                <option key={m.id} value={m.id}>
-                                  {m.name} {m.isInstalled ? "(منزّل)" : "(أونلاين)"}
-                                </option>
-                              ))}
-                            </optgroup>
-                          )}
+                          {renderPersonaVoiceSelectOptions(effectiveEditingVoice, personaModalLang)}
                         </select>
                         <ChevronDown className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
 
                       <button
                         type="button"
-                        onClick={() => {
-                          const vToPreview = editingPersona.voiceURI || resolvePersonaVoice(editingPersona);
-                          const st3Sample = SUPERTONIC3_VOICES.find((v) => v.voiceKey === vToPreview);
-                          const sampleText =
-                            currentLangObj.iso.startsWith("de")
-                              ? st3Sample?.sampleTextDe || `Hallo! Ich bin ${safeStr(editingPersona.name).split(" (")[0] || "dein Gesprächspartner"}.`
-                              : currentLangObj.iso.startsWith("ar")
-                                ? st3Sample?.sampleTextAr || `مرحباً، أنا ${safeStr(editingPersona.name).split(" (")[0] || "شخصيتك التفاعلية"}.`
-                                : st3Sample?.sampleTextEn || `Hello! I am ${safeStr(editingPersona.name).split(" (")[0] || "your conversation partner"}.`;
-                          handleSpeakText(sampleText, currentLangObj.code, vToPreview);
-                        }}
-                        className="px-3.5 py-2.5 bg-white hover:bg-blue-50 text-[#2563EB] border border-blue-200 rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer active:scale-95"
-                        title="تجربة صوت الشخصية"
+                        onClick={() =>
+                          handleTogglePersonaVoicePreview(
+                            editingPersona,
+                            personaModalLang,
+                            effectiveEditingVoice || undefined
+                          )
+                        }
+                        className={`px-3.5 py-2.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer active:scale-95 ${
+                          isPreviewingEditorVoice
+                            ? isDarkChat
+                              ? activeDarkTheme.buttonAccent.primaryBtnClass
+                              : "bg-[#004ac6] text-white border-[#004ac6]"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.surface.cardBorder}`
+                              : "bg-white hover:bg-blue-50 text-[#004ac6] border-blue-200"
+                        }`}
+                        title={isPreviewingEditorVoice ? "إيقاف الصوت" : "تجربة صوت الشخصية"}
                       >
-                        <Volume2 className="w-3.5 h-3.5" />
-                        <span>تجربة</span>
+                        <Volume2 className={`w-3.5 h-3.5 ${isPreviewingEditorVoice ? "animate-pulse" : ""}`} />
+                        <span>{isPreviewingEditorVoice ? "إيقاف" : "تجربة"}</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                  <div className={`flex items-center justify-between gap-3 pt-3 border-t ${
+                    isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"
+                  }`}>
                     <button
                       type="button"
                       onClick={() => {
                         setEditingPersona(null);
                         setIsNewPersona(false);
                       }}
-                      className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer"
+                      className={`px-4 py-2.5 font-bold text-xs rounded-xl transition-all cursor-pointer border ${
+                        isDarkChat
+                          ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass} ${activeDarkTheme.surface.cardBorder}`
+                          : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-transparent"
+                      }`}
                     >
                       إلغاء
                     </button>
@@ -9074,7 +10368,11 @@ ${personaInstruction}
                       type="button"
                       onClick={() => handleSavePersona(editingPersona)}
                       disabled={!safeStr(editingPersona.name)}
-                      className="px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 active:scale-95 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+                      className={`px-6 py-2.5 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center gap-1.5 ${
+                        isDarkChat
+                          ? activeDarkTheme.buttonAccent.primaryBtnClass
+                          : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                      }`}
                     >
                       <span>حفظ واعتماد الشخصية</span>
                     </button>
@@ -9083,8 +10381,12 @@ ${personaInstruction}
               ) : (
                 /* VIEW 2: PERSONAS GALLERY GRID */
                 <div className="space-y-3">
-                  <div className="flex justify-between items-center bg-slate-100 p-3 rounded-2xl border border-slate-200 flex-wrap gap-2">
-                    <span className="text-xs font-bold text-slate-700">اختر إحدى الشخصيات أو أنشئ شخصية جديدة:</span>
+                  <div className={`flex justify-between items-center p-3 rounded-2xl border flex-wrap gap-2 ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                      : "bg-slate-100 border-slate-200"
+                  }`}>
+                    <span className={`text-xs font-bold ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-700"}`}>اختر إحدى الشخصيات أو خصّص صوتها ومواصفاتها:</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -9101,9 +10403,13 @@ ${personaInstruction}
                           });
                           setIsNewPersona(true);
                         }}
-                        className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-all"
+                        className={`px-3 py-1.5 border font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-all ${
+                          isDarkChat
+                            ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.headingBold.h1Class} ${activeDarkTheme.surface.cardBorder}`
+                            : "bg-white hover:bg-slate-50 text-slate-800 border-slate-300"
+                        }`}
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <Sparkles className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                         <span>توليد بالذكاء</span>
                       </button>
 
@@ -9122,7 +10428,11 @@ ${personaInstruction}
                           });
                           setIsNewPersona(true);
                         }}
-                        className="px-3 py-1.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-colors"
+                        className={`px-3 py-1.5 font-bold text-xs rounded-xl flex items-center gap-1 cursor-pointer transition-colors ${
+                          isDarkChat
+                            ? activeDarkTheme.buttonAccent.primaryBtnClass
+                            : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                        }`}
                       >
                         <Plus className="w-4 h-4" />
                         <span>شخصية جديدة</span>
@@ -9134,13 +10444,20 @@ ${personaInstruction}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     {personas.map((p) => {
                       const isActive = p.id === activePersonaId;
+                      const effectiveCardVoice = resolvePersonaVoice(p);
+                      const isPreviewingCard =
+                        activeSpeakingInfo?.personaId === p.id && !activeSpeakingInfo?.msgId;
                       return (
                         <div
                           key={p.id}
                           className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 relative ${
                             isActive
-                              ? "bg-blue-50/50 border-[#2563EB] ring-1 ring-blue-500/20"
-                              : "bg-white hover:bg-slate-50 border-slate-200"
+                              ? isDarkChat
+                                ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentBorderClass}`
+                                : "bg-blue-50/50 border-[#004ac6] ring-1 ring-blue-500/20"
+                              : isDarkChat
+                                ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                                : "bg-white hover:bg-slate-50 border-slate-200"
                           }`}
                         >
                           <div className="space-y-2.5">
@@ -9148,11 +10465,21 @@ ${personaInstruction}
                               <div className="flex items-center gap-3">
                                 <PersonaAvatarDisplay avatar={p.avatar} name={p.name} sizeClass="w-12 h-12 text-2xl" />
                                 <div>
-                                  <h4 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+                                  <h4 className={`font-bold text-sm sm:text-base flex items-center gap-1.5 ${
+                                    isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                                  }`}>
                                     <span>{p.name}</span>
-                                    {isActive && <span className="text-emerald-700 text-xs font-semibold bg-emerald-100 px-2 py-0.5 rounded-md">النشط</span>}
+                                    {isActive && (
+                                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-md ${
+                                        isDarkChat
+                                          ? "text-emerald-300 bg-emerald-950/60 border border-emerald-500/30"
+                                          : "text-emerald-700 bg-emerald-100"
+                                      }`}>النشط</span>
+                                    )}
                                   </h4>
-                                  <p className="text-xs font-medium text-slate-600 mt-0.5">{p.job}</p>
+                                  <p className={`text-xs font-medium mt-0.5 ${
+                                    isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"
+                                  }`}>{p.job}</p>
                                 </div>
                               </div>
 
@@ -9163,8 +10490,12 @@ ${personaInstruction}
                                     setEditingPersona(p);
                                     setIsNewPersona(false);
                                   }}
-                                  className="p-2 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-xl cursor-pointer transition-colors"
-                                  title="تعديل الشخصية"
+                                  className={`p-2 rounded-xl cursor-pointer transition-colors ${
+                                    isDarkChat
+                                      ? "hover:bg-white/10 text-slate-400 hover:text-white"
+                                      : "hover:bg-slate-100 text-slate-600 hover:text-slate-900"
+                                  }`}
+                                  title="تعديل الشخصية وصوتها"
                                 >
                                   <Edit3 className="w-4 h-4" />
                                 </button>
@@ -9172,7 +10503,11 @@ ${personaInstruction}
                                   <button
                                     type="button"
                                     onClick={() => handleDeletePersona(p.id)}
-                                    className="p-2 hover:bg-rose-50 text-rose-600 rounded-xl cursor-pointer transition-colors"
+                                    className={`p-2 rounded-xl cursor-pointer transition-colors ${
+                                      isDarkChat
+                                        ? "hover:bg-rose-950/60 text-rose-400"
+                                        : "hover:bg-rose-50 text-rose-600"
+                                    }`}
                                     title="حذف الشخصية"
                                   >
                                     <Trash2 className="w-4 h-4" />
@@ -9181,29 +10516,86 @@ ${personaInstruction}
                               </div>
                             </div>
 
-                            <div className="text-xs text-slate-600 font-normal space-y-1.5 pt-2 border-t border-slate-100">
+                            <div className={`text-xs font-normal space-y-1.5 pt-2 border-t ${
+                              isDarkChat
+                                ? `${activeDarkTheme.surface.subtleBorder} ${activeDarkTheme.surface.mutedText}`
+                                : "border-slate-100 text-slate-600"
+                            }`}>
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-700">
+                                <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
+                                  isDarkChat
+                                    ? `${activeDarkTheme.surface.drawerBg} text-slate-300`
+                                    : "bg-slate-100 text-slate-700"
+                                }`}>
                                   {p.origin || "غير محدد"} • {p.age || "25 سنة"}
                                 </span>
                                 {p.relationship && (
-                                  <span className="bg-amber-50 px-2 py-0.5 rounded-lg text-xs font-medium text-amber-900">
+                                  <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
+                                    isDarkChat
+                                      ? "bg-amber-950/50 text-amber-200 border border-amber-500/20"
+                                      : "bg-amber-50 text-amber-900"
+                                  }`}>
                                     {p.relationship}
                                   </span>
                                 )}
-                                <span className="bg-slate-100 px-2 py-0.5 rounded-lg text-xs font-medium text-slate-700">
+                                <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${
+                                  isDarkChat
+                                    ? `${activeDarkTheme.surface.drawerBg} text-slate-300`
+                                    : "bg-slate-100 text-slate-700"
+                                }`}>
                                   {p.toneStyle || "ودود"}
-                                </span>
-                                <span className="bg-blue-50 px-2 py-0.5 rounded-lg text-xs font-medium text-[#004ac6] inline-flex items-center gap-1">
-                                  <Volume2 className="w-3 h-3" />
-                                  <span>{getVoiceShortLabel(resolvePersonaVoice(p))}</span>
                                 </span>
                               </div>
                               {p.backgroundTopics && (
-                                <div className="text-xs text-slate-600 leading-relaxed pt-0.5">
-                                  <strong className="text-slate-800 font-semibold">المواضيع:</strong> {p.backgroundTopics}
+                                <div className="text-xs leading-relaxed pt-0.5">
+                                  <strong className={isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-800 font-semibold"}>المواضيع:</strong> {p.backgroundTopics}
                                 </div>
                               )}
+                            </div>
+
+                            {/* Quick Dedicated Voice Selector + Live Preview per Gallery Card */}
+                            <div className={`flex items-center gap-1.5 pt-2 border-t ${
+                              isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"
+                            }`}>
+                              <Volume2 className={`w-3.5 h-3.5 shrink-0 ${
+                                isPreviewingCard
+                                  ? isDarkChat
+                                    ? `${activeDarkTheme.buttonAccent.accentTextClass} animate-pulse`
+                                    : "text-[#004ac6] animate-pulse"
+                                  : isDarkChat
+                                    ? "text-slate-400"
+                                    : "text-slate-400"
+                              }`} />
+                              <select
+                                value={p.voiceURI || ""}
+                                onChange={(e) => handleUpdatePersonaVoiceInSession(p.id, e.target.value)}
+                                className={`flex-1 min-w-0 text-[11px] font-medium px-2 py-1 rounded-lg border focus:outline-none cursor-pointer ${
+                                  isDarkChat
+                                    ? `bg-[#12161F] text-slate-100 ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass} [color-scheme:dark]`
+                                    : "bg-slate-50 text-slate-800 border-slate-200 focus:border-[#004ac6]"
+                                }`}
+                                title="تغيير صوت هذه الشخصية"
+                              >
+                                {renderPersonaVoiceSelectOptions(effectiveCardVoice, personaModalLang)}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleTogglePersonaVoicePreview(p, personaModalLang, effectiveCardVoice || undefined)
+                                }
+                                className={`px-2 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors shrink-0 ${
+                                  isPreviewingCard
+                                    ? isDarkChat
+                                      ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                      : "bg-[#004ac6] text-white border-[#004ac6]"
+                                    : isDarkChat
+                                      ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.buttonAccent.accentTextClass} ${activeDarkTheme.surface.cardBorder}`
+                                      : "bg-blue-50 hover:bg-blue-100 text-[#004ac6] border-blue-200/70"
+                                }`}
+                                title={isPreviewingCard ? "إيقاف الصوت" : "تجربة صوت الشخصية"}
+                              >
+                                {isPreviewingCard ? "إيقاف" : "تجربة"}
+                              </button>
                             </div>
                           </div>
 
@@ -9215,8 +10607,12 @@ ${personaInstruction}
                             }}
                             className={`w-full py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 active:scale-98 ${
                               isActive
-                                ? "bg-[#2563EB] text-white"
-                                : "bg-slate-100 hover:bg-slate-200 text-slate-800"
+                                ? isDarkChat
+                                  ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                  : "bg-[#004ac6] text-white"
+                                : isDarkChat
+                                  ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass} border ${activeDarkTheme.surface.cardBorder}`
+                                  : "bg-slate-100 hover:bg-slate-200 text-slate-800"
                             }`}
                           >
                             {isActive ? (
@@ -9237,31 +10633,69 @@ ${personaInstruction}
             </div>
 
             {/* Modal Footer */}
-            <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0 flex-wrap gap-2">
+            <div className={`p-3.5 sm:p-4 border-t flex justify-between items-center shrink-0 flex-wrap gap-2 ${
+              isDarkChat
+                ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.subtleBorder}`
+                : "bg-slate-50 border-slate-200"
+            }`}>
+              {confirmResetPersonas ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPersonas(DEFAULT_PERSONAS);
+                      setActivePersonaId(DEFAULT_PERSONAS[0].id);
+                      setConfirmResetPersonas(false);
+                    }}
+                    className="text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+                  >
+                    تأكيد استعادة الافتراضية
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetPersonas(false)}
+                    className={`text-xs font-semibold px-2.5 py-1.5 rounded-xl border cursor-pointer ${
+                      isDarkChat
+                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.bodyText.bodyClass} ${activeDarkTheme.surface.cardBorder}`
+                        : "bg-white text-slate-600 border-slate-200"
+                    }`}
+                  >
+                    إلغاء
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetPersonas(true)}
+                  className={`text-xs font-semibold cursor-pointer flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-colors ${
+                    isDarkChat
+                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass} ${activeDarkTheme.surface.cardBorder}`
+                      : "text-slate-600 hover:text-slate-900 bg-white border-slate-200"
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>استعادة الشخصيات الافتراضية</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
-                  if (window.confirm("هل تريد استعادة جميع الشخصيات الافتراضية الأصلية؟")) {
-                    setPersonas(DEFAULT_PERSONAS);
-                    setActivePersonaId(DEFAULT_PERSONAS[0].id);
-                  }
+                  setShowPersonaModal(false);
+                  setConfirmResetPersonas(false);
                 }}
-                className="text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-200"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>استعادة الشخصيات الافتراضية</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPersonaModal(false)}
-                className="px-5 sm:px-6 py-2.5 bg-[#2563EB] hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl cursor-pointer active:scale-95 transition-all"
+                className={`px-5 sm:px-6 py-2.5 font-bold text-xs sm:text-sm rounded-xl cursor-pointer active:scale-95 transition-all ${
+                  isDarkChat
+                    ? activeDarkTheme.buttonAccent.primaryBtnClass
+                    : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                }`}
               >
                 إغلاق
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* GLOBAL USER CORRECTION MODAL POPUP (SIMPLIFIED & THEME-SYNCED) */}
       {activeCorrectionModalData && (() => {
@@ -9631,7 +11065,7 @@ ${personaInstruction}
           isOpen={!!activeChatSentenceCard}
           onClose={() => setActiveChatSentenceCard(null)}
           card={activeChatSentenceCard}
-          theme="light"
+          theme={isDarkChat ? "dark" : "light"}
         />
       )}
     </div>

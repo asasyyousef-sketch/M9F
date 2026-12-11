@@ -10636,6 +10636,184 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
     }
   });
 
+  // API Endpoint: Suggest 2-3 natural reply options when user pauses/needs inspiration
+  app.post("/api/ai/suggest-replies", express.json(), async (req, res) => {
+    try {
+      const {
+        targetLanguage = "German",
+        targetLevel = "B1",
+        chatHistory = [],
+        chatType = "free",
+        exerciseContext = "",
+        exerciseVariables = "",
+        exerciseChecklist = [],
+        selectedPersona,
+        model,
+        geminiApiKey,
+        groqApiKey,
+        customApiKey
+      } = req.body || {};
+
+      const effectiveGeminiKey = geminiApiKey || customApiKey || process.env.GEMINI_API_KEY || "";
+      const effectiveGroqKey = groqApiKey || process.env.GROQ_API_KEY || "";
+
+      const recentLines = Array.isArray(chatHistory)
+        ? chatHistory
+            .slice(-6)
+            .map((m: any) => `${m.role === "user" ? "المستخدم" : (m.speaker || "الشخصية")}: ${m.text}`)
+            .join("\n")
+        : "";
+
+      const pendingSteps = Array.isArray(exerciseChecklist)
+        ? exerciseChecklist
+            .filter((s: any) => !s?.isCompleted)
+            .slice(0, 2)
+            .map((s: any) => s?.title)
+            .filter(Boolean)
+        : [];
+
+      const personaHint = selectedPersona?.name
+        ? `الشخصية المحاورة: ${selectedPersona.name}${selectedPersona.job ? ` (${selectedPersona.job})` : ""}${selectedPersona.toneStyle ? `، الأسلوب: ${selectedPersona.toneStyle}` : ""}`
+        : "";
+
+      const contextBlock = [
+        `اللغة المستهدفة: ${targetLanguage} (مستوى ${targetLevel}).`,
+        personaHint,
+        chatType === "exercise" && exerciseContext ? `سيناريو التمرين: ${exerciseContext}` : "",
+        chatType === "exercise" && exerciseVariables ? `متغيرات وتفاصيل إضافية: ${exerciseVariables}` : "",
+        pendingSteps.length > 0 ? `الخطوات التالية المطلوب إنجازها في التمرين: ${pendingSteps.join(" | ")}` : "",
+        recentLines ? `آخر رسائل الحوار:\n${recentLines}` : "لا توجد رسائل سابقة بعد — اقترح افتتاحيات طبيعية لبداية المحادثة."
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const systemInstruction = `أنت مساعد لغوي ذكي يساعد المتعلم عندما يتوقف أثناء محادثة حية ولا يعرف بماذا يرد.
+المطلوب: اقترح بالضبط 3 ردود طبيعية ومباشرة يمكن للمتعلم إرسالها الآن باللغة المستهدفة (${targetLanguage}) بما يتناسب تماماً مع سياق الحوار ومستواه (${targetLevel}).
+
+الشروط الصارمة:
+1. الردود قصيرة وواقعية كما يتحدث أهل اللغة يومياً (جملة أو جملتان على الأكثر، بدون شرح أو مقدمات داخل الرد).
+2. تنوّع بين 3 مستويات عملية:
+   - الأول: "بسيط" (سهل ومباشر)
+   - الثاني: "طبيعي" (صياغة يومية شائعة جداً)
+   - الثالث: "متقدم" (أكثر لباقة أو تعبيراً طبيعياً)
+3. كل اقتراح يحتوي على:
+   - "text": الجملة باللغة المستهدفة فقط (${targetLanguage})
+   - "translationAr": ترجمة عربية موجزة وواضحة للمعنى
+   - "toneLabel": كلمة واحدة بالعربية ("بسيط" أو "طبيعي" أو "متقدم")
+أعد النتيجة كـ JSON فقط.`;
+
+      const reqModel = model || "gemini-3.5-flash-lite";
+      const isGroqPrimary = reqModel === "groq-llama-3.3-70b" || reqModel === "groq";
+      const geminiModel = reqModel.includes("grok") ? "gemini-3.5-flash-lite" : reqModel;
+
+      let parsed: any = null;
+
+      if (isGroqPrimary) {
+        if (!effectiveGroqKey) {
+          return res.status(400).json({ error: "مفتاح Groq API غير مكوّن. يرجى إضافته في الإعدادات أو اختيار نموذج آخر." });
+        }
+        try {
+          const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${effectiveGroqKey}`
+            },
+            body: JSON.stringify({
+              model: "llama-3.3-70b-versatile",
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: systemInstruction + '\n\nالصيغة المطلوبة: {"suggestions":[{"text":"...","translationAr":"...","toneLabel":"بسيط"}]}' },
+                { role: "user", content: contextBlock }
+              ],
+              temperature: 0.7
+            })
+          });
+
+          if (!response.ok) {
+            const errBody = await response.json().catch(() => ({}));
+            const errInfo = formatStrictModelError(errBody?.error?.message || `HTTP ${response.status}`, "Groq Llama 3.3");
+            return res.status(errInfo.status).json({ error: errInfo.message });
+          }
+
+          const chatResult = await response.json();
+          const responseText = chatResult?.choices?.[0]?.message?.content || "";
+          if (responseText.trim()) {
+            parsed = safeExtractAndParseJSON(responseText, null);
+          }
+        } catch (groqErr: any) {
+          const errInfo = formatStrictModelError(groqErr, "Groq Llama 3.3");
+          return res.status(errInfo.status).json({ error: errInfo.message });
+        }
+      } else {
+        if (!effectiveGeminiKey) {
+          return res.status(400).json({ error: "مفتاح Gemini API غير مكوّن. يرجى إضافته في الإعدادات." });
+        }
+        try {
+          const ai = new GoogleGenAI({ apiKey: effectiveGeminiKey });
+          const response = await ai.models.generateContent({
+            model: geminiModel,
+            contents: contextBlock,
+            config: {
+              systemInstruction,
+              temperature: 0.7,
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  suggestions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        text: { type: Type.STRING },
+                        translationAr: { type: Type.STRING },
+                        toneLabel: { type: Type.STRING }
+                      },
+                      required: ["text", "translationAr", "toneLabel"]
+                    }
+                  }
+                },
+                required: ["suggestions"]
+              }
+            }
+          });
+
+          if (response.text) {
+            parsed = safeExtractAndParseJSON(response.text, null);
+          }
+        } catch (gemErr: any) {
+          const errInfo = formatStrictModelError(gemErr, geminiModel);
+          return res.status(errInfo.status).json({ error: errInfo.message });
+        }
+      }
+
+      const suggestions = Array.isArray(parsed?.suggestions)
+        ? parsed.suggestions
+            .filter((s: any) => s && typeof s.text === "string" && s.text.trim())
+            .slice(0, 3)
+            .map((s: any) => ({
+              text: s.text.trim(),
+              translationAr: (s.translationAr || "").trim(),
+              toneLabel: (s.toneLabel || "طبيعي").trim()
+            }))
+        : [];
+
+      if (suggestions.length === 0) {
+        return res.status(502).json({ error: "تعذر توليد اقتراحات الرد حالياً، حاول مرة أخرى." });
+      }
+
+      return res.json({
+        success: true,
+        suggestions,
+        modelUsed: isGroqPrimary ? "groq-llama-3.3-70b" : geminiModel
+      });
+    } catch (err: any) {
+      console.error("Suggest replies endpoint error:", err);
+      return res.status(500).json({ error: err.message || "فشل توليد اقتراحات الرد" });
+    }
+  });
+
   // API Endpoint: Generate Dynamic Exercise & Roleplay Personas via AI
   app.post("/api/ai/generate-exercise-personas", async (req, res) => {
     try {
