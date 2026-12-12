@@ -265,11 +265,16 @@ interface SpeakingMeta {
 }
 
 type LatestListenStyle =
-  | "above_send_circle"
-  | "above_send_pill"
-  | "dual_dock_chip"
-  | "above_mic_circle"
-  | "far_left_circle";
+  | "floating_send_pill"
+  | "inside_right_action"
+  | "inside_left_before_plus"
+  | "side_satellite_right"
+  | "side_satellite_left"
+  | "floating_avatar_mini"
+  | "floating_center_bar"
+  | "attached_notch_tab"
+  | "floating_left_pill"
+  | "floating_soundwave_orb";
 
 const LATEST_LISTEN_STYLES: Array<{
   id: LatestListenStyle;
@@ -277,29 +282,54 @@ const LATEST_LISTEN_STYLES: Array<{
   desc: string;
 }> = [
   {
-    id: "above_send_circle",
-    label: "دائرة فوق زر الإرسال (موصى به)",
-    desc: "زر دائري صغير فوق زر الإرسال مباشرة قريب من أزرار التحكم",
+    id: "floating_send_pill",
+    label: "1. كبسولة عائمة فوق الإرسال (موصى به)",
+    desc: "تطفو بشفافية فوق المحادثة عند الإرسال بدون حجز أي مساحة",
   },
   {
-    id: "above_send_pill",
-    label: "كبسولة مختصرة فوق الإرسال",
-    desc: "زر بيضاوي خفيف يضم الأيقونة وكلمة «استماع»",
+    id: "inside_right_action",
+    label: "2. مدمج داخل الصندوق بجانب المايك",
+    desc: "أيقونة متناسقة بنفس حجم المايك داخل شريط الكتابة نفسه",
   },
   {
-    id: "dual_dock_chip",
-    label: "لسان مدمج ملاصق لأعلى الصندوق",
-    desc: "شريط أنيق متصل بأعلى يمين مربع الكتابة بدون فراغ",
+    id: "inside_left_before_plus",
+    label: "3. مدمج داخل الصندوق بجانب (+)",
+    desc: "في الجهة اليسرى من شريط الكتابة لتوازن متناظر مع الأزرار",
   },
   {
-    id: "above_mic_circle",
-    label: "دائرة فوق زر التسجيل",
-    desc: "الزر الدائري فوق زر المايك مباشرة للمقارنة",
+    id: "side_satellite_right",
+    label: "4. زر دائري مرافق يمين الصندوق",
+    desc: "دائرة زجاجية مستقلة بنفس ارتفاع الصندوق بجانب زر الإرسال",
   },
   {
-    id: "far_left_circle",
-    label: "دائرة فوق زر الأدوات (+)",
-    desc: "على الجهة اليسرى فوق زر (+) لإبقاء جهة الإرسال خفيفة",
+    id: "side_satellite_left",
+    label: "5. زر دائري مرافق يسار الصندوق",
+    desc: "دائرة زجاجية مستقلة على يسار الصندوق بجانب زر الأدوات",
+  },
+  {
+    id: "floating_avatar_mini",
+    label: "6. صورة المتحدث العائمة (فوق الإرسال)",
+    desc: "صورة الشخصية التي ردت أخيراً تطفو فوق الإرسال — تضغط عليها فتتكلم",
+  },
+  {
+    id: "floating_center_bar",
+    label: "7. شريط متحدث عائم بالمنتصف",
+    desc: "كبسولة زجاجية صغيرة تطفو وسط أعلى الصندوق باسم المتحدث",
+  },
+  {
+    id: "attached_notch_tab",
+    label: "8. لسان مندمج بحافة الصندوق",
+    desc: "لسان ناعم متصل بإطار الصندوق نفسه بنفس اللون والحدود",
+  },
+  {
+    id: "floating_left_pill",
+    label: "9. كبسولة عائمة فوق اليسار (+)",
+    desc: "تطفو فوق جهة اليسار لإبقاء منطقة الإرسال والكتابة خالية",
+  },
+  {
+    id: "floating_soundwave_orb",
+    label: "10. كرة موجة صوتية فوق الإرسال",
+    desc: "أيقونة دائرية بأشرطة صوتية متحركة تطفو بخفة فوق الإرسال",
   },
 ];
 
@@ -3161,9 +3191,9 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       if (saved && LATEST_LISTEN_STYLES.some((s) => s.id === saved)) {
         return saved;
       }
-      return "above_send_circle";
+      return "floating_send_pill";
     } catch {
-      return "above_send_circle";
+      return "floating_send_pill";
     }
   });
 
@@ -5713,6 +5743,7 @@ ${personaInstruction}
           text: reply.replyText.trim(),
           lang,
           voice,
+          personaAvatar: matched?.avatar || reply.personaAvatar || "🎭",
           meta: {
             msgId: m.id,
             personaId: matched?.id || reply.personaId,
@@ -5725,6 +5756,7 @@ ${personaInstruction}
         text: getRawSpeakText(m),
         lang,
         voice: undefined as string | undefined,
+        personaAvatar: undefined as string | undefined,
         meta: {
           msgId: m.id,
           personaName: m.aiModelName,
@@ -7324,94 +7356,58 @@ ${personaInstruction}
                   )}
                 </div>
               ) : (
-                /* Expanding Pill Form: [Send + Small Mic] [Auto-Resize Textarea] [+ Tools] + Anchored "+" Popover */
-                <div>
-                  {/* Floating Listen-to-Latest-Reply Button Outside Composer Box (5 Temporary Styles) */}
-                  {latestSpeakTurn.length > 0 && (() => {
-                    const ariaLabel = isSpeakingLatestTurn
-                      ? "إيقاف الاستماع لآخر رد"
-                      : latestSpeakTurn.length > 1
-                        ? "استماع لآخر ردين بالتتابع"
-                        : "استماع لآخر رد";
-                    const titleLabel = isSpeakingLatestTurn
-                      ? "إيقاف الصوت"
-                      : latestSpeakTurn.length > 1
-                        ? "تشغيل آخر ردين بالتتابع"
-                        : "استماع لآخر رد";
+                /* Expanding Pill Form + 10 Zero-Reserved-Space Floating / Inline / Companion Listen Styles */
+                (() => {
+                  const hasListenTurn = latestSpeakTurn.length > 0;
+                  const isDualTurn = latestSpeakTurn.length > 1;
+                  const ariaLabel = isSpeakingLatestTurn
+                    ? "إيقاف الاستماع لآخر رد"
+                    : isDualTurn
+                      ? "استماع لآخر ردين بالتتابع"
+                      : "استماع لآخر رد";
+                  const titleLabel = isSpeakingLatestTurn
+                    ? "إيقاف الصوت"
+                    : isDualTurn
+                      ? "تشغيل آخر ردين بالتتابع"
+                      : "استماع لآخر رد";
 
-                    if (latestListenStyle === "above_send_pill" || latestListenStyle === "dual_dock_chip") {
-                      const isDock = latestListenStyle === "dual_dock_chip";
-                      return (
-                        <div className={`flex items-center ${isDock ? "ps-4 mb-0" : "ps-2 mb-1.5"}`}>
-                          <button
-                            type="button"
-                            onClick={handleSpeakLatestTurn}
-                            disabled={loading}
-                            aria-label={ariaLabel}
-                            title={titleLabel}
-                            className={`h-7 px-2.5 text-[11px] font-semibold border backdrop-blur-md flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                              isDock
-                                ? "rounded-t-xl rounded-b-none border-b-0"
-                                : "rounded-full"
-                            } ${
-                              isSpeakingLatestTurn
-                                ? isDarkChat
-                                  ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-xs`
-                                  : "bg-[#004ac6] text-white border-[#004ac6] shadow-xs"
-                                : isDarkChat
-                                  ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentTextClass} hover:bg-white/[0.12]`
-                                  : "bg-white/95 hover:bg-[#eef4ff] border-[#dbe7fb] text-[#004ac6] shadow-[0_2px_8px_rgba(0,74,198,0.06)]"
-                            }`}
-                          >
-                            {isSpeakingLatestTurn ? (
-                              <Square className="w-2.5 h-2.5 fill-current shrink-0" />
-                            ) : (
-                              <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                            )}
-                            <span>
-                              {isSpeakingLatestTurn
-                                ? "إيقاف"
-                                : latestSpeakTurn.length > 1
-                                  ? "استماع (2)"
-                                  : "استماع"}
-                            </span>
-                          </button>
-                        </div>
-                      );
-                    }
+                  const isFloatingHiddenByBanner =
+                    isComposerMenuOpen ||
+                    isSuggestingReplies ||
+                    Boolean(suggestReplyError) ||
+                    replySuggestions.length > 0 ||
+                    Boolean(editingMessageId) ||
+                    Boolean(micError);
 
-                    const alignClass =
-                      latestListenStyle === "far_left_circle"
-                        ? "justify-end pe-2"
-                        : latestListenStyle === "above_mic_circle"
-                          ? "ps-[50px]"
-                          : "ps-2";
+                  const floatOffsetClass = showSpecialChars ? "mb-11" : "mb-2";
 
-                    const circleContent = (
+                  const renderInlineCircleListen = (extraClass = "") => {
+                    if (!hasListenTurn) return null;
+                    return (
                       <button
                         type="button"
                         onClick={handleSpeakLatestTurn}
                         disabled={loading}
                         aria-label={ariaLabel}
                         title={titleLabel}
-                        className={`relative w-8 h-8 rounded-full border backdrop-blur-md flex items-center justify-center transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                        className={`relative w-8 h-8 mb-0.5 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                           isSpeakingLatestTurn
                             ? isDarkChat
-                              ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-sm`
-                              : "bg-[#004ac6] text-white border-[#004ac6] shadow-sm"
+                              ? `${activeDarkTheme.buttonAccent.primaryBtnClass} shadow-xs`
+                              : "bg-[#004ac6] text-white shadow-xs"
                             : isDarkChat
-                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentTextClass} hover:bg-white/[0.12] shadow-xs`
-                              : "bg-white/95 hover:bg-[#eef4ff] border-[#dbe7fb] text-[#004ac6] shadow-[0_2px_8px_rgba(0,74,198,0.08)]"
-                        }`}
+                              ? `bg-white/[0.07] hover:bg-white/[0.14] ${activeDarkTheme.buttonAccent.accentTextClass}`
+                              : "bg-[#eef4ff] hover:bg-[#dbe7fb] text-[#004ac6]"
+                        } ${extraClass}`}
                       >
                         {isSpeakingLatestTurn ? (
                           <Square className="w-3 h-3 fill-current" />
                         ) : (
                           <Volume2 className="w-4 h-4" />
                         )}
-                        {!isSpeakingLatestTurn && latestSpeakTurn.length > 1 && (
+                        {!isSpeakingLatestTurn && isDualTurn && (
                           <span
-                            className={`absolute -top-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs ${
+                            className={`absolute -top-0.5 -left-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full text-[8.5px] font-bold flex items-center justify-center tabular-nums ${
                               isDarkChat
                                 ? activeDarkTheme.buttonAccent.primaryBtnClass
                                 : "bg-[#004ac6] text-white"
@@ -7422,266 +7418,530 @@ ${personaInstruction}
                         )}
                       </button>
                     );
+                  };
 
+                  const renderSideOrb = () => {
+                    if (!hasListenTurn) return null;
                     return (
-                      <div className={`flex items-center mb-1.5 ${alignClass}`}>
-                        {latestListenStyle === "above_mic_circle" ? (
-                          circleContent
-                        ) : (
-                          <div className="w-9 flex justify-center">{circleContent}</div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                  <div className="relative">
-                    <AnimatePresence>
-                    {isComposerMenuOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 6, scale: 0.96 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                        transition={{ duration: 0.12 }}
-                        onClick={(e) => e.stopPropagation()}
-                        className={`absolute bottom-full left-0 mb-2 w-60 rounded-2xl border p-1.5 z-40 space-y-0.5 ${
-                          isDarkChat
-                            ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.bodyText.bodyClass} shadow-[0_14px_34px_rgba(0,0,0,0.48)]`
-                            : "bg-[#f8fbff]/98 backdrop-blur-md border-[#dbe7fb] text-slate-800 shadow-[0_10px_28px_rgba(0,74,198,0.12)]"
+                      <button
+                        type="button"
+                        onClick={handleSpeakLatestTurn}
+                        disabled={loading}
+                        aria-label={ariaLabel}
+                        title={titleLabel}
+                        className={`relative w-[46px] h-[46px] rounded-full border backdrop-blur-md flex items-center justify-center shrink-0 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                          isSpeakingLatestTurn
+                            ? isDarkChat
+                              ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-sm`
+                              : "bg-[#004ac6] text-white border-[#004ac6] shadow-sm"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentTextClass} hover:bg-white/[0.1]`
+                              : "bg-white/95 hover:bg-[#eef4ff] border-[#dbe7fb] text-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setComposerMode("persona");
-                            setIsComposerMenuOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors border border-transparent ${
-                            composerMode === "persona"
-                              ? isDarkChat
-                                ? activeDarkTheme.buttonAccent.pillActiveClass
-                                : "bg-[#eef4ff] text-[#004ac6] border-[#c7dbfe]"
-                              : isDarkChat
-                                ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
-                                : "hover:bg-white text-slate-700"
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5 min-w-0">
-                            <UserCheck className={`w-3.5 h-3.5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                            <span className="truncate">
-                              {activeSession?.chatType === "exercise" ? "متابعة التمرين" : `محادثة مع ${activePersona.name.split(" (")[0]}`}
-                            </span>
-                          </span>
-                          {composerMode === "persona" && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setComposerMode("correct");
-                            setIsComposerMenuOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors border border-transparent ${
-                            composerMode === "correct"
-                              ? isDarkChat
-                                ? activeDarkTheme.buttonAccent.pillActiveClass
-                                : "bg-[#eef4ff] text-[#004ac6] border-[#c7dbfe]"
-                              : isDarkChat
-                                ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
-                                : "hover:bg-white text-slate-700"
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <CheckCheck className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                            <span>فحص وتصحيح النص</span>
-                          </span>
-                          {composerMode === "correct" && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setComposerMode("chat");
-                            setIsComposerMenuOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors border border-transparent ${
-                            composerMode === "chat"
-                              ? isDarkChat
-                                ? activeDarkTheme.buttonAccent.pillActiveClass
-                                : "bg-[#eef4ff] text-[#004ac6] border-[#c7dbfe]"
-                              : isDarkChat
-                                ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
-                                : "hover:bg-white text-slate-700"
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <MessageSquare className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                            <span>طرح سؤال لغوي</span>
-                          </span>
-                          {composerMode === "chat" && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-
-                        <div className={`my-1 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-[#dbe7fb]/80"}`} />
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsComposerMenuOpen(false);
-                            handleFetchReplySuggestions();
-                          }}
-                          className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                            isDarkChat
-                              ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
-                              : "hover:bg-white text-slate-700"
-                          }`}
-                        >
-                          <span className="flex items-center gap-2.5">
-                            <Lightbulb className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                            <span>اقتراح رد</span>
-                          </span>
-                        </button>
-
-                        {isGroupSession && (
-                          <button
-                            type="button"
-                            disabled={loading}
-                            onClick={() => {
-                              setIsComposerMenuOpen(false);
-                              handleTriggerInterPersonaDialogue();
-                            }}
-                            className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                        {isSpeakingLatestTurn ? (
+                          <Square className="w-3.5 h-3.5 fill-current" />
+                        ) : (
+                          <Volume2 className="w-4.5 h-4.5" />
+                        )}
+                        {!isSpeakingLatestTurn && isDualTurn && (
+                          <span
+                            className={`absolute -top-0.5 -left-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs ${
                               isDarkChat
-                                ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
-                                : "hover:bg-white text-slate-700"
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] text-white"
                             }`}
                           >
-                            <span className="flex items-center gap-2.5">
-                              <Users className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                              <span>أكمل الحوار بينهما</span>
+                            2
+                          </span>
+                        )}
+                      </button>
+                    );
+                  };
+
+                  const renderFloatingOverlay = () => {
+                    if (!hasListenTurn || isFloatingHiddenByBanner) return null;
+
+                    if (latestListenStyle === "floating_send_pill" || latestListenStyle === "floating_left_pill") {
+                      const isLeft = latestListenStyle === "floating_left_pill";
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full ${isLeft ? "left-0" : "right-0"} ${floatOffsetClass} z-20`}>
+                          <button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            className={`pointer-events-auto h-7 px-2.5 rounded-full text-[11px] font-semibold border backdrop-blur-md flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-sm`
+                                  : "bg-[#004ac6] text-white border-[#004ac6] shadow-sm"
+                                : isDarkChat
+                                  ? "bg-[#11151d]/80 hover:bg-[#1a202c]/90 border-white/12 text-slate-200 shadow-sm"
+                                  : "bg-white/85 hover:bg-white border-[#dbe7fb] text-[#004ac6] shadow-[0_4px_14px_rgba(0,74,198,0.08)]"
+                            }`}
+                          >
+                            {isSpeakingLatestTurn ? (
+                              <Square className="w-2.5 h-2.5 fill-current shrink-0" />
+                            ) : (
+                              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {isSpeakingLatestTurn
+                                ? "إيقاف"
+                                : isDualTurn
+                                  ? "آخر ردين"
+                                  : "آخر رد"}
                             </span>
                           </button>
-                        )}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                        </div>
+                      );
+                    }
 
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (inputText.trim() && !loading) {
-                        handleSendMessage(composerMode);
-                      }
-                    }}
-                    className={`rounded-[26px] border backdrop-blur-md transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
-                      isDarkChat
-                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
-                        : "bg-white/95 border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
-                    }`}
-                  >
-                    {/* Primary Send Button */}
-                    <button
-                      type="submit"
-                      disabled={!inputText.trim() || loading}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                        inputText.trim() && !loading
-                          ? isDarkChat
-                            ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
-                            : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
-                          : isDarkChat
-                            ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
-                            : "bg-slate-100 text-slate-400 cursor-not-allowed"
-                      }`}
-                      title={
-                        composerMode === "correct"
-                          ? "فحص وتصحيح"
-                          : composerMode === "chat"
-                          ? "إرسال السؤال"
-                          : `إرسال إلى ${activePersona.name}`
-                      }
-                    >
-                      {loading ? (
-                        <RefreshCw className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Send className="w-4 h-4 rtl:-scale-x-100" />
-                      )}
-                    </button>
+                    if (latestListenStyle === "floating_avatar_mini") {
+                      const firstItem = latestSpeakTurn[0];
+                      const secondItem = latestSpeakTurn[1];
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0.5 ${floatOffsetClass} z-20`}>
+                          <button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            className={`pointer-events-auto relative p-1 rounded-full border backdrop-blur-md flex items-center transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? "bg-sky-500/20 border-sky-400/60 ring-2 ring-sky-400/40 shadow-md"
+                                  : "bg-[#eef4ff] border-[#004ac6] ring-2 ring-[#004ac6]/25 shadow-md"
+                                : isDarkChat
+                                  ? "bg-[#11151d]/80 hover:bg-[#1a202c]/95 border-white/15 shadow-sm"
+                                  : "bg-white/90 hover:bg-white border-[#dbe7fb] shadow-[0_4px_14px_rgba(0,74,198,0.1)]"
+                            }`}
+                          >
+                            <div className="flex items-center">
+                              {firstItem?.personaAvatar ? (
+                                <PersonaAvatarDisplay
+                                  avatar={firstItem.personaAvatar}
+                                  name={firstItem.meta.personaName || "شخصية"}
+                                  sizeClass={secondItem ? "w-6 h-6 text-[11px] ring-1 ring-white/40" : "w-7 h-7 text-xs"}
+                                />
+                              ) : (
+                                <span className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                                  isDarkChat ? "bg-white/10 text-slate-200" : "bg-[#eef4ff] text-[#004ac6]"
+                                }`}>
+                                  <Volume2 className="w-3.5 h-3.5" />
+                                </span>
+                              )}
+                              {secondItem?.personaAvatar && (
+                                <div className="-ms-2">
+                                  <PersonaAvatarDisplay
+                                    avatar={secondItem.personaAvatar}
+                                    name={secondItem.meta.personaName || "شخصية"}
+                                    sizeClass="w-6 h-6 text-[11px] ring-2 ring-black/40"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              className={`ms-1 me-1 w-5 h-5 rounded-full flex items-center justify-center ${
+                                isSpeakingLatestTurn
+                                  ? isDarkChat
+                                    ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                    : "bg-[#004ac6] text-white"
+                                  : isDarkChat
+                                    ? "bg-white/10 text-slate-200"
+                                    : "bg-[#eef4ff] text-[#004ac6]"
+                              }`}
+                            >
+                              {isSpeakingLatestTurn ? (
+                                <Square className="w-2.5 h-2.5 fill-current" />
+                              ) : (
+                                <Volume2 className="w-3 h-3" />
+                              )}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    }
 
-                    {/* Small Mic Button Next to Send */}
-                    <button
-                      type="button"
-                      onClick={handleToggleMicRecording}
-                      disabled={loading}
-                      aria-label="تسجيل صوتي"
-                      className={`w-8 h-8 mb-0.5 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                        loading
-                          ? isDarkChat
-                            ? "bg-white/[0.06] text-slate-500 cursor-not-allowed"
-                            : "bg-slate-100 text-slate-400 cursor-not-allowed"
-                          : isDarkChat
-                            ? `bg-white/[0.07] hover:bg-white/[0.14] ${activeDarkTheme.buttonAccent.accentTextClass} cursor-pointer active:scale-95`
-                            : "bg-[#eef4ff] hover:bg-[#dbe7fb] text-[#004ac6] cursor-pointer active:scale-95"
-                      }`}
-                      title="تحدث بالألمانية (يُرسل الصوت لخادم الموقع للتحويل فقط ولا يُحفظ)"
-                    >
-                      <Mic className="w-4 h-4" />
-                    </button>
+                    if (latestListenStyle === "floating_center_bar") {
+                      const speakerNames = latestSpeakTurn
+                        .map((t) => (t.meta.personaName || "").split(" (")[0].trim())
+                        .filter(Boolean);
+                      const labelText = isSpeakingLatestTurn
+                        ? "إيقاف التشغيل"
+                        : speakerNames.length > 1
+                          ? `${speakerNames[0]} و${speakerNames[1]}`
+                          : speakerNames[0] || "استماع لآخر رد";
 
-                    <textarea
-                      ref={textareaRef}
-                      value={inputText}
-                      onChange={(e) => setInputText(e.target.value)}
-                      spellCheck={false}
-                      autoCorrect="off"
-                      autoCapitalize="off"
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          if (inputText.trim() && !loading) {
-                            handleSendMessage(composerMode);
-                          }
-                        }
-                      }}
-                      placeholder={
-                        composerMode === "correct"
-                          ? `اكتب نصاً بـ${currentLangObj.label} لتصحيحه...`
-                          : composerMode === "chat"
-                          ? "اكتب سؤالك اللغوي..."
-                          : `اكتب بـ${currentLangObj.label}...`
-                      }
-                      rows={1}
-                      disabled={loading}
-                      dir={shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "ltr" : "rtl"}
-                      className={`flex-1 min-h-[36px] max-h-36 overflow-y-auto bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
-                        shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "text-left" : "text-right"
-                      } ${
-                        isDarkChat
-                          ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
-                          : "text-slate-900 placeholder:text-slate-400"
-                      }`}
-                    />
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 ${floatOffsetClass} z-20 max-w-[85%]`}>
+                          <button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            className={`pointer-events-auto h-7 px-3 rounded-full text-[11px] font-medium border backdrop-blur-md flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer max-w-full ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-sm`
+                                  : "bg-[#004ac6] text-white border-[#004ac6] shadow-sm"
+                                : isDarkChat
+                                  ? "bg-[#11151d]/75 hover:bg-[#1a202c]/90 border-white/12 text-slate-200 shadow-sm"
+                                  : "bg-white/85 hover:bg-white border-[#dbe7fb] text-slate-700 shadow-[0_4px_14px_rgba(0,74,198,0.08)]"
+                            }`}
+                          >
+                            {isSpeakingLatestTurn ? (
+                              <Square className="w-2.5 h-2.5 fill-current shrink-0" />
+                            ) : (
+                              <Volume2 className={`w-3.5 h-3.5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                            )}
+                            <span className="truncate">{labelText}</span>
+                          </button>
+                        </div>
+                      );
+                    }
 
-                    {/* "+" Tools Menu Button inside Pill */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setIsComposerMenuOpen((prev) => !prev);
-                        if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
-                      }}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                        isComposerMenuOpen
-                          ? isDarkChat
-                            ? activeDarkTheme.buttonAccent.pillActiveClass
-                            : "bg-[#eef4ff] text-[#004ac6]"
-                          : isDarkChat
-                            ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
-                            : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                      }`}
-                      title="تغيير وضع المحادثة أو اقتراح رد"
-                    >
-                      <Plus className="w-4.5 h-4.5" />
-                    </button>
-                  </form>
-                  </div>
-                </div>
+                    if (latestListenStyle === "attached_notch_tab") {
+                      if (showSpecialChars) return null;
+                      return (
+                        <div className="pointer-events-none absolute bottom-full right-5 -mb-px z-10">
+                          <button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            className={`pointer-events-auto h-6 px-2.5 rounded-t-xl rounded-b-none border border-b-0 backdrop-blur-md text-[10.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent`
+                                  : "bg-[#004ac6] text-white border-[#004ac6]"
+                                : isDarkChat
+                                  ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentTextClass} hover:bg-white/[0.1]`
+                                  : "bg-white/95 border-[#dbe7fb] text-[#004ac6] hover:bg-[#f5f8ff]"
+                            }`}
+                          >
+                            {isSpeakingLatestTurn ? (
+                              <Square className="w-2.5 h-2.5 fill-current shrink-0" />
+                            ) : (
+                              <Volume2 className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>{isSpeakingLatestTurn ? "إيقاف" : isDualTurn ? "ردان" : "استماع"}</span>
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    if (latestListenStyle === "floating_soundwave_orb") {
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0.5 ${floatOffsetClass} z-20`}>
+                          <button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            className={`pointer-events-auto relative w-9 h-9 rounded-full border backdrop-blur-md flex items-center justify-center transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-[0_0_16px_rgba(56,189,248,0.45)]`
+                                  : "bg-[#004ac6] text-white border-[#004ac6] shadow-[0_4px_14px_rgba(0,74,198,0.3)]"
+                                : isDarkChat
+                                  ? "bg-[#11151d]/80 hover:bg-[#1a202c]/95 border-white/15 text-sky-300 shadow-sm"
+                                  : "bg-white/90 hover:bg-white border-[#dbe7fb] text-[#004ac6] shadow-[0_4px_14px_rgba(0,74,198,0.1)]"
+                            }`}
+                          >
+                            <span className="flex items-center gap-[2.5px] h-3.5" aria-hidden="true">
+                              <span className={`w-[2.5px] rounded-full bg-current transition-all ${isSpeakingLatestTurn ? "h-3.5 animate-pulse" : "h-2"}`} />
+                              <span className={`w-[2.5px] rounded-full bg-current transition-all ${isSpeakingLatestTurn ? "h-2 animate-pulse" : "h-3.5"}`} />
+                              <span className={`w-[2.5px] rounded-full bg-current transition-all ${isSpeakingLatestTurn ? "h-3 animate-pulse" : "h-2.5"}`} />
+                            </span>
+                            {!isSpeakingLatestTurn && isDualTurn && (
+                              <span
+                                className={`absolute -top-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs ${
+                                  isDarkChat
+                                    ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                    : "bg-[#004ac6] text-white"
+                                }`}
+                              >
+                                2
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    return null;
+                  };
+
+                  return (
+                    <div className="relative flex items-end gap-2">
+                      {renderFloatingOverlay()}
+
+                      {latestListenStyle === "side_satellite_right" && renderSideOrb()}
+
+                      <div className="relative flex-1 min-w-0">
+                        <AnimatePresence>
+                          {isComposerMenuOpen && (
+                            <motion.div
+                              initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                              transition={{ duration: 0.12 }}
+                              onClick={(e) => e.stopPropagation()}
+                              className={`absolute bottom-full left-0 mb-2 w-60 rounded-2xl border p-1.5 z-40 space-y-0.5 ${
+                                isDarkChat
+                                  ? `${activeDarkTheme.surface.drawerBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.bodyText.bodyClass} shadow-[0_14px_34px_rgba(0,0,0,0.48)]`
+                                  : "bg-[#f8fbff]/98 backdrop-blur-md border-[#dbe7fb] text-slate-800 shadow-[0_10px_28px_rgba(0,74,198,0.12)]"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setComposerMode("persona");
+                                  setIsComposerMenuOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors border border-transparent ${
+                                  composerMode === "persona"
+                                    ? isDarkChat
+                                      ? activeDarkTheme.buttonAccent.pillActiveClass
+                                      : "bg-[#eef4ff] text-[#004ac6] border-[#c7dbfe]"
+                                    : isDarkChat
+                                      ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
+                                      : "hover:bg-white text-slate-700"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  <UserCheck className={`w-3.5 h-3.5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                                  <span className="truncate">
+                                    {activeSession?.chatType === "exercise" ? "متابعة التمرين" : `محادثة مع ${activePersona.name.split(" (")[0]}`}
+                                  </span>
+                                </span>
+                                {composerMode === "persona" && <Check className="w-3.5 h-3.5 shrink-0" />}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setComposerMode("correct");
+                                  setIsComposerMenuOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors border border-transparent ${
+                                  composerMode === "correct"
+                                    ? isDarkChat
+                                      ? activeDarkTheme.buttonAccent.pillActiveClass
+                                      : "bg-[#eef4ff] text-[#004ac6] border-[#c7dbfe]"
+                                    : isDarkChat
+                                      ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
+                                      : "hover:bg-white text-slate-700"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5">
+                                  <CheckCheck className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                                  <span>فحص وتصحيح النص</span>
+                                </span>
+                                {composerMode === "correct" && <Check className="w-3.5 h-3.5 shrink-0" />}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setComposerMode("chat");
+                                  setIsComposerMenuOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors border border-transparent ${
+                                  composerMode === "chat"
+                                    ? isDarkChat
+                                      ? activeDarkTheme.buttonAccent.pillActiveClass
+                                      : "bg-[#eef4ff] text-[#004ac6] border-[#c7dbfe]"
+                                    : isDarkChat
+                                      ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
+                                      : "hover:bg-white text-slate-700"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5">
+                                  <MessageSquare className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                                  <span>طرح سؤال لغوي</span>
+                                </span>
+                                {composerMode === "chat" && <Check className="w-3.5 h-3.5 shrink-0" />}
+                              </button>
+
+                              <div className={`my-1 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-[#dbe7fb]/80"}`} />
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsComposerMenuOpen(false);
+                                  handleFetchReplySuggestions();
+                                }}
+                                className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                  isDarkChat
+                                    ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
+                                    : "hover:bg-white text-slate-700"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5">
+                                  <Lightbulb className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                                  <span>اقتراح رد</span>
+                                </span>
+                              </button>
+
+                              {isGroupSession && (
+                                <button
+                                  type="button"
+                                  disabled={loading}
+                                  onClick={() => {
+                                    setIsComposerMenuOpen(false);
+                                    handleTriggerInterPersonaDialogue();
+                                  }}
+                                  className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                                    isDarkChat
+                                      ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
+                                      : "hover:bg-white text-slate-700"
+                                  }`}
+                                >
+                                  <span className="flex items-center gap-2.5">
+                                    <Users className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                                    <span>أكمل الحوار بينهما</span>
+                                  </span>
+                                </button>
+                              )}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (inputText.trim() && !loading) {
+                              handleSendMessage(composerMode);
+                            }
+                          }}
+                          className={`relative z-10 rounded-[26px] border backdrop-blur-md transition-colors px-2 py-1.5 flex items-end gap-1.5 ${
+                            isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentFocusBorderClass}`
+                              : "bg-white/95 border-[#dbe7fb] focus-within:border-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
+                          }`}
+                        >
+                          {/* Primary Send Button */}
+                          <button
+                            type="submit"
+                            disabled={!inputText.trim() || loading}
+                            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                              inputText.trim() && !loading
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.primaryBtnClass} active:scale-95 cursor-pointer`
+                                  : "bg-[#004ac6] hover:bg-[#003da6] text-white active:scale-95 cursor-pointer"
+                                : isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.disabledBtnClass} cursor-not-allowed`
+                                  : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                            }`}
+                            title={
+                              composerMode === "correct"
+                                ? "فحص وتصحيح"
+                                : composerMode === "chat"
+                                ? "إرسال السؤال"
+                                : `إرسال إلى ${activePersona.name}`
+                            }
+                          >
+                            {loading ? (
+                              <RefreshCw className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Send className="w-4 h-4 rtl:-scale-x-100" />
+                            )}
+                          </button>
+
+                          {/* Small Mic Button Next to Send */}
+                          <button
+                            type="button"
+                            onClick={handleToggleMicRecording}
+                            disabled={loading}
+                            aria-label="تسجيل صوتي"
+                            className={`w-8 h-8 mb-0.5 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                              loading
+                                ? isDarkChat
+                                  ? "bg-white/[0.06] text-slate-500 cursor-not-allowed"
+                                  : "bg-slate-100 text-slate-400 cursor-not-allowed"
+                                : isDarkChat
+                                  ? `bg-white/[0.07] hover:bg-white/[0.14] ${activeDarkTheme.buttonAccent.accentTextClass} cursor-pointer active:scale-95`
+                                  : "bg-[#eef4ff] hover:bg-[#dbe7fb] text-[#004ac6] cursor-pointer active:scale-95"
+                            }`}
+                            title="تحدث بالألمانية (يُرسل الصوت لخادم الموقع للتحويل فقط ولا يُحفظ)"
+                          >
+                            <Mic className="w-4 h-4" />
+                          </button>
+
+                          {latestListenStyle === "inside_right_action" && renderInlineCircleListen()}
+
+                          <textarea
+                            ref={textareaRef}
+                            value={inputText}
+                            onChange={(e) => setInputText(e.target.value)}
+                            spellCheck={false}
+                            autoCorrect="off"
+                            autoCapitalize="off"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !e.shiftKey) {
+                                e.preventDefault();
+                                if (inputText.trim() && !loading) {
+                                  handleSendMessage(composerMode);
+                                }
+                              }
+                            }}
+                            placeholder={
+                              composerMode === "correct"
+                                ? `اكتب نصاً بـ${currentLangObj.label} لتصحيحه...`
+                                : composerMode === "chat"
+                                ? "اكتب سؤالك اللغوي..."
+                                : `اكتب بـ${currentLangObj.label}...`
+                            }
+                            rows={1}
+                            disabled={loading}
+                            dir={shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "ltr" : "rtl"}
+                            className={`flex-1 min-h-[36px] max-h-36 overflow-y-auto bg-transparent border-0 outline-none resize-none text-[14px] font-normal px-2 py-1.5 leading-relaxed ${
+                              shouldDisplayGermanLtr(inputText, currentLangObj.code, composerMode) ? "text-left" : "text-right"
+                            } ${
+                              isDarkChat
+                                ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
+                                : "text-slate-900 placeholder:text-slate-400"
+                            }`}
+                          />
+
+                          {latestListenStyle === "inside_left_before_plus" && renderInlineCircleListen()}
+
+                          {/* "+" Tools Menu Button inside Pill */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setIsComposerMenuOpen((prev) => !prev);
+                              if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
+                            }}
+                            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                              isComposerMenuOpen
+                                ? isDarkChat
+                                  ? activeDarkTheme.buttonAccent.pillActiveClass
+                                  : "bg-[#eef4ff] text-[#004ac6]"
+                                : isDarkChat
+                                  ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                            }`}
+                            title="تغيير وضع المحادثة أو اقتراح رد"
+                          >
+                            <Plus className="w-4.5 h-4.5" />
+                          </button>
+                        </form>
+                      </div>
+
+                      {latestListenStyle === "side_satellite_left" && renderSideOrb()}
+                    </div>
+                  );
+                })()
               )}
             </div>
           </div>
