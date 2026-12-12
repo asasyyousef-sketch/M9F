@@ -262,6 +262,7 @@ interface SpeakingMeta {
   personaId?: string;
   personaName?: string;
   onEnded?: () => void;
+  isChainedContinuation?: boolean;
 }
 
 type LatestListenStyle =
@@ -3221,7 +3222,13 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   } | null>(null);
   const speechSequenceTokenRef = useRef<number>(0);
   const speechQueueTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const handoffTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [activeSpeakingInfo, setActiveSpeakingInfo] = useState<SpeakingMeta | null>(null);
+  const [dualSpeechHandoff, setDualSpeechHandoff] = useState<{
+    phase: "returning" | "restarting";
+    step: 2;
+    msgId: string;
+  } | null>(null);
   const triggeredGreetingsRef = useRef<Set<string>>(new Set());
 
   // Pagination & Scroll State
@@ -4906,22 +4913,17 @@ ${personaInstruction}
               personaName: personaReplyObj.personaName,
               onEnded: followUpMsg
                 ? () => {
-                    const tokenSnapshot = speechSequenceTokenRef.current;
-                    if (speechQueueTimeoutRef.current) clearTimeout(speechQueueTimeoutRef.current);
-                    speechQueueTimeoutRef.current = setTimeout(() => {
-                      speechQueueTimeoutRef.current = null;
-                      if (speechSequenceTokenRef.current !== tokenSnapshot || !followUpMsg) return;
-                      handleSpeakText(
-                        followUpMsg.text,
-                        currentLang,
-                        secondVoice,
-                        {
-                          msgId: followUpMsg.id,
-                          personaId: followUpMsg.personaReply?.personaId,
-                          personaName: followUpMsg.personaReply?.personaName
-                        }
-                      );
-                    }, 80);
+                    if (!followUpMsg) return;
+                    scheduleChainedSpeech(
+                      followUpMsg.text,
+                      currentLang,
+                      secondVoice,
+                      {
+                        msgId: followUpMsg.id,
+                        personaId: followUpMsg.personaReply?.personaId,
+                        personaName: followUpMsg.personaReply?.personaName
+                      }
+                    );
                   }
                 : undefined
             }
@@ -5171,22 +5173,17 @@ ${personaInstruction}
               personaName: firstSpeaker.name,
               onEnded: secondMsg
                 ? () => {
-                    const tokenSnapshot = speechSequenceTokenRef.current;
-                    if (speechQueueTimeoutRef.current) clearTimeout(speechQueueTimeoutRef.current);
-                    speechQueueTimeoutRef.current = setTimeout(() => {
-                      speechQueueTimeoutRef.current = null;
-                      if (speechSequenceTokenRef.current !== tokenSnapshot || !secondMsg) return;
-                      handleSpeakText(
-                        secondMsg.text,
-                        currentLang,
-                        secondVoice,
-                        {
-                          msgId: secondMsg.id,
-                          personaId: secondSpeaker?.id,
-                          personaName: secondSpeaker?.name
-                        }
-                      );
-                    }, 80);
+                    if (!secondMsg) return;
+                    scheduleChainedSpeech(
+                      secondMsg.text,
+                      currentLang,
+                      secondVoice,
+                      {
+                        msgId: secondMsg.id,
+                        personaId: secondSpeaker?.id,
+                        personaName: secondSpeaker?.name
+                      }
+                    );
                   }
                 : undefined
             }
@@ -5327,7 +5324,12 @@ ${personaInstruction}
       clearTimeout(speechQueueTimeoutRef.current);
       speechQueueTimeoutRef.current = null;
     }
+    if (handoffTimeoutRef.current) {
+      clearTimeout(handoffTimeoutRef.current);
+      handoffTimeoutRef.current = null;
+    }
     clearPrefetchedAudio();
+    setDualSpeechHandoff(null);
     setActiveSpeakingInfo(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -5560,9 +5562,64 @@ ${personaInstruction}
     prefetchedAudioRef.current = entry;
   };
 
+  const scheduleChainedSpeech = (
+    nextText: string,
+    nextLang: string | undefined,
+    nextVoice: string | undefined,
+    nextMeta: SpeakingMeta
+  ) => {
+    const tokenSnapshot = speechSequenceTokenRef.current;
+    if (speechQueueTimeoutRef.current) {
+      clearTimeout(speechQueueTimeoutRef.current);
+      speechQueueTimeoutRef.current = null;
+    }
+    if (handoffTimeoutRef.current) {
+      clearTimeout(handoffTimeoutRef.current);
+      handoffTimeoutRef.current = null;
+    }
+
+    setDualSpeechHandoff({
+      phase: "returning",
+      step: 2,
+      msgId: nextMeta.msgId || "",
+    });
+
+    speechQueueTimeoutRef.current = setTimeout(() => {
+      speechQueueTimeoutRef.current = null;
+      if (speechSequenceTokenRef.current !== tokenSnapshot) return;
+
+      setDualSpeechHandoff({
+        phase: "restarting",
+        step: 2,
+        msgId: nextMeta.msgId || "",
+      });
+
+      handleSpeakText(nextText, nextLang, nextVoice, {
+        ...nextMeta,
+        isChainedContinuation: true,
+      });
+
+      handoffTimeoutRef.current = setTimeout(() => {
+        handoffTimeoutRef.current = null;
+        if (speechSequenceTokenRef.current !== tokenSnapshot) return;
+        setDualSpeechHandoff(null);
+      }, 380);
+    }, 220);
+  };
+
   const handleSpeakText = (text: string, langCode?: string, customVoice?: string, speakingMeta?: SpeakingMeta) => {
     const plan = resolveTtsPlaybackPlan(text, langCode, customVoice);
-    if (!plan) return;
+    if (!plan) {
+      if (speakingMeta?.isChainedContinuation) {
+        if (handoffTimeoutRef.current) {
+          clearTimeout(handoffTimeoutRef.current);
+          handoffTimeoutRef.current = null;
+        }
+        setDualSpeechHandoff(null);
+        setActiveSpeakingInfo(null);
+      }
+      return;
+    }
     const { textToSpeak, langObj, langIso, langShort, voiceToUse, isPiperOrGoogle, ttsApiUrl } = plan;
 
     // Preserve a matching prefetched audio buffer if it corresponds to this speech request; clear any unrelated prefetch
@@ -5583,7 +5640,14 @@ ${personaInstruction}
       clearTimeout(speechQueueTimeoutRef.current);
       speechQueueTimeoutRef.current = null;
     }
-    setActiveSpeakingInfo(null);
+    if (!speakingMeta?.isChainedContinuation) {
+      if (handoffTimeoutRef.current) {
+        clearTimeout(handoffTimeoutRef.current);
+        handoffTimeoutRef.current = null;
+      }
+      setDualSpeechHandoff(null);
+    }
+    setActiveSpeakingInfo(speakingMeta || null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -5628,9 +5692,24 @@ ${personaInstruction}
           utterance.onend = () => {
             if (speechSequenceTokenRef.current !== mySpeechToken) return;
             setActiveSpeakingInfo((prev) => (prev?.msgId === speakingMeta.msgId && prev?.personaId === speakingMeta.personaId ? null : prev));
-            speakingMeta.onEnded?.();
+            if (speakingMeta.onEnded) {
+              speakingMeta.onEnded();
+            } else {
+              if (handoffTimeoutRef.current) {
+                clearTimeout(handoffTimeoutRef.current);
+                handoffTimeoutRef.current = null;
+              }
+              setDualSpeechHandoff(null);
+            }
           };
-          utterance.onerror = () => setActiveSpeakingInfo(null);
+          utterance.onerror = () => {
+            if (handoffTimeoutRef.current) {
+              clearTimeout(handoffTimeoutRef.current);
+              handoffTimeoutRef.current = null;
+            }
+            setDualSpeechHandoff(null);
+            setActiveSpeakingInfo(null);
+          };
         }
 
         window.speechSynthesis.speak(utterance);
@@ -5667,8 +5746,14 @@ ${personaInstruction}
           currentAudioRef.current = null;
           revokeActiveBlobUrl();
           setActiveSpeakingInfo(null);
-          if (speechSequenceTokenRef.current === mySpeechToken) {
-            speakingMeta?.onEnded?.();
+          if (speechSequenceTokenRef.current === mySpeechToken && speakingMeta?.onEnded) {
+            speakingMeta.onEnded();
+          } else {
+            if (handoffTimeoutRef.current) {
+              clearTimeout(handoffTimeoutRef.current);
+              handoffTimeoutRef.current = null;
+            }
+            setDualSpeechHandoff(null);
           }
         }
       };
@@ -5676,6 +5761,11 @@ ${personaInstruction}
         if (currentAudioRef.current !== audio) return;
         currentAudioRef.current = null;
         revokeActiveBlobUrl();
+        if (handoffTimeoutRef.current) {
+          clearTimeout(handoffTimeoutRef.current);
+          handoffTimeoutRef.current = null;
+        }
+        setDualSpeechHandoff(null);
         setActiveSpeakingInfo(null);
         console.error("TTS audio playback failed for chosen voice:", voiceToUse, e);
       };
@@ -5684,6 +5774,11 @@ ${personaInstruction}
         if (err && typeof err === "object" && (err as any).name === "AbortError") return;
         currentAudioRef.current = null;
         revokeActiveBlobUrl();
+        if (handoffTimeoutRef.current) {
+          clearTimeout(handoffTimeoutRef.current);
+          handoffTimeoutRef.current = null;
+        }
+        setDualSpeechHandoff(null);
         setActiveSpeakingInfo(null);
         console.error("TTS audio play failed for chosen voice:", voiceToUse, err);
       });
@@ -5788,10 +5883,19 @@ ${personaInstruction}
     return [resolveTurnItem(lastMsg)];
   }, [allSessionMessages, sessionParticipants, personas, activeSession?.targetLanguage, targetLanguage]);
 
-  const isSpeakingLatestTurn = Boolean(
-    activeSpeakingInfo?.msgId &&
-      latestSpeakTurn.some((item) => item.msgId === activeSpeakingInfo.msgId)
-  );
+  const activeTurnIndex = React.useMemo(() => {
+    if (dualSpeechHandoff?.msgId) {
+      const idx = latestSpeakTurn.findIndex((item) => item.msgId === dualSpeechHandoff.msgId);
+      if (idx >= 0) return idx;
+    }
+    if (activeSpeakingInfo?.msgId) {
+      const idx = latestSpeakTurn.findIndex((item) => item.msgId === activeSpeakingInfo.msgId);
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  }, [activeSpeakingInfo?.msgId, dualSpeechHandoff?.msgId, latestSpeakTurn]);
+
+  const isSpeakingLatestTurn = activeTurnIndex >= 0;
 
   const handleSpeakLatestTurn = () => {
     if (latestSpeakTurn.length === 0) return;
@@ -5807,13 +5911,7 @@ ${personaInstruction}
       ...firstItem.meta,
       onEnded: secondItem?.text
         ? () => {
-            const tokenSnapshot = speechSequenceTokenRef.current;
-            if (speechQueueTimeoutRef.current) clearTimeout(speechQueueTimeoutRef.current);
-            speechQueueTimeoutRef.current = setTimeout(() => {
-              speechQueueTimeoutRef.current = null;
-              if (speechSequenceTokenRef.current !== tokenSnapshot) return;
-              handleSpeakText(secondItem.text, secondItem.lang, secondItem.voice, secondItem.meta);
-            }, 80);
+            scheduleChainedSpeech(secondItem.text, secondItem.lang, secondItem.voice, secondItem.meta);
           }
         : undefined,
     });
@@ -7360,6 +7458,34 @@ ${personaInstruction}
                 (() => {
                   const hasListenTurn = latestSpeakTurn.length > 0;
                   const isDualTurn = latestSpeakTurn.length > 1;
+                  const isHandoffReturning = isSpeakingLatestTurn && dualSpeechHandoff?.phase === "returning";
+                  const isHandoffRestarting = isSpeakingLatestTurn && dualSpeechHandoff?.phase === "restarting";
+                  const activeStepNumber = isSpeakingLatestTurn && isDualTurn ? (activeTurnIndex === 1 ? 2 : 1) : 0;
+
+                  const handoffMotionAnimate = isHandoffReturning
+                    ? { scale: 0.88, y: 1.5 }
+                    : isHandoffRestarting
+                      ? { scale: [0.88, 1.09, 1], y: [1.5, -2, 0] }
+                      : { scale: 1, y: 0 };
+
+                  const handoffMotionTransition = isHandoffReturning
+                    ? { duration: 0.18, ease: "easeInOut" as const }
+                    : isHandoffRestarting
+                      ? { duration: 0.36, times: [0, 0.45, 1], ease: "easeOut" as const }
+                      : { duration: 0.2, ease: "easeOut" as const };
+
+                  const renderRestartPulse = (roundedClass = "rounded-full") =>
+                    isHandoffRestarting ? (
+                      <motion.span
+                        key="restart-ring"
+                        initial={{ scale: 0.9, opacity: 0.72 }}
+                        animate={{ scale: 1.42, opacity: 0 }}
+                        transition={{ duration: 0.38, ease: "easeOut" }}
+                        className={`pointer-events-none absolute inset-0 ${roundedClass} border-2 border-current`}
+                        aria-hidden="true"
+                      />
+                    ) : null;
+
                   const ariaLabel = isSpeakingLatestTurn
                     ? "إيقاف الاستماع لآخر رد"
                     : isDualTurn
@@ -7384,13 +7510,16 @@ ${personaInstruction}
                   const renderInlineCircleListen = (extraClass = "") => {
                     if (!hasListenTurn) return null;
                     return (
-                      <button
+                      <motion.button
                         type="button"
                         onClick={handleSpeakLatestTurn}
                         disabled={loading}
                         aria-label={ariaLabel}
                         title={titleLabel}
-                        className={`relative w-8 h-8 mb-0.5 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                        animate={handoffMotionAnimate}
+                        transition={handoffMotionTransition}
+                        whileTap={{ scale: 0.93 }}
+                        className={`relative w-8 h-8 mb-0.5 rounded-full flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                           isSpeakingLatestTurn
                             ? isDarkChat
                               ? `${activeDarkTheme.buttonAccent.primaryBtnClass} shadow-xs`
@@ -7400,36 +7529,53 @@ ${personaInstruction}
                               : "bg-[#eef4ff] hover:bg-[#dbe7fb] text-[#004ac6]"
                         } ${extraClass}`}
                       >
-                        {isSpeakingLatestTurn ? (
+                        {renderRestartPulse("rounded-full")}
+                        {isHandoffReturning ? (
+                          <motion.span
+                            initial={{ rotate: 0 }}
+                            animate={{ rotate: -180 }}
+                            transition={{ duration: 0.2, ease: "easeInOut" }}
+                            className="flex items-center justify-center"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </motion.span>
+                        ) : isSpeakingLatestTurn ? (
                           <Square className="w-3 h-3 fill-current" />
                         ) : (
                           <Volume2 className="w-4 h-4" />
                         )}
-                        {!isSpeakingLatestTurn && isDualTurn && (
+                        {isDualTurn && (
                           <span
-                            className={`absolute -top-0.5 -left-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full text-[8.5px] font-bold flex items-center justify-center tabular-nums ${
-                              isDarkChat
-                                ? activeDarkTheme.buttonAccent.primaryBtnClass
-                                : "bg-[#004ac6] text-white"
+                            className={`absolute -top-0.5 -left-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full text-[8.5px] font-bold flex items-center justify-center tabular-nums transition-all ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? "bg-slate-950/90 text-sky-300 ring-1 ring-sky-400/60"
+                                  : "bg-white text-[#004ac6] ring-1 ring-[#004ac6]/35"
+                                : isDarkChat
+                                  ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                  : "bg-[#004ac6] text-white"
                             }`}
                           >
-                            2
+                            {isSpeakingLatestTurn ? `${activeStepNumber}/2` : "2"}
                           </span>
                         )}
-                      </button>
+                      </motion.button>
                     );
                   };
 
                   const renderSideOrb = () => {
                     if (!hasListenTurn) return null;
                     return (
-                      <button
+                      <motion.button
                         type="button"
                         onClick={handleSpeakLatestTurn}
                         disabled={loading}
                         aria-label={ariaLabel}
                         title={titleLabel}
-                        className={`relative w-[46px] h-[46px] rounded-full border backdrop-blur-md flex items-center justify-center shrink-0 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                        animate={handoffMotionAnimate}
+                        transition={handoffMotionTransition}
+                        whileTap={{ scale: 0.93 }}
+                        className={`relative w-[46px] h-[46px] rounded-full border backdrop-blur-md flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                           isSpeakingLatestTurn
                             ? isDarkChat
                               ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-sm`
@@ -7439,23 +7585,37 @@ ${personaInstruction}
                               : "bg-white/95 hover:bg-[#eef4ff] border-[#dbe7fb] text-[#004ac6] shadow-[0_2px_10px_rgba(0,74,198,0.05)]"
                         }`}
                       >
-                        {isSpeakingLatestTurn ? (
+                        {renderRestartPulse("rounded-full")}
+                        {isHandoffReturning ? (
+                          <motion.span
+                            initial={{ rotate: 0 }}
+                            animate={{ rotate: -180 }}
+                            transition={{ duration: 0.2, ease: "easeInOut" }}
+                            className="flex items-center justify-center"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                          </motion.span>
+                        ) : isSpeakingLatestTurn ? (
                           <Square className="w-3.5 h-3.5 fill-current" />
                         ) : (
                           <Volume2 className="w-4.5 h-4.5" />
                         )}
-                        {!isSpeakingLatestTurn && isDualTurn && (
+                        {isDualTurn && (
                           <span
-                            className={`absolute -top-0.5 -left-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs ${
-                              isDarkChat
-                                ? activeDarkTheme.buttonAccent.primaryBtnClass
-                                : "bg-[#004ac6] text-white"
+                            className={`absolute -top-0.5 -left-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs transition-all ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? "bg-slate-950/90 text-sky-300 ring-1 ring-sky-400/60"
+                                  : "bg-white text-[#004ac6] ring-1 ring-[#004ac6]/35"
+                                : isDarkChat
+                                  ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                  : "bg-[#004ac6] text-white"
                             }`}
                           >
-                            2
+                            {isSpeakingLatestTurn ? `${activeStepNumber}/2` : "2"}
                           </span>
                         )}
-                      </button>
+                      </motion.button>
                     );
                   };
 
@@ -7466,13 +7626,16 @@ ${personaInstruction}
                       const isLeft = latestListenStyle === "floating_left_pill";
                       return (
                         <div className={`pointer-events-none absolute bottom-full ${isLeft ? "left-0" : "right-0"} ${floatOffsetClass} z-20`}>
-                          <button
+                          <motion.button
                             type="button"
                             onClick={handleSpeakLatestTurn}
                             disabled={loading}
                             aria-label={ariaLabel}
                             title={titleLabel}
-                            className={`pointer-events-auto h-7 px-2.5 rounded-full text-[11px] font-semibold border backdrop-blur-md flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.94 }}
+                            className={`pointer-events-auto relative h-7 px-2.5 rounded-full text-[11px] font-semibold border backdrop-blur-md flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                               isSpeakingLatestTurn
                                 ? isDarkChat
                                   ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-sm`
@@ -7482,19 +7645,33 @@ ${personaInstruction}
                                   : "bg-white/85 hover:bg-white border-[#dbe7fb] text-[#004ac6] shadow-[0_4px_14px_rgba(0,74,198,0.08)]"
                             }`}
                           >
-                            {isSpeakingLatestTurn ? (
+                            {renderRestartPulse("rounded-full")}
+                            {isHandoffReturning ? (
+                              <motion.span
+                                initial={{ rotate: 0 }}
+                                animate={{ rotate: -180 }}
+                                transition={{ duration: 0.2, ease: "easeInOut" }}
+                                className="flex items-center justify-center shrink-0"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                              </motion.span>
+                            ) : isSpeakingLatestTurn ? (
                               <Square className="w-2.5 h-2.5 fill-current shrink-0" />
                             ) : (
                               <Volume2 className="w-3.5 h-3.5 shrink-0" />
                             )}
                             <span>
-                              {isSpeakingLatestTurn
-                                ? "إيقاف"
-                                : isDualTurn
-                                  ? "آخر ردين"
-                                  : "آخر رد"}
+                              {isHandoffReturning
+                                ? "الرد التالي..."
+                                : isSpeakingLatestTurn
+                                  ? isDualTurn
+                                    ? `إيقاف · ${activeStepNumber}/2`
+                                    : "إيقاف"
+                                  : isDualTurn
+                                    ? "آخر ردين"
+                                    : "آخر رد"}
                             </span>
-                          </button>
+                          </motion.button>
                         </div>
                       );
                     }
@@ -7502,15 +7679,20 @@ ${personaInstruction}
                     if (latestListenStyle === "floating_avatar_mini") {
                       const firstItem = latestSpeakTurn[0];
                       const secondItem = latestSpeakTurn[1];
+                      const isFirstActive = isSpeakingLatestTurn && activeTurnIndex === 0 && !isHandoffReturning;
+                      const isSecondActive = isSpeakingLatestTurn && activeTurnIndex === 1 && !isHandoffReturning;
                       return (
                         <div className={`pointer-events-none absolute bottom-full right-0.5 ${floatOffsetClass} z-20`}>
-                          <button
+                          <motion.button
                             type="button"
                             onClick={handleSpeakLatestTurn}
                             disabled={loading}
                             aria-label={ariaLabel}
                             title={titleLabel}
-                            className={`pointer-events-auto relative p-1 rounded-full border backdrop-blur-md flex items-center transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.94 }}
+                            className={`pointer-events-auto relative p-1 rounded-full border backdrop-blur-md flex items-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                               isSpeakingLatestTurn
                                 ? isDarkChat
                                   ? "bg-sky-500/20 border-sky-400/60 ring-2 ring-sky-400/40 shadow-md"
@@ -7520,13 +7702,16 @@ ${personaInstruction}
                                   : "bg-white/90 hover:bg-white border-[#dbe7fb] shadow-[0_4px_14px_rgba(0,74,198,0.1)]"
                             }`}
                           >
+                            {renderRestartPulse("rounded-full")}
                             <div className="flex items-center">
                               {firstItem?.personaAvatar ? (
-                                <PersonaAvatarDisplay
-                                  avatar={firstItem.personaAvatar}
-                                  name={firstItem.meta.personaName || "شخصية"}
-                                  sizeClass={secondItem ? "w-6 h-6 text-[11px] ring-1 ring-white/40" : "w-7 h-7 text-xs"}
-                                />
+                                <div className={`transition-all duration-200 ${isSecondActive || isHandoffReturning ? "opacity-45 scale-90" : isFirstActive ? "scale-105 ring-2 ring-sky-400 rounded-full" : ""}`}>
+                                  <PersonaAvatarDisplay
+                                    avatar={firstItem.personaAvatar}
+                                    name={firstItem.meta.personaName || "شخصية"}
+                                    sizeClass={secondItem ? "w-6 h-6 text-[11px] ring-1 ring-white/40" : "w-7 h-7 text-xs"}
+                                  />
+                                </div>
                               ) : (
                                 <span className={`w-7 h-7 rounded-full flex items-center justify-center ${
                                   isDarkChat ? "bg-white/10 text-slate-200" : "bg-[#eef4ff] text-[#004ac6]"
@@ -7535,7 +7720,7 @@ ${personaInstruction}
                                 </span>
                               )}
                               {secondItem?.personaAvatar && (
-                                <div className="-ms-2">
+                                <div className={`-ms-2 transition-all duration-200 ${isFirstActive || isHandoffReturning ? "opacity-45 scale-90" : isSecondActive ? "scale-110 ring-2 ring-sky-400 rounded-full z-10" : ""}`}>
                                   <PersonaAvatarDisplay
                                     avatar={secondItem.personaAvatar}
                                     name={secondItem.meta.personaName || "شخصية"}
@@ -7555,13 +7740,22 @@ ${personaInstruction}
                                     : "bg-[#eef4ff] text-[#004ac6]"
                               }`}
                             >
-                              {isSpeakingLatestTurn ? (
+                              {isHandoffReturning ? (
+                                <motion.span
+                                  initial={{ rotate: 0 }}
+                                  animate={{ rotate: -180 }}
+                                  transition={{ duration: 0.2, ease: "easeInOut" }}
+                                  className="flex items-center justify-center"
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                </motion.span>
+                              ) : isSpeakingLatestTurn ? (
                                 <Square className="w-2.5 h-2.5 fill-current" />
                               ) : (
                                 <Volume2 className="w-3 h-3" />
                               )}
                             </span>
-                          </button>
+                          </motion.button>
                         </div>
                       );
                     }
@@ -7570,21 +7764,32 @@ ${personaInstruction}
                       const speakerNames = latestSpeakTurn
                         .map((t) => (t.meta.personaName || "").split(" (")[0].trim())
                         .filter(Boolean);
-                      const labelText = isSpeakingLatestTurn
-                        ? "إيقاف التشغيل"
-                        : speakerNames.length > 1
-                          ? `${speakerNames[0]} و${speakerNames[1]}`
-                          : speakerNames[0] || "استماع لآخر رد";
+                      const activeSpeakerName =
+                        activeTurnIndex >= 0
+                          ? (latestSpeakTurn[activeTurnIndex]?.meta.personaName || "").split(" (")[0].trim()
+                          : "";
+                      const labelText = isHandoffReturning
+                        ? "الانتقال للرد التالي..."
+                        : isSpeakingLatestTurn
+                          ? isDualTurn
+                            ? `${activeSpeakerName || "إيقاف"} · ${activeStepNumber}/2`
+                            : "إيقاف التشغيل"
+                          : speakerNames.length > 1
+                            ? `${speakerNames[0]} و${speakerNames[1]}`
+                            : speakerNames[0] || "استماع لآخر رد";
 
                       return (
                         <div className={`pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 ${floatOffsetClass} z-20 max-w-[85%]`}>
-                          <button
+                          <motion.button
                             type="button"
                             onClick={handleSpeakLatestTurn}
                             disabled={loading}
                             aria-label={ariaLabel}
                             title={titleLabel}
-                            className={`pointer-events-auto h-7 px-3 rounded-full text-[11px] font-medium border backdrop-blur-md flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer max-w-full ${
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.94 }}
+                            className={`pointer-events-auto relative h-7 px-3 rounded-full text-[11px] font-medium border backdrop-blur-md flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer max-w-full ${
                               isSpeakingLatestTurn
                                 ? isDarkChat
                                   ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-sm`
@@ -7594,13 +7799,23 @@ ${personaInstruction}
                                   : "bg-white/85 hover:bg-white border-[#dbe7fb] text-slate-700 shadow-[0_4px_14px_rgba(0,74,198,0.08)]"
                             }`}
                           >
-                            {isSpeakingLatestTurn ? (
+                            {renderRestartPulse("rounded-full")}
+                            {isHandoffReturning ? (
+                              <motion.span
+                                initial={{ rotate: 0 }}
+                                animate={{ rotate: -180 }}
+                                transition={{ duration: 0.2, ease: "easeInOut" }}
+                                className="flex items-center justify-center shrink-0"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                              </motion.span>
+                            ) : isSpeakingLatestTurn ? (
                               <Square className="w-2.5 h-2.5 fill-current shrink-0" />
                             ) : (
                               <Volume2 className={`w-3.5 h-3.5 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
                             )}
                             <span className="truncate">{labelText}</span>
-                          </button>
+                          </motion.button>
                         </div>
                       );
                     }
@@ -7609,13 +7824,15 @@ ${personaInstruction}
                       if (showSpecialChars) return null;
                       return (
                         <div className="pointer-events-none absolute bottom-full right-5 -mb-px z-10">
-                          <button
+                          <motion.button
                             type="button"
                             onClick={handleSpeakLatestTurn}
                             disabled={loading}
                             aria-label={ariaLabel}
                             title={titleLabel}
-                            className={`pointer-events-auto h-6 px-2.5 rounded-t-xl rounded-b-none border border-b-0 backdrop-blur-md text-[10.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 ${
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            className={`pointer-events-auto relative h-6 px-2.5 rounded-t-xl rounded-b-none border border-b-0 backdrop-blur-md text-[10.5px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 ${
                               isSpeakingLatestTurn
                                 ? isDarkChat
                                   ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent`
@@ -7625,13 +7842,33 @@ ${personaInstruction}
                                   : "bg-white/95 border-[#dbe7fb] text-[#004ac6] hover:bg-[#f5f8ff]"
                             }`}
                           >
-                            {isSpeakingLatestTurn ? (
+                            {renderRestartPulse("rounded-t-xl")}
+                            {isHandoffReturning ? (
+                              <motion.span
+                                initial={{ rotate: 0 }}
+                                animate={{ rotate: -180 }}
+                                transition={{ duration: 0.2, ease: "easeInOut" }}
+                                className="flex items-center justify-center shrink-0"
+                              >
+                                <RotateCcw className="w-2.5 h-2.5" />
+                              </motion.span>
+                            ) : isSpeakingLatestTurn ? (
                               <Square className="w-2.5 h-2.5 fill-current shrink-0" />
                             ) : (
                               <Volume2 className="w-3 h-3 shrink-0" />
                             )}
-                            <span>{isSpeakingLatestTurn ? "إيقاف" : isDualTurn ? "ردان" : "استماع"}</span>
-                          </button>
+                            <span>
+                              {isHandoffReturning
+                                ? "رجوع..."
+                                : isSpeakingLatestTurn
+                                  ? isDualTurn
+                                    ? `إيقاف ${activeStepNumber}/2`
+                                    : "إيقاف"
+                                  : isDualTurn
+                                    ? "ردان"
+                                    : "استماع"}
+                            </span>
+                          </motion.button>
                         </div>
                       );
                     }
@@ -7639,13 +7876,16 @@ ${personaInstruction}
                     if (latestListenStyle === "floating_soundwave_orb") {
                       return (
                         <div className={`pointer-events-none absolute bottom-full right-0.5 ${floatOffsetClass} z-20`}>
-                          <button
+                          <motion.button
                             type="button"
                             onClick={handleSpeakLatestTurn}
                             disabled={loading}
                             aria-label={ariaLabel}
                             title={titleLabel}
-                            className={`pointer-events-auto relative w-9 h-9 rounded-full border backdrop-blur-md flex items-center justify-center transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.93 }}
+                            className={`pointer-events-auto relative w-9 h-9 rounded-full border backdrop-blur-md flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                               isSpeakingLatestTurn
                                 ? isDarkChat
                                   ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-[0_0_16px_rgba(56,189,248,0.45)]`
@@ -7655,23 +7895,52 @@ ${personaInstruction}
                                   : "bg-white/90 hover:bg-white border-[#dbe7fb] text-[#004ac6] shadow-[0_4px_14px_rgba(0,74,198,0.1)]"
                             }`}
                           >
+                            {renderRestartPulse("rounded-full")}
                             <span className="flex items-center gap-[2.5px] h-3.5" aria-hidden="true">
-                              <span className={`w-[2.5px] rounded-full bg-current transition-all ${isSpeakingLatestTurn ? "h-3.5 animate-pulse" : "h-2"}`} />
-                              <span className={`w-[2.5px] rounded-full bg-current transition-all ${isSpeakingLatestTurn ? "h-2 animate-pulse" : "h-3.5"}`} />
-                              <span className={`w-[2.5px] rounded-full bg-current transition-all ${isSpeakingLatestTurn ? "h-3 animate-pulse" : "h-2.5"}`} />
-                            </span>
-                            {!isSpeakingLatestTurn && isDualTurn && (
                               <span
-                                className={`absolute -top-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs ${
-                                  isDarkChat
-                                    ? activeDarkTheme.buttonAccent.primaryBtnClass
-                                    : "bg-[#004ac6] text-white"
+                                className={`w-[2.5px] rounded-full bg-current transition-all duration-150 ${
+                                  isHandoffReturning
+                                    ? "h-1 opacity-60"
+                                    : isSpeakingLatestTurn
+                                      ? "h-3.5 animate-pulse"
+                                      : "h-2"
+                                }`}
+                              />
+                              <span
+                                className={`w-[2.5px] rounded-full bg-current transition-all duration-150 ${
+                                  isHandoffReturning
+                                    ? "h-1 opacity-60"
+                                    : isSpeakingLatestTurn
+                                      ? "h-2 animate-pulse"
+                                      : "h-3.5"
+                                }`}
+                              />
+                              <span
+                                className={`w-[2.5px] rounded-full bg-current transition-all duration-150 ${
+                                  isHandoffReturning
+                                    ? "h-1 opacity-60"
+                                    : isSpeakingLatestTurn
+                                      ? "h-3 animate-pulse"
+                                      : "h-2.5"
+                                }`}
+                              />
+                            </span>
+                            {isDualTurn && (
+                              <span
+                                className={`absolute -top-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs transition-all ${
+                                  isSpeakingLatestTurn
+                                    ? isDarkChat
+                                      ? "bg-slate-950/90 text-sky-300 ring-1 ring-sky-400/60"
+                                      : "bg-white text-[#004ac6] ring-1 ring-[#004ac6]/35"
+                                    : isDarkChat
+                                      ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                      : "bg-[#004ac6] text-white"
                                 }`}
                               >
-                                2
+                                {isSpeakingLatestTurn ? `${activeStepNumber}/2` : "2"}
                               </span>
                             )}
-                          </button>
+                          </motion.button>
                         </div>
                       );
                     }
