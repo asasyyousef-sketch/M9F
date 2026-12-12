@@ -266,16 +266,16 @@ interface SpeakingMeta {
 }
 
 type LatestListenStyle =
-  | "calm_circle_glass"
-  | "calm_squircle_glass"
-  | "calm_pill_static"
-  | "calm_minimal_ring"
-  | "calm_matte_tile"
-  | "calm_wide_icon_pill"
-  | "calm_wave_circle"
-  | "calm_avatar_circle"
-  | "calm_slim_bar"
-  | "calm_soft_badge_pill";
+  | "avatar_pill_right_icon"
+  | "avatar_overlay_center"
+  | "avatar_bottom_crescent"
+  | "avatar_corner_inset"
+  | "avatar_wave_pill"
+  | "avatar_dual_pair_pill"
+  | "avatar_label_pill"
+  | "avatar_squircle_card"
+  | "avatar_minimal_ring_icon"
+  | "avatar_rail_tile";
 
 const LATEST_LISTEN_STYLES: Array<{
   id: LatestListenStyle;
@@ -283,54 +283,54 @@ const LATEST_LISTEN_STYLES: Array<{
   desc: string;
 }> = [
   {
-    id: "calm_circle_glass",
-    label: "1. دائرة زجاجية بسيطة (موصى به)",
-    desc: "دائرة ثابتة الحجم أعلى اليمين بأيقونة هادئة بدون أي تغيير في الشكل",
+    id: "avatar_pill_right_icon",
+    label: "1. كبسولة الصورة والسماعة (موصى به)",
+    desc: "صورة المتحدث مع أيقونة استماع هادئة بجانبها داخل كبسولة ثابتة",
   },
   {
-    id: "calm_squircle_glass",
-    label: "2. مربع زجاجي ناعم الحواف",
-    desc: "حواف مستديرة متناسقة وثابتة أعلى زر الإرسال بمظهر عصري هادئ",
+    id: "avatar_overlay_center",
+    label: "2. دائرة الصورة تتوسطها السماعة",
+    desc: "صورة المتحدث مع علامة الاستماع بوضوح في منتصفها وبحجم ثابت",
   },
   {
-    id: "calm_pill_static",
-    label: "3. كبسولة ثابتة بكلمة استماع",
-    desc: "عرض ثابت مع أيقونة وكلمة استماع دون أي تبديل أو اهتزاز في النص",
+    id: "avatar_bottom_crescent",
+    label: "3. دائرة الصورة بشريط صوت سفلي",
+    desc: "تُبقي الوجه واضحاً مع شريط سفلي ناعم يحمل علامة الاستماع داخل الدائرة",
   },
   {
-    id: "calm_minimal_ring",
-    label: "4. حلقة شفافة بإطار رفيع",
-    desc: "خفيفة جداً على العين بإطار نحيف يمتلئ بهدوء عند التشغيل",
+    id: "avatar_corner_inset",
+    label: "4. دائرة الصورة بشارة سماعة داخلية",
+    desc: "علامة سماعة مصغّرة مدمجة داخل زاوية الدائرة بدون أي خروج عن الحدود",
   },
   {
-    id: "calm_matte_tile",
-    label: "5. زر مطفي مندمج بالخلفية",
-    desc: "لون هادئ قريب من خلفية المحادثة لا يشتت الانتباه أثناء القراءة",
+    id: "avatar_wave_pill",
+    label: "5. كبسولة الصورة والموجة الصوتية",
+    desc: "صورة المتحدث وبجانبها ثلاثة أشرطة صوتية ناعمة تتحرك بهدوء أثناء النطق",
   },
   {
-    id: "calm_wide_icon_pill",
-    label: "6. كبسولة أيقونية متوازنة",
-    desc: "كبسولة أفقية ثابتة بأيقونة صوت واضحة ومريحة للضغط",
+    id: "avatar_dual_pair_pill",
+    label: "6. كبسولة المتحدثَين والسماعة",
+    desc: "تعرض صورتي الشخصيتين مع أيقونة الاستماع داخل إطار ثابت العرض",
   },
   {
-    id: "calm_wave_circle",
-    label: "7. دائرة أشرطة صوتية هادئة",
-    desc: "ثلاثة أشرطة صوتية ناعمة داخل دائرة ثابتة تهدأ وتعود بين الردين",
+    id: "avatar_label_pill",
+    label: "7. كبسولة الصورة وكلمة استماع",
+    desc: "صورة المتحدث مع السماعة وكلمة استماع ثابتة لا يتغير عرضها",
   },
   {
-    id: "calm_avatar_circle",
-    label: "8. دائرة بصورة المتحدث",
-    desc: "دائرة ثابتة تعرض صورة الشخصية المتكلمة وتنتقل بهدوء للثانية",
+    id: "avatar_squircle_card",
+    label: "8. بطاقة ناعمة بالصورة ومربع الصوت",
+    desc: "تصميم عصري مستدير الحواف يفصل بهدوء بين الصورة وزر السماعة",
   },
   {
-    id: "calm_slim_bar",
-    label: "9. شريط أنيق رفيع أعلى اليمين",
-    desc: "تصميم مستطيل نحيف وثابت بحجم مدمج لا يأخذ ارتفاعاً فوق الصندوق",
+    id: "avatar_minimal_ring_icon",
+    label: "9. دائرة شفافة بالصورة وموجة هادئة",
+    desc: "إطار رفيع وخفيف على العين يجمع الصورة وأشرطة الصوت في المنتصف",
   },
   {
-    id: "calm_soft_badge_pill",
-    label: "10. زر بلوري مريح بحجم أوسع",
-    desc: "تصميم وسط بين الدائرة والكبسولة بحواف ناعمة ولمسة هادئة للعين",
+    id: "avatar_rail_tile",
+    label: "10. بطاقة مصغّرة مع خط تشغيل سفلي",
+    desc: "صورة المتحدث والسماعة مع خط تقدم رفيع داخل البطاقة عند التشغيل",
   },
 ];
 
@@ -3192,9 +3192,9 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       if (saved && LATEST_LISTEN_STYLES.some((s) => s.id === saved)) {
         return saved;
       }
-      return "calm_circle_glass";
+      return "avatar_pill_right_icon";
     } catch {
-      return "calm_circle_glass";
+      return "avatar_pill_right_icon";
     }
   });
 
@@ -7530,116 +7530,34 @@ ${personaInstruction}
                       : "bg-[#004ac6] text-white border-[#004ac6] shadow-sm";
 
                     const glassIdleClass = isDarkChat
-                      ? "bg-[#11151d]/82 hover:bg-[#1a202c]/92 border-white/12 text-slate-200 shadow-sm"
-                      : "bg-white/88 hover:bg-white border-[#dbe7fb] text-[#004ac6] shadow-[0_3px_12px_rgba(0,74,198,0.07)]";
+                      ? "bg-[#11151d]/82 hover:bg-[#1a202c]/92 border-white/14 text-slate-200 shadow-sm"
+                      : "bg-white/90 hover:bg-white border-[#dbe7fb] text-[#004ac6] shadow-[0_3px_12px_rgba(0,74,198,0.08)]";
 
-                    if (latestListenStyle === "calm_circle_glass" || latestListenStyle === "calm_squircle_glass") {
-                      const shapeClass = latestListenStyle === "calm_squircle_glass" ? "rounded-xl" : "rounded-full";
-                      return (
-                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
-                          <motion.button
-                            type="button"
-                            onClick={handleSpeakLatestTurn}
-                            disabled={loading}
-                            aria-label={ariaLabel}
-                            title={titleLabel}
-                            animate={handoffMotionAnimate}
-                            transition={handoffMotionTransition}
-                            whileTap={{ scale: 0.94 }}
-                            className={`pointer-events-auto relative overflow-hidden w-9 h-9 ${shapeClass} border backdrop-blur-md flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                              isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
-                            }`}
-                          >
-                            {renderInnerHandoffSweep()}
-                            {renderListenIcon("w-4 h-4", "w-3 h-3")}
-                          </motion.button>
-                        </div>
+                    const displayItem =
+                      activeTurnIndex >= 0
+                        ? latestSpeakTurn[activeTurnIndex]
+                        : latestSpeakTurn[0];
+                    const firstItem = latestSpeakTurn[0];
+                    const secondItem = latestSpeakTurn[1];
+
+                    const renderAvatarOrFallback = (item: typeof firstItem | undefined, sizeClass: string, iconFallbackClass = "w-3.5 h-3.5") =>
+                      item?.personaAvatar ? (
+                        <PersonaAvatarDisplay
+                          avatar={item.personaAvatar}
+                          name={item.meta.personaName || "شخصية"}
+                          sizeClass={sizeClass}
+                        />
+                      ) : (
+                        <span
+                          className={`${sizeClass} rounded-full flex items-center justify-center shrink-0 ${
+                            isDarkChat ? "bg-white/10 text-slate-200" : "bg-[#eef4ff] text-[#004ac6]"
+                          }`}
+                        >
+                          <User className={iconFallbackClass} />
+                        </span>
                       );
-                    }
 
-                    if (latestListenStyle === "calm_pill_static") {
-                      return (
-                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
-                          <motion.button
-                            type="button"
-                            onClick={handleSpeakLatestTurn}
-                            disabled={loading}
-                            aria-label={ariaLabel}
-                            title={titleLabel}
-                            animate={handoffMotionAnimate}
-                            transition={handoffMotionTransition}
-                            whileTap={{ scale: 0.95 }}
-                            className={`pointer-events-auto relative overflow-hidden h-8 w-[84px] px-2.5 rounded-full text-[11px] font-semibold border backdrop-blur-md flex items-center justify-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                              isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
-                            }`}
-                          >
-                            {renderInnerHandoffSweep()}
-                            {renderListenIcon("w-3.5 h-3.5", "w-2.5 h-2.5")}
-                            <span className="whitespace-nowrap">استماع</span>
-                          </motion.button>
-                        </div>
-                      );
-                    }
-
-                    if (latestListenStyle === "calm_minimal_ring") {
-                      return (
-                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
-                          <motion.button
-                            type="button"
-                            onClick={handleSpeakLatestTurn}
-                            disabled={loading}
-                            aria-label={ariaLabel}
-                            title={titleLabel}
-                            animate={handoffMotionAnimate}
-                            transition={handoffMotionTransition}
-                            whileTap={{ scale: 0.94 }}
-                            className={`pointer-events-auto relative overflow-hidden w-9 h-9 rounded-full border backdrop-blur-sm flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                              isSpeakingLatestTurn
-                                ? isDarkChat
-                                  ? "bg-sky-500/20 border-sky-400/70 text-sky-200"
-                                  : "bg-[#eef4ff]/95 border-[#004ac6] text-[#004ac6]"
-                                : isDarkChat
-                                  ? "bg-transparent hover:bg-white/[0.06] border-white/18 text-slate-300"
-                                  : "bg-white/45 hover:bg-white/80 border-[#c9daf9] text-[#004ac6]/85"
-                            }`}
-                          >
-                            {renderInnerHandoffSweep()}
-                            {renderListenIcon("w-4 h-4", "w-3 h-3")}
-                          </motion.button>
-                        </div>
-                      );
-                    }
-
-                    if (latestListenStyle === "calm_matte_tile") {
-                      return (
-                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
-                          <motion.button
-                            type="button"
-                            onClick={handleSpeakLatestTurn}
-                            disabled={loading}
-                            aria-label={ariaLabel}
-                            title={titleLabel}
-                            animate={handoffMotionAnimate}
-                            transition={handoffMotionTransition}
-                            whileTap={{ scale: 0.94 }}
-                            className={`pointer-events-auto relative overflow-hidden w-9 h-9 rounded-2xl border flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                              isSpeakingLatestTurn
-                                ? isDarkChat
-                                  ? "bg-sky-500/25 border-sky-400/45 text-sky-200"
-                                  : "bg-[#dbe7fb] border-[#9ec0f8] text-[#004ac6]"
-                                : isDarkChat
-                                  ? "bg-white/[0.06] hover:bg-white/[0.11] border-white/10 text-slate-300"
-                                  : "bg-slate-100/90 hover:bg-slate-200/80 border-slate-200/90 text-slate-600"
-                            }`}
-                          >
-                            {renderInnerHandoffSweep()}
-                            {renderListenIcon("w-4 h-4", "w-3 h-3")}
-                          </motion.button>
-                        </div>
-                      );
-                    }
-
-                    if (latestListenStyle === "calm_wide_icon_pill") {
+                    if (latestListenStyle === "avatar_pill_right_icon") {
                       return (
                         <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
                           <motion.button
@@ -7651,53 +7569,21 @@ ${personaInstruction}
                             animate={handoffMotionAnimate}
                             transition={handoffMotionTransition}
                             whileTap={{ scale: 0.95 }}
-                            className={`pointer-events-auto relative overflow-hidden h-8 w-[64px] rounded-full border backdrop-blur-md flex items-center justify-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                            className={`pointer-events-auto relative overflow-hidden h-9 w-[66px] p-1 rounded-full border backdrop-blur-md flex items-center justify-between transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                               isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
                             }`}
                           >
                             {renderInnerHandoffSweep()}
-                            {renderListenIcon("w-4 h-4", "w-2.5 h-2.5")}
-                            <span className="flex items-center gap-1 shrink-0" aria-hidden="true">
-                              <span className={`w-1 h-1 rounded-full bg-current transition-opacity ${isSpeakingLatestTurn ? "opacity-95" : "opacity-45"}`} />
-                              <span className={`w-1 h-1 rounded-full bg-current transition-opacity ${isSpeakingLatestTurn ? "opacity-70" : "opacity-30"}`} />
+                            {renderAvatarOrFallback(displayItem, "w-7 h-7 text-xs", "w-3.5 h-3.5")}
+                            <span className="flex-1 flex items-center justify-center">
+                              {renderListenIcon("w-3.5 h-3.5", "w-2.5 h-2.5")}
                             </span>
                           </motion.button>
                         </div>
                       );
                     }
 
-                    if (latestListenStyle === "calm_wave_circle") {
-                      return (
-                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
-                          <motion.button
-                            type="button"
-                            onClick={handleSpeakLatestTurn}
-                            disabled={loading}
-                            aria-label={ariaLabel}
-                            title={titleLabel}
-                            animate={handoffMotionAnimate}
-                            transition={handoffMotionTransition}
-                            whileTap={{ scale: 0.94 }}
-                            className={`pointer-events-auto relative overflow-hidden w-9 h-9 rounded-full border backdrop-blur-md flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                              isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
-                            }`}
-                          >
-                            {renderInnerHandoffSweep()}
-                            <span className="flex items-center gap-[3px] h-3.5" aria-hidden="true">
-                              <span className={`w-[2.5px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-55" : isSpeakingLatestTurn ? "h-3.5 animate-pulse" : "h-2"}`} />
-                              <span className={`w-[2.5px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-55" : isSpeakingLatestTurn ? "h-2 animate-pulse" : "h-3.5"}`} />
-                              <span className={`w-[2.5px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-55" : isSpeakingLatestTurn ? "h-3 animate-pulse" : "h-2.5"}`} />
-                            </span>
-                          </motion.button>
-                        </div>
-                      );
-                    }
-
-                    if (latestListenStyle === "calm_avatar_circle") {
-                      const displayItem =
-                        activeTurnIndex >= 0
-                          ? latestSpeakTurn[activeTurnIndex]
-                          : latestSpeakTurn[0];
+                    if (latestListenStyle === "avatar_overlay_center") {
                       return (
                         <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
                           <motion.button
@@ -7712,29 +7598,105 @@ ${personaInstruction}
                             className={`pointer-events-auto relative overflow-hidden w-9 h-9 p-0.5 rounded-full border backdrop-blur-md flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                               isSpeakingLatestTurn
                                 ? isDarkChat
-                                  ? "bg-sky-500/20 border-sky-400/75"
-                                  : "bg-[#eef4ff] border-[#004ac6]"
-                                : isDarkChat
-                                  ? "bg-[#11151d]/82 hover:bg-[#1a202c]/92 border-white/15"
-                                  : "bg-white/90 hover:bg-white border-[#dbe7fb] shadow-[0_3px_12px_rgba(0,74,198,0.08)]"
+                                  ? "border-sky-400/80 bg-sky-500/20 shadow-sm"
+                                  : "border-[#004ac6] bg-[#eef4ff] shadow-sm"
+                                : glassIdleClass
                             }`}
                           >
                             {renderInnerHandoffSweep()}
-                            {displayItem?.personaAvatar ? (
-                              <PersonaAvatarDisplay
-                                avatar={displayItem.personaAvatar}
-                                name={displayItem.meta.personaName || "شخصية"}
-                                sizeClass="w-full h-full text-xs"
-                              />
-                            ) : (
-                              renderListenIcon("w-4 h-4", "w-3 h-3")
-                            )}
+                            {renderAvatarOrFallback(displayItem, "w-full h-full text-xs", "w-3.5 h-3.5")}
+                            <span
+                              className={`pointer-events-none absolute inset-0.5 rounded-full flex items-center justify-center text-white transition-colors ${
+                                isSpeakingLatestTurn ? "bg-[#004ac6]/55" : "bg-black/32"
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {renderListenIcon("w-3.5 h-3.5", "w-2.5 h-2.5")}
+                            </span>
                           </motion.button>
                         </div>
                       );
                     }
 
-                    if (latestListenStyle === "calm_slim_bar") {
+                    if (latestListenStyle === "avatar_bottom_crescent") {
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
+                          <motion.button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.94 }}
+                            className={`pointer-events-auto relative overflow-hidden w-10 h-10 p-0.5 rounded-full border backdrop-blur-md flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? "border-sky-400/80 bg-sky-500/20 shadow-sm"
+                                  : "border-[#004ac6] bg-[#eef4ff] shadow-sm"
+                                : glassIdleClass
+                            }`}
+                          >
+                            {renderInnerHandoffSweep()}
+                            <div className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+                              {renderAvatarOrFallback(displayItem, "w-full h-full text-xs", "w-3.5 h-3.5")}
+                              <span
+                                className={`pointer-events-none absolute bottom-0 inset-x-0 h-3.5 flex items-center justify-center text-white backdrop-blur-[1px] transition-colors ${
+                                  isSpeakingLatestTurn ? "bg-[#004ac6]/85" : "bg-black/52"
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {renderListenIcon("w-2.5 h-2.5", "w-2 h-2")}
+                              </span>
+                            </div>
+                          </motion.button>
+                        </div>
+                      );
+                    }
+
+                    if (latestListenStyle === "avatar_corner_inset") {
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
+                          <motion.button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.94 }}
+                            className={`pointer-events-auto relative overflow-hidden w-10 h-10 p-0.5 rounded-full border backdrop-blur-md flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? "border-sky-400/80 bg-sky-500/20 shadow-sm"
+                                  : "border-[#004ac6] bg-[#eef4ff] shadow-sm"
+                                : glassIdleClass
+                            }`}
+                          >
+                            {renderInnerHandoffSweep()}
+                            {renderAvatarOrFallback(displayItem, "w-full h-full text-xs", "w-3.5 h-3.5")}
+                            <span
+                              className={`pointer-events-none absolute bottom-0.5 left-0.5 w-4 h-4 rounded-full flex items-center justify-center shadow-xs ring-1 ${
+                                isSpeakingLatestTurn
+                                  ? isDarkChat
+                                    ? `${activeDarkTheme.buttonAccent.primaryBtnClass} ring-slate-900`
+                                    : "bg-[#004ac6] text-white ring-white"
+                                  : isDarkChat
+                                    ? "bg-[#151a24]/95 text-sky-300 ring-white/20"
+                                    : "bg-white/95 text-[#004ac6] ring-[#dbe7fb]"
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {renderListenIcon("w-2.5 h-2.5", "w-2 h-2")}
+                            </span>
+                          </motion.button>
+                        </div>
+                      );
+                    }
+
+                    if (latestListenStyle === "avatar_wave_pill") {
                       return (
                         <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
                           <motion.button
@@ -7746,12 +7708,180 @@ ${personaInstruction}
                             animate={handoffMotionAnimate}
                             transition={handoffMotionTransition}
                             whileTap={{ scale: 0.95 }}
-                            className={`pointer-events-auto relative overflow-hidden h-7 w-[58px] rounded-lg border backdrop-blur-md flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                            className={`pointer-events-auto relative overflow-hidden h-9 w-[68px] p-1 rounded-full border backdrop-blur-md flex items-center justify-between transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                               isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
                             }`}
                           >
                             {renderInnerHandoffSweep()}
-                            {renderListenIcon("w-3.5 h-3.5", "w-2.5 h-2.5")}
+                            {renderAvatarOrFallback(displayItem, "w-7 h-7 text-xs", "w-3.5 h-3.5")}
+                            <span className="flex-1 flex items-center justify-center gap-[2.5px] h-3.5" aria-hidden="true">
+                              <span className={`w-[2px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-55" : isSpeakingLatestTurn ? "h-3.5 animate-pulse" : "h-2"}`} />
+                              <span className={`w-[2px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-55" : isSpeakingLatestTurn ? "h-2 animate-pulse" : "h-3.5"}`} />
+                              <span className={`w-[2px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-55" : isSpeakingLatestTurn ? "h-3 animate-pulse" : "h-2.5"}`} />
+                            </span>
+                          </motion.button>
+                        </div>
+                      );
+                    }
+
+                    if (latestListenStyle === "avatar_dual_pair_pill") {
+                      const isFirstActive = isSpeakingLatestTurn && activeTurnIndex === 0 && !isHandoffReturning;
+                      const isSecondActive = isSpeakingLatestTurn && activeTurnIndex === 1 && !isHandoffReturning;
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
+                          <motion.button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.95 }}
+                            className={`pointer-events-auto relative overflow-hidden h-9 w-[76px] p-1 rounded-full border backdrop-blur-md flex items-center justify-between transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
+                            }`}
+                          >
+                            {renderInnerHandoffSweep()}
+                            <div className="flex items-center shrink-0">
+                              <div className={`transition-opacity duration-200 ${isSecondActive || isHandoffReturning ? "opacity-55" : "opacity-100"}`}>
+                                {renderAvatarOrFallback(firstItem, "w-6 h-6 text-[11px]", "w-3 h-3")}
+                              </div>
+                              {secondItem && (
+                                <div className={`-ms-2 transition-opacity duration-200 ${isFirstActive || isHandoffReturning ? "opacity-55" : "opacity-100"}`}>
+                                  {renderAvatarOrFallback(secondItem, "w-6 h-6 text-[11px]", "w-3 h-3")}
+                                </div>
+                              )}
+                            </div>
+                            <span className="flex-1 flex items-center justify-center">
+                              {renderListenIcon("w-3.5 h-3.5", "w-2.5 h-2.5")}
+                            </span>
+                          </motion.button>
+                        </div>
+                      );
+                    }
+
+                    if (latestListenStyle === "avatar_label_pill") {
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
+                          <motion.button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.95 }}
+                            className={`pointer-events-auto relative overflow-hidden h-8 w-[104px] px-1.5 rounded-full text-[11px] font-semibold border backdrop-blur-md flex items-center justify-between transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
+                            }`}
+                          >
+                            {renderInnerHandoffSweep()}
+                            {renderAvatarOrFallback(displayItem, "w-6 h-6 text-[11px]", "w-3 h-3")}
+                            <span className="flex items-center gap-1 pe-1">
+                              {renderListenIcon("w-3 h-3", "w-2.5 h-2.5")}
+                              <span className="whitespace-nowrap">استماع</span>
+                            </span>
+                          </motion.button>
+                        </div>
+                      );
+                    }
+
+                    if (latestListenStyle === "avatar_squircle_card") {
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
+                          <motion.button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.95 }}
+                            className={`pointer-events-auto relative overflow-hidden h-9 w-[70px] p-1 rounded-2xl border backdrop-blur-md flex items-center justify-between transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
+                            }`}
+                          >
+                            {renderInnerHandoffSweep()}
+                            {renderAvatarOrFallback(displayItem, "w-7 h-7 text-xs", "w-3.5 h-3.5")}
+                            <span
+                              className={`w-6 h-6 rounded-xl flex items-center justify-center shrink-0 ${
+                                isSpeakingLatestTurn
+                                  ? "bg-white/20 text-white"
+                                  : isDarkChat
+                                    ? "bg-white/[0.08] text-slate-200"
+                                    : "bg-[#eef4ff] text-[#004ac6]"
+                              }`}
+                            >
+                              {renderListenIcon("w-3.5 h-3.5", "w-2.5 h-2.5")}
+                            </span>
+                          </motion.button>
+                        </div>
+                      );
+                    }
+
+                    if (latestListenStyle === "avatar_minimal_ring_icon") {
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
+                          <motion.button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.94 }}
+                            className={`pointer-events-auto relative overflow-hidden w-9 h-9 p-0.5 rounded-full border backdrop-blur-sm flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? "border-sky-400/80 bg-sky-500/15"
+                                  : "border-[#004ac6] bg-[#eef4ff]"
+                                : isDarkChat
+                                  ? "border-white/20 bg-transparent hover:border-white/35"
+                                  : "border-[#c9daf9] bg-white/40 hover:bg-white/80"
+                            }`}
+                          >
+                            {renderInnerHandoffSweep()}
+                            {renderAvatarOrFallback(displayItem, "w-full h-full text-xs", "w-3.5 h-3.5")}
+                            <span
+                              className={`pointer-events-none absolute inset-0.5 rounded-full flex items-center justify-center gap-[2px] text-white transition-colors ${
+                                isSpeakingLatestTurn ? "bg-[#004ac6]/52" : "bg-black/26"
+                              }`}
+                              aria-hidden="true"
+                            >
+                              <span className={`w-[2px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-60" : isSpeakingLatestTurn ? "h-3 animate-pulse" : "h-1.5"}`} />
+                              <span className={`w-[2px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-60" : isSpeakingLatestTurn ? "h-1.5 animate-pulse" : "h-3"}`} />
+                              <span className={`w-[2px] rounded-full bg-current transition-all duration-150 ${isHandoffReturning ? "h-1 opacity-60" : isSpeakingLatestTurn ? "h-2.5 animate-pulse" : "h-2"}`} />
+                            </span>
+                          </motion.button>
+                        </div>
+                      );
+                    }
+
+                    if (latestListenStyle === "avatar_rail_tile") {
+                      return (
+                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
+                          <motion.button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            animate={handoffMotionAnimate}
+                            transition={handoffMotionTransition}
+                            whileTap={{ scale: 0.95 }}
+                            className={`pointer-events-auto relative overflow-hidden h-9 w-[72px] px-1.5 rounded-xl border backdrop-blur-md flex items-center justify-between transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
+                            }`}
+                          >
+                            {renderInnerHandoffSweep()}
+                            {renderAvatarOrFallback(displayItem, "w-6 h-6 text-[11px]", "w-3 h-3")}
+                            <span className="flex-1 flex items-center justify-center">
+                              {renderListenIcon("w-3.5 h-3.5", "w-2.5 h-2.5")}
+                            </span>
                             {isSpeakingLatestTurn && (
                               <span
                                 className={`pointer-events-none absolute bottom-0 inset-x-0 h-[2px] ${
@@ -7764,29 +7894,6 @@ ${personaInstruction}
                                 aria-hidden="true"
                               />
                             )}
-                          </motion.button>
-                        </div>
-                      );
-                    }
-
-                    if (latestListenStyle === "calm_soft_badge_pill") {
-                      return (
-                        <div className={`pointer-events-none absolute bottom-full right-0 ${floatOffsetClass} z-20`}>
-                          <motion.button
-                            type="button"
-                            onClick={handleSpeakLatestTurn}
-                            disabled={loading}
-                            aria-label={ariaLabel}
-                            title={titleLabel}
-                            animate={handoffMotionAnimate}
-                            transition={handoffMotionTransition}
-                            whileTap={{ scale: 0.95 }}
-                            className={`pointer-events-auto relative overflow-hidden h-8 w-[50px] rounded-2xl border backdrop-blur-md flex items-center justify-center transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
-                              isSpeakingLatestTurn ? activeSurfaceClass : glassIdleClass
-                            }`}
-                          >
-                            {renderInnerHandoffSweep()}
-                            {renderListenIcon("w-4 h-4", "w-3 h-3")}
                           </motion.button>
                         </div>
                       );
