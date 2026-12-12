@@ -6497,81 +6497,121 @@ ${personaInstruction}
                               </div>
                             </div>
 
-                            <div
-                              className={`p-3.5 rounded-xl border space-y-1 ${
-                                isDarkChat
-                                  ? "bg-emerald-500/[0.07] border-emerald-500/25"
-                                  : "bg-emerald-50/60 border-emerald-200/80"
-                              }`}
-                            >
-                              <span className={`text-[11.5px] font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
-                                <CheckCheck className="w-3.5 h-3.5" />
-                                <span>المصححة</span>
-                              </span>
-                              <p
-                                className={`font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
-                                  msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
-                                } ${isDarkChat ? "text-white" : "text-slate-900"}`}
-                                dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
-                                style={{ wordBreak: "break-word" }}
-                              >
-                                {msg.analysis.correctedText}
-                              </p>
-                            </div>
+                            {(() => {
+                              const hasCardCorrections = Boolean(msg.analysis!.hasErrors && msg.analysis!.corrections.length > 0);
+                              const origTrimmed = (msg.analysis!.originalText || "").trim();
+                              const corrTrimmed = (msg.analysis!.correctedText || "").trim();
+                              const isCardErrorFree =
+                                !hasCardCorrections &&
+                                !msg.analysis!.hasErrors &&
+                                (!corrTrimmed || !origTrimmed || origTrimmed.toLowerCase() === corrTrimmed.toLowerCase());
 
-                            {msg.analysis.hasErrors && msg.analysis.corrections.length > 0 ? (
-                              <div className="space-y-2">
-                                <h4 className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-slate-800"}`}>
-                                  <span>تفاصيل التصحيح</span>
-                                </h4>
-
-                                <div className="space-y-2">
-                                  {msg.analysis.corrections.map((corr, idx) => (
-                                    <div
-                                      key={idx}
-                                      className={`p-3 rounded-xl border space-y-1.5 text-xs ${
-                                        isDarkChat
-                                          ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.subtleBorder}`
-                                          : "bg-slate-50/80 border-slate-200/80"
-                                      }`}
-                                    >
-                                      <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
-                                        <span
-                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md line-through font-medium ${
-                                            isDarkChat
-                                              ? "bg-rose-500/15 text-rose-300 decoration-rose-400/75"
-                                              : "bg-rose-50 text-rose-700 decoration-rose-400"
-                                          }`}
-                                        >
-                                          {corr.originalSegment}
-                                        </span>
-                                        <span className={isDarkChat ? "text-slate-500" : "text-slate-400"}>➔</span>
-                                        <span
-                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold ${
-                                            isDarkChat
-                                              ? "bg-emerald-500/15 text-emerald-300"
-                                              : "bg-emerald-50 text-emerald-800"
-                                          }`}
-                                        >
-                                          {corr.correctedSegment}
-                                        </span>
-                                      </div>
-
-                                      {corr.reasonAr && (
-                                        <p className={`text-xs sm:text-[13px] leading-relaxed ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"}`}>
-                                          {corr.reasonAr}
-                                        </p>
-                                      )}
+                              if (isCardErrorFree) {
+                                return (
+                                  <div
+                                    className={`p-3.5 rounded-xl border space-y-1.5 ${
+                                      isDarkChat
+                                        ? "bg-emerald-500/[0.07] border-emerald-500/25"
+                                        : "bg-emerald-50/60 border-emerald-200/80"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className={`text-[11.5px] font-semibold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-600"}`}>
+                                        الرسالة الحالية
+                                      </span>
+                                      <span className={`text-[11.5px] font-bold flex items-center gap-1 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
+                                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                        <span>صحيحة</span>
+                                      </span>
                                     </div>
-                                  ))}
-                                </div>
-                              </div>
-                            ) : (
-                              <div className={`text-xs font-medium flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
-                                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                                <span>رسالتك سليمة وخالية من الأخطاء.</span>
-                              </div>
-                            )}
+                                    <p
+                                      className={`font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
+                                        msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
+                                      } ${isDarkChat ? "text-white" : "text-slate-900"}`}
+                                      dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                                      style={{ wordBreak: "break-word" }}
+                                    >
+                                      {msg.analysis!.originalText || msg.analysis!.correctedText}
+                                    </p>
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <>
+                                  <div
+                                    className={`p-3.5 rounded-xl border space-y-1 ${
+                                      isDarkChat
+                                        ? "bg-emerald-500/[0.07] border-emerald-500/25"
+                                        : "bg-emerald-50/60 border-emerald-200/80"
+                                    }`}
+                                  >
+                                    <span className={`text-[11.5px] font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
+                                      <CheckCheck className="w-3.5 h-3.5" />
+                                      <span>المصححة</span>
+                                    </span>
+                                    <p
+                                      className={`font-medium text-[15px] leading-[1.7] whitespace-pre-wrap ${
+                                        msg.targetLanguage === "Arabic" ? "text-right" : "text-left"
+                                      } ${isDarkChat ? "text-white" : "text-slate-900"}`}
+                                      dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}
+                                      style={{ wordBreak: "break-word" }}
+                                    >
+                                      {msg.analysis!.correctedText}
+                                    </p>
+                                  </div>
+
+                                  {hasCardCorrections && (
+                                    <div className="space-y-2">
+                                      <h4 className={`text-xs font-bold flex items-center gap-1.5 ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-slate-800"}`}>
+                                        <span>تفاصيل التصحيح</span>
+                                      </h4>
+
+                                      <div className="space-y-2">
+                                        {msg.analysis!.corrections.map((corr, idx) => (
+                                          <div
+                                            key={idx}
+                                            className={`p-3 rounded-xl border space-y-1.5 text-xs ${
+                                              isDarkChat
+                                                ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.subtleBorder}`
+                                                : "bg-slate-50/80 border-slate-200/80"
+                                            }`}
+                                          >
+                                            <div className="flex items-center gap-2 flex-wrap" dir={msg.targetLanguage === "Arabic" ? "rtl" : "ltr"}>
+                                              <span
+                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md line-through font-medium ${
+                                                  isDarkChat
+                                                    ? "bg-rose-500/15 text-rose-300 decoration-rose-400/75"
+                                                    : "bg-rose-50 text-rose-700 decoration-rose-400"
+                                                }`}
+                                              >
+                                                {corr.originalSegment}
+                                              </span>
+                                              <span className={isDarkChat ? "text-slate-500" : "text-slate-400"}>➔</span>
+                                              <span
+                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold ${
+                                                  isDarkChat
+                                                    ? "bg-emerald-500/15 text-emerald-300"
+                                                    : "bg-emerald-50 text-emerald-800"
+                                                }`}
+                                              >
+                                                {corr.correctedSegment}
+                                              </span>
+                                            </div>
+
+                                            {corr.reasonAr && (
+                                              <p className={`text-xs sm:text-[13px] leading-relaxed ${isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"}`}>
+                                                {corr.reasonAr}
+                                              </p>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
 
                             {msg.analysis.nativeVersion && (
                               <div className={`pt-3 border-t space-y-1 ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
@@ -11316,167 +11356,183 @@ ${personaInstruction}
 
               {/* Simplified Scrollable Content */}
               <div className="flex-1 overflow-y-auto no-scrollbar space-y-3 py-3.5 text-sm">
-                {/* 1. الرسالة الحالية */}
-                {originalUserText && (
-                  <div
-                    className={`p-3.5 rounded-2xl border space-y-1.5 ${
-                      isDarkChat
-                        ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
-                        : "bg-slate-50/85 border-slate-200/80"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[11.5px] font-semibold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                        الرسالة الحالية
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleSpeakText(originalUserText, modalLang)}
-                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                            isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
-                          }`}
-                          title="استماع"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyText(originalUserText, msgId + "_orig_text")}
-                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                            isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
-                          }`}
-                          title="نسخ"
-                        >
-                          {copiedId === msgId + "_orig_text" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-                    <p
-                      className={`font-medium text-[15px] leading-relaxed select-text ${isModalArabic ? "text-right" : "text-left"} ${
-                        isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-800"
-                      }`}
-                      dir={isModalArabic ? "rtl" : "ltr"}
-                    >
-                      {originalUserText}
-                    </p>
-                  </div>
-                )}
+                {(() => {
+                  const hasModalCorrections = Boolean(corr.hasErrors && corr.corrections && corr.corrections.length > 0);
+                  const origTrimmed = (originalUserText || "").trim();
+                  const corrTrimmed = (corr.correctedText || "").trim();
+                  const isModalErrorFree =
+                    !hasModalCorrections &&
+                    !corr.hasErrors &&
+                    (!corrTrimmed || !origTrimmed || origTrimmed.toLowerCase() === corrTrimmed.toLowerCase());
+                  const displayCurrentText = originalUserText || corr.correctedText;
 
-                {/* 2. المصححة */}
-                {corr.correctedText && (
-                  <div
-                    className={`p-3.5 rounded-2xl border space-y-1.5 ${
-                      isDarkChat
-                        ? "bg-emerald-500/[0.07] border-emerald-500/25"
-                        : "bg-emerald-50/70 border-emerald-200/80"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[11.5px] font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
-                        <CheckCheck className="w-3.5 h-3.5" />
-                        <span>المصححة</span>
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleSpeakText(corr.correctedText, modalLang)}
-                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                            isDarkChat ? "text-emerald-300/80 hover:text-white hover:bg-white/[0.06]" : "text-emerald-700 hover:bg-emerald-100/70"
-                          }`}
-                          title="استماع"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyText(corr.correctedText, msgId + "_corr_text")}
-                          className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                            isDarkChat ? "text-emerald-300/80 hover:text-white hover:bg-white/[0.06]" : "text-emerald-700 hover:bg-emerald-100/70"
-                          }`}
-                          title="نسخ"
-                        >
-                          {copiedId === msgId + "_corr_text" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-                    <p
-                      className={`font-semibold text-[15.5px] leading-relaxed select-text ${isModalArabic ? "text-right" : "text-left"} ${
-                        isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
-                      }`}
-                      dir={isModalArabic ? "rtl" : "ltr"}
-                    >
-                      {corr.correctedText}
-                    </p>
-                  </div>
-                )}
-
-                {/* 3. تفاصيل التصحيح (قراءة مريحة: الغلط ➔ الصح + الملاحظة) */}
-                {corr.hasErrors && corr.corrections && corr.corrections.length > 0 ? (
-                  <div className="space-y-2">
-                    <span className={`text-xs font-bold block px-0.5 ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-slate-700"}`}>
-                      تفاصيل التصحيح
-                    </span>
-                    <div className="space-y-2">
-                      {corr.corrections.map((item, idx) => (
+                  return (
+                    <>
+                      {/* 1. الرسالة الحالية (مع شارة صحيحة مباشرة عند عدم وجود أخطاء) */}
+                      {displayCurrentText && (
                         <div
-                          key={idx}
-                          className={`p-3 rounded-2xl border space-y-2 ${
-                            isDarkChat
-                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
-                              : "bg-slate-50/85 border-slate-200/80"
+                          className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                            isModalErrorFree
+                              ? isDarkChat
+                                ? "bg-emerald-500/[0.07] border-emerald-500/25"
+                                : "bg-emerald-50/70 border-emerald-200/80"
+                              : isDarkChat
+                                ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                                : "bg-slate-50/85 border-slate-200/80"
                           }`}
                         >
-                          <div
-                            className="flex items-center gap-2 flex-wrap text-[13.5px]"
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className={`text-[11.5px] font-semibold ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                                الرسالة الحالية
+                              </span>
+                              {isModalErrorFree && (
+                                <span className={`inline-flex items-center gap-1 text-[11.5px] font-bold ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>صحيحة</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleSpeakText(displayCurrentText, modalLang)}
+                                className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
+                                }`}
+                                title="استماع"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyText(displayCurrentText, msgId + "_orig_text")}
+                                className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                  isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-200/60"
+                                }`}
+                                title="نسخ"
+                              >
+                                {copiedId === msgId + "_orig_text" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                              </button>
+                            </div>
+                          </div>
+                          <p
+                            className={`font-medium text-[15px] leading-relaxed select-text ${isModalArabic ? "text-right" : "text-left"} ${
+                              isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-800"
+                            }`}
                             dir={isModalArabic ? "rtl" : "ltr"}
                           >
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-lg line-through font-medium select-text ${
-                                isDarkChat
-                                  ? "bg-rose-500/15 text-rose-300 decoration-rose-400/80"
-                                  : "bg-rose-50 text-rose-700 decoration-rose-400"
-                              }`}
-                            >
-                              {item.originalSegment}
-                            </span>
-                            <span className={isDarkChat ? "text-slate-500 text-xs" : "text-slate-400 text-xs"}>➔</span>
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-lg font-semibold select-text ${
-                                isDarkChat
-                                  ? "bg-emerald-500/15 text-emerald-300"
-                                  : "bg-emerald-50 text-emerald-800"
-                              }`}
-                            >
-                              {item.correctedSegment}
-                            </span>
-                          </div>
-
-                          {item.reasonAr && (
-                            <p
-                              className={`text-[12.5px] leading-relaxed ${
-                                isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"
-                              }`}
-                            >
-                              {item.reasonAr}
-                            </p>
-                          )}
+                            {displayCurrentText}
+                          </p>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    className={`p-3 rounded-2xl border text-xs font-medium flex items-center gap-2 ${
-                      isDarkChat
-                        ? "bg-emerald-500/[0.07] border-emerald-500/25 text-emerald-300"
-                        : "bg-emerald-50/70 border-emerald-200 text-emerald-800"
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>الجملة سليمة وخالية من الأخطاء.</span>
-                  </div>
-                )}
+                      )}
+
+                      {/* 2. المصححة (تظهر فقط عند وجود أخطاء أو اختلاف في الصياغة) */}
+                      {!isModalErrorFree && corr.correctedText && (
+                        <div
+                          className={`p-3.5 rounded-2xl border space-y-1.5 ${
+                            isDarkChat
+                              ? "bg-emerald-500/[0.07] border-emerald-500/25"
+                              : "bg-emerald-50/70 border-emerald-200/80"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-[11.5px] font-semibold flex items-center gap-1.5 ${isDarkChat ? "text-emerald-400" : "text-emerald-700"}`}>
+                              <CheckCheck className="w-3.5 h-3.5" />
+                              <span>المصححة</span>
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleSpeakText(corr.correctedText, modalLang)}
+                                className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                  isDarkChat ? "text-emerald-300/80 hover:text-white hover:bg-white/[0.06]" : "text-emerald-700 hover:bg-emerald-100/70"
+                                }`}
+                                title="استماع"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyText(corr.correctedText, msgId + "_corr_text")}
+                                className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                  isDarkChat ? "text-emerald-300/80 hover:text-white hover:bg-white/[0.06]" : "text-emerald-700 hover:bg-emerald-100/70"
+                                }`}
+                                title="نسخ"
+                              >
+                                {copiedId === msgId + "_corr_text" ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                              </button>
+                            </div>
+                          </div>
+                          <p
+                            className={`font-semibold text-[15.5px] leading-relaxed select-text ${isModalArabic ? "text-right" : "text-left"} ${
+                              isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                            }`}
+                            dir={isModalArabic ? "rtl" : "ltr"}
+                          >
+                            {corr.correctedText}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* 3. تفاصيل التصحيح (قراءة مريحة: الغلط ➔ الصح + الملاحظة) */}
+                      {hasModalCorrections && (
+                        <div className="space-y-2">
+                          <span className={`text-xs font-bold block px-0.5 ${isDarkChat ? activeDarkTheme.subAccent.h3Class : "text-slate-700"}`}>
+                            تفاصيل التصحيح
+                          </span>
+                          <div className="space-y-2">
+                            {corr.corrections.map((item, idx) => (
+                              <div
+                                key={idx}
+                                className={`p-3 rounded-2xl border space-y-2 ${
+                                  isDarkChat
+                                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                                    : "bg-slate-50/85 border-slate-200/80"
+                                }`}
+                              >
+                                <div
+                                  className="flex items-center gap-2 flex-wrap text-[13.5px]"
+                                  dir={isModalArabic ? "rtl" : "ltr"}
+                                >
+                                  <span
+                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-lg line-through font-medium select-text ${
+                                      isDarkChat
+                                        ? "bg-rose-500/15 text-rose-300 decoration-rose-400/80"
+                                        : "bg-rose-50 text-rose-700 decoration-rose-400"
+                                    }`}
+                                  >
+                                    {item.originalSegment}
+                                  </span>
+                                  <span className={isDarkChat ? "text-slate-500 text-xs" : "text-slate-400 text-xs"}>➔</span>
+                                  <span
+                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-lg font-semibold select-text ${
+                                      isDarkChat
+                                        ? "bg-emerald-500/15 text-emerald-300"
+                                        : "bg-emerald-50 text-emerald-800"
+                                    }`}
+                                  >
+                                    {item.correctedSegment}
+                                  </span>
+                                </div>
+
+                                {item.reasonAr && (
+                                  <p
+                                    className={`text-[12.5px] leading-relaxed ${
+                                      isDarkChat ? activeDarkTheme.bodyText.secondaryClass : "text-slate-600"
+                                    }`}
+                                  >
+                                    {item.reasonAr}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 {/* 4. صياغة المتحدث الأصلي */}
                 {corr.nativeVersion && (
