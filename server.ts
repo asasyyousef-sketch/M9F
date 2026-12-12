@@ -9646,15 +9646,40 @@ function sanitizeCardArticleAndPlural(card: any): any {
             : reqParticipantPersonas.length > 0
               ? reqParticipantPersonas
               : [selectedPersona];
-        const historyTail = Array.isArray(chatHistory) ? chatHistory.slice(-2) : [];
+        const historyArr = Array.isArray(chatHistory) ? chatHistory : [];
+        const historyTail = historyArr.slice(-2);
         const prevTurnWasDouble =
           historyTail.length === 2 &&
           historyTail[0]?.sender === "ai" &&
           historyTail[1]?.sender === "ai";
+
+        let userTurnsSinceDouble = 0;
+        for (let i = historyArr.length - 1; i >= 0; i--) {
+          if (i > 0 && historyArr[i]?.sender === "ai" && historyArr[i - 1]?.sender === "ai") {
+            break;
+          }
+          if (historyArr[i]?.sender === "user") {
+            userTurnsSinceDouble++;
+          }
+        }
+
+        const followUpChance =
+          userTurnsSinceDouble <= 0
+            ? 0
+            : userTurnsSinceDouble === 1
+              ? 0.35
+              : userTurnsSinceDouble === 2
+                ? 0.65
+                : 1;
+        const isFollowUpEligibleTurn =
+          enableInterPersonaDialogue &&
+          !prevTurnWasDouble &&
+          (followUpChance >= 1 || Math.random() < followUpChance);
+
         const canInterPersonaDialogue =
           activeGroupPersonas.length > 1 &&
           !isInitialGreetingPrompt &&
-          (interPersonaTurn || (enableInterPersonaDialogue && !prevTurnWasDouble));
+          (interPersonaTurn || isFollowUpEligibleTurn);
 
         if (interPersonaTurn) {
           const groupHistoryNote = chatHistory && Array.isArray(chatHistory) && chatHistory.length > 0
@@ -9664,7 +9689,7 @@ function sanitizeCardArticleAndPlural(card: any): any {
                 return `[${index + 1}] ${senderName}: "${m.text}"`;
               }).join("\n")}\n\n`
             : "";
-          promptText = `${groupHistoryNote}أكمل الحوار بين الشخصيتين المشاركتين في (${langName}، مستوى ${userLevel}) بجولة ثنائية قصيرة: رد الشخصية الأولى في \`replyText\` (1-2 جملة)، وترد عليها شخصية أخرى مختلفة في \`followUpReply\` (1-2 جملة)، ثم توقف ليعود الدور للمستخدم.`;
+          promptText = `${groupHistoryNote}أكمل الحوار بين الشخصيتين المشاركتين في (${langName}، مستوى ${userLevel}) بجولة ثنائية قصيرة: رد الشخصية الأولى في \`replyText\` (1-2 جملة)، وترد عليها شخصية أخرى مختلفة في \`followUpReply\` (1-2 جملة) مع \`shouldReply: true\`، ثم توقف ليعود الدور للمستخدم.`;
         }
 
         let multiPersonaBlock = "";
@@ -9699,8 +9724,8 @@ ${groupRosterStr}
         let interPersonaBlock = "";
         if (canInterPersonaDialogue) {
           interPersonaBlock = interPersonaTurn
-            ? `\n\n💬 يجب إرجاع \`followUpReply\` من شخصية أخرى مختلفة عن المتحدث الأول (1-2 جملة قصيرة).`
-            : `\n\n💬 الوضع الطبيعي هو رد متحدث واحد فقط؛ لا تُرجع \`followUpReply\` (جملة قصيرة جداً من شخصية أخرى مختلفة) إلا نادراً عند ضرورة طبيعية واضحة في الموقف (ويُحظر إرجاعه إذا كانت خطوة التمرين ناقصة).`;
+            ? `\n\n💬 فعّل \`followUpReply\` (` + "`shouldReply: true`" + `) برد قصير (1-2 جملة) من شخصية أخرى مختلفة عن المتحدث الأول.`
+            : `\n\n💬 في هذه الجولة، إذا كان طبيعياً أن تضيف شخصية أخرى مختلفة تعليقاً سريعاً أو تسلم دوراً (جملة قصيرة واحدة فقط)، فاجعل \`followUpReply.shouldReply: true\` واملأ ردها؛ وإلا اجعل \`shouldReply: false\` بنصوص فارغة.`;
         }
 
         let exerciseInstructionBlock = "";
@@ -9825,7 +9850,7 @@ ${
    - improvedExpressionExplanationAr: سطر واحد مختصر جداً بالعربية يعلل لماذا استخدام هذه العبارة أفضل وأدق.`
     : `6. لا تقم بإجراء تحليل أو تصحيح لرسالة المستخدم (لا تتضمن userCorrection).`
 }
-قم بإرجاع النتيجة بتنسيق JSON حصرياً يحتوي على المفاتيح المطلوبة أعلاه${interPersonaTurn ? " مع followUpReply" : ""}.`;
+قم بإرجاع النتيجة بتنسيق JSON حصرياً يحتوي على المفاتيح المطلوبة أعلاه${canInterPersonaDialogue ? " مع followUpReply" : ""}.`;
 
         let responseText = "";
         let usedModelDisplay = aiModelName;
@@ -9871,18 +9896,17 @@ ${
             if (canInterPersonaDialogue) {
               personaProps.followUpReply = {
                 type: Type.OBJECT,
-                description: "اختياري: مداخلة قصيرة من شخصية ثانية مختلفة فقط عند الضرورة",
+                description: "مداخلة قصيرة من شخصية ثانية مختلفة عند ملاءمة السياق",
                 properties: {
+                  shouldReply: { type: Type.BOOLEAN },
                   personaId: { type: Type.STRING },
                   personaName: { type: Type.STRING },
                   replyText: { type: Type.STRING },
                   replyTextArabic: { type: Type.STRING }
                 },
-                required: ["personaId", "personaName", "replyText"]
+                required: ["shouldReply", "personaId", "personaName", "replyText", "replyTextArabic"]
               };
-              if (interPersonaTurn) {
-                personaRequired.push("followUpReply");
-              }
+              personaRequired.push("followUpReply");
             }
 
             if (effectivePersonaCorrection) {
@@ -10018,7 +10042,7 @@ ${
           canInterPersonaDialogue &&
           !exerciseStepBlocked &&
           rawFollowUp &&
-          rawFollowUp.shouldReply !== false &&
+          (rawFollowUp.shouldReply === true || interPersonaTurn) &&
           String(rawFollowUp.replyText || "").trim()
         ) {
           const otherGroupPersonas = activeGroupPersonas.filter((p: any) => p.id !== personaReply.personaId);
