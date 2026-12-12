@@ -720,8 +720,155 @@ const ResponseMediaPanel: React.FC<{
 
   if (!reply) return null;
 
+  const renderParticipantsBar = () => {
+    if (participantsList.length === 0) return null;
+    const onLightSurface = !isDark;
+    const avatarSizeClass = participantsList.length > 3 ? "w-7 h-7 text-[11px]" : "w-8 h-8 text-xs";
+
+    return (
+      <div
+        className={`rounded-2xl border px-3 py-2 flex items-center justify-between gap-2.5 transition-colors ${
+          isDark
+            ? "bg-white/[0.04] border-white/[0.08]"
+            : "bg-white/85 border-slate-200/80 shadow-xs"
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {participantsList.map((p, idx) => {
+              const pKey = p.id || p.name || `p-${idx}`;
+              const isLastSpeaker = matchesPersonaRef(p, reply?.personaId, reply?.personaName);
+              const isLiveSpeaking = Boolean(
+                liveSpeakingPersonaId &&
+                  matchesPersonaRef(p, liveSpeakingPersonaId, liveSpeakingPersonaId)
+              );
+              const isPinned = Boolean(pinnedSpeakerId && p.id && pinnedSpeakerId === p.id);
+              const isHighlighted =
+                isLiveSpeaking ||
+                isPinned ||
+                (!pinnedSpeakerId && !isAnyParticipantSpeakingLive && isLastSpeaker);
+              const canSelect = participantsList.length > 1 && Boolean(onSelectSpeaker) && Boolean(p.id);
+
+              const ringClass = onLightSurface
+                ? isLiveSpeaking
+                  ? "ring-2 ring-sky-500 shadow-[0_0_12px_rgba(14,165,233,0.4)]"
+                  : isPinned
+                    ? "ring-2 ring-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.35)]"
+                    : isHighlighted
+                      ? "ring-2 ring-[#004ac6] shadow-sm"
+                      : "ring-1 ring-slate-300"
+                : isLiveSpeaking
+                  ? "ring-2 ring-sky-400 shadow-[0_0_16px_rgba(56,189,248,0.65)]"
+                  : isPinned
+                    ? "ring-2 ring-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.5)]"
+                    : isHighlighted
+                      ? "ring-2 ring-white/95 shadow-[0_0_12px_rgba(255,255,255,0.4)]"
+                      : "ring-1 ring-white/40";
+
+              const badgeRingClass = onLightSurface ? "ring-white" : "ring-black/70";
+
+              return (
+                <button
+                  key={pKey}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (canSelect && p.id) {
+                      onSelectSpeaker?.(isPinned ? null : p.id);
+                    }
+                  }}
+                  title={
+                    canSelect
+                      ? isPinned
+                        ? `${p.name || ""} (مثبت — اضغط لإلغاء التثبيت)`
+                        : `تثبيت ${p.name || "الشخصية"} كمتحدث تالٍ`
+                      : p.name || ""
+                  }
+                  className={`relative rounded-full transition-all duration-300 shrink-0 ${
+                    canSelect ? "cursor-pointer" : "cursor-default"
+                  } ${
+                    isHighlighted
+                      ? "scale-105 opacity-100 z-10"
+                      : "scale-95 opacity-70 hover:opacity-100 hover:scale-100"
+                  }`}
+                >
+                  {isLiveSpeaking && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute -inset-1 rounded-full animate-ping opacity-60 ${
+                        isDark
+                          ? (darkTheme?.buttonAccent.primaryBtnClass.split(" ")[0] || "bg-[#67C6EE]")
+                          : "bg-sky-400"
+                      }`}
+                    />
+                  )}
+                  <div className={`relative rounded-full transition-all duration-300 ${ringClass}`}>
+                    <PersonaAvatarDisplay
+                      avatar={p.avatar || "🎭"}
+                      name={p.name || "شخصية"}
+                      sizeClass={avatarSizeClass}
+                    />
+                  </div>
+                  {isLiveSpeaking && (
+                    <span className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-sky-500 text-white flex items-center justify-center ring-2 ${badgeRingClass}`}>
+                      <Volume2 className="w-2 h-2 animate-pulse" />
+                    </span>
+                  )}
+                  {!isLiveSpeaking && isPinned && (
+                    <span className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center ring-2 ${badgeRingClass}`}>
+                      <UserCheck className="w-2 h-2 stroke-[2.5]" />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="min-w-0 leading-tight">
+            <div className={`text-xs font-semibold truncate ${isDark ? "text-slate-100" : "text-slate-900"}`}>
+              {activeSpeakerDisplayName}
+            </div>
+            {(isAnyParticipantSpeakingLive || pinnedSpeakerId || participantsList.length > 1) && (
+              <div className="text-[10.5px] truncate">
+                {isAnyParticipantSpeakingLive ? (
+                  <span className={isDark ? "text-sky-300 font-medium" : "text-sky-600 font-medium"}>يتحدث الآن</span>
+                ) : pinnedSpeakerId ? (
+                  <span className={isDark ? "text-amber-300 font-medium" : "text-amber-600 font-medium"}>المتحدث التالي</span>
+                ) : (
+                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>اختيار تلقائي</span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {participantsList.length > 1 && onSelectSpeaker && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectSpeaker(null);
+            }}
+            title="ترك الذكاء يختار المتحدث تلقائياً حسب السياق"
+            className={`pointer-events-auto shrink-0 rounded-full text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 px-2 py-1 ${
+              onLightSurface
+                ? !pinnedSpeakerId
+                  ? "bg-[#004ac6] text-white shadow-xs"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200"
+                : !pinnedSpeakerId
+                  ? "bg-white/90 text-slate-900 shadow-sm backdrop-blur-md"
+                  : "bg-black/45 text-white/85 hover:bg-black/65 hover:text-white border border-white/15 backdrop-blur-md"
+            }`}
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>تلقائي</span>
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="flex flex-col h-full relative z-10">
+    <div className="flex flex-col h-full relative z-10 min-h-0">
       {/* Top Row: "صور الرد" + Collapse Chevron */}
       <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 shrink-0">
         <span className={`text-[13.5px] font-semibold ${isDark ? "text-slate-100" : "text-slate-800"}`}>
@@ -740,18 +887,22 @@ const ResponseMediaPanel: React.FC<{
       </div>
 
       {/* Main Square Image Frame */}
-      <div className="px-5 pb-5 flex-1 flex flex-col justify-center min-h-0">
+      <div className="px-5 pb-5 flex-1 flex flex-col justify-center min-h-0 overflow-y-auto">
         {isFetching ? (
-          <div
-            className={`w-full aspect-square rounded-2xl border flex flex-col items-center justify-center gap-2.5 backdrop-blur-sm ${
-              isDark ? "bg-white/[0.03] border-white/[0.08] text-slate-400" : "bg-white/60 border-slate-200/70 text-slate-500"
-            }`}
-          >
-            <Loader2 className={`w-6 h-6 animate-spin ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"}`} />
-            <span className="text-xs font-medium">جاري جلب الصور التوضيحية...</span>
+          <div className="space-y-2.5">
+            {renderParticipantsBar()}
+            <div
+              className={`w-full aspect-square rounded-2xl border flex flex-col items-center justify-center gap-2.5 backdrop-blur-sm ${
+                isDark ? "bg-white/[0.03] border-white/[0.08] text-slate-400" : "bg-white/60 border-slate-200/70 text-slate-500"
+              }`}
+            >
+              <Loader2 className={`w-6 h-6 animate-spin ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"}`} />
+              <span className="text-xs font-medium">جاري جلب الصور التوضيحية...</span>
+            </div>
           </div>
         ) : imageUrls.length > 0 && activeUrl ? (
           <div className="space-y-2.5 relative">
+            {renderParticipantsBar()}
             <div
               className={`group relative w-full aspect-square rounded-2xl overflow-hidden select-none touch-pan-y cursor-pointer ${
                 isDark
@@ -797,128 +948,6 @@ const ResponseMediaPanel: React.FC<{
                   className="w-full h-full object-cover pointer-events-none absolute inset-0"
                 />
               </AnimatePresence>
-
-              {/* Floating Participant Avatars & Live Speaker Overlay at Top Edge */}
-              {participantsList.length > 0 && (
-                <>
-                  <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/70 via-black/30 to-transparent pointer-events-none z-10" />
-                  <div className="absolute top-2.5 inset-x-2.5 z-20 flex flex-col gap-1.5 pointer-events-none">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 flex-wrap pointer-events-auto">
-                        {participantsList.map((p, idx) => {
-                          const pKey = p.id || p.name || `p-${idx}`;
-                          const isLastSpeaker = matchesPersonaRef(p, reply?.personaId, reply?.personaName);
-                          const isLiveSpeaking = Boolean(
-                            liveSpeakingPersonaId &&
-                              matchesPersonaRef(p, liveSpeakingPersonaId, liveSpeakingPersonaId)
-                          );
-                          const isPinned = Boolean(pinnedSpeakerId && p.id && pinnedSpeakerId === p.id);
-                          const isHighlighted =
-                            isLiveSpeaking ||
-                            isPinned ||
-                            (!pinnedSpeakerId && !isAnyParticipantSpeakingLive && isLastSpeaker);
-                          const canSelect = participantsList.length > 1 && Boolean(onSelectSpeaker) && Boolean(p.id);
-
-                          return (
-                            <button
-                              key={pKey}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (canSelect && p.id) {
-                                  onSelectSpeaker?.(isPinned ? null : p.id);
-                                }
-                              }}
-                              title={
-                                canSelect
-                                  ? isPinned
-                                    ? `${p.name || ""} (مثبت — اضغط لإلغاء التثبيت)`
-                                    : `تثبيت ${p.name || "الشخصية"} كمتحدث تالٍ`
-                                  : p.name || ""
-                              }
-                              className={`relative rounded-full transition-all duration-300 ${
-                                canSelect ? "cursor-pointer" : "cursor-default"
-                              } ${
-                                isHighlighted
-                                  ? "scale-110 opacity-100 z-10"
-                                  : "scale-95 opacity-70 hover:opacity-100 hover:scale-100"
-                              }`}
-                            >
-                              {isLiveSpeaking && (
-                                <span
-                                  aria-hidden="true"
-                                  className={`absolute -inset-1 rounded-full animate-ping opacity-60 ${
-                                    isDark
-                                      ? (darkTheme?.buttonAccent.primaryBtnClass.split(" ")[0] || "bg-[#67C6EE]")
-                                      : "bg-sky-400"
-                                  }`}
-                                />
-                              )}
-                              <div
-                                className={`relative rounded-full transition-all duration-300 ${
-                                  isLiveSpeaking
-                                    ? "ring-2 ring-sky-400 shadow-[0_0_16px_rgba(56,189,248,0.65)]"
-                                    : isPinned
-                                    ? "ring-2 ring-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.5)]"
-                                    : isHighlighted
-                                    ? "ring-2 ring-white/95 shadow-[0_0_12px_rgba(255,255,255,0.4)]"
-                                    : "ring-1 ring-white/40"
-                                }`}
-                              >
-                                <PersonaAvatarDisplay
-                                  avatar={p.avatar || "🎭"}
-                                  name={p.name || "شخصية"}
-                                  sizeClass={participantsList.length > 3 ? "w-8 h-8 text-xs" : "w-9 h-9 text-sm"}
-                                />
-                              </div>
-                              {isLiveSpeaking && (
-                                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-sky-500 text-white flex items-center justify-center ring-2 ring-black/70">
-                                  <Volume2 className="w-2 h-2 animate-pulse" />
-                                </span>
-                              )}
-                              {!isLiveSpeaking && isPinned && (
-                                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center ring-2 ring-black/70">
-                                  <UserCheck className="w-2 h-2 stroke-[2.5]" />
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {participantsList.length > 1 && onSelectSpeaker && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectSpeaker(null);
-                          }}
-                          title="ترك الذكاء يختار المتحدث تلقائياً حسب السياق"
-                          className={`pointer-events-auto shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold backdrop-blur-md transition-all cursor-pointer flex items-center gap-1 ${
-                            !pinnedSpeakerId
-                              ? "bg-white/90 text-slate-900 shadow-sm"
-                              : "bg-black/45 text-white/85 hover:bg-black/65 hover:text-white border border-white/15"
-                          }`}
-                        >
-                          <Sparkles className="w-3 h-3" />
-                          <span>تلقائي</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 text-[11px] text-white/90 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
-                      <span className="font-semibold truncate">{activeSpeakerDisplayName}</span>
-                      {isAnyParticipantSpeakingLive ? (
-                        <span className="text-sky-300 font-medium">• يتحدث الآن</span>
-                      ) : pinnedSpeakerId ? (
-                        <span className="text-amber-300 font-medium">• المتحدث التالي</span>
-                      ) : participantsList.length > 1 ? (
-                        <span className="text-white/70 font-normal">• اختيار تلقائي</span>
-                      ) : null}
-                    </div>
-                  </div>
-                </>
-              )}
 
               {/* Subtle Bottom Contrast Scrim */}
               {imageUrls.length > 1 && (
