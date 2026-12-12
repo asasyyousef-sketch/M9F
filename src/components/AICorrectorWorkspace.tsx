@@ -3096,6 +3096,13 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const activeAudioBlobUrlRef = useRef<string | null>(null);
+  const prefetchedAudioRef = useRef<{
+    key: string;
+    objectUrl: string | null;
+    objectUrlPromise: Promise<string | null>;
+    abortController: AbortController;
+  } | null>(null);
   const speechSequenceTokenRef = useRef<number>(0);
   const speechQueueTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [activeSpeakingInfo, setActiveSpeakingInfo] = useState<SpeakingMeta | null>(null);
@@ -4771,6 +4778,7 @@ ${personaInstruction}
         }
 
         if (autoSpeak) {
+          const secondVoice = followUpMsg ? resolvePersonaVoice(matchedFollowUpPersona) : undefined;
           handleSpeakText(
             aiMsg.text,
             currentLang,
@@ -4789,18 +4797,21 @@ ${personaInstruction}
                       handleSpeakText(
                         followUpMsg.text,
                         currentLang,
-                        resolvePersonaVoice(matchedFollowUpPersona),
+                        secondVoice,
                         {
                           msgId: followUpMsg.id,
                           personaId: followUpMsg.personaReply?.personaId,
                           personaName: followUpMsg.personaReply?.personaName
                         }
                       );
-                    }, 220);
+                    }, 80);
                   }
                 : undefined
             }
           );
+          if (followUpMsg) {
+            prefetchTtsAudio(followUpMsg.text, currentLang, secondVoice);
+          }
         }
       } else if (data.sendMode === "chat" && data.chatReply) {
         const aiMsg: CorrectorMessage = {
@@ -5032,6 +5043,7 @@ ${personaInstruction}
         }
 
         if (autoSpeak) {
+          const secondVoice = secondMsg ? resolvePersonaVoice(secondSpeaker) : undefined;
           handleSpeakText(
             firstMsg.text,
             currentLang,
@@ -5050,18 +5062,21 @@ ${personaInstruction}
                       handleSpeakText(
                         secondMsg.text,
                         currentLang,
-                        resolvePersonaVoice(secondSpeaker),
+                        secondVoice,
                         {
                           msgId: secondMsg.id,
                           personaId: secondSpeaker?.id,
                           personaName: secondSpeaker?.name
                         }
                       );
-                    }, 220);
+                    }, 80);
                   }
                 : undefined
             }
           );
+          if (secondMsg) {
+            prefetchTtsAudio(secondMsg.text, currentLang, secondVoice);
+          }
         }
       }
     } catch (err: any) {
@@ -5165,12 +5180,37 @@ ${personaInstruction}
     return Array.from(map.values());
   };
 
+  const clearPrefetchedAudio = () => {
+    const entry = prefetchedAudioRef.current;
+    if (!entry) return;
+    prefetchedAudioRef.current = null;
+    try {
+      entry.abortController.abort();
+    } catch {}
+    if (entry.objectUrl) {
+      try {
+        URL.revokeObjectURL(entry.objectUrl);
+      } catch {}
+      entry.objectUrl = null;
+    }
+  };
+
+  const revokeActiveBlobUrl = () => {
+    if (activeAudioBlobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(activeAudioBlobUrlRef.current);
+      } catch {}
+      activeAudioBlobUrlRef.current = null;
+    }
+  };
+
   const handleStopSpeaking = () => {
     speechSequenceTokenRef.current += 1;
     if (speechQueueTimeoutRef.current) {
       clearTimeout(speechQueueTimeoutRef.current);
       speechQueueTimeoutRef.current = null;
     }
+    clearPrefetchedAudio();
     setActiveSpeakingInfo(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -5189,6 +5229,7 @@ ${personaInstruction}
       } catch {}
       currentAudioRef.current = null;
     }
+    revokeActiveBlobUrl();
   };
 
   const buildPersonaVoiceSampleText = (
@@ -5276,7 +5317,7 @@ ${personaInstruction}
     );
   };
 
-  const handleSpeakText = (text: string, langCode?: string, customVoice?: string, speakingMeta?: SpeakingMeta) => {
+  const resolveTtsPlaybackPlan = (text: string, langCode?: string, customVoice?: string) => {
     // Local filter function to strip all emojis, invisible emoji modifiers, markdown, and stray symbols before speech synthesis
     let textToSpeak = (text || "")
       .replace(/\p{Extended_Pictographic}/gu, "")
@@ -5287,7 +5328,7 @@ ${personaInstruction}
       .replace(/\s+/g, " ")
       .trim();
 
-    if (!textToSpeak || !/[\p{L}\p{N}]/u.test(textToSpeak)) return;
+    if (!textToSpeak || !/[\p{L}\p{N}]/u.test(textToSpeak)) return null;
 
     let voiceToUse = customVoice !== undefined && customVoice !== "" ? customVoice : selectedVoiceURI;
     const currentLang = langCode || activeSession?.targetLanguage || targetLanguage;
@@ -5315,7 +5356,7 @@ ${personaInstruction}
         .trim();
     }
 
-    if (!textToSpeak || !/[\p{L}\p{N}]/u.test(textToSpeak)) return;
+    if (!textToSpeak || !/[\p{L}\p{N}]/u.test(textToSpeak)) return null;
 
     // If no explicit voice selected or set to auto, resolve primary model for this target language
     if (!voiceToUse || voiceToUse === "auto" || voiceToUse === "default") {
@@ -5344,6 +5385,80 @@ ${personaInstruction}
       }
     }
 
+    // Check if Supertonic 3, Google Translate TTS, or Piper Neural Model or API route audio
+    const isPiperOrGoogle = Boolean(
+      isSupertonic3Voice(voiceToUse) ||
+      voiceToUse === "google" ||
+      voiceToUse === "google_tts" ||
+      voiceToUse?.startsWith("de_") ||
+      voiceToUse?.startsWith("ar_") ||
+      voiceToUse?.startsWith("en_") ||
+      voiceToUse?.includes("medium") ||
+      voiceToUse?.includes("high") ||
+      voiceToUse?.includes("low") ||
+      voiceToUse?.endsWith(".onnx")
+    );
+
+    const ttsApiUrl = isPiperOrGoogle
+      ? `/api/tts?text=${encodeURIComponent(textToSpeak)}&lang=${langShort}&voice=${encodeURIComponent(voiceToUse)}${isSupertonic3Voice(voiceToUse) ? buildSupertonic3QueryParams() : ""}`
+      : "";
+
+    return { textToSpeak, langObj, langIso, langShort, voiceToUse, isPiperOrGoogle, ttsApiUrl };
+  };
+
+  const prefetchTtsAudio = (text: string, langCode?: string, customVoice?: string) => {
+    const plan = resolveTtsPlaybackPlan(text, langCode, customVoice);
+    if (!plan || !plan.isPiperOrGoogle || !plan.ttsApiUrl) return;
+    if (prefetchedAudioRef.current?.key === plan.ttsApiUrl) return;
+
+    clearPrefetchedAudio();
+    const abortController = new AbortController();
+    const entry: {
+      key: string;
+      objectUrl: string | null;
+      objectUrlPromise: Promise<string | null>;
+      abortController: AbortController;
+    } = {
+      key: plan.ttsApiUrl,
+      objectUrl: null,
+      abortController,
+      objectUrlPromise: Promise.resolve(null),
+    };
+
+    entry.objectUrlPromise = fetch(plan.ttsApiUrl, { signal: abortController.signal })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const contentType = res.headers.get("content-type") || "";
+        if (contentType && !contentType.includes("audio") && !contentType.includes("octet-stream")) {
+          return null;
+        }
+        const blob = await res.blob();
+        if (!blob || blob.size === 0 || abortController.signal.aborted) return null;
+        const objUrl = URL.createObjectURL(blob);
+        entry.objectUrl = objUrl;
+        return objUrl;
+      })
+      .catch(() => null);
+
+    prefetchedAudioRef.current = entry;
+  };
+
+  const handleSpeakText = (text: string, langCode?: string, customVoice?: string, speakingMeta?: SpeakingMeta) => {
+    const plan = resolveTtsPlaybackPlan(text, langCode, customVoice);
+    if (!plan) return;
+    const { textToSpeak, langObj, langIso, langShort, voiceToUse, isPiperOrGoogle, ttsApiUrl } = plan;
+
+    // Preserve a matching prefetched audio buffer if it corresponds to this speech request; clear any unrelated prefetch
+    const matchingPrefetch =
+      isPiperOrGoogle && ttsApiUrl && prefetchedAudioRef.current?.key === ttsApiUrl
+        ? prefetchedAudioRef.current
+        : null;
+    if (matchingPrefetch) {
+      prefetchedAudioRef.current = null;
+    } else {
+      clearPrefetchedAudio();
+    }
+
     // Cancel existing audio playback without triggering spurious error events on src reset
     speechSequenceTokenRef.current += 1;
     const mySpeechToken = speechSequenceTokenRef.current;
@@ -5367,19 +5482,7 @@ ${personaInstruction}
       } catch {}
       currentAudioRef.current = null;
     }
-
-    // Check if Supertonic 3, Google Translate TTS, or Piper Neural Model or API route audio
-    const isPiperOrGoogle =
-      isSupertonic3Voice(voiceToUse) ||
-      voiceToUse === "google" ||
-      voiceToUse === "google_tts" ||
-      voiceToUse?.startsWith("de_") ||
-      voiceToUse?.startsWith("ar_") ||
-      voiceToUse?.startsWith("en_") ||
-      voiceToUse?.includes("medium") ||
-      voiceToUse?.includes("high") ||
-      voiceToUse?.includes("low") ||
-      voiceToUse?.endsWith(".onnx");
+    revokeActiveBlobUrl();
 
     // Helper for WebSpeech fallback if audio endpoint fails or returns non-audio
     const speakViaWebSpeech = () => {
@@ -5417,12 +5520,20 @@ ${personaInstruction}
       }
     };
 
-    if (isPiperOrGoogle) {
-      const voiceParam = `&voice=${encodeURIComponent(voiceToUse)}`;
-      const st3Param = isSupertonic3Voice(voiceToUse) ? buildSupertonic3QueryParams() : "";
-      const ttsApiUrl = `/api/tts?text=${encodeURIComponent(textToSpeak)}&lang=${langShort}${voiceParam}${st3Param}`;
+    const startAudioPlayback = (audioSrc: string, blobUrlToOwn?: string | null) => {
+      if (speechSequenceTokenRef.current !== mySpeechToken) {
+        if (blobUrlToOwn) {
+          try {
+            URL.revokeObjectURL(blobUrlToOwn);
+          } catch {}
+        }
+        return;
+      }
+      if (blobUrlToOwn) {
+        activeAudioBlobUrlRef.current = blobUrlToOwn;
+      }
 
-      const audio = new Audio(ttsApiUrl);
+      const audio = new Audio(audioSrc);
       audio.playbackRate = speechRate;
       currentAudioRef.current = audio;
 
@@ -5437,6 +5548,7 @@ ${personaInstruction}
       audio.onended = () => {
         if (currentAudioRef.current === audio) {
           currentAudioRef.current = null;
+          revokeActiveBlobUrl();
           setActiveSpeakingInfo(null);
           if (speechSequenceTokenRef.current === mySpeechToken) {
             speakingMeta?.onEnded?.();
@@ -5446,6 +5558,7 @@ ${personaInstruction}
       audio.onerror = (e) => {
         if (currentAudioRef.current !== audio) return;
         currentAudioRef.current = null;
+        revokeActiveBlobUrl();
         setActiveSpeakingInfo(null);
         console.error("TTS audio playback failed for chosen voice:", voiceToUse, e);
       };
@@ -5453,9 +5566,28 @@ ${personaInstruction}
         if (currentAudioRef.current !== audio) return;
         if (err && typeof err === "object" && (err as any).name === "AbortError") return;
         currentAudioRef.current = null;
+        revokeActiveBlobUrl();
         setActiveSpeakingInfo(null);
         console.error("TTS audio play failed for chosen voice:", voiceToUse, err);
       });
+    };
+
+    if (isPiperOrGoogle) {
+      if (matchingPrefetch) {
+        if (speakingMeta) {
+          setActiveSpeakingInfo(speakingMeta);
+        }
+        matchingPrefetch.objectUrlPromise.then((preloadedBlobUrl) => {
+          if (preloadedBlobUrl) {
+            matchingPrefetch.objectUrl = null;
+            startAudioPlayback(preloadedBlobUrl, preloadedBlobUrl);
+          } else {
+            startAudioPlayback(ttsApiUrl);
+          }
+        });
+        return;
+      }
+      startAudioPlayback(ttsApiUrl);
       return;
     }
 
