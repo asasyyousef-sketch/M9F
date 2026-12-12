@@ -887,10 +887,12 @@ const ResponseMediaPanel: React.FC<{
       </div>
 
       {/* Main Square Image Frame */}
-      <div className="px-5 pb-5 flex-1 flex flex-col justify-center min-h-0 overflow-y-auto">
+      <div className="px-5 pb-5 flex-1 flex flex-col justify-center md:grid md:grid-cols-1 md:grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] min-h-0 overflow-y-auto">
         {isFetching ? (
-          <div className="space-y-2.5">
-            {renderParticipantsBar()}
+          <>
+            <div className="flex flex-col justify-end pb-2.5 shrink-0">
+              {renderParticipantsBar()}
+            </div>
             <div
               className={`w-full aspect-square rounded-2xl border flex flex-col items-center justify-center gap-2.5 backdrop-blur-sm ${
                 isDark ? "bg-white/[0.03] border-white/[0.08] text-slate-400" : "bg-white/60 border-slate-200/70 text-slate-500"
@@ -899,10 +901,13 @@ const ResponseMediaPanel: React.FC<{
               <Loader2 className={`w-6 h-6 animate-spin ${isDark ? (darkTheme?.buttonAccent.accentTextClass || "text-[#67C6EE]") : "text-[#004ac6]"}`} />
               <span className="text-xs font-medium">جاري جلب الصور التوضيحية...</span>
             </div>
-          </div>
+            <div className="hidden md:block" aria-hidden="true" />
+          </>
         ) : imageUrls.length > 0 && activeUrl ? (
-          <div className="space-y-2.5 relative">
-            {renderParticipantsBar()}
+          <>
+            <div className="flex flex-col justify-end pb-2.5 shrink-0">
+              {renderParticipantsBar()}
+            </div>
             <div
               className={`group relative w-full aspect-square rounded-2xl overflow-hidden select-none touch-pan-y cursor-pointer ${
                 isDark
@@ -1014,7 +1019,8 @@ const ResponseMediaPanel: React.FC<{
                 </div>
               )}
             </div>
-          </div>
+            <div className="hidden md:block" aria-hidden="true" />
+          </>
         ) : null}
       </div>
 
