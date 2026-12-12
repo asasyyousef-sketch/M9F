@@ -9635,6 +9635,10 @@ function sanitizeCardArticleAndPlural(card: any): any {
         };
 
         const enablePersonaCorrection = req.body.enablePersonaCorrection !== false;
+        const enableInterPersonaDialogue = req.body.enableInterPersonaDialogue === true;
+        const interPersonaTurn = req.body.interPersonaTurn === true;
+        const effectivePersonaCorrection = interPersonaTurn ? false : enablePersonaCorrection;
+        const isInitialGreetingPrompt = Boolean(text && (text.includes("[بدء تمرين السيناريو تلقائياً]") || text.includes("ابدأ تمرين السيناريو")));
         const { chatType, exerciseContext, exerciseVariables, exerciseChecklist, exercisePersonas } = req.body;
         const activeGroupPersonas: any[] =
           chatType === "exercise" && Array.isArray(exercisePersonas) && exercisePersonas.length > 0
@@ -9642,6 +9646,24 @@ function sanitizeCardArticleAndPlural(card: any): any {
             : reqParticipantPersonas.length > 0
               ? reqParticipantPersonas
               : [selectedPersona];
+        const canInterPersonaDialogue =
+          activeGroupPersonas.length > 1 &&
+          (enableInterPersonaDialogue || interPersonaTurn) &&
+          !isInitialGreetingPrompt;
+
+        if (interPersonaTurn) {
+          const groupHistoryNote = chatHistory && Array.isArray(chatHistory) && chatHistory.length > 0
+            ? `تاريخ الحوار الجماعي حتى الآن:\n${chatHistory.slice(-16).map((m: any, index: number) => {
+                const speakerTag = m.personaReply?.personaName || m.personaName || "Persona";
+                const senderName = m.sender === "user" ? "المستخدم" : `الشخصية (${speakerTag})`;
+                return `[${index + 1}] ${senderName}: "${m.text}"`;
+              }).join("\n")}\n\n`
+            : "";
+          promptText = `${groupHistoryNote}🎯 **طلب مباشر لإكمال حوار قصير بين الشخصيات المشاركة** [اللغة المستهدفة: ${langName} | المستوى: ${userLevel}]:
+المستخدم يستمع الآن ويرغب في سماع جولة حوار قصيرة وواقعية بين شخصيتين مختلفتين من الشخصيات المشاركة في الجلسة حول آخر نقطة في الحوار أو الموقف الحالي، ثم التوقف وترك الدور للمستخدم للرد.
+- اجعل الشخصية الأولى تتحدث بجملة أو جملتين قصيرتين في \`replyText\`.
+- واجعل الشخصية الثانية (المختلفة تماماً عنها) ترد عليها بجملة أو جملتين قصيرتين في \`followUpReply\` مع \`shouldReply: true\`.`;
+        }
 
         let multiPersonaBlock = "";
         if (activeGroupPersonas.length > 1 && chatType !== "exercise") {
@@ -9649,7 +9671,7 @@ function sanitizeCardArticleAndPlural(card: any): any {
             .map((p: any) => `- ID: ${p.id} | الاسم: ${p.name} | المهنة: ${p.job || "شخصية"} | الأسلوب: ${p.toneStyle || "ودود"} | المواضيع: ${p.backgroundTopics || "عامة"}`)
             .join("\n");
 
-          if (speakerSelectionMode === "manual") {
+          if (speakerSelectionMode === "manual" && !interPersonaTurn) {
             multiPersonaBlock = `\n\n🎭 **محادثة جماعية — المتحدث المختار يدوياً**:
 الشخصيات المشاركة في هذه الجلسة:
 ${groupRosterStr}
@@ -9670,6 +9692,23 @@ ${groupRosterStr}
   3. في الحوار العام أو المفتوح، بدّل بين الشخصيات بشكل طبيعي وحيوي حسب مجرى الحديث دون أن تحتكر شخصية واحدة كل الردود.
 - تكلّم حصراً بصوت وأسلوب الشخصية التي اخترتها في هذه الجولة، وأرجع \`personaId\` و \`personaName\` المطابقين لها بدقة من القائمة أعلاه!`;
           }
+        }
+
+        let interPersonaBlock = "";
+        if (canInterPersonaDialogue) {
+          const rosterForFollowUp = activeGroupPersonas
+            .map((p: any) => `- ID: ${p.id} | الاسم: ${p.name} | المهنة: ${p.job || "شخصية"}`)
+            .join("\n");
+          interPersonaBlock = `\n\n💬 **تفاعل قصير تلقائي بين الشخصيات المشاركة (` + "`followUpReply`" + `)**:
+الشخصيات المشاركة المتاحة:
+${rosterForFollowUp}
+
+${interPersonaTurn
+  ? `📌 في هذا الطلب الخاص، يجب تفعيل \`followUpReply.shouldReply = true\` حتماً لتقديم جولة ثنائية قصيرة ومتصلة بين شخصيتين مختلفتين (1-2 جملة قصيرة لكل منهما)، ثم التوقف وترك المجال للمستخدم.`
+  : `📌 القواعد الدقيقة لتحديد متى تتدخل شخصية ثانية بمداخلة قصيرة:
+- بعد صياغة رد الشخصية الأولى، قيّم السياق بذكاء: هل يستدعي الموقف بشكل طبيعي تعليقاً سريعاً أو تسليم دور من **شخصية أخرى مشاركة**؟ (مثلاً: نادل يبلغ الطاهي، طبيب يوجه ممرضة، صديق يمازح أو يؤيد باختصار، أو استفسار يخص تخصص الشخصية الثانية).
+- ✅ إذا كان السياق مناسباً وطبيعياً: ضع \`followUpReply.shouldReply = true\`، واختر شخصية **مختلفة تماماً** عن المتحدث الأول (ممنوع تكرار نفس \`personaId\`)، واجعل ردها (\`followUpReply.replyText\`) **قصيراً جداً (جملة واحدة أو جملتين قصيرتين كحد أقصى)** ينتهي بشكل يفتح المجال للمستخدم للمشاركة.
+- ❌ إذا كان الرد بسيطاً لا يحتاج مداخلة ثانية (مثل تحية عابرة أو سؤال مباشر لشخص واحد)، أو في التمرين إذا كانت خطوة المستخدم ناقصة (\`INCOMPLETE USER ANSWER\`): ضع \`followUpReply.shouldReply = false\` واترك النصوص فارغة \`""\`.`}`;
         }
 
         let exerciseInstructionBlock = "";
@@ -9717,7 +9756,7 @@ ${groupRosterStr}
 ${availablePersonasStr}
 
 🎭 **تحديد الشخصية المتحدثة في هذه الجولة (Dynamic Persona Switching)**:
-${speakerSelectionMode === "manual"
+${speakerSelectionMode === "manual" && !interPersonaTurn
   ? `- اختار المستخدم يدوياً الشخصية **(${selectedPersona.name} — ID: ${selectedPersona.id})** لترد الآن! أجب حصراً بصوتها ودورها مع الحفاظ على سياق التمرين.`
   : `- افحص اسم المتحدث في الخطوة الحالية/الموالية من الـ Checklist (${nextPersonaStep ? nextPersonaStep.speakerName : 'الشخصية المناسبة'}).
 - إذا كان التمرين يحتوي على أكثر من شخصية متاحة، التزم بالتحدث باسم الشخصية التي يحين دورها في الـ checklist أو الأكثر ملاءمة للموقف!`}
@@ -9761,7 +9800,7 @@ ${stepTargetAnalysisStr}
 - الأصل/المدينة: ${selectedPersona.origin}
 - صلة القرابة/العلاقة بالمستخدم: ${selectedPersona.relationship || "لا توجد صلة قرابة (حوار رسمي أو موقف عام)"}
 - الأسلوب ونبرة الكلام: ${selectedPersona.toneStyle}
-- اهتمامات ومواضيع إضافية: ${selectedPersona.backgroundTopics}${multiPersonaBlock}${exerciseInstructionBlock}
+- اهتمامات ومواضيع إضافية: ${selectedPersona.backgroundTopics}${multiPersonaBlock}${interPersonaBlock}${exerciseInstructionBlock}
 
 ⚠️ هام جداً - تحديد مستوى اللغة القياسي (CEFR Level):
 مستوى المتعلم المحدد في هذه المحادثة هو: ${userLevel}.
@@ -9781,7 +9820,7 @@ ${stepTargetAnalysisStr}
 5. **إنشاء كلمات بحث صور توضيحية باللغة الإنجليزية (imageSearchQueries)**:
    أنشئ من 1 إلى 3 عبارات بحث بصرية باللغة الإنجليزية تمثل الرد وسياق الموقف والمكان والأشياء المذكورة في الرد بوضوح.
 ${
-  enablePersonaCorrection
+  effectivePersonaCorrection
     ? `6. **تحليل وتصحيح مختصر ومباشر لرسالة المستخدم (${promptText})**:
    التزم بالإيجاز الشديد والاختصار دون حشو أو إطالة، وأرجع الحقول التالية فقط في userCorrection:
    - score: الدرجة المستحقة من 100 حسب مستوى (${userLevel}).
@@ -9794,8 +9833,16 @@ ${
    - improvedExpressionExplanationAr: سطر واحد مختصر جداً بالعربية يعلل لماذا استخدام هذه العبارة أفضل وأدق.`
     : `6. لا تقم بإجراء تحليل أو تصحيح لرسالة المستخدم (لا تتضمن userCorrection).`
 }
+${
+  canInterPersonaDialogue
+    ? `7. **مداخلة الشخصية الثانية (followUpReply)**:
+   أرجع كائناً باسم \`followUpReply\` يحتوي على الحقول: \`shouldReply\` (boolean), \`personaId\`, \`personaName\`, \`personaAvatar\`, \`personaJob\`, \`replyText\`, \`replyTextArabic\`.
+   - عندما يكون \`shouldReply: true\`: يجب أن تكون شخصية مختلفة عن الشخصية الأولى، وردها قصير جداً (1-2 جملة كحد أقصى) باللغة (${langName}) ثم يُترك الدور للمستخدم.
+   - عندما يكون \`shouldReply: false\`: ضع \`replyText: ""\` و \`replyTextArabic: ""\`.`
+    : ""
+}
 
-قم بإرجاع النتيجة بتنسيق JSON حصرياً يحتوي على المفاتيح المطلوبة أعلاه.`;
+قم بإرجاع النتيجة بتنسيق JSON حصرياً يحتوي على المفاتيح المطلوبة أعلاه (${["personaId", "personaName", "personaAvatar", "personaJob", "replyText", "replyTextArabic", "imageSearchQueries", ...(canInterPersonaDialogue ? ["followUpReply"] : []), ...(effectivePersonaCorrection ? ["userCorrection"] : [])].join(", ")}).`;
 
         let responseText = "";
         let usedModelDisplay = aiModelName;
@@ -9838,7 +9885,25 @@ ${
             }
             const personaRequired = ["personaName", "replyText", "imageSearchQueries"];
 
-            if (enablePersonaCorrection) {
+            if (canInterPersonaDialogue) {
+              personaProps.followUpReply = {
+                type: Type.OBJECT,
+                description: "تعقيب أو مداخلة قصيرة من شخصية مشاركة ثانية مختلفة عن الشخصية الأولى عندما يستدعي السياق ذلك",
+                properties: {
+                  shouldReply: { type: Type.BOOLEAN, description: "هل يتطلب السياق مداخلة قصيرة من شخصية أخرى مشاركة؟" },
+                  personaId: { type: Type.STRING, description: "معرف ID الشخصية الثانية (مختلف عن الشخصية الأولى)" },
+                  personaName: { type: Type.STRING, description: "اسم الشخصية الثانية" },
+                  personaAvatar: { type: Type.STRING, description: "أيقونة الشخصية الثانية" },
+                  personaJob: { type: Type.STRING, description: "وظيفة الشخصية الثانية" },
+                  replyText: { type: Type.STRING, description: "جملة أو جملتان قصيرتان باللغة المستهدفة من الشخصية الثانية" },
+                  replyTextArabic: { type: Type.STRING, description: "الترجمة العربية للمداخلة القصيرة" }
+                },
+                required: ["shouldReply", "personaId", "personaName", "replyText", "replyTextArabic"]
+              };
+              personaRequired.push("followUpReply");
+            }
+
+            if (effectivePersonaCorrection) {
               personaProps.userCorrection = {
                 type: Type.OBJECT,
                 description: "تحليل وتصحيح مختصر ومباشر لرسالة المستخدم",
@@ -9891,7 +9956,7 @@ ${
         const personaReply: any = cleanBrTagsFromObj(safeExtractAndParseJSON<any>(responseText, { personaName: "", replyText: "", imageSearchQueries: [] }));
 
         // Handle initial auto-start greeting prompt: mark step 0 (Persona opening step) as completed (isCompleted: true)
-        const isInitialGreetingPrompt = text && (text.includes("[بدء تمرين السيناريو تلقائياً]") || text.includes("ابدأ تمرين السيناريو"));
+        let exerciseStepBlocked = false;
         if (chatType === "exercise" && exerciseChecklist && Array.isArray(exerciseChecklist) && exerciseChecklist.length > 0) {
           if (isInitialGreetingPrompt) {
             personaReply.updatedChecklist = exerciseChecklist.map((item: any, idx: number) => ({
@@ -9899,7 +9964,12 @@ ${
               isCompleted: idx === 0 ? true : false
             }));
             personaReply.isExerciseCompleted = false;
+          } else if (interPersonaTurn) {
+            // Preserve existing checklist progress during an ad-hoc inter-persona side exchange
+            personaReply.updatedChecklist = exerciseChecklist;
+            personaReply.isExerciseCompleted = exerciseChecklist.every((item: any) => item.isCompleted);
           } else if (personaReply.updatedChecklist && Array.isArray(personaReply.updatedChecklist)) {
+            const firstIncompleteBefore = exerciseChecklist.findIndex((s: any) => !s.isCompleted);
             // Programmatic Safeguard: Enforce strict sequential checklist integrity (No step N+1 can be completed if step N is false)
             let blocked = false;
             personaReply.updatedChecklist = personaReply.updatedChecklist.map((item: any) => {
@@ -9913,19 +9983,17 @@ ${
               return item;
             });
             personaReply.isExerciseCompleted = personaReply.updatedChecklist.every((item: any) => item.isCompleted);
+            if (firstIncompleteBefore !== -1 && !personaReply.updatedChecklist[firstIncompleteBefore]?.isCompleted) {
+              exerciseStepBlocked = true;
+            }
           }
         }
 
-        if (activeGroupPersonas.length > 1) {
-          if (speakerSelectionMode === "manual" && selectedPersona) {
-            personaReply.personaId = selectedPersona.id;
-            personaReply.personaName = selectedPersona.name;
-            personaReply.personaAvatar = selectedPersona.avatar || "🎭";
-            personaReply.personaJob = selectedPersona.job || "";
-          } else {
-            const replyPId = String(personaReply.personaId || "").trim();
-            const replyPName = String(personaReply.personaName || "").trim().toLowerCase();
-            const matchedMember = activeGroupPersonas.find((p: any) => {
+        const findPersonaMatch = (groupList: any[], pIdInput?: string, pNameInput?: string) => {
+          const replyPId = String(pIdInput || "").trim();
+          const replyPName = String(pNameInput || "").trim().toLowerCase();
+          return (
+            groupList.find((p: any) => {
               if (replyPId && p.id === replyPId) return true;
               if (replyPName) {
                 const pName = String(p.name || "").trim().toLowerCase();
@@ -9936,8 +10004,18 @@ ${
                 if (firstName && firstName.length >= 2 && replyPName.includes(firstName)) return true;
               }
               return false;
-            }) || activeGroupPersonas[0];
+            }) || groupList[0]
+          );
+        };
 
+        if (activeGroupPersonas.length > 1) {
+          if (speakerSelectionMode === "manual" && selectedPersona && !interPersonaTurn) {
+            personaReply.personaId = selectedPersona.id;
+            personaReply.personaName = selectedPersona.name;
+            personaReply.personaAvatar = selectedPersona.avatar || "🎭";
+            personaReply.personaJob = selectedPersona.job || "";
+          } else {
+            const matchedMember = findPersonaMatch(activeGroupPersonas, personaReply.personaId, personaReply.personaName);
             personaReply.personaId = matchedMember.id;
             personaReply.personaName = matchedMember.name;
             personaReply.personaAvatar = matchedMember.avatar || "🎭";
@@ -9949,7 +10027,43 @@ ${
           personaReply.personaId = selectedPersona.id;
         }
 
-        return res.json({ success: true, sendMode: "persona", personaReply, aiModelName: usedModelDisplay });
+        let followUpPersonaReply: any = undefined;
+        const rawFollowUp = personaReply.followUpReply;
+        if (personaReply.followUpReply !== undefined) {
+          delete personaReply.followUpReply;
+        }
+        if (
+          canInterPersonaDialogue &&
+          !exerciseStepBlocked &&
+          rawFollowUp &&
+          (rawFollowUp.shouldReply === true || interPersonaTurn) &&
+          String(rawFollowUp.replyText || "").trim()
+        ) {
+          const otherGroupPersonas = activeGroupPersonas.filter((p: any) => p.id !== personaReply.personaId);
+          if (otherGroupPersonas.length > 0) {
+            const matchedFollowUpMember = findPersonaMatch(
+              otherGroupPersonas,
+              rawFollowUp.personaId,
+              rawFollowUp.personaName
+            );
+            followUpPersonaReply = {
+              personaId: matchedFollowUpMember.id,
+              personaName: matchedFollowUpMember.name,
+              personaAvatar: matchedFollowUpMember.avatar || "🎭",
+              personaJob: matchedFollowUpMember.job || "",
+              replyText: String(rawFollowUp.replyText || "").trim(),
+              replyTextArabic: String(rawFollowUp.replyTextArabic || "").trim()
+            };
+          }
+        }
+
+        return res.json({
+          success: true,
+          sendMode: "persona",
+          personaReply,
+          ...(followUpPersonaReply ? { followUpPersonaReply } : {}),
+          aiModelName: usedModelDisplay
+        });
       }
 
       // Handle Mode: "chat" (Free Conversational AI Reply)

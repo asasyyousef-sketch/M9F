@@ -261,6 +261,7 @@ interface SpeakingMeta {
   msgId?: string;
   personaId?: string;
   personaName?: string;
+  onEnded?: () => void;
 }
 
 const resolvePersonaVoice = (persona?: Partial<Persona | ExercisePersona> | null): string | undefined => {
@@ -3072,6 +3073,14 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }
   });
 
+  const [enableInterPersonaDialogue, setEnableInterPersonaDialogue] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("ai_corrector_inter_persona_dialogue") !== "false";
+    } catch {
+      return true;
+    }
+  });
+
   const [activeCorrectionModalData, setActiveCorrectionModalData] = useState<{
     corr: CorrectorAnalysis;
     msgId: string;
@@ -3087,6 +3096,8 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const speechSequenceTokenRef = useRef<number>(0);
+  const speechQueueTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [activeSpeakingInfo, setActiveSpeakingInfo] = useState<SpeakingMeta | null>(null);
   const triggeredGreetingsRef = useRef<Set<string>>(new Set());
 
@@ -3104,11 +3115,12 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       localStorage.setItem("ai_corrector_auto_speak", String(autoSpeak));
       localStorage.setItem("ai_corrector_auto_slide_interval", String(autoSlideInterval));
       localStorage.setItem("ai_corrector_enable_persona_correction", String(enablePersonaCorrection));
+      localStorage.setItem("ai_corrector_inter_persona_dialogue", String(enableInterPersonaDialogue));
       localStorage.setItem("ai_corrector_button_models", JSON.stringify(buttonModels));
     } catch (e) {
       console.error("Failed to save AI corrector settings:", e);
     }
-  }, [selectedModel, speechRate, selectedVoiceURI, autoSpeak, autoSlideInterval, enablePersonaCorrection, buttonModels]);
+  }, [selectedModel, speechRate, selectedVoiceURI, autoSpeak, autoSlideInterval, enablePersonaCorrection, enableInterPersonaDialogue, buttonModels]);
 
   // Fetch installed and catalog Piper TTS models from server
   useEffect(() => {
@@ -4608,6 +4620,7 @@ ${personaInstruction}
           selectedModel: activeModelForButton,
           selectedPersona: selectedSpeakerForSend,
           enablePersonaCorrection,
+          enableInterPersonaDialogue,
           geminiApiKey: savedGeminiKey,
           groqApiKey: savedGroqKey,
           customApiKey: activeModelForButton.includes("groq") ? savedGroqKey : savedGeminiKey
@@ -4624,25 +4637,37 @@ ${personaInstruction}
           ? data.personaReply.imageSearchQueries
           : [];
 
-        let matchedPersonaFromGroup: Persona | ExercisePersona = selectedSpeakerForSend;
-        if (effectiveParticipants.length > 0) {
-          const replyPId = data.personaReply?.personaId?.trim();
-          const replyPName = data.personaReply?.personaName?.trim().toLowerCase();
-
-          matchedPersonaFromGroup =
-            effectiveParticipants.find((p) => {
-              if (replyPId && p.id === replyPId) return true;
-              if (replyPName) {
+        const matchPersonaFromList = (
+          list: Array<Persona | ExercisePersona>,
+          replyId?: string,
+          replyName?: string,
+          fallback?: Persona | ExercisePersona
+        ): Persona | ExercisePersona => {
+          if (list.length === 0) return fallback || activePersona;
+          const cleanId = replyId?.trim();
+          const cleanName = replyName?.trim().toLowerCase();
+          return (
+            list.find((p) => {
+              if (cleanId && p.id === cleanId) return true;
+              if (cleanName) {
                 const pName = p.name.trim().toLowerCase();
-                if (pName === replyPName || pName.includes(replyPName) || replyPName.includes(pName)) return true;
+                if (pName === cleanName || pName.includes(cleanName) || cleanName.includes(pName)) return true;
                 const baseName = pName.split("(")[0].trim();
-                if (baseName && (baseName.includes(replyPName) || replyPName.includes(baseName))) return true;
+                if (baseName && (baseName.includes(cleanName) || cleanName.includes(baseName))) return true;
                 const firstName = baseName.split(" ")[0];
-                if (firstName && firstName.length >= 2 && replyPName.includes(firstName)) return true;
+                if (firstName && firstName.length >= 2 && cleanName.includes(firstName)) return true;
               }
               return false;
-            }) || selectedSpeakerForSend;
-        }
+            }) || fallback || list[0]
+          );
+        };
+
+        const matchedPersonaFromGroup = matchPersonaFromList(
+          effectiveParticipants,
+          data.personaReply?.personaId,
+          data.personaReply?.personaName,
+          selectedSpeakerForSend
+        );
 
         const personaReplyObj: PersonaReply = {
           ...data.personaReply,
@@ -4657,8 +4682,9 @@ ${personaInstruction}
         const updatedChecklist = data.personaReply?.updatedChecklist || data.updatedChecklist || currentSession.exerciseChecklist;
         const isExerciseCompleted = data.personaReply?.isExerciseCompleted || data.isExerciseCompleted || currentSession.isExerciseCompleted;
 
+        const nowTs = Date.now();
         const aiMsg: CorrectorMessage = {
-          id: `msg-ai-${Date.now()}`,
+          id: `msg-ai-${nowTs}`,
           sender: "ai",
           text: personaReplyObj.replyText,
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -4668,6 +4694,41 @@ ${personaInstruction}
           targetLanguage: currentLang
         };
 
+        let followUpMsg: CorrectorMessage | null = null;
+        let matchedFollowUpPersona: Persona | ExercisePersona | null = null;
+        if (data.followUpPersonaReply && String(data.followUpPersonaReply.replyText || "").trim()) {
+          const otherParticipants = effectiveParticipants.filter((p) => p.id !== personaReplyObj.personaId);
+          matchedFollowUpPersona = matchPersonaFromList(
+            otherParticipants.length > 0 ? otherParticipants : effectiveParticipants,
+            data.followUpPersonaReply.personaId,
+            data.followUpPersonaReply.personaName,
+            otherParticipants[0] || matchedPersonaFromGroup
+          );
+          const followUpReplyObj: PersonaReply = {
+            personaId: matchedFollowUpPersona?.id || data.followUpPersonaReply.personaId,
+            personaName: matchedFollowUpPersona?.name || data.followUpPersonaReply.personaName,
+            personaAvatar: matchedFollowUpPersona?.avatar || data.followUpPersonaReply.personaAvatar || "🎭",
+            personaJob: matchedFollowUpPersona?.job || data.followUpPersonaReply.personaJob,
+            replyText: String(data.followUpPersonaReply.replyText).trim(),
+            replyTextArabic: String(data.followUpPersonaReply.replyTextArabic || "").trim(),
+            imageUrls: [],
+            imageQueries: []
+          };
+          followUpMsg = {
+            id: `msg-ai-${nowTs + 1}-followup`,
+            sender: "ai",
+            text: followUpReplyObj.replyText,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            sendMode: "persona",
+            aiModelName: `${modelDisplayName} • ${followUpReplyObj.personaName}`,
+            personaReply: followUpReplyObj,
+            targetLanguage: currentLang,
+            isFollowUp: true
+          };
+        }
+
+        const appendedAiMessages = followUpMsg ? [aiMsg, followUpMsg] : [aiMsg];
+
         setSessions((prev) =>
           prev.map((s) =>
             s.id === currentSessionId
@@ -4675,7 +4736,7 @@ ${personaInstruction}
                   ...s,
                   exerciseChecklist: updatedChecklist,
                   isExerciseCompleted: isExerciseCompleted,
-                  messages: [...s.messages, aiMsg]
+                  messages: [...s.messages, ...appendedAiMessages]
                 }
               : s
           )
@@ -4718,6 +4779,26 @@ ${personaInstruction}
               msgId: aiMsg.id,
               personaId: personaReplyObj.personaId,
               personaName: personaReplyObj.personaName,
+              onEnded: followUpMsg
+                ? () => {
+                    const tokenSnapshot = speechSequenceTokenRef.current;
+                    if (speechQueueTimeoutRef.current) clearTimeout(speechQueueTimeoutRef.current);
+                    speechQueueTimeoutRef.current = setTimeout(() => {
+                      speechQueueTimeoutRef.current = null;
+                      if (speechSequenceTokenRef.current !== tokenSnapshot || !followUpMsg) return;
+                      handleSpeakText(
+                        followUpMsg.text,
+                        currentLang,
+                        resolvePersonaVoice(matchedFollowUpPersona),
+                        {
+                          msgId: followUpMsg.id,
+                          personaId: followUpMsg.personaReply?.personaId,
+                          personaName: followUpMsg.personaReply?.personaName
+                        }
+                      );
+                    }, 220);
+                  }
+                : undefined
             }
           );
         }
@@ -4775,6 +4856,225 @@ ${personaInstruction}
           if (s.id !== currentSessionId) return s;
           return { ...s, messages: [...s.messages, errorMsg] };
         })
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTriggerInterPersonaDialogue = async () => {
+    if (loading || !activeSession || sessionParticipants.length < 2) return;
+    const currentSessionId = activeSession.id;
+    const currentLang = activeSession.targetLanguage || targetLanguage;
+    const effectiveParticipants = sessionParticipants;
+
+    setLoading(true);
+    try {
+      const chatHistory = (activeSession.messages || [])
+        .filter((m) => m.sender === "user" || Boolean(m.personaReply || m.chatReply || m.analysis))
+        .filter((m) => m.sendMode === "persona" || Boolean(m.personaReply || m.personaId))
+        .slice(-16)
+        .map((m) => ({
+          sender: m.sender,
+          text: m.personaReply?.replyText || m.text,
+          sendMode: m.sendMode || "persona",
+          personaName: m.personaReply?.personaName || m.personaName
+        }));
+
+      const savedGeminiKey = localStorage.getItem("settings_gemini_api_key") || "";
+      const savedGroqKey = localStorage.getItem("settings_groq_api_key") || "";
+      const activeModelForButton = buttonModels.persona || selectedModel;
+
+      const res = await fetch("/api/ai/correct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "[أكمل الحوار بين الشخصيات المشاركة]",
+          targetLanguage: currentLang,
+          targetLevel,
+          chatHistory,
+          sendMode: "persona",
+          chatType: activeSession.chatType,
+          exerciseContext: activeSession.exerciseContext,
+          exerciseVariables: activeSession.exerciseVariables,
+          exerciseChecklist: activeSession.exerciseChecklist,
+          exercisePersonas: activeSession.exercisePersonas,
+          participantPersonas: activeSession.chatType !== "exercise" ? effectiveParticipants : undefined,
+          speakerSelectionMode: "auto",
+          selectedModel: activeModelForButton,
+          selectedPersona: activeTargetSpeaker || effectiveParticipants[0],
+          enablePersonaCorrection: false,
+          enableInterPersonaDialogue: true,
+          interPersonaTurn: true,
+          geminiApiKey: savedGeminiKey,
+          groqApiKey: savedGroqKey,
+          customApiKey: activeModelForButton.includes("groq") ? savedGroqKey : savedGeminiKey
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "تعذر متابعة الحوار بين الشخصيات");
+
+      if (data.personaReply) {
+        const modelDisplayName = data.aiModelName || getFriendlyModelName(activeModelForButton);
+        const imageQueries: string[] = Array.isArray(data.personaReply.imageSearchQueries)
+          ? data.personaReply.imageSearchQueries
+          : [];
+
+        const matchMember = (
+          list: Array<Persona | ExercisePersona>,
+          replyId?: string,
+          replyName?: string,
+          fallback?: Persona | ExercisePersona
+        ): Persona | ExercisePersona => {
+          if (list.length === 0) return fallback || activePersona;
+          const cleanId = replyId?.trim();
+          const cleanName = replyName?.trim().toLowerCase();
+          return (
+            list.find((p) => {
+              if (cleanId && p.id === cleanId) return true;
+              if (cleanName) {
+                const pName = p.name.trim().toLowerCase();
+                if (pName === cleanName || pName.includes(cleanName) || cleanName.includes(pName)) return true;
+                const baseName = pName.split("(")[0].trim();
+                if (baseName && (baseName.includes(cleanName) || cleanName.includes(baseName))) return true;
+                const firstName = baseName.split(" ")[0];
+                if (firstName && firstName.length >= 2 && cleanName.includes(firstName)) return true;
+              }
+              return false;
+            }) || fallback || list[0]
+          );
+        };
+
+        const firstSpeaker = matchMember(
+          effectiveParticipants,
+          data.personaReply.personaId,
+          data.personaReply.personaName,
+          effectiveParticipants[0]
+        );
+
+        const nowTs = Date.now();
+        const firstMsg: CorrectorMessage = {
+          id: `msg-ai-${nowTs}`,
+          sender: "ai",
+          text: data.personaReply.replyText,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          sendMode: "persona",
+          aiModelName: `${modelDisplayName} • ${firstSpeaker.name}`,
+          personaReply: {
+            ...data.personaReply,
+            personaId: firstSpeaker.id,
+            personaName: firstSpeaker.name,
+            personaAvatar: firstSpeaker.avatar || data.personaReply.personaAvatar || "🎭",
+            personaJob: firstSpeaker.job || data.personaReply.personaJob,
+            imageUrls: [],
+            imageQueries
+          },
+          targetLanguage: currentLang
+        };
+
+        let secondMsg: CorrectorMessage | null = null;
+        let secondSpeaker: Persona | ExercisePersona | null = null;
+        if (data.followUpPersonaReply && String(data.followUpPersonaReply.replyText || "").trim()) {
+          const otherParticipants = effectiveParticipants.filter((p) => p.id !== firstSpeaker.id);
+          secondSpeaker = matchMember(
+            otherParticipants.length > 0 ? otherParticipants : effectiveParticipants,
+            data.followUpPersonaReply.personaId,
+            data.followUpPersonaReply.personaName,
+            otherParticipants[0] || firstSpeaker
+          );
+          secondMsg = {
+            id: `msg-ai-${nowTs + 1}-followup`,
+            sender: "ai",
+            text: String(data.followUpPersonaReply.replyText).trim(),
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            sendMode: "persona",
+            aiModelName: `${modelDisplayName} • ${secondSpeaker.name}`,
+            personaReply: {
+              personaId: secondSpeaker.id,
+              personaName: secondSpeaker.name,
+              personaAvatar: secondSpeaker.avatar || data.followUpPersonaReply.personaAvatar || "🎭",
+              personaJob: secondSpeaker.job || data.followUpPersonaReply.personaJob,
+              replyText: String(data.followUpPersonaReply.replyText).trim(),
+              replyTextArabic: String(data.followUpPersonaReply.replyTextArabic || "").trim(),
+              imageUrls: [],
+              imageQueries: []
+            },
+            targetLanguage: currentLang,
+            isFollowUp: true
+          };
+        }
+
+        const newMessages = secondMsg ? [firstMsg, secondMsg] : [firstMsg];
+        setSessions((prev) =>
+          prev.map((s) => (s.id === currentSessionId ? { ...s, messages: [...s.messages, ...newMessages] } : s))
+        );
+
+        if (imageQueries.length > 0) {
+          setActiveMediaMsgId(firstMsg.id);
+          setIsMediaPanelOpen(true);
+          fetchAlignedImagesForQueries(imageQueries).then(({ imageUrls: fetchedUrls, imageQueries: alignedQueries }) => {
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === currentSessionId
+                  ? {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === firstMsg.id && m.personaReply
+                          ? { ...m, personaReply: { ...m.personaReply, imageUrls: fetchedUrls, imageQueries: alignedQueries } }
+                          : m
+                      )
+                    }
+                  : s
+              )
+            );
+          });
+        }
+
+        if (autoSpeak) {
+          handleSpeakText(
+            firstMsg.text,
+            currentLang,
+            resolvePersonaVoice(firstSpeaker),
+            {
+              msgId: firstMsg.id,
+              personaId: firstSpeaker.id,
+              personaName: firstSpeaker.name,
+              onEnded: secondMsg
+                ? () => {
+                    const tokenSnapshot = speechSequenceTokenRef.current;
+                    if (speechQueueTimeoutRef.current) clearTimeout(speechQueueTimeoutRef.current);
+                    speechQueueTimeoutRef.current = setTimeout(() => {
+                      speechQueueTimeoutRef.current = null;
+                      if (speechSequenceTokenRef.current !== tokenSnapshot || !secondMsg) return;
+                      handleSpeakText(
+                        secondMsg.text,
+                        currentLang,
+                        resolvePersonaVoice(secondSpeaker),
+                        {
+                          msgId: secondMsg.id,
+                          personaId: secondSpeaker?.id,
+                          personaName: secondSpeaker?.name
+                        }
+                      );
+                    }, 220);
+                  }
+                : undefined
+            }
+          );
+        }
+      }
+    } catch (err: any) {
+      console.error("Inter-persona dialogue error:", err);
+      const errorMsg: CorrectorMessage = {
+        id: `msg-error-${Date.now()}`,
+        sender: "ai",
+        text: `⚠️ تعذر إكمال الحوار بين الشخصيات: ${err?.message || "حاول مرة أخرى"}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        aiModelName: getFriendlyModelName(selectedModel)
+      };
+      setSessions((prev) =>
+        prev.map((s) => (s.id === currentSessionId ? { ...s, messages: [...s.messages, errorMsg] } : s))
       );
     } finally {
       setLoading(false);
@@ -4866,6 +5166,11 @@ ${personaInstruction}
   };
 
   const handleStopSpeaking = () => {
+    speechSequenceTokenRef.current += 1;
+    if (speechQueueTimeoutRef.current) {
+      clearTimeout(speechQueueTimeoutRef.current);
+      speechQueueTimeoutRef.current = null;
+    }
     setActiveSpeakingInfo(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -5040,6 +5345,12 @@ ${personaInstruction}
     }
 
     // Cancel existing audio playback without triggering spurious error events on src reset
+    speechSequenceTokenRef.current += 1;
+    const mySpeechToken = speechSequenceTokenRef.current;
+    if (speechQueueTimeoutRef.current) {
+      clearTimeout(speechQueueTimeoutRef.current);
+      speechQueueTimeoutRef.current = null;
+    }
     setActiveSpeakingInfo(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -5089,8 +5400,16 @@ ${personaInstruction}
         }
 
         if (speakingMeta) {
-          utterance.onstart = () => setActiveSpeakingInfo(speakingMeta);
-          utterance.onend = () => setActiveSpeakingInfo((prev) => (prev?.msgId === speakingMeta.msgId && prev?.personaId === speakingMeta.personaId ? null : prev));
+          utterance.onstart = () => {
+            if (speechSequenceTokenRef.current === mySpeechToken) {
+              setActiveSpeakingInfo(speakingMeta);
+            }
+          };
+          utterance.onend = () => {
+            if (speechSequenceTokenRef.current !== mySpeechToken) return;
+            setActiveSpeakingInfo((prev) => (prev?.msgId === speakingMeta.msgId && prev?.personaId === speakingMeta.personaId ? null : prev));
+            speakingMeta.onEnded?.();
+          };
           utterance.onerror = () => setActiveSpeakingInfo(null);
         }
 
@@ -5111,7 +5430,7 @@ ${personaInstruction}
         setActiveSpeakingInfo(speakingMeta);
       }
       audio.onplay = () => {
-        if (currentAudioRef.current === audio && speakingMeta) {
+        if (currentAudioRef.current === audio && speakingMeta && speechSequenceTokenRef.current === mySpeechToken) {
           setActiveSpeakingInfo(speakingMeta);
         }
       };
@@ -5119,6 +5438,9 @@ ${personaInstruction}
         if (currentAudioRef.current === audio) {
           currentAudioRef.current = null;
           setActiveSpeakingInfo(null);
+          if (speechSequenceTokenRef.current === mySpeechToken) {
+            speakingMeta?.onEnded?.();
+          }
         }
       };
       audio.onerror = (e) => {
@@ -6740,6 +7062,27 @@ ${personaInstruction}
                             <span>اقتراح رد</span>
                           </span>
                         </button>
+
+                        {isGroupSession && (
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => {
+                              setIsComposerMenuOpen(false);
+                              handleTriggerInterPersonaDialogue();
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                              isDarkChat
+                                ? `${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.bodyText.bodyClass}`
+                                : "hover:bg-white text-slate-700"
+                            }`}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <Users className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                              <span>أكمل الحوار بينهما</span>
+                            </span>
+                          </button>
+                        )}
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -7234,6 +7577,44 @@ ${personaInstruction}
                     </div>
                     <ChevronLeft className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-slate-500" : "text-slate-400"}`} />
                   </button>
+
+                  {/* Inter-Persona Dialogue Toggle */}
+                  <div className="w-full p-3.5 flex items-center justify-between gap-3 text-right">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                        isDarkChat
+                          ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} ${activeDarkTheme.buttonAccent.accentTextClass}`
+                          : "bg-white border-slate-200 text-[#004ac6]"
+                      }`}>
+                        <Users className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className={`font-bold text-sm ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                          تفاعل الشخصيات مع بعضها
+                        </div>
+                        <div className={`text-xs font-normal mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                          تسمح لشخصية ثانية بمداخلة قصيرة تلقائياً عندما يناسب السياق
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEnableInterPersonaDialogue((p) => !p)}
+                      className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                        enableInterPersonaDialogue
+                          ? isDarkChat
+                            ? activeDarkTheme.buttonAccent.toggleActiveClass
+                            : "bg-[#004ac6]"
+                          : isDarkChat
+                            ? "bg-slate-700"
+                            : "bg-slate-300"
+                      }`}
+                    >
+                      <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
+                        enableInterPersonaDialogue ? "right-6" : "right-0.5"
+                      }`} />
+                    </button>
+                  </div>
 
                   {/* Voice & Default Model */}
                   <button
@@ -9459,6 +9840,44 @@ ${personaInstruction}
                   >
                     <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
                       enablePersonaCorrection ? "right-6" : "right-0.5"
+                    }`} />
+                  </button>
+                </div>
+
+                {/* Inter-Persona Dialogue Toggle */}
+                <div className={`flex items-center justify-between p-3.5 rounded-2xl border gap-3 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-slate-50 border-slate-200"
+                }`}>
+                  <div>
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${
+                      isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                    }`}>
+                      <Users className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      <span>تفاعل الشخصيات مع بعضها</span>
+                    </div>
+                    <div className={`text-xs font-normal mt-0.5 ${
+                      isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"
+                    }`}>
+                      في المحادثات الجماعية، قد تضيف شخصية أخرى مداخلة قصيرة عند الحاجة
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEnableInterPersonaDialogue(!enableInterPersonaDialogue)}
+                    className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                      enableInterPersonaDialogue
+                        ? isDarkChat
+                          ? activeDarkTheme.buttonAccent.toggleActiveClass
+                          : "bg-[#004ac6]"
+                        : isDarkChat
+                          ? "bg-slate-700"
+                          : "bg-slate-300"
+                    }`}
+                  >
+                    <span className={`w-5 h-5 bg-white rounded-full absolute top-0.5 transition-transform shadow-sm ${
+                      enableInterPersonaDialogue ? "right-6" : "right-0.5"
                     }`} />
                   </button>
                 </div>
