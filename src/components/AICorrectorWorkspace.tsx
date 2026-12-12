@@ -2499,6 +2499,20 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
   const [showFolderPickerForMsg, setShowFolderPickerForMsg] = useState<string | null>(null);
   const [selectedTargetFolderId, setSelectedTargetFolderId] = useState<string>("");
   const [cardToastMessage, setCardToastMessage] = useState<string | null>(null);
+  const [collapsedChatReplyIds, setCollapsedChatReplyIds] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem("ai_corrector_collapsed_chat_replies");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch {}
+    return {};
+  });
+
+  const toggleCollapseChatReply = (msgId: string) => {
+    setCollapsedChatReplyIds((prev) => ({ ...prev, [msgId]: !prev[msgId] }));
+  };
 
   // Interactive AI Sentence Chat Modal State
   const [activeChatSentenceCard, setActiveChatSentenceCard] = useState<any>(null);
@@ -3205,6 +3219,12 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       console.error("Failed to save corrector sessions:", e);
     }
   }, [sessions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("ai_corrector_collapsed_chat_replies", JSON.stringify(collapsedChatReplyIds));
+    } catch {}
+  }, [collapsedChatReplyIds]);
 
   // Sync activeSessionId to localStorage
   useEffect(() => {
@@ -6556,50 +6576,110 @@ ${personaInstruction}
                       );
                     }
 
-                    // 2) Chat Q&A Reply -> Clean Unboxed Editorial Canvas
+                    // 2) Chat Q&A Reply -> Clean Unboxed Editorial Canvas with Simple Vertical Line & Chevron Collapse
                     if (msg.chatReply) {
+                      const isChatReplyCollapsed = Boolean(collapsedChatReplyIds[msg.id]);
+                      const rawPreview = (
+                        msg.chatReply.title?.trim() ||
+                        msg.chatReply.replyText.replace(/[*_`#>\n]+/g, " ").replace(/\s+/g, " ").trim()
+                      );
+                      const collapsedLabel =
+                        rawPreview.length > 58 ? `${rawPreview.slice(0, 58)}…` : rawPreview || "إجابة لغوية";
+
                       return (
-                        <div key={msg.id} dir="auto" className="w-full space-y-2 text-start py-0.5">
-                          {msg.chatReply.title && (
-                            <div className={`text-sm font-bold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
-                              {msg.chatReply.title}
+                        <div key={msg.id} dir="rtl" className="w-full py-0.5">
+                          {isChatReplyCollapsed ? (
+                            <button
+                              type="button"
+                              onClick={() => toggleCollapseChatReply(msg.id)}
+                              className={`group flex items-center gap-2 py-1 text-xs cursor-pointer outline-none focus:outline-none transition-colors ${
+                                isDarkChat
+                                  ? `${activeDarkTheme.surface.mutedText} hover:text-slate-200`
+                                  : "text-slate-500 hover:text-slate-800"
+                              }`}
+                              title="إظهار الإجابة"
+                            >
+                              <span
+                                className={`w-[2px] h-3.5 rounded-full shrink-0 transition-colors ${
+                                  isDarkChat
+                                    ? "bg-white/20 group-hover:bg-white/50"
+                                    : "bg-[#c7dbfe] group-hover:bg-[#004ac6]/65"
+                                }`}
+                              />
+                              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                              <span dir="auto" className="truncate max-w-[260px] sm:max-w-md font-medium">
+                                {collapsedLabel}
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="flex items-stretch gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleCollapseChatReply(msg.id)}
+                                aria-label="طي الإجابة اللغوية"
+                                title="طي الإجابة"
+                                className="group flex flex-col items-center shrink-0 pt-1 px-0.5 -mx-0.5 cursor-pointer outline-none focus:outline-none select-none"
+                              >
+                                <ChevronUp
+                                  className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                                    isDarkChat
+                                      ? "text-slate-400 group-hover:text-white"
+                                      : "text-slate-400 group-hover:text-[#004ac6]"
+                                  }`}
+                                />
+                                <span
+                                  className={`w-[2px] flex-1 min-h-[18px] rounded-full mt-1 transition-colors ${
+                                    isDarkChat
+                                      ? "bg-white/15 group-hover:bg-white/45"
+                                      : "bg-[#dbe7fb] group-hover:bg-[#004ac6]/55"
+                                  }`}
+                                />
+                              </button>
+
+                              <div dir="auto" className="flex-1 min-w-0 space-y-2 text-start">
+                                {msg.chatReply.title && (
+                                  <div className={`text-sm font-bold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                                    {msg.chatReply.title}
+                                  </div>
+                                )}
+
+                                <div className={`text-[15px] leading-[1.75] ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-800"}`}>
+                                  <FormattedText
+                                    text={msg.chatReply.replyText}
+                                    isDark={isDarkChat}
+                                    darkTheme={activeDarkTheme}
+                                    onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
+                                    onCopy={(t) => handleCopyText(t, msg.id)}
+                                    onCreateCard={handleMakeCardFromQuotedText}
+                                    onOpenChat={handleOpenSentenceChat}
+                                  />
+                                </div>
+
+                                <div dir="ltr" className="flex items-center gap-3 pt-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSpeakText(msg.chatReply!.replyText, msg.targetLanguage)}
+                                    className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                      isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-100"
+                                    }`}
+                                    title="نطق الإجابة"
+                                  >
+                                    <Volume2 className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyText(msg.chatReply!.replyText, msg.id)}
+                                    className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                      isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-100"
+                                    }`}
+                                    title="نسخ النص"
+                                  >
+                                    {copiedId === msg.id ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                                  </button>
+                                </div>
+                              </div>
                             </div>
                           )}
-
-                          <div className={`text-[15px] leading-[1.75] ${isDarkChat ? activeDarkTheme.bodyText.bodyClass : "text-slate-800"}`}>
-                            <FormattedText
-                              text={msg.chatReply.replyText}
-                              isDark={isDarkChat}
-                              darkTheme={activeDarkTheme}
-                              onSpeak={(t) => handleSpeakText(t, msg.targetLanguage)}
-                              onCopy={(t) => handleCopyText(t, msg.id)}
-                              onCreateCard={handleMakeCardFromQuotedText}
-                              onOpenChat={handleOpenSentenceChat}
-                            />
-                          </div>
-
-                          <div dir="ltr" className="flex items-center gap-3 pt-0.5">
-                            <button
-                              type="button"
-                              onClick={() => handleSpeakText(msg.chatReply!.replyText, msg.targetLanguage)}
-                              className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                                isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-100"
-                              }`}
-                              title="نطق الإجابة"
-                            >
-                              <Volume2 className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyText(msg.chatReply!.replyText, msg.id)}
-                              className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                                isDarkChat ? "text-slate-400 hover:text-white hover:bg-white/[0.06]" : "text-slate-500 hover:text-[#004ac6] hover:bg-slate-100"
-                              }`}
-                              title="نسخ النص"
-                            >
-                              {copiedId === msg.id ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                            </button>
-                          </div>
                         </div>
                       );
                     }
