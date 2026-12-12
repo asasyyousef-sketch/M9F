@@ -9646,10 +9646,15 @@ function sanitizeCardArticleAndPlural(card: any): any {
             : reqParticipantPersonas.length > 0
               ? reqParticipantPersonas
               : [selectedPersona];
+        const historyTail = Array.isArray(chatHistory) ? chatHistory.slice(-2) : [];
+        const prevTurnWasDouble =
+          historyTail.length === 2 &&
+          historyTail[0]?.sender === "ai" &&
+          historyTail[1]?.sender === "ai";
         const canInterPersonaDialogue =
           activeGroupPersonas.length > 1 &&
-          (enableInterPersonaDialogue || interPersonaTurn) &&
-          !isInitialGreetingPrompt;
+          !isInitialGreetingPrompt &&
+          (interPersonaTurn || (enableInterPersonaDialogue && !prevTurnWasDouble));
 
         if (interPersonaTurn) {
           const groupHistoryNote = chatHistory && Array.isArray(chatHistory) && chatHistory.length > 0
@@ -9659,10 +9664,7 @@ function sanitizeCardArticleAndPlural(card: any): any {
                 return `[${index + 1}] ${senderName}: "${m.text}"`;
               }).join("\n")}\n\n`
             : "";
-          promptText = `${groupHistoryNote}🎯 **طلب مباشر لإكمال حوار قصير بين الشخصيات المشاركة** [اللغة المستهدفة: ${langName} | المستوى: ${userLevel}]:
-المستخدم يستمع الآن ويرغب في سماع جولة حوار قصيرة وواقعية بين شخصيتين مختلفتين من الشخصيات المشاركة في الجلسة حول آخر نقطة في الحوار أو الموقف الحالي، ثم التوقف وترك الدور للمستخدم للرد.
-- اجعل الشخصية الأولى تتحدث بجملة أو جملتين قصيرتين في \`replyText\`.
-- واجعل الشخصية الثانية (المختلفة تماماً عنها) ترد عليها بجملة أو جملتين قصيرتين في \`followUpReply\` مع \`shouldReply: true\`.`;
+          promptText = `${groupHistoryNote}أكمل الحوار بين الشخصيتين المشاركتين في (${langName}، مستوى ${userLevel}) بجولة ثنائية قصيرة: رد الشخصية الأولى في \`replyText\` (1-2 جملة)، وترد عليها شخصية أخرى مختلفة في \`followUpReply\` (1-2 جملة)، ثم توقف ليعود الدور للمستخدم.`;
         }
 
         let multiPersonaBlock = "";
@@ -9696,19 +9698,9 @@ ${groupRosterStr}
 
         let interPersonaBlock = "";
         if (canInterPersonaDialogue) {
-          const rosterForFollowUp = activeGroupPersonas
-            .map((p: any) => `- ID: ${p.id} | الاسم: ${p.name} | المهنة: ${p.job || "شخصية"}`)
-            .join("\n");
-          interPersonaBlock = `\n\n💬 **تفاعل قصير تلقائي بين الشخصيات المشاركة (` + "`followUpReply`" + `)**:
-الشخصيات المشاركة المتاحة:
-${rosterForFollowUp}
-
-${interPersonaTurn
-  ? `📌 في هذا الطلب الخاص، يجب تفعيل \`followUpReply.shouldReply = true\` حتماً لتقديم جولة ثنائية قصيرة ومتصلة بين شخصيتين مختلفتين (1-2 جملة قصيرة لكل منهما)، ثم التوقف وترك المجال للمستخدم.`
-  : `📌 القواعد الدقيقة لتحديد متى تتدخل شخصية ثانية بمداخلة قصيرة:
-- بعد صياغة رد الشخصية الأولى، قيّم السياق بذكاء: هل يستدعي الموقف بشكل طبيعي تعليقاً سريعاً أو تسليم دور من **شخصية أخرى مشاركة**؟ (مثلاً: نادل يبلغ الطاهي، طبيب يوجه ممرضة، صديق يمازح أو يؤيد باختصار، أو استفسار يخص تخصص الشخصية الثانية).
-- ✅ إذا كان السياق مناسباً وطبيعياً: ضع \`followUpReply.shouldReply = true\`، واختر شخصية **مختلفة تماماً** عن المتحدث الأول (ممنوع تكرار نفس \`personaId\`)، واجعل ردها (\`followUpReply.replyText\`) **قصيراً جداً (جملة واحدة أو جملتين قصيرتين كحد أقصى)** ينتهي بشكل يفتح المجال للمستخدم للمشاركة.
-- ❌ إذا كان الرد بسيطاً لا يحتاج مداخلة ثانية (مثل تحية عابرة أو سؤال مباشر لشخص واحد)، أو في التمرين إذا كانت خطوة المستخدم ناقصة (\`INCOMPLETE USER ANSWER\`): ضع \`followUpReply.shouldReply = false\` واترك النصوص فارغة \`""\`.`}`;
+          interPersonaBlock = interPersonaTurn
+            ? `\n\n💬 يجب إرجاع \`followUpReply\` من شخصية أخرى مختلفة عن المتحدث الأول (1-2 جملة قصيرة).`
+            : `\n\n💬 الوضع الطبيعي هو رد متحدث واحد فقط؛ لا تُرجع \`followUpReply\` (جملة قصيرة جداً من شخصية أخرى مختلفة) إلا نادراً عند ضرورة طبيعية واضحة في الموقف (ويُحظر إرجاعه إذا كانت خطوة التمرين ناقصة).`;
         }
 
         let exerciseInstructionBlock = "";
@@ -9833,16 +9825,7 @@ ${
    - improvedExpressionExplanationAr: سطر واحد مختصر جداً بالعربية يعلل لماذا استخدام هذه العبارة أفضل وأدق.`
     : `6. لا تقم بإجراء تحليل أو تصحيح لرسالة المستخدم (لا تتضمن userCorrection).`
 }
-${
-  canInterPersonaDialogue
-    ? `7. **مداخلة الشخصية الثانية (followUpReply)**:
-   أرجع كائناً باسم \`followUpReply\` يحتوي على الحقول: \`shouldReply\` (boolean), \`personaId\`, \`personaName\`, \`personaAvatar\`, \`personaJob\`, \`replyText\`, \`replyTextArabic\`.
-   - عندما يكون \`shouldReply: true\`: يجب أن تكون شخصية مختلفة عن الشخصية الأولى، وردها قصير جداً (1-2 جملة كحد أقصى) باللغة (${langName}) ثم يُترك الدور للمستخدم.
-   - عندما يكون \`shouldReply: false\`: ضع \`replyText: ""\` و \`replyTextArabic: ""\`.`
-    : ""
-}
-
-قم بإرجاع النتيجة بتنسيق JSON حصرياً يحتوي على المفاتيح المطلوبة أعلاه (${["personaId", "personaName", "personaAvatar", "personaJob", "replyText", "replyTextArabic", "imageSearchQueries", ...(canInterPersonaDialogue ? ["followUpReply"] : []), ...(effectivePersonaCorrection ? ["userCorrection"] : [])].join(", ")}).`;
+قم بإرجاع النتيجة بتنسيق JSON حصرياً يحتوي على المفاتيح المطلوبة أعلاه${interPersonaTurn ? " مع followUpReply" : ""}.`;
 
         let responseText = "";
         let usedModelDisplay = aiModelName;
@@ -9888,19 +9871,18 @@ ${
             if (canInterPersonaDialogue) {
               personaProps.followUpReply = {
                 type: Type.OBJECT,
-                description: "تعقيب أو مداخلة قصيرة من شخصية مشاركة ثانية مختلفة عن الشخصية الأولى عندما يستدعي السياق ذلك",
+                description: "اختياري: مداخلة قصيرة من شخصية ثانية مختلفة فقط عند الضرورة",
                 properties: {
-                  shouldReply: { type: Type.BOOLEAN, description: "هل يتطلب السياق مداخلة قصيرة من شخصية أخرى مشاركة؟" },
-                  personaId: { type: Type.STRING, description: "معرف ID الشخصية الثانية (مختلف عن الشخصية الأولى)" },
-                  personaName: { type: Type.STRING, description: "اسم الشخصية الثانية" },
-                  personaAvatar: { type: Type.STRING, description: "أيقونة الشخصية الثانية" },
-                  personaJob: { type: Type.STRING, description: "وظيفة الشخصية الثانية" },
-                  replyText: { type: Type.STRING, description: "جملة أو جملتان قصيرتان باللغة المستهدفة من الشخصية الثانية" },
-                  replyTextArabic: { type: Type.STRING, description: "الترجمة العربية للمداخلة القصيرة" }
+                  personaId: { type: Type.STRING },
+                  personaName: { type: Type.STRING },
+                  replyText: { type: Type.STRING },
+                  replyTextArabic: { type: Type.STRING }
                 },
-                required: ["shouldReply", "personaId", "personaName", "replyText", "replyTextArabic"]
+                required: ["personaId", "personaName", "replyText"]
               };
-              personaRequired.push("followUpReply");
+              if (interPersonaTurn) {
+                personaRequired.push("followUpReply");
+              }
             }
 
             if (effectivePersonaCorrection) {
@@ -10036,7 +10018,7 @@ ${
           canInterPersonaDialogue &&
           !exerciseStepBlocked &&
           rawFollowUp &&
-          (rawFollowUp.shouldReply === true || interPersonaTurn) &&
+          rawFollowUp.shouldReply !== false &&
           String(rawFollowUp.replyText || "").trim()
         ) {
           const otherGroupPersonas = activeGroupPersonas.filter((p: any) => p.id !== personaReply.personaId);
