@@ -264,6 +264,45 @@ interface SpeakingMeta {
   onEnded?: () => void;
 }
 
+type LatestListenStyle =
+  | "above_send_circle"
+  | "above_send_pill"
+  | "dual_dock_chip"
+  | "above_mic_circle"
+  | "far_left_circle";
+
+const LATEST_LISTEN_STYLES: Array<{
+  id: LatestListenStyle;
+  label: string;
+  desc: string;
+}> = [
+  {
+    id: "above_send_circle",
+    label: "دائرة فوق زر الإرسال (موصى به)",
+    desc: "زر دائري صغير فوق زر الإرسال مباشرة قريب من أزرار التحكم",
+  },
+  {
+    id: "above_send_pill",
+    label: "كبسولة مختصرة فوق الإرسال",
+    desc: "زر بيضاوي خفيف يضم الأيقونة وكلمة «استماع»",
+  },
+  {
+    id: "dual_dock_chip",
+    label: "لسان مدمج ملاصق لأعلى الصندوق",
+    desc: "شريط أنيق متصل بأعلى يمين مربع الكتابة بدون فراغ",
+  },
+  {
+    id: "above_mic_circle",
+    label: "دائرة فوق زر التسجيل",
+    desc: "الزر الدائري فوق زر المايك مباشرة للمقارنة",
+  },
+  {
+    id: "far_left_circle",
+    label: "دائرة فوق زر الأدوات (+)",
+    desc: "على الجهة اليسرى فوق زر (+) لإبقاء جهة الإرسال خفيفة",
+  },
+];
+
 const resolvePersonaVoice = (persona?: Partial<Persona | ExercisePersona> | null): string | undefined => {
   if (!persona) return undefined;
   if (persona.voiceURI && persona.voiceURI.trim()) return persona.voiceURI.trim();
@@ -3116,6 +3155,18 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
     }
   });
 
+  const [latestListenStyle, setLatestListenStyle] = useState<LatestListenStyle>(() => {
+    try {
+      const saved = localStorage.getItem("ai_corrector_temp_listen_style") as LatestListenStyle | null;
+      if (saved && LATEST_LISTEN_STYLES.some((s) => s.id === saved)) {
+        return saved;
+      }
+      return "above_send_circle";
+    } catch {
+      return "above_send_circle";
+    }
+  });
+
   const [activeCorrectionModalData, setActiveCorrectionModalData] = useState<{
     corr: CorrectorAnalysis;
     msgId: string;
@@ -3158,11 +3209,12 @@ export const AICorrectorWorkspace: React.FC<AICorrectorWorkspaceProps> = ({
       localStorage.setItem("ai_corrector_auto_slide_interval", String(autoSlideInterval));
       localStorage.setItem("ai_corrector_enable_persona_correction", String(enablePersonaCorrection));
       localStorage.setItem("ai_corrector_inter_persona_dialogue", String(enableInterPersonaDialogue));
+      localStorage.setItem("ai_corrector_temp_listen_style", latestListenStyle);
       localStorage.setItem("ai_corrector_button_models", JSON.stringify(buttonModels));
     } catch (e) {
       console.error("Failed to save AI corrector settings:", e);
     }
-  }, [selectedModel, speechRate, selectedVoiceURI, autoSpeak, autoSlideInterval, enablePersonaCorrection, enableInterPersonaDialogue, buttonModels]);
+  }, [selectedModel, speechRate, selectedVoiceURI, autoSpeak, autoSlideInterval, enablePersonaCorrection, enableInterPersonaDialogue, latestListenStyle, buttonModels]);
 
   // Fetch installed and catalog Piper TTS models from server
   useEffect(() => {
@@ -5630,6 +5682,115 @@ ${personaInstruction}
     speakViaWebSpeech();
   };
 
+  const latestSpeakTurn = React.useMemo(() => {
+    const fallbackLangCode = activeSession?.targetLanguage || targetLanguage;
+    const getRawSpeakText = (m?: CorrectorMessage | null) => {
+      if (!m || m.sender !== "ai" || m.id.startsWith("msg-error-")) return "";
+      return String(
+        m.personaReply?.replyText || m.chatReply?.replyText || m.analysis?.correctedText || m.text || ""
+      ).trim();
+    };
+
+    const resolveTurnItem = (m: CorrectorMessage) => {
+      const lang = m.targetLanguage || fallbackLangCode;
+      if (m.personaReply) {
+        const reply = m.personaReply;
+        const pool: Array<Persona | ExercisePersona> = [...sessionParticipants, ...personas];
+        const matched = pool.find(
+          (p) =>
+            (reply.personaId && p.id === reply.personaId) ||
+            (reply.personaName && p.name.trim().toLowerCase() === reply.personaName.trim().toLowerCase())
+        );
+        const voice = resolvePersonaVoice(
+          matched || {
+            id: reply.personaId,
+            name: reply.personaName,
+            job: reply.personaJob,
+          }
+        );
+        return {
+          msgId: m.id,
+          text: reply.replyText.trim(),
+          lang,
+          voice,
+          meta: {
+            msgId: m.id,
+            personaId: matched?.id || reply.personaId,
+            personaName: matched?.name || reply.personaName,
+          } as SpeakingMeta,
+        };
+      }
+      return {
+        msgId: m.id,
+        text: getRawSpeakText(m),
+        lang,
+        voice: undefined as string | undefined,
+        meta: {
+          msgId: m.id,
+          personaName: m.aiModelName,
+        } as SpeakingMeta,
+      };
+    };
+
+    let lastIdx = -1;
+    for (let i = allSessionMessages.length - 1; i >= 0; i--) {
+      if (getRawSpeakText(allSessionMessages[i])) {
+        lastIdx = i;
+        break;
+      }
+    }
+    if (lastIdx < 0) return [];
+
+    const lastMsg = allSessionMessages[lastIdx];
+    const prevMsg = lastIdx > 0 ? allSessionMessages[lastIdx - 1] : null;
+    if (
+      lastMsg.isFollowUp &&
+      prevMsg &&
+      prevMsg.sender === "ai" &&
+      prevMsg.personaReply &&
+      getRawSpeakText(prevMsg)
+    ) {
+      return [resolveTurnItem(prevMsg), resolveTurnItem(lastMsg)];
+    }
+
+    return [resolveTurnItem(lastMsg)];
+  }, [allSessionMessages, sessionParticipants, personas, activeSession?.targetLanguage, targetLanguage]);
+
+  const isSpeakingLatestTurn = Boolean(
+    activeSpeakingInfo?.msgId &&
+      latestSpeakTurn.some((item) => item.msgId === activeSpeakingInfo.msgId)
+  );
+
+  const handleSpeakLatestTurn = () => {
+    if (latestSpeakTurn.length === 0) return;
+    if (isSpeakingLatestTurn) {
+      handleStopSpeaking();
+      return;
+    }
+
+    const [firstItem, secondItem] = latestSpeakTurn;
+    if (!firstItem?.text) return;
+
+    handleSpeakText(firstItem.text, firstItem.lang, firstItem.voice, {
+      ...firstItem.meta,
+      onEnded: secondItem?.text
+        ? () => {
+            const tokenSnapshot = speechSequenceTokenRef.current;
+            if (speechQueueTimeoutRef.current) clearTimeout(speechQueueTimeoutRef.current);
+            speechQueueTimeoutRef.current = setTimeout(() => {
+              speechQueueTimeoutRef.current = null;
+              if (speechSequenceTokenRef.current !== tokenSnapshot) return;
+              handleSpeakText(secondItem.text, secondItem.lang, secondItem.voice, secondItem.meta);
+            }, 80);
+          }
+        : undefined,
+    });
+
+    if (secondItem?.text) {
+      prefetchTtsAudio(secondItem.text, secondItem.lang, secondItem.voice);
+    }
+  };
+
   const handleCreateFlashcardsFromAnalysis = (msgId: string, analysis: CorrectorAnalysis) => {
     if (!onImportCards) return;
 
@@ -7164,8 +7325,116 @@ ${personaInstruction}
                 </div>
               ) : (
                 /* Expanding Pill Form: [Send + Small Mic] [Auto-Resize Textarea] [+ Tools] + Anchored "+" Popover */
-                <div className="relative">
-                  <AnimatePresence>
+                <div>
+                  {/* Floating Listen-to-Latest-Reply Button Outside Composer Box (5 Temporary Styles) */}
+                  {latestSpeakTurn.length > 0 && (() => {
+                    const ariaLabel = isSpeakingLatestTurn
+                      ? "إيقاف الاستماع لآخر رد"
+                      : latestSpeakTurn.length > 1
+                        ? "استماع لآخر ردين بالتتابع"
+                        : "استماع لآخر رد";
+                    const titleLabel = isSpeakingLatestTurn
+                      ? "إيقاف الصوت"
+                      : latestSpeakTurn.length > 1
+                        ? "تشغيل آخر ردين بالتتابع"
+                        : "استماع لآخر رد";
+
+                    if (latestListenStyle === "above_send_pill" || latestListenStyle === "dual_dock_chip") {
+                      const isDock = latestListenStyle === "dual_dock_chip";
+                      return (
+                        <div className={`flex items-center ${isDock ? "ps-4 mb-0" : "ps-2 mb-1.5"}`}>
+                          <button
+                            type="button"
+                            onClick={handleSpeakLatestTurn}
+                            disabled={loading}
+                            aria-label={ariaLabel}
+                            title={titleLabel}
+                            className={`h-7 px-2.5 text-[11px] font-semibold border backdrop-blur-md flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                              isDock
+                                ? "rounded-t-xl rounded-b-none border-b-0"
+                                : "rounded-full"
+                            } ${
+                              isSpeakingLatestTurn
+                                ? isDarkChat
+                                  ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-xs`
+                                  : "bg-[#004ac6] text-white border-[#004ac6] shadow-xs"
+                                : isDarkChat
+                                  ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentTextClass} hover:bg-white/[0.12]`
+                                  : "bg-white/95 hover:bg-[#eef4ff] border-[#dbe7fb] text-[#004ac6] shadow-[0_2px_8px_rgba(0,74,198,0.06)]"
+                            }`}
+                          >
+                            {isSpeakingLatestTurn ? (
+                              <Square className="w-2.5 h-2.5 fill-current shrink-0" />
+                            ) : (
+                              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                            <span>
+                              {isSpeakingLatestTurn
+                                ? "إيقاف"
+                                : latestSpeakTurn.length > 1
+                                  ? "استماع (2)"
+                                  : "استماع"}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    const alignClass =
+                      latestListenStyle === "far_left_circle"
+                        ? "justify-end pe-2"
+                        : latestListenStyle === "above_mic_circle"
+                          ? "ps-[50px]"
+                          : "ps-2";
+
+                    const circleContent = (
+                      <button
+                        type="button"
+                        onClick={handleSpeakLatestTurn}
+                        disabled={loading}
+                        aria-label={ariaLabel}
+                        title={titleLabel}
+                        className={`relative w-8 h-8 rounded-full border backdrop-blur-md flex items-center justify-center transition-all active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
+                          isSpeakingLatestTurn
+                            ? isDarkChat
+                              ? `${activeDarkTheme.buttonAccent.primaryBtnClass} border-transparent shadow-sm`
+                              : "bg-[#004ac6] text-white border-[#004ac6] shadow-sm"
+                            : isDarkChat
+                              ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.buttonAccent.accentTextClass} hover:bg-white/[0.12] shadow-xs`
+                              : "bg-white/95 hover:bg-[#eef4ff] border-[#dbe7fb] text-[#004ac6] shadow-[0_2px_8px_rgba(0,74,198,0.08)]"
+                        }`}
+                      >
+                        {isSpeakingLatestTurn ? (
+                          <Square className="w-3 h-3 fill-current" />
+                        ) : (
+                          <Volume2 className="w-4 h-4" />
+                        )}
+                        {!isSpeakingLatestTurn && latestSpeakTurn.length > 1 && (
+                          <span
+                            className={`absolute -top-1 -left-1 min-w-[15px] h-[15px] px-0.5 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs ${
+                              isDarkChat
+                                ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                : "bg-[#004ac6] text-white"
+                            }`}
+                          >
+                            2
+                          </span>
+                        )}
+                      </button>
+                    );
+
+                    return (
+                      <div className={`flex items-center mb-1.5 ${alignClass}`}>
+                        {latestListenStyle === "above_mic_circle" ? (
+                          circleContent
+                        ) : (
+                          <div className="w-9 flex justify-center">{circleContent}</div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                  <div className="relative">
+                    <AnimatePresence>
                     {isComposerMenuOpen && (
                       <motion.div
                         initial={{ opacity: 0, y: 6, scale: 0.96 }}
@@ -7411,6 +7680,7 @@ ${personaInstruction}
                       <Plus className="w-4.5 h-4.5" />
                     </button>
                   </form>
+                  </div>
                 </div>
               )}
             </div>
@@ -7851,6 +8121,57 @@ ${personaInstruction}
                     </div>
                     <ChevronLeft className={`w-4 h-4 shrink-0 ${isDarkChat ? "text-slate-500" : "text-slate-400"}`} />
                   </button>
+                </div>
+              </div>
+
+              {/* TEMPORARY SECTION: Latest Listen Button Placement & Style Presets */}
+              <div className="space-y-2">
+                <div className={`text-xs font-semibold px-1 flex items-center justify-between ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                  <span>معاينة مؤقتة: مكان وشكل زر الاستماع السريع</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                    isDarkChat ? "border-amber-500/30 text-amber-300 bg-amber-500/10" : "border-amber-300 text-amber-700 bg-amber-50"
+                  }`}>
+                    مؤقت
+                  </span>
+                </div>
+                <div className={`border rounded-2xl p-2 space-y-1.5 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-slate-50 border-slate-200"
+                }`}>
+                  {LATEST_LISTEN_STYLES.map((preset) => {
+                    const isSelected = latestListenStyle === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setLatestListenStyle(preset.id)}
+                        className={`w-full p-2.5 rounded-xl border text-right transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? isDarkChat
+                              ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} border-sky-400/50`
+                              : "bg-white border-[#004ac6] shadow-xs"
+                            : isDarkChat
+                              ? "border-transparent hover:bg-white/[0.04]"
+                              : "border-transparent hover:bg-white/70"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className={`font-bold text-xs ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                            {preset.label}
+                          </div>
+                          <div className={`text-[11px] mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                            {preset.desc}
+                          </div>
+                        </div>
+                        {isSelected && (
+                          <CheckCircle2 className={`w-4 h-4 shrink-0 ${
+                            isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"
+                          }`} />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -10087,6 +10408,62 @@ ${personaInstruction}
                       enableInterPersonaDialogue ? "right-6" : "right-0.5"
                     }`} />
                   </button>
+                </div>
+
+                {/* TEMPORARY SECTION: Latest Listen Button Placement & Style Presets */}
+                <div className={`p-3.5 rounded-2xl border space-y-2.5 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}`
+                    : "bg-slate-50 border-slate-200"
+                }`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className={`font-bold text-xs flex items-center gap-1.5 ${
+                      isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"
+                    }`}>
+                      <Volume2 className={`w-4 h-4 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                      <span>معاينة مؤقتة: مكان وشكل زر الاستماع السريع</span>
+                    </div>
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                      isDarkChat ? "border-amber-500/30 text-amber-300 bg-amber-500/10" : "border-amber-300 text-amber-700 bg-amber-50"
+                    }`}>
+                      مؤقت
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {LATEST_LISTEN_STYLES.map((preset) => {
+                      const isSelected = latestListenStyle === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setLatestListenStyle(preset.id)}
+                          className={`w-full p-2.5 rounded-xl border text-right transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                            isSelected
+                              ? isDarkChat
+                                ? `${activeDarkTheme.buttonAccent.accentSoftCardClass} border-sky-400/50`
+                                : "bg-white border-[#004ac6] shadow-xs"
+                              : isDarkChat
+                                ? "border-white/[0.06] hover:bg-white/[0.04]"
+                                : "border-slate-200/70 bg-white/60 hover:bg-white"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className={`font-bold text-xs ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                              {preset.label}
+                            </div>
+                            <div className={`text-[11px] mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                              {preset.desc}
+                            </div>
+                          </div>
+                          {isSelected && (
+                            <CheckCircle2 className={`w-4 h-4 shrink-0 ${
+                              isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"
+                            }`} />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Special Characters Bar Toggle */}
