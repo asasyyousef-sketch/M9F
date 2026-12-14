@@ -4410,10 +4410,65 @@ ${personaInstruction}
     try {
       const currentSession = sessions.find((s) => s.id === activeSessionId) || activeSession;
       const currentLang = currentSession?.targetLanguage || targetLanguage;
-      const recentMsgs = (currentSession?.messages || []).slice(-6).map((m) => ({
+      const allMsgs = currentSession?.messages || [];
+
+      const sessionParticipantsForSuggest: Array<Persona | ExercisePersona> =
+        currentSession?.chatType === "exercise" && currentSession.exercisePersonas?.length
+          ? currentSession.exercisePersonas
+          : currentSession?.participantPersonaIds?.length
+            ? currentSession.participantPersonaIds
+                .map((id) => personas.find((p) => p.id === id))
+                .filter((p): p is Persona => Boolean(p))
+            : [activePersona];
+      const effectiveParticipants =
+        sessionParticipantsForSuggest.length > 0 ? sessionParticipantsForSuggest : [activePersona];
+      const isMultiParticipant = effectiveParticipants.length > 1;
+
+      const validPersonaPairs: CorrectorMessage[] = [];
+      for (let i = 0; i < allMsgs.length; i++) {
+        const m = allMsgs[i];
+        if (m.sender === "ai") {
+          if (m.personaReply && !m.chatReply && !m.analysis && !m.id.startsWith("msg-error-")) {
+            validPersonaPairs.push(m);
+          }
+        } else if (m.sender === "user") {
+          const isUserPersonaMsg = m.sendMode === "persona" || Boolean(m.personaId);
+          if (!isUserPersonaMsg) continue;
+          const nextMsg = allMsgs[i + 1];
+          if (nextMsg && nextMsg.sender === "ai" && nextMsg.personaReply && !nextMsg.id.startsWith("msg-error-")) {
+            validPersonaPairs.push(m);
+          }
+        }
+      }
+
+      const personaMemoryMsgs = validPersonaPairs.filter((m) => {
+        if (currentSession?.chatType === "exercise" || isMultiParticipant) {
+          return true;
+        }
+        if (activePersona) {
+          if (m.personaReply) {
+            const matchId = m.personaReply.personaId === activePersona.id;
+            const matchName =
+              m.personaReply.personaName?.trim().toLowerCase() === activePersona.name?.trim().toLowerCase();
+            return matchId || matchName;
+          }
+          if (m.personaId) {
+            return m.personaId === activePersona.id;
+          }
+          if (m.personaName) {
+            return m.personaName.trim().toLowerCase() === activePersona.name?.trim().toLowerCase();
+          }
+        }
+        return true;
+      });
+
+      const recentMsgs = personaMemoryMsgs.slice(-10).map((m) => ({
         role: m.sender === "user" ? "user" : "model",
-        speaker: m.personaReply?.personaName || activePersona.name,
-        text: m.personaReply?.replyText || m.chatReply?.replyText || m.text
+        speaker:
+          m.sender === "user"
+            ? "المستخدم"
+            : m.personaReply?.personaName || m.personaName || activePersona.name,
+        text: m.sender === "user" ? m.text : m.personaReply?.replyText || m.text
       }));
 
       const savedGeminiKey = localStorage.getItem("settings_gemini_api_key") || "";
@@ -7271,6 +7326,35 @@ ${personaInstruction}
                     title="إغلاق التنبيه"
                   >
                     <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {composerMode !== "persona" && (
+                <div className="mb-2 flex items-center justify-start">
+                  <button
+                    type="button"
+                    onClick={() => setComposerMode("persona")}
+                    className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+                      isDarkChat
+                        ? `${activeDarkTheme.buttonAccent.pillActiveClass} hover:opacity-90`
+                        : "bg-[#eef4ff] hover:bg-[#e2ecff] border-[#c7dbfe] text-[#004ac6]"
+                    }`}
+                    title="الرجوع إلى محادثة الشخصية"
+                    aria-label="الرجوع إلى محادثة الشخصية"
+                  >
+                    {composerMode === "correct" ? (
+                      <>
+                        <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                        <span>سيتم إرسال الرسالة للتصحيح اللغوي</span>
+                      </>
+                    ) : (
+                      <>
+                        <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                        <span>سيتم إرسال الرسالة كسؤال لغوي</span>
+                      </>
+                    )}
+                    <X className="w-3.5 h-3.5 opacity-75 shrink-0" />
                   </button>
                 </div>
               )}

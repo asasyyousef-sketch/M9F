@@ -10779,7 +10779,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
 
       const recentLines = Array.isArray(chatHistory)
         ? chatHistory
-            .slice(-6)
+            .slice(-10)
             .map((m: any) => `${m.role === "user" ? "المستخدم" : (m.speaker || "الشخصية")}: ${m.text}`)
             .join("\n")
         : "";
