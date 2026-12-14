@@ -7251,24 +7251,6 @@ ${personaInstruction}
                 </div>
               )}
 
-              {/* Quiet Non-Default Mode Indicator (Only shown when switched to Correct or Question mode) */}
-              {composerMode !== "persona" && (
-                <div className="flex items-center justify-between mb-2 px-1">
-                  <button
-                    type="button"
-                    onClick={() => setComposerMode("persona")}
-                    className={`inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                      isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"
-                    }`}
-                  >
-                    <span>
-                      {composerMode === "correct" ? "وضع: فحص وتصحيح الجملة" : "وضع: طرح سؤال لغوي"}
-                    </span>
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
               {micError && (
                 <div
                   role="alert"

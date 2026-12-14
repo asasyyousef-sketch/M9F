@@ -35,7 +35,6 @@ import {
   Moon,
   Pin,
   MoreVertical,
-  Zap,
   Palette,
   RotateCcw
 } from "lucide-react";
@@ -71,6 +70,7 @@ export interface ReviewChatMessage {
   retryPayload?: {
     query: string;
     includeImages?: boolean;
+    forceConcise?: boolean;
   };
 }
 
@@ -1543,7 +1543,6 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isPromptsMenuOpen, setIsPromptsMenuOpen] = useState(false);
   const [isImageMenuOpen, setIsImageMenuOpen] = useState(false);
   const [isImageMode, setIsImageMode] = useState(false);
   const [activeLightbox, setActiveLightbox] = useState<{
@@ -1569,7 +1568,6 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       setVisibleCount(10);
       isInitialOpenRef.current = true;
       setIsImageMenuOpen(false);
-      setIsPromptsMenuOpen(false);
       setIsHeaderMenuOpen(false);
       try {
         const saved = localStorage.getItem(`review_chat_history_${card.id}`);
@@ -1671,7 +1669,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const executeChatRequest = async (
     query: string,
     shouldIncludeImages: boolean,
-    baseHistoryMessages: ReviewChatMessage[]
+    baseHistoryMessages: ReviewChatMessage[],
+    forceConcise: boolean = false
   ) => {
     setIsLoading(true);
     try {
@@ -1751,8 +1750,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           message: query,
           includeImages: shouldIncludeImages,
           selectedModel: selectedModel,
-          responseLength: responseLength,
-          useStructuredTemplate: useStructuredTemplate,
+          responseLength: forceConcise ? "concise" : responseLength,
+          useStructuredTemplate: forceConcise ? false : useStructuredTemplate,
           geminiApiKey: customGeminiKey,
           groqApiKey: customGroqKey
         })
@@ -1782,7 +1781,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         isError: true,
         retryPayload: {
           query,
-          includeImages: shouldIncludeImages
+          includeImages: shouldIncludeImages,
+          forceConcise
         }
       };
       setMessages((prev) => [...prev.slice(-29), errorMsg]);
@@ -1791,7 +1791,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     }
   };
 
-  const handleSendMessage = async (textToSend?: string, forceImages?: boolean) => {
+  const handleSendMessage = async (
+    textToSend?: string,
+    forceImages?: boolean,
+    forceConcise: boolean = false
+  ) => {
     const query = (textToSend !== undefined ? textToSend : inputMessage).trim();
     if (!query || isLoading) return;
 
@@ -1808,7 +1812,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     setMessages((prev) => [...prev.slice(-29), userMsg]);
     setInputMessage("");
 
-    await executeChatRequest(query, shouldIncludeImages, baseHistory);
+    await executeChatRequest(query, shouldIncludeImages, baseHistory, forceConcise);
   };
 
   const handleRetryMessage = async (errorMsg: ReviewChatMessage) => {
@@ -1836,6 +1840,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       errorMsg.retryPayload?.includeImages !== undefined
         ? errorMsg.retryPayload.includeImages
         : isImageMode;
+    const retryForceConcise = Boolean(errorMsg.retryPayload?.forceConcise);
 
     const baseHistory =
       precedingUserIdx >= 0
@@ -1845,7 +1850,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           : messages;
 
     setMessages((prev) => prev.filter((m) => m.id !== errorMsg.id));
-    await executeChatRequest(queryToRetry, retryIncludeImages, baseHistory);
+    await executeChatRequest(queryToRetry, retryIncludeImages, baseHistory, retryForceConcise);
   };
 
   // Create flashcard from token with smart AI backend call & DB sync
@@ -2261,59 +2266,35 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const isChallenge = Boolean(challengeContext?.isChallengeMode || (card as any).isSpokenChallenge);
   const isFreeSession = Boolean(isFreeMode || (!isChallenge && !mediaContext && !card.frontText?.trim()));
 
-  const quickPrompts = isChallenge
-    ? (responseLength === "concise" ? [
-        { icon: "💡", label: "معنى وسياق الجملة", prompt: `وضح لي باختصار شديد المعنى الدقيق لجملة التحدي "${card.frontText}" وسياق استخدامها باللغة الألمانية مع الترجمة.` },
-        { icon: "🔊", label: "نطق الجملة ونبرتها", prompt: `كيف ينطق المتحدثون الأصليون جملة "${card.frontText}" وما هي الكلمات التي يُشدد عليها في النطق الطبيعي؟` },
-        { icon: "🔍", label: "القواعد والتركيب بإيجاز", prompt: `اشرح لي باختصار القواعد النحوية وموقع الفعل وأدوات الربط في جملة التحدي "${card.frontText}".` },
-        { icon: "✍️", label: "أقرب بديل يومي", prompt: `ما هو البديل الأكثر شيوعاً وعفوية عند الناطقين الأصليين للتعبير عن "${card.frontText}"؟` },
-        { icon: "🎯", label: "اختبار صياغة مماثلة", prompt: `اطرح علي جملة مماثلة لاختبار قدرتي على صياغة جملة تتبع نفس نمط "${card.frontText}".` }
-      ] : [
-        { icon: "💡", label: "شرح الجملة والتركيز النحوي", prompt: `اشرح لي بالتفصيل جملة التحدي "${card.frontText}" ومعناها الدقيق وكيف ترتبط بالموقف العربي المطلوب والتركيز النحوي.` },
-        { icon: "✍️", label: "3 بدائل حوارية واقعية", prompt: `أعطني 3 بدائل يومية متنوعة مستخدمة من قبل الناطقين الأصليين للتعبير عن نفس معنى "${card.frontText}" مع الترجمة.` },
-        { icon: "🔍", label: "الإعراب وترتيب الكلمات", prompt: `اشرح القواعد النحوية بالتفصيل لجملة "${card.frontText}" (ترتيب الكلمات Wortstellung، تصريف الأفعال، وتراكيب الجمل).` },
-        { icon: "🔊", label: "دليل النطق والتشديد", prompt: `أعطني دليلاً لنطق جملة "${card.frontText}" وأين تقع السكتات والنبرات الصوتية الطبيعية.` },
-        { icon: "🎯", label: "تمرين تحدث بديل", prompt: `اطرح علي موقفاً وتحدي تحدث جديد يشبه جملة "${card.frontText}" لاختبار سرعة بديهتي.` }
-      ])
-    : mediaContext
-    ? (responseLength === "concise" ? [
-        { icon: "💡", label: "معنى وسياق سريع", prompt: `وضح لي باختصار شديد المعنى الدقيق لجملة "${card.frontText}" وسياق استخدامها في هذا المشهد مع الترجمة.` },
-        { icon: "🔊", label: "نطق ونبرة الجملة", prompt: `كيف ينطق المتحدثون الأصليون جملة "${card.frontText}" وما هي نبرتها وسرعتها الطبيعية؟` },
-        { icon: "🔍", label: "القواعد والتراكيب", prompt: `وضح لي باختصار القواعد النحوية وتصريف الأفعال في الجملة "${card.frontText}".` },
-        { icon: "✍️", label: "أقرب بديل يومي", prompt: `ما هو البديل الأكثر شيوعاً وعفوية عند الناطقين الأصليين للتعبير عن "${card.frontText}"؟` },
-        { icon: "🎯", label: "اختبار فهم المشهد", prompt: `اطرح علي سؤال اختبار سريع للتأكد من فهمي لمقصد جملة "${card.frontText}" في هذا المقطع.` }
-      ] : [
-        { icon: "💡", label: "شرح الجملة وسياق المشهد", prompt: `اشرح لي بالتفصيل المعنى الدقيق لجملة "${card.frontText}" وسياق استخدامها في هذا المشهد وما تحمله من دلالات.` },
-        { icon: "✍️", label: "3 بدائل حوارية واقعية", prompt: `أعطني 3 بدائل يومية متنوعة مستخدمة من قبل الناطقين الأصليين للتعبير عن معنى "${card.frontText}" مع الترجمة.` },
-        { icon: "🔍", label: "القواعد والتراكيب والإعراب", prompt: `اشرح القواعد النحوية والتراكيب المستخدمة في جملة "${card.frontText}" وتصريفات الأفعال وأدوات الربط بالتفصيل.` },
-        { icon: "⚖️", label: "الفروقات والتعبيرات الاصطلاحية", prompt: `هل تحتوي الجملة "${card.frontText}" على تعبيرات اصطلاحية (Idioms) أو مفردات مميزة؟ وضحها بدقة.` },
-        { icon: "🎯", label: "اختبرني بسؤال أو تمرين", prompt: `اطرح علي سؤالاً أو تمرين إكمال فراغ لاختبار فهمي لجملة "${card.frontText}" واستخدامها الصحيح.` }
-      ])
-    : isFreeSession
-    ? (responseLength === "concise" ? [
-        { icon: "💡", label: "شرح قاعدة بإيجاز", prompt: "اشرح لي باختصار أهم قاعدة نحوية أساسية لبناء جملة صحيحة مع مثال سريع." },
-        { icon: "✍️", label: "تصحيح جملتي", prompt: "أريد كتابة جمل لتصححها لي باختصار وتقترح الصياغة الطبيعية عند الناطقين الأصليين." },
-        { icon: "🔍", label: "الفرق بين كلمتين", prompt: "كيف أميّز بين الكلمات المتشابهة في المعنى؟ أعطني مثالاً سريعاً ومباشراً." },
-        { icon: "🗣️", label: "عبارات يومية شائعة", prompt: "أعطني 3 عبارات يومية شائعة في المحادثات الواقعية مع ترجمتها." }
-      ] : [
-        { icon: "💡", label: "اسأل عن قاعدة أو كلمة", prompt: "أريد مساعدتك في فهم القواعد والمفردات؛ اسألني عما أرغب بتعلّمه الآن أو أعطني نظرة سريعة على أهم أساليب التعبير اليومية." },
-        { icon: "✍️", label: "تصحيح وتحسين جُملي", prompt: "سأكتب لك جملاً، أريدك أن تصححها وتشرح الأخطاء وتقترح بدائل طبيعية مثل الناطقين الأصليين." },
-        { icon: "🔍", label: "مقارنة بين مصطلحين", prompt: "اشرح لي كيفية التفريق بين المفردات والتعبيرات المتشابهة مع أمثلة سياقية واضحة." },
-        { icon: "🎯", label: "محادثة وتدريب تفاعلي", prompt: "ابدأ معي حواراً تعليمياً قصيراً في موقف يومي واقعي وصحح ردودي خطوة بخطوة." }
-      ])
-    : (responseLength === "concise" ? [
-        { icon: "💡", label: "معنى سريع ومباشر", prompt: `وضح لي باختصار شديد معنى وأصل الكلمة "${card.frontText}" وترجمتها الدقيقة.` },
-        { icon: "✍️", label: "مثال سياقي واحد", prompt: `أعطني مثالاً واقعياً واحداً فقط يحتوي على "${card.frontText}" مع الترجمة.` },
-        { icon: "🔍", label: "الأداة والقاعدة بإيجاز", prompt: `وضح لي باختصار الأداة وقاعدة "${card.frontText}" ${card.correctArticle ? `(${card.correctArticle})` : ''}.` },
-        { icon: "⚖️", label: "أقرب مرادف", prompt: `ما هو أقرب مرادف لـ "${card.frontText}" في جملة سريعة؟` },
-        { icon: "🎯", label: "سؤال اختبار سريع", prompt: `اطرح علي سؤال اختبار سريع في سطر لاختبار فهمي للكلمة "${card.frontText}".` }
-      ] : [
-        { icon: "💡", label: "شرح الكلمة والأصل", prompt: `اشرح لي بالتفصيل معنى وأصل الكلمة "${card.frontText}" واستخداماتها الدقيقة.` },
-        { icon: "✍️", label: "3 جمل سياقية واقعية", prompt: `أعطني 3 جمل يومية واقعية ومتنوعة مستخدمة من قبل الناطقين الأصليين تحتوي على "${card.frontText}" مع الترجمة.` },
-        { icon: "🔍", label: "القواعد والإعراب والأداة", prompt: `اشرح لي القواعد النحوية المرتبطة بـ "${card.frontText}" ${card.correctArticle ? `(أداة التعريف ${card.correctArticle})` : ''} وصيغ الجمع أو تصريفات الفعل مع الضمائر.` },
-        { icon: "⚖️", label: "الفروقات والمرادفات", prompt: `ما هي أهم المرادفات لـ "${card.frontText}" وما الفرق الدقيق بينها في الاستخدام اليومي؟` },
-        { icon: "🎯", label: "اختبرني بسؤال أو تمرين", prompt: `اطرح علي سؤالاً أو تمرين إكمال فراغ لاختبار فهمي للكلمة "${card.frontText}".` }
-      ]);
+  const quickPrompts = isFreeSession
+    ? [
+        { icon: "💡", label: "شرح قاعدة بإيجاز", prompt: "اشرح لي باختصار شديد أهم قاعدة نحوية أساسية لبناء جملة صحيحة مع مثال سريع دون مقدمات." },
+        { icon: "✍️", label: "تصحيح جملتي", prompt: "سأكتب لك جملة؛ صححها لي باختصار شديد واقترح أقرب صياغة طبيعية عند الناطقين الأصليين." },
+        { icon: "🔍", label: "الفرق بين كلمتين", prompt: "كيف أميّز باختصار شديد بين الكلمات المتشابهة في المعنى؟ أعطني مثالاً مباشراً وسريعاً." },
+        { icon: "🗣️", label: "عبارات يومية شائعة", prompt: "أعطني باختصار شديد 3 عبارات يومية شائعة في المحادثات الواقعية مع ترجمتها." }
+      ]
+    : [
+        {
+          icon: "🌐",
+          label: "ترجم باختصار",
+          prompt: "ترجم هذه الجملة إلى العربية ترجمة طبيعية ومباشرة بأقصى اختصار ممكن، دون أي مقدمات أو شروحات إضافية."
+        },
+        {
+          icon: "🧩",
+          label: "فصّص كمجموعات باختصار",
+          prompt: "فصّص الجملة على شكل مجموعات وتراكيب مترابطة (Chunks / Compositions) وليس كلمة بكلمة، واشرح معنى كل مجموعة باختصار شديد ومباشر دون مقدمات أو إطالة."
+        },
+        {
+          icon: "🎯",
+          label: "ترجم المصطلحات الأساسية باختصار",
+          prompt: "ترجم باختصار شديد المصطلحات والكلمات الأساسية المحورية فقط في هذه الجملة (الكلمات التي عليها التركيز والثقل الدلالي)، وتجاهل الكلمات الثانوية والحشو دون أي مقدمات."
+        },
+        {
+          icon: "✨",
+          label: "التركيب والبديل اليومي باختصار",
+          prompt: "اذكر بأقصى اختصار أهم فكرة تركيبية أو نحوية تميّز صياغة هذه الجملة مع أقرب بديل يومي طبيعي لها، في نقاط موجزة جداً دون مقدمات أو إطالة."
+        }
+      ];
 
   const imageQuickPrompts = (mediaContext || isChallenge) ? [
     {
@@ -2942,7 +2923,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => handleSendMessage(qp.prompt)}
+                      onClick={() => handleSendMessage(qp.prompt, undefined, true)}
                       className={`px-3.5 py-2.5 rounded-2xl border transition-colors flex items-center justify-between gap-2 text-right cursor-pointer group ${
                         isDarkChat
                           ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
@@ -3092,62 +3073,6 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             isDarkChat ? activeDarkTheme.surface.shellBg : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-t border-[#e2ecfc]"
           }`}
         >
-          {/* Quick Prompts Popup Menu */}
-          <AnimatePresence>
-            {isPromptsMenuOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: 8, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: 0.97 }}
-                transition={{ duration: 0.14 }}
-                className={`absolute bottom-full mb-2.5 right-3.5 left-3.5 sm:right-5 sm:left-auto sm:w-[390px] border rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1 ${
-                  isDarkChat
-                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
-                    : "bg-white border-slate-200 text-slate-900"
-                }`}
-              >
-                <div
-                  className={`flex items-center justify-between px-2.5 py-1.5 border-b text-xs font-semibold ${
-                    isDarkChat ? `${activeDarkTheme.surface.subtleBorder} text-white` : "border-slate-100 text-slate-800"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <Zap className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
-                    <span>اقتراحات سريعة</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsPromptsMenuOpen(false)}
-                    className={`p-1 rounded-lg cursor-pointer ${isDarkChat ? "hover:bg-white/[0.06] text-slate-400" : "hover:bg-slate-100 text-slate-400"}`}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="max-h-60 overflow-y-auto space-y-0.5 p-0.5">
-                  {quickPrompts.map((qp, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setIsPromptsMenuOpen(false);
-                        handleSendMessage(qp.prompt);
-                      }}
-                      className={`w-full text-right px-2.5 py-2 rounded-xl transition-colors flex flex-col cursor-pointer ${
-                        isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-[#f1f6ff]"
-                      }`}
-                    >
-                      <span className="text-xs font-semibold">{qp.label}</span>
-                      <span className={`text-[11px] line-clamp-1 mt-0.5 ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                        {qp.prompt}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
           {/* Images Prompt Popup Menu */}
           <AnimatePresence>
             {isImageMenuOpen && (
@@ -3204,36 +3129,12 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             )}
           </AnimatePresence>
 
-          {/* Compact Action Strip: "اقتراحات سريعة" pill (right) & "صور" + Toggle Switch (left) */}
-          <div className="flex items-center justify-between gap-2 mb-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setIsPromptsMenuOpen(!isPromptsMenuOpen);
-                setIsImageMenuOpen(false);
-              }}
-              className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                isPromptsMenuOpen
-                  ? isDarkChat
-                    ? activeDarkTheme.buttonAccent.pillActiveClass
-                    : "bg-[#e8f0fe] border-[#c7dbfe] text-[#004ac6]"
-                  : isDarkChat
-                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} text-slate-200`
-                    : "bg-white hover:bg-[#f1f6ff] border-[#dbe7fb] hover:border-[#bfd6fe] text-slate-700"
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5 fill-current" />
-              <span>اقتراحات سريعة</span>
-              <ChevronDown className="w-3.5 h-3.5 opacity-75" />
-            </button>
-
+          {/* Compact Action Strip: "صور" + Toggle Switch (end) */}
+          <div className="flex items-center justify-end gap-2 mb-2.5">
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setIsImageMenuOpen(!isImageMenuOpen);
-                  setIsPromptsMenuOpen(false);
-                }}
+                onClick={() => setIsImageMenuOpen(!isImageMenuOpen)}
                 title="فتح قائمة طلب الصور"
                 className={`flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
                   isDarkChat
