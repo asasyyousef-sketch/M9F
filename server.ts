@@ -9227,7 +9227,7 @@ ${transcriptText.trim()}
         }
 
         usageStats = {
-          model: "gemini-3.5-flash",
+          model: chosenGeminiModel,
           provider: "gemini",
           promptTokens: usageMetadata.promptTokenCount,
           completionTokens: usageMetadata.candidatesTokenCount,

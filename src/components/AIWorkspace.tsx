@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { 
   Sparkles, 
   ArrowRight, 
@@ -58,6 +58,9 @@ import { speakClient, EditCardModal, ImagePickerModal, preloadImage } from "./Mo
 import { BrowseCard } from "./BrowseCard";
 import { motion, AnimatePresence } from "motion/react";
 import { CodeViewer } from "./CodeViewer";
+import { ALL_AVAILABLE_MODELS } from "./AICorrectorWorkspace";
+
+const GEMINI_WORKSPACE_MODELS = ALL_AVAILABLE_MODELS.filter((m) => m.key.startsWith("gemini-"));
 
 interface AIWorkspaceProps {
   folders: FolderType[];
@@ -1014,6 +1017,54 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
     localStorage.setItem("settings_ai_provider", provider);
   };
 
+  const [selectedGeminiModel, setSelectedGeminiModel] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem("settings_ai_workspace_gemini_model");
+      if (saved && GEMINI_WORKSPACE_MODELS.some((m) => m.key === saved)) {
+        return saved;
+      }
+    } catch {}
+    return "gemini-3.6-flash";
+  });
+  const [showModelSelectorMenu, setShowModelSelectorMenu] = useState(false);
+  const modelSelectorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showModelSelectorMenu) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (modelSelectorRef.current && !modelSelectorRef.current.contains(event.target as Node)) {
+        setShowModelSelectorMenu(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowModelSelectorMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showModelSelectorMenu]);
+
+  const handleSelectGeminiModel = (modelKey: string) => {
+    setSelectedGeminiModel(modelKey);
+    try {
+      localStorage.setItem("settings_ai_workspace_gemini_model", modelKey);
+    } catch {}
+    if (aiProvider !== "gemini") {
+      handleProviderChange("gemini");
+    }
+    setShowModelSelectorMenu(false);
+  };
+
+  const activeGeminiModelObj =
+    GEMINI_WORKSPACE_MODELS.find((m) => m.key === selectedGeminiModel) ||
+    GEMINI_WORKSPACE_MODELS.find((m) => m.key === "gemini-3.6-flash") ||
+    GEMINI_WORKSPACE_MODELS[0];
+
   const [loading, setLoading] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState("الذكاء الاصطناعي يستعد للعمل...");
   const [error, setError] = useState<string | null>(null);
@@ -1626,6 +1677,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         germanPluralMode,
         germanPluralInstruction: germanPluralInstruction.trim() || undefined,
         aiProvider: activeProvider,
+        selectedModel: activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
         customFolderName: customFolderName.trim() || undefined,
         customFolderDesc: customFolderDesc.trim() || undefined,
         folderDescMode,
@@ -1732,7 +1784,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           rawPrompt: finalPromptToSend,
           response: responseSummary,
           provider: activeProvider,
-          model: activeProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.5-flash",
+          model: usage?.model || (activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel),
           cardsCount: cardsCount,
           status: "success",
           usage: usage || undefined,
@@ -1764,7 +1816,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         prompt: targetPrompt,
         rawPrompt: finalPromptToSend,
         provider: aiProvider,
-        model: aiProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.5-flash",
+        model: aiProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
         cardsCount: cardsCount,
         status: "failed",
         error: errMsg,
@@ -1832,6 +1884,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         germanPluralMode: activeAiFolder.germanPluralMode || "auto",
         germanPluralInstruction: activeAiFolder.germanPluralInstruction || undefined,
         aiProvider: activeProvider,
+        selectedModel: activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
         cardsCount: cardsCount
       };
       rawReqBody = JSON.stringify(requestPayload, null, 2);
@@ -1901,7 +1954,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           rawPrompt: finalPromptToSend,
           response: responseSummary,
           provider: activeProvider,
-          model: activeProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.5-flash",
+          model: usage?.model || (activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel),
           cardsCount: cardsCount,
           status: "success",
           usage: usage || undefined,
@@ -1932,7 +1985,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         prompt: `${activeAiFolder.prompt} (وجبة إضافية)`,
         rawPrompt: finalPromptToSend,
         provider: nextBatchAiProvider,
-        model: nextBatchAiProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.5-flash",
+        model: nextBatchAiProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
         cardsCount: cardsCount,
         status: "failed",
         error: errMsg,
@@ -2054,6 +2107,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         germanPluralMode: activeAiFolder.germanPluralMode || "auto",
         germanPluralInstruction: activeAiFolder.germanPluralInstruction || undefined,
         aiProvider: activeProvider,
+        selectedModel: activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
         cardsCount: 1
       };
       rawReqBody = JSON.stringify(requestPayload, null, 2);
@@ -2117,7 +2171,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           rawPrompt: finalPromptToSend,
           response: `1. الوجه الأمامي: "${newCard.frontText}" | الوجه الخلفي: "${newCard.backText}"`,
           provider: activeProvider,
-          model: activeProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.5-flash",
+          model: usage?.model || (activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel),
           cardsCount: 1,
           status: "success",
           usage: usage || undefined,
@@ -2174,7 +2228,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         prompt: `بطاقة سريعة: ${term}`,
         rawPrompt: finalPromptToSend,
         provider: activeProvider,
-        model: activeProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.5-flash",
+        model: activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
         cardsCount: 1,
         status: "failed",
         error: errMsg,
@@ -2620,7 +2674,8 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         germanArticlesMode: refineGermanArticlesMode,
         germanPluralMode: refineGermanPluralMode,
         germanPluralInstruction: refineGermanPluralInstruction,
-        aiProvider: activeProvider
+        aiProvider: activeProvider,
+        selectedModel: activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel
       };
       rawReqBody = JSON.stringify(requestPayload, null, 2);
 
@@ -2693,7 +2748,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
           rawPrompt: refinePromptSummary,
           response: responseSummary,
           provider: activeProvider,
-          model: activeProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.5-flash",
+          model: usage?.model || (activeProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel),
           cardsCount: folderCards.length,
           status: "success",
           usage: usage || undefined,
@@ -2720,7 +2775,7 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
         prompt: `تعديل وتحسين البطاقات للمجلد "${activeAiFolder.name}"`,
         rawPrompt: refinePromptSummary,
         provider: refineAiProvider,
-        model: refineAiProvider === "groq" ? "llama-3.3-70b-versatile" : "gemini-3.5-flash",
+        model: refineAiProvider === "groq" ? "llama-3.3-70b-versatile" : selectedGeminiModel,
         cardsCount: folderCards.length,
         status: "failed",
         error: errMsg,
@@ -3851,29 +3906,170 @@ export const AIWorkspace: React.FC<AIWorkspaceProps> = React.memo(({
               </div>
 
               {/* Zone 4: Focused Action Footer */}
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExternalError(null);
-                    setExternalCopySuccess(false);
-                    setExternalPasteSuccess(false);
-                    setExternalPasteHint(null);
-                    setExternalTab("prompt");
-                    setShowExternalModal(true);
-                  }}
-                  className="h-10 px-4 rounded-xl bg-[#f4f8ff] hover:bg-[#e6effe] border border-[#cdddf5] text-on-surface font-bold text-xs transition-colors cursor-pointer flex items-center gap-1.5"
-                  title="توليد واستيراد خارجي JSON"
-                >
-                  <Globe className="w-3.5 h-3.5 text-[#004ac6]" />
-                  <span>خارجي</span>
-                </button>
+              <div className="flex items-center justify-between gap-2.5 pt-1">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExternalError(null);
+                      setExternalCopySuccess(false);
+                      setExternalPasteSuccess(false);
+                      setExternalPasteHint(null);
+                      setExternalTab("prompt");
+                      setShowExternalModal(true);
+                    }}
+                    className="h-10 px-4 rounded-xl bg-[#f4f8ff] hover:bg-[#e6effe] border border-[#cdddf5] text-on-surface font-bold text-xs transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
+                    title="توليد واستيراد خارجي JSON"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-[#004ac6]" />
+                    <span>خارجي</span>
+                  </button>
+
+                  {/* Active Gemini Model Selector Button */}
+                  <div className="relative flex-1 sm:flex-none sm:min-w-[230px] sm:max-w-[310px] min-w-0" ref={modelSelectorRef}>
+                    <button
+                      type="button"
+                      onClick={() => setShowModelSelectorMenu((prev) => !prev)}
+                      className={`w-full h-10 px-3.5 rounded-xl border font-bold text-xs transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                        showModelSelectorMenu
+                          ? "bg-[#e8f0fe] border-[#004ac6] text-[#004ac6] shadow-2xs"
+                          : "bg-[#f4f8ff] hover:bg-[#e6effe] border-[#cdddf5] text-on-surface"
+                      }`}
+                      title={
+                        aiProvider === "groq"
+                          ? "المزود الحالي Groq — اضغط لاختيار موديل Gemini"
+                          : `موديل Gemini النشط: ${activeGeminiModelObj?.name || selectedGeminiModel}`
+                      }
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Cpu className={`w-3.5 h-3.5 shrink-0 ${aiProvider === "groq" ? "text-orange-600" : "text-[#004ac6]"}`} />
+                        <span className="truncate font-bold" dir="ltr">
+                          {aiProvider === "groq"
+                            ? "Groq Llama 3.3 70B"
+                            : (activeGeminiModelObj?.name || selectedGeminiModel)}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[#004ac6] shrink-0 transition-transform duration-200 ${
+                          showModelSelectorMenu ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {showModelSelectorMenu && (
+                      <div
+                        className="absolute bottom-full mb-2 right-0 w-[300px] sm:w-[340px] max-w-[calc(100vw-3rem)] max-h-[360px] overflow-y-auto z-50 bg-white rounded-2xl border border-[#c7daf6] shadow-elevation-3 p-2.5 space-y-3"
+                        dir="rtl"
+                      >
+                        <div className="flex items-center justify-between px-1.5 pb-1.5 border-b border-[#e5eefb]">
+                          <span className="text-[11px] font-black text-on-surface flex items-center gap-1.5">
+                            <Cpu className="w-3.5 h-3.5 text-[#004ac6]" />
+                            <span>اختيار موديل Gemini</span>
+                          </span>
+                          <span className="text-[10px] font-bold text-[#004ac6] bg-[#e8f0fe] px-2 py-0.5 rounded-md">
+                            {GEMINI_WORKSPACE_MODELS.length} موديلات
+                          </span>
+                        </div>
+
+                        {/* Group 1: High Quota Models */}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between px-1">
+                            <span className="text-[10px] font-black text-amber-800">
+                              ⚡ موديلات الحصة العالية (500 طلب يومياً)
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            {GEMINI_WORKSPACE_MODELS.filter((m) => m.group === "high_quota").map((m) => {
+                              const isSelected = aiProvider === "gemini" && selectedGeminiModel === m.key;
+                              return (
+                                <button
+                                  key={m.key}
+                                  type="button"
+                                  onClick={() => handleSelectGeminiModel(m.key)}
+                                  className={`w-full flex items-center justify-between gap-2 p-2 rounded-xl border text-right transition-all cursor-pointer ${
+                                    isSelected
+                                      ? "bg-[#eef4ff] border-[#004ac6] text-on-surface shadow-2xs"
+                                      : "bg-[#f8fbff] hover:bg-[#eef4ff] border-[#e2ecfb] text-on-surface-variant"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <div
+                                      className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                        isSelected ? "bg-[#004ac6] text-white" : "border border-[#b9cde9] bg-white"
+                                      }`}
+                                    >
+                                      {isSelected && <Check className="w-2.5 h-2.5" />}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold text-on-surface truncate" dir="ltr">
+                                        {m.name}
+                                      </div>
+                                      <div className="text-[10px] text-on-surface-variant truncate">{m.desc}</div>
+                                    </div>
+                                  </div>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                                    {m.badge}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Group 2: General & Advanced Models */}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between px-1">
+                            <span className="text-[10px] font-black text-[#004ac6]">
+                              💎 موديلات Gemini العامة والمتقدمة
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            {GEMINI_WORKSPACE_MODELS.filter((m) => m.group !== "high_quota").map((m) => {
+                              const isSelected = aiProvider === "gemini" && selectedGeminiModel === m.key;
+                              return (
+                                <button
+                                  key={m.key}
+                                  type="button"
+                                  onClick={() => handleSelectGeminiModel(m.key)}
+                                  className={`w-full flex items-center justify-between gap-2 p-2 rounded-xl border text-right transition-all cursor-pointer ${
+                                    isSelected
+                                      ? "bg-[#eef4ff] border-[#004ac6] text-on-surface shadow-2xs"
+                                      : "bg-[#f8fbff] hover:bg-[#eef4ff] border-[#e2ecfb] text-on-surface-variant"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <div
+                                      className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                                        isSelected ? "bg-[#004ac6] text-white" : "border border-[#b9cde9] bg-white"
+                                      }`}
+                                    >
+                                      {isSelected && <Check className="w-2.5 h-2.5" />}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold text-on-surface truncate" dir="ltr">
+                                        {m.name}
+                                      </div>
+                                      <div className="text-[10px] text-on-surface-variant truncate">{m.desc}</div>
+                                    </div>
+                                  </div>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white text-[#004ac6] border border-[#c7daf6] shrink-0">
+                                    {m.badge}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
                 <button
                   id="generate-button-main"
                   onClick={() => handleGenerate(prompt)}
                   disabled={!prompt.trim()}
-                  className="h-10 px-7 rounded-xl bg-[#004ac6] hover:bg-[#003da6] text-white font-black text-xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 shadow-sm shadow-[#004ac6]/20"
+                  className="h-10 px-7 rounded-xl bg-[#004ac6] hover:bg-[#003da6] text-white font-black text-xs active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 shadow-sm shadow-[#004ac6]/20 shrink-0"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>توليد</span>
