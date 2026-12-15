@@ -72,17 +72,7 @@ export const StageSpeakerBadge: React.FC<{
   isSkyTheme: boolean;
   isRoleplayTurn?: boolean;
 }> = ({ speaker, styleId, isSkyTheme, isRoleplayTurn = false }) => {
-  const accentRing = isRoleplayTurn
-    ? "border-emerald-400 ring-2 ring-emerald-400/50"
-    : isSkyTheme
-    ? "border-[#5EC6F2]/70"
-    : "border-blue-400/70";
-
-  const roleplayPill = isRoleplayTurn ? (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10.5px] font-black shadow-md animate-pulse">
-      <span>دورك الآن</span>
-    </span>
-  ) : null;
+  const accentRing = isSkyTheme ? "border-[#5EC6F2]/70" : "border-blue-400/70";
 
   if (styleId === "style_7") {
     return (
@@ -92,12 +82,10 @@ export const StageSpeakerBadge: React.FC<{
           alt={speaker.name}
           className={`w-12 h-12 rounded-full object-cover border-2 ${accentRing} shadow-[0_4px_18px_rgba(0,0,0,0.75)]`}
         />
-        <div className="inline-flex items-center gap-1.5">
-          <span className="px-3 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs font-bold text-white shadow">
-            {speaker.name}
-          </span>
-          {roleplayPill}
-        </div>
+        <span className="px-3 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs font-bold text-white shadow inline-flex items-center gap-1.5">
+          <span>{speaker.name}</span>
+          {isRoleplayTurn && <span className="text-[10.5px] font-bold text-emerald-300">· دورك</span>}
+        </span>
       </div>
     );
   }
@@ -105,9 +93,7 @@ export const StageSpeakerBadge: React.FC<{
   return (
     <div
       dir="rtl"
-      className={`inline-flex items-center gap-2.5 pl-3.5 pr-1.5 py-1 rounded-full bg-black/80 backdrop-blur-md border shadow-2xl ${
-        isRoleplayTurn ? "border-emerald-400/70 shadow-emerald-500/20" : "border-white/20"
-      }`}
+      className="inline-flex items-center gap-2.5 pl-3.5 pr-1.5 py-1 rounded-full bg-black/80 backdrop-blur-md border border-white/20 shadow-2xl"
     >
       <img
         src={speaker.avatarUrl}
@@ -117,7 +103,11 @@ export const StageSpeakerBadge: React.FC<{
       <span className="text-xs sm:text-[13px] font-bold text-white leading-none">
         {speaker.name}
       </span>
-      {roleplayPill}
+      {isRoleplayTurn && (
+        <span className="text-[10.5px] font-bold text-emerald-300 leading-none">
+          · دورك
+        </span>
+      )}
     </div>
   );
 };
@@ -176,13 +166,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
   onOpenShadowing,
   onToggleCueMenu
 }) => {
-  const rowBaseSurface = isRoleplayCharacter && isCurrent
-    ? "px-3 py-2.5 rounded-xl bg-emerald-500/18 border border-emerald-400/75 text-white shadow-xs"
-    : isRoleplayCharacter
-    ? isSkyTheme
-      ? "px-3.5 py-2.5 rounded-xl bg-emerald-500/[0.06] hover:bg-emerald-500/[0.11] text-[#E5E7EB] hover:text-white"
-      : "px-2.5 py-2.5 rounded-xl border border-emerald-500/25 bg-emerald-950/20 hover:bg-emerald-950/35 text-slate-200 hover:text-white"
-    : isSkyStudio
+  const rowBaseSurface = isSkyStudio
     ? `px-3.5 py-2.5 ${isCurrent ? "bg-[#222831] text-white" : "hover:bg-white/[0.03] text-[#D1D5DB] hover:text-white"}`
     : isSkyMinimal
     ? `px-2 py-2 rounded-xl ${isCurrent ? "bg-white/[0.04] text-white" : "hover:bg-white/[0.02] text-[#D1D5DB] hover:text-white"}`
@@ -297,13 +281,11 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
 
   const roleplayBadge = isRoleplayCharacter ? (
     <span
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
-        isCurrent
-          ? "bg-emerald-500 text-slate-950 animate-pulse"
-          : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/35"
+      className={`text-[10px] font-bold shrink-0 ${
+        isCurrent ? "text-emerald-300" : "text-emerald-400/75"
       }`}
     >
-      {isCurrent ? "دورك الآن" : "دورك"}
+      · دورك
     </span>
   ) : null;
 
@@ -313,19 +295,15 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
         {isSkyTheme && (
           <span
             className={`w-[3.5px] self-stretch rounded-full shrink-0 transition-opacity ${
-              isCurrent
-                ? isRoleplayCharacter
-                  ? "bg-emerald-400 opacity-100"
-                  : "bg-[#5EC6F2] opacity-100"
-                : "bg-transparent opacity-0"
+              isCurrent ? "bg-[#5EC6F2] opacity-100" : "bg-transparent opacity-0"
             }`}
           />
         )}
         {timestampBtn}
         <div className="flex-1 min-w-0 space-y-0.5 text-right" dir="rtl">
-          {roleplayBadge && <div className="mb-0.5">{roleplayBadge}</div>}
           {mainTextBlock}
         </div>
+        {roleplayBadge}
         {actionsGroup}
       </>
     ));
@@ -339,7 +317,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
       <>
         {!isSameSpeakerAsPrev && (
           <div className="flex items-center justify-between gap-2 pt-0.5" dir="rtl">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={onOpenSpeakerPicker}
@@ -353,11 +331,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
                 />
                 <span
                   className={`text-xs sm:text-[13px] font-black truncate ${
-                    isCurrent
-                      ? isRoleplayCharacter
-                        ? "text-emerald-300"
-                        : activeAccentColor
-                      : "text-white"
+                    isCurrent ? activeAccentColor : "text-white"
                   }`}
                 >
                   {speaker.name}
@@ -376,21 +350,17 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
           <div
             className={`flex-1 min-w-0 space-y-1 pr-3 mr-4 border-r-2 ${
               isCurrent
-                ? isRoleplayCharacter
-                  ? "border-emerald-400"
-                  : isSkyTheme
+                ? isSkyTheme
                   ? "border-[#5EC6F2]"
                   : "border-blue-400"
-                : isRoleplayCharacter
-                ? "border-emerald-500/45"
                 : "border-white/15"
             }`}
           >
-            {isSameSpeakerAsPrev && roleplayBadge && <div className="mb-0.5">{roleplayBadge}</div>}
             {mainTextBlock}
           </div>
           {isSameSpeakerAsPrev && (
             <div className="flex items-center gap-1 shrink-0">
+              {roleplayBadge}
               {timestampBtn}
               {actionsGroup}
             </div>
@@ -408,11 +378,7 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
       {isSkyTheme && (
         <span
           className={`w-[3.5px] self-stretch rounded-full shrink-0 transition-opacity ${
-            isCurrent
-              ? isRoleplayCharacter
-                ? "bg-emerald-400 opacity-100"
-                : "bg-[#5EC6F2] opacity-100"
-              : "bg-transparent opacity-0"
+            isCurrent ? "bg-[#5EC6F2] opacity-100" : "bg-transparent opacity-0"
           }`}
         />
       )}
@@ -431,18 +397,12 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
 
       <div className="flex-1 min-w-0 space-y-1 text-right" dir="rtl">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-1 min-w-0">
             <button
               type="button"
               onClick={onOpenSpeakerPicker}
               className={`text-xs font-extrabold truncate cursor-pointer hover:underline ${
-                isCurrent
-                  ? isRoleplayCharacter
-                    ? "text-emerald-300"
-                    : activeAccentColor
-                  : isSkyTheme
-                  ? "text-[#7DD3FC]"
-                  : "text-indigo-300"
+                isCurrent ? activeAccentColor : isSkyTheme ? "text-[#7DD3FC]" : "text-indigo-300"
               }`}
             >
               {speaker.name}
