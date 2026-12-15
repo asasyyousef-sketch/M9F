@@ -10046,6 +10046,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 className="w-8 h-8 rounded-full object-cover border border-white/15 shrink-0"
                               />
                               <span className="text-xs font-bold truncate">{ch.name}</span>
+                              {ch.gender && (
+                                <span
+                                  className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                    ch.gender === "male"
+                                      ? "bg-sky-500/15 text-sky-300"
+                                      : "bg-rose-500/15 text-rose-300"
+                                  }`}
+                                >
+                                  {ch.gender === "male" ? "ذكر" : "أنثى"}
+                                </span>
+                              )}
                               {(inClip || inBook) && (
                                 <span
                                   className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0 ${

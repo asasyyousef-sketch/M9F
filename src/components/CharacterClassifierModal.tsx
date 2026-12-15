@@ -155,10 +155,11 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
     return "";
   });
 
-  // Character Add / Edit form state (Strictly Image + Name ONLY)
+  // Character Add / Edit form state (Image + Name + Gender)
   const [showCharForm, setShowCharForm] = useState<boolean>(false);
   const [editingChar, setEditingChar] = useState<MediaCharacter | null>(null);
   const [charNameInput, setCharNameInput] = useState<string>("");
+  const [charGenderInput, setCharGenderInput] = useState<"male" | "female" | "">("");
   const [charAvatarBlob, setCharAvatarBlob] = useState<Blob | null>(null);
   const [charAvatarFilename, setCharAvatarFilename] = useState<string>("avatar.jpg");
   const [charAvatarPreview, setCharAvatarPreview] = useState<string>("");
@@ -239,6 +240,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
   const openCreateForm = () => {
     setEditingChar(null);
     setCharNameInput("");
+    setCharGenderInput("");
     setCharAvatarBlob(null);
     setCharAvatarFilename("avatar.jpg");
     setCharAvatarPreview("");
@@ -250,6 +252,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
     e.stopPropagation();
     setEditingChar(char);
     setCharNameInput(char.name);
+    setCharGenderInput(char.gender === "male" || char.gender === "female" ? char.gender : "");
     setCharAvatarBlob(null);
     setCharAvatarFilename("avatar.jpg");
     setCharAvatarPreview(char.avatarUrl);
@@ -261,6 +264,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
     setShowCharForm(false);
     setEditingChar(null);
     setCharNameInput("");
+    setCharGenderInput("");
     setCharAvatarBlob(null);
     setCharAvatarPreview("");
     setCharFormError(null);
@@ -288,6 +292,10 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
       setCharFormError("يرجى إدخال اسم الشخصية");
       return;
     }
+    if (!charGenderInput) {
+      setCharFormError("يرجى تحديد نوع الشخصية (ذكر أم أنثى)");
+      return;
+    }
     if (!editingChar && !charAvatarBlob) {
       setCharFormError("يرجى اختيار ورفع صورة للشخصية");
       return;
@@ -299,6 +307,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
     try {
       const formData = new FormData();
       formData.append("name", cleanName);
+      formData.append("gender", charGenderInput);
       if (charAvatarBlob) {
         formData.append("avatar", charAvatarBlob, charAvatarFilename);
       }
@@ -648,18 +657,59 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                   </button>
 
                   <div className="flex-1 w-full space-y-2">
-                    <input
-                      type="text"
-                      maxLength={80}
-                      value={charNameInput}
-                      onChange={(e) => setCharNameInput(e.target.value)}
-                      placeholder="اسم الشخصية (مثال: ماركوس، سارة...)"
-                      className={`w-full px-3 py-2 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
-                        isSkyTheme
-                          ? "bg-[#101215] border-white/[0.12] focus:border-[#5EC6F2]"
-                          : "bg-slate-950 border-slate-700 focus:border-indigo-500"
-                      }`}
-                    />
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={charNameInput}
+                        onChange={(e) => setCharNameInput(e.target.value)}
+                        placeholder="اسم الشخصية (مثال: ماركوس، سارة...)"
+                        className={`flex-1 px-3 py-2 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
+                          isSkyTheme
+                            ? "bg-[#101215] border-white/[0.12] focus:border-[#5EC6F2]"
+                            : "bg-slate-950 border-slate-700 focus:border-indigo-500"
+                        }`}
+                      />
+
+                      <div
+                        className={`inline-flex rounded-xl p-0.5 border shrink-0 ${
+                          isSkyTheme
+                            ? "bg-[#101215] border-white/[0.12]"
+                            : "bg-slate-950 border-slate-700"
+                        }`}
+                        role="group"
+                        aria-label="نوع الشخصية"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCharGenderInput("male");
+                            setCharFormError(null);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                            charGenderInput === "male"
+                              ? "bg-sky-500/25 text-sky-300 border border-sky-400/50"
+                              : "text-slate-400 hover:text-slate-200 border border-transparent"
+                          }`}
+                        >
+                          ذكر
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCharGenderInput("female");
+                            setCharFormError(null);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                            charGenderInput === "female"
+                              ? "bg-rose-500/25 text-rose-300 border border-rose-400/50"
+                              : "text-slate-400 hover:text-slate-200 border border-transparent"
+                          }`}
+                        >
+                          أنثى
+                        </button>
+                      </div>
+                    </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -762,18 +812,33 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                         <p className="text-xs font-bold truncate" title={char.name}>
                           {char.name}
                         </p>
-                        {(inClip || inBook) && (
-                          <span
-                            className={`inline-block text-[9.5px] font-bold px-1.5 py-0.5 rounded mt-0.5 ${
-                              inClip
-                                ? isSkyTheme
-                                  ? "bg-[#5EC6F2]/15 text-[#7DD3FC]"
-                                  : "bg-emerald-500/15 text-emerald-300"
-                                : "bg-white/[0.07] text-slate-300"
-                            }`}
-                          >
-                            {inClip ? "المقطع" : "الكتاب"}
-                          </span>
+                        {(char.gender || inClip || inBook) && (
+                          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                            {char.gender && (
+                              <span
+                                className={`inline-block text-[9.5px] font-bold px-1.5 py-0.5 rounded ${
+                                  char.gender === "male"
+                                    ? "bg-sky-500/15 text-sky-300"
+                                    : "bg-rose-500/15 text-rose-300"
+                                }`}
+                              >
+                                {char.gender === "male" ? "ذكر" : "أنثى"}
+                              </span>
+                            )}
+                            {(inClip || inBook) && (
+                              <span
+                                className={`inline-block text-[9.5px] font-bold px-1.5 py-0.5 rounded ${
+                                  inClip
+                                    ? isSkyTheme
+                                      ? "bg-[#5EC6F2]/15 text-[#7DD3FC]"
+                                      : "bg-emerald-500/15 text-emerald-300"
+                                    : "bg-white/[0.07] text-slate-300"
+                                }`}
+                              >
+                                {inClip ? "المقطع" : "الكتاب"}
+                              </span>
+                            )}
+                          </div>
                         )}
                         {isConfirmingDelete ? (
                           <div

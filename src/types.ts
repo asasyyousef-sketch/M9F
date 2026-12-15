@@ -984,6 +984,7 @@ export interface MediaCharacter {
   id: string;
   name: string;
   avatarUrl: string;
+  gender?: "male" | "female";
   createdAt?: string;
   updatedAt?: string;
 }

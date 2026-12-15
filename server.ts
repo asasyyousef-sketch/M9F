@@ -439,6 +439,7 @@ async function startServer() {
     id: string;
     name: string;
     avatarUrl: string;
+    gender?: "male" | "female";
     createdAt: string;
     updatedAt?: string;
   }
@@ -2918,6 +2919,11 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
       if (!cleanName) {
         return res.status(400).json({ error: "اسم الشخصية مطلوب" });
       }
+      const rawGender = typeof req.body?.gender === "string" ? req.body.gender.trim().toLowerCase() : "";
+      if (rawGender !== "male" && rawGender !== "female") {
+        return res.status(400).json({ error: "يرجى تحديد جنس الشخصية (ذكر أم أنثى)" });
+      }
+      const gender: "male" | "female" = rawGender;
       if (!req.file || !req.file.buffer) {
         return res.status(400).json({ error: "صورة الشخصية مطلوبة" });
       }
@@ -2947,6 +2953,7 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
         id: `char-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
         name: cleanName.slice(0, 80),
         avatarUrl,
+        gender,
         createdAt: now,
         updatedAt: now
       };
@@ -2977,6 +2984,15 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
       const cleanName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
       if (cleanName) {
         target.name = cleanName.slice(0, 80);
+      }
+
+      if (typeof req.body?.gender === "string") {
+        const rawGender = req.body.gender.trim().toLowerCase();
+        if (rawGender === "male" || rawGender === "female") {
+          target.gender = rawGender;
+        } else if (rawGender !== "") {
+          return res.status(400).json({ error: "يرجى تحديد جنس الشخصية (ذكر أم أنثى)" });
+        }
       }
 
       let oldAvatarToUnlink: string | undefined;
@@ -3313,7 +3329,8 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
       const charactersListPayload = selectedCharacters.map((c, idx) => ({
         index: idx + 1,
         characterId: c.id,
-        name: c.name
+        name: c.name,
+        ...(c.gender ? { gender: c.gender === "male" ? "ذكر (male)" : "أنثى (female)" } : {})
       }));
 
       const allCues = sourceTrack.cues;
@@ -3328,7 +3345,7 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
 قواعد صارمة جداً:
 1. لا تقم بترجمة الجمل ولا تعديل نصوصها أبداً. مهمتك الوحيدة هي تصنيف كل جملة وتحديد الشخصية التي تنطقها من سياق الحوار.
 2. يجب أن تختار characterId حصراً من قائمة الشخصيات المحددة أدناه فقط، ولا تخترع أي شخصية أخرى.
-3. اعتمد على تسلسل الحوار، الضمائر، المخاطبة، نبرة الكلام، والانتقال المنطقي بين الجمل لتحديد المتحدث بدقة لكل جملة.
+3. اعتمد على تسلسل الحوار، الضمائر، جنس الشخصية (ذكر/أنثى)، المخاطبة، نبرة الكلام، والانتقال المنطقي بين الجمل لتحديد المتحدث بدقة لكل جملة.
 4. أرجع جميع معرفات الجمل المطلوبة بنفس عددها ومعرفاتها.`;
 
         const outputFormatHint = isGroq
