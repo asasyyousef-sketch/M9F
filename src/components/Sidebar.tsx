@@ -12,7 +12,6 @@ import {
   Film,
   PanelRightClose,
   PanelRightOpen,
-  BookOpen,
   BookMarked,
   NotebookPen,
   Headphones,
@@ -55,16 +54,13 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = React.memo(({
-  folders,
-  cards = [],
-  activeFolderId,
+  activeTab = "library",
   onSelectFolder,
   onHomeClick,
   onSettingsClick,
   isOpen = false,
   onClose,
   dbStatus,
-  activeTab = "library",
   onSelectBooks,
   onSelectAI,
   onSelectAskAI,
@@ -75,10 +71,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onSelectShadowing,
   onSelectVerbs,
   onSelectWritingDuel,
-  onDataReloaded,
   isDarkTheme = false
 }) => {
-  // Collapsible Mini-Rail state (Slim Icon Bar)
+  // Collapsible Mini-Rail state (Desktop only via md: classes)
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem("sidebar_collapsed") === "true";
@@ -97,8 +92,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
     });
   };
 
-
-
   // Secondary sidebar sections visibility (hidden by default; controlled from Settings)
   const [secondaryVisibility, setSecondaryVisibility] = useState<SecondarySectionsVisibility>(
     () => loadSecondarySectionsVisibility()
@@ -116,54 +109,41 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
     };
   }, []);
 
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!isOpen || !onClose) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleEsc);
+    return () => document.removeEventListener("keydown", handleEsc);
+  }, [isOpen, onClose]);
+
   const hasAnySecondaryMediaSection =
     secondaryVisibility.media || secondaryVisibility.notes || secondaryVisibility.shadowing;
 
-  const { currentUser, authFetch, logout } = useAuth();
+  const { currentUser, logout } = useAuth();
   const [isSqlModalOpen, setIsSqlModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Manual Sync states
-  const [syncLoading, setSyncLoading] = useState(false);
-  const [syncMessage, setSyncMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  // Shared helpers for unified, calm navigation buttons (only active tab carries bold color)
+  const getNavBtnClass = (isActive: boolean, activeClasses: string) =>
+    `w-full relative flex items-center gap-3 rounded-xl text-right transition-colors duration-150 text-[12.5px] cursor-pointer group ${
+      isCollapsed ? "px-3 h-10 md:justify-center md:px-0 md:w-10 md:mx-auto" : "px-3 h-10"
+    } ${
+      isActive
+        ? `${activeClasses} font-bold shadow-xs`
+        : isDarkTheme
+        ? "font-medium text-slate-300 hover:bg-white/[0.06] hover:text-white"
+        : "font-semibold text-slate-600 hover:bg-slate-100/85 hover:text-slate-900"
+    }`;
 
-  const handleForcePush = async () => {
-    setSyncLoading(true);
-    setSyncMessage(null);
-    try {
-      const res = await authFetch("/api/sync/push", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "حدث خطأ أثناء رفع الملفات");
-      setSyncMessage({ text: data.message || "تم الرفع والمزامنة بنجاح!", isError: false });
-    } catch (err: any) {
-      setSyncMessage({ text: err.message || "فشل الرفع", isError: true });
-    } finally {
-      setSyncLoading(false);
-    }
-  };
+  const getIconClass = (isActive: boolean, inactiveTint: string) =>
+    `w-[18px] h-[18px] shrink-0 transition-colors ${
+      isActive ? "text-white" : inactiveTint
+    }`;
 
-  const handleForcePull = async () => {
-    if (!window.confirm("تنبيه هام جداً:\nسيقوم هذا الإجراء باستبدال كافة المجلدات والبطاقات المحلية الحالية واسترجاع البيانات المحفوظة في السحابة فقط.\nهل أنت متأكد من رغبتك بالاستمرار؟")) {
-      return;
-    }
-    setSyncLoading(true);
-    setSyncMessage(null);
-    try {
-      const res = await authFetch("/api/sync/pull", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "حدث خطأ أثناء جلب البيانات");
-      if (onDataReloaded && data.folders && data.cards) {
-        onDataReloaded(data.folders, data.cards);
-      }
-      setSyncMessage({ text: data.message || "تم سحب واستعادة البيانات السحابية بنجاح!", isError: false });
-    } catch (err: any) {
-      setSyncMessage({ text: err.message || "فشل سحب البيانات", isError: true });
-    } finally {
-      setSyncLoading(false);
-    }
-  };
-
-
+  const labelClass = isCollapsed ? "truncate whitespace-nowrap md:hidden" : "truncate whitespace-nowrap";
 
   return (
     <>
@@ -179,126 +159,101 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
 
       {/* Sidebar aside */}
       <aside
-        className={`fixed inset-y-0 right-0 z-50 font-sans text-sm flex flex-col border-l shrink-0 h-full overflow-hidden transition-all duration-300 ease-in-out md:translate-x-0 md:relative md:flex select-none shadow-xs ${
+        className={`fixed inset-y-0 right-0 z-50 font-sans text-sm flex flex-col border-l shrink-0 h-full overflow-hidden transition-[width,transform] duration-200 ease-out md:translate-x-0 md:relative md:flex select-none ${
           isDarkTheme
             ? "bg-[#0B0D10] border-white/[0.08] text-slate-100"
-            : "bg-white border-slate-200"
+            : "bg-white border-slate-200/90"
         } ${
           isOpen ? "translate-x-0 shadow-2xl" : "translate-x-full md:translate-x-0"
-        } ${isCollapsed ? "md:w-[68px] md:min-w-[68px] md:max-w-[68px] w-64" : "w-64 min-w-[16rem] max-w-[16rem]"}`}
+        } ${isCollapsed ? "w-64 md:w-[68px] md:min-w-[68px] md:max-w-[68px]" : "w-64 min-w-[16rem] max-w-[16rem]"}`}
         dir="rtl"
       >
         {/* ========================================================================= */}
-        {/* 1. SIDEBAR HEADER */}
+        {/* 1. SIDEBAR HEADER (Unified h-14 height matching main workspace headers)   */}
         {/* ========================================================================= */}
         <div
-          className={`pt-4 pb-3 flex items-center border-b shrink-0 ${
+          className={`h-14 flex items-center border-b shrink-0 px-3.5 ${
             isDarkTheme ? "border-white/[0.08]" : "border-slate-200/80"
-          } ${isCollapsed ? "px-2 justify-center md:flex-col gap-2" : "px-3.5 justify-between"}`}
+          } ${isCollapsed ? "justify-between md:justify-center md:px-2" : "justify-between"}`}
         >
-          {!isCollapsed ? (
-            <>
-              <div 
-                onClick={onHomeClick}
-                className="flex items-center gap-2.5 cursor-pointer group"
-              >
-                <div
-                  className={`w-8 h-8 rounded-xl overflow-hidden shadow-2xs border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
-                    isDarkTheme ? "border-white/[0.12] bg-[#161920]" : "border-slate-200/80 bg-white"
-                  }`}
-                >
-                  <img
-                    src="/ico.png"
-                    alt="مدرب اللغات"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div>
-                  <h1 className={`text-sm font-black tracking-tight leading-none ${isDarkTheme ? "text-white" : "text-slate-900"}`}>
-                    مدرب اللغات
-                  </h1>
-                  <span className="text-[10px] text-slate-400 font-medium">المنصة التعليمية</span>
-                </div>
-              </div>
+          <div
+            onClick={onHomeClick}
+            className={`flex items-center gap-2.5 cursor-pointer group min-w-0 ${
+              isCollapsed ? "md:hidden" : ""
+            }`}
+          >
+            <div
+              className={`w-8 h-8 rounded-xl overflow-hidden shadow-2xs border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
+                isDarkTheme ? "border-white/[0.12] bg-[#161920]" : "border-slate-200/80 bg-white"
+              }`}
+            >
+              <img
+                src="/ico.png"
+                alt="مدرب اللغات"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <h1 className={`text-sm font-black tracking-tight leading-none truncate ${isDarkTheme ? "text-white" : "text-slate-900"}`}>
+                مدرب اللغات
+              </h1>
+              <span className="text-[10px] text-slate-400 font-medium">المنصة التعليمية</span>
+            </div>
+          </div>
 
-              <div className="flex items-center gap-1">
-                {/* Desktop Collapse Toggle */}
-                <button
-                  type="button"
-                  onClick={toggleCollapsed}
-                  className={`hidden md:flex p-1.5 rounded-lg transition-colors cursor-pointer ${
-                    isDarkTheme
-                      ? "text-slate-400 hover:text-white hover:bg-white/[0.08]"
-                      : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                  }`}
-                  title="طي القائمة الجانبية"
-                >
-                  <PanelRightClose className="w-4 h-4" />
-                </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {/* Desktop Collapse / Expand Toggle */}
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              className={`hidden md:flex w-9 h-9 items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                isDarkTheme
+                  ? "text-slate-400 hover:text-white hover:bg-white/[0.08]"
+                  : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              }`}
+              title={isCollapsed ? "توسيع القائمة الجانبية" : "طي القائمة الجانبية"}
+              aria-label={isCollapsed ? "توسيع القائمة الجانبية" : "طي القائمة الجانبية"}
+            >
+              {isCollapsed ? (
+                <PanelRightOpen className="w-[18px] h-[18px]" />
+              ) : (
+                <PanelRightClose className="w-[18px] h-[18px]" />
+              )}
+            </button>
 
-                {/* Mobile Close Button */}
-                {onClose && (
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className={`md:hidden p-1.5 rounded-lg transition-colors cursor-pointer ${
-                      isDarkTheme
-                        ? "text-slate-400 hover:text-white hover:bg-white/[0.08]"
-                        : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div 
-                onClick={onHomeClick}
-                className={`w-9 h-9 rounded-xl overflow-hidden shadow-2xs border flex items-center justify-center cursor-pointer hover:scale-105 transition-transform ${
-                  isDarkTheme ? "border-white/[0.12] bg-[#161920]" : "border-slate-200/80 bg-white"
-                }`}
-                title="مدرب اللغات"
-              >
-                <img
-                  src="/ico.png"
-                  alt="مدرب اللغات"
-                  className="w-7 h-7 object-contain"
-                />
-              </div>
+            {/* Mobile Close Button */}
+            {onClose && (
               <button
                 type="button"
-                onClick={toggleCollapsed}
-                className={`hidden md:flex p-1.5 rounded-lg transition-colors cursor-pointer ${
+                onClick={onClose}
+                title="إغلاق القائمة"
+                aria-label="إغلاق القائمة"
+                className={`md:hidden w-9 h-9 flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
                   isDarkTheme
                     ? "text-slate-400 hover:text-white hover:bg-white/[0.08]"
                     : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                 }`}
-                title="توسيع القائمة الجانبية"
               >
-                <PanelRightOpen className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
-            </>
-          )}
+            )}
+          </div>
         </div>
 
         {/* ========================================================================= */}
-        {/* 2. CATEGORIZED NAVIGATION ITEMS */}
+        {/* 2. CATEGORIZED NAVIGATION ITEMS                                           */}
         {/* ========================================================================= */}
         <nav className="py-3 px-2.5 flex-1 overflow-y-auto overflow-x-hidden space-y-4 custom-scrollbar">
 
           {/* CATEGORY 1: التعلّم والمحتوى (CORE LEARNING) */}
-          <div className="space-y-1.5">
-            {!isCollapsed && (
-              <div className="px-2 pb-0.5 flex items-center justify-between">
-                <span className={`text-[11px] font-extrabold tracking-wide ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`}>
-                  التعلّم والمحتوى
-                </span>
-              </div>
-            )}
+          <div className="space-y-1">
+            <div className={`px-3 pb-1 flex items-center justify-between ${isCollapsed ? "md:hidden" : ""}`}>
+              <span className={`text-[11px] font-bold tracking-wide ${isDarkTheme ? "text-slate-500" : "text-slate-400"}`}>
+                التعلّم والمحتوى
+              </span>
+            </div>
 
-            {/* المكتبة (Blue) */}
+            {/* المكتبة */}
             <button
               type="button"
               onClick={() => {
@@ -306,33 +261,18 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="المكتبة"
-              className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-              } ${
-                activeTab === "library"
-                  ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                  : isDarkTheme
-                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                  : "bg-blue-50/45 text-slate-800 border-blue-100 hover:bg-blue-50 hover:border-blue-300"
-              }`}
+              className={getNavBtnClass(activeTab === "library", "bg-blue-600 text-white")}
             >
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  activeTab === "library"
-                    ? "bg-white/20 text-white"
-                    : isDarkTheme
-                    ? "bg-blue-500/15 text-blue-400 group-hover:bg-blue-600 group-hover:text-white"
-                    : "bg-blue-100 text-blue-600 group-hover:bg-blue-600 group-hover:text-white"
-                }`}
-              >
-                <FolderOpen className="w-4 h-4" />
-              </div>
-              {!isCollapsed && (
-                <span className="truncate whitespace-nowrap">المكتبة</span>
-              )}
+              <FolderOpen
+                className={getIconClass(
+                  activeTab === "library",
+                  isDarkTheme ? "text-blue-400/85 group-hover:text-blue-400" : "text-blue-600/80 group-hover:text-blue-600"
+                )}
+              />
+              <span className={labelClass}>المكتبة</span>
             </button>
 
-            {/* الكتب الرقمية (Indigo - Always Visible Shortcut) */}
+            {/* الكتب الرقمية */}
             <button
               type="button"
               onClick={() => {
@@ -340,33 +280,18 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="الكتب الرقمية"
-              className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-              } ${
-                activeTab === "books"
-                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
-                  : isDarkTheme
-                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                  : "bg-indigo-50/45 text-slate-800 border-indigo-100 hover:bg-indigo-50 hover:border-indigo-300"
-              }`}
+              className={getNavBtnClass(activeTab === "books", "bg-indigo-600 text-white")}
             >
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  activeTab === "books"
-                    ? "bg-white/20 text-white"
-                    : isDarkTheme
-                    ? "bg-indigo-500/15 text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white"
-                    : "bg-indigo-100 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white"
-                }`}
-              >
-                <BookMarked className="w-4 h-4" />
-              </div>
-              {!isCollapsed && (
-                <span className="truncate whitespace-nowrap">الكتب الرقمية</span>
-              )}
+              <BookMarked
+                className={getIconClass(
+                  activeTab === "books",
+                  isDarkTheme ? "text-indigo-400/85 group-hover:text-indigo-400" : "text-indigo-600/80 group-hover:text-indigo-600"
+                )}
+              />
+              <span className={labelClass}>الكتب الرقمية</span>
             </button>
 
-            {/* تصريف الأفعال (Amber) */}
+            {/* تصريف الأفعال */}
             <button
               type="button"
               onClick={() => {
@@ -374,33 +299,18 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="تصريف الأفعال"
-              className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-              } ${
-                activeTab === "verbs"
-                  ? "bg-amber-500 text-white border-amber-500 shadow-sm"
-                  : isDarkTheme
-                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                  : "bg-amber-50/50 text-slate-800 border-amber-200/70 hover:bg-amber-50 hover:border-amber-300"
-              }`}
+              className={getNavBtnClass(activeTab === "verbs", "bg-amber-500 text-white")}
             >
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  activeTab === "verbs"
-                    ? "bg-white/20 text-white"
-                    : isDarkTheme
-                    ? "bg-amber-500/15 text-amber-400 group-hover:bg-amber-500 group-hover:text-white"
-                    : "bg-amber-100 text-amber-700 group-hover:bg-amber-500 group-hover:text-white"
-                }`}
-              >
-                <Languages className="w-4 h-4" />
-              </div>
-              {!isCollapsed && (
-                <span className="truncate whitespace-nowrap">تصريف الأفعال</span>
-              )}
+              <Languages
+                className={getIconClass(
+                  activeTab === "verbs",
+                  isDarkTheme ? "text-amber-400/85 group-hover:text-amber-400" : "text-amber-600/85 group-hover:text-amber-600"
+                )}
+              />
+              <span className={labelClass}>تصريف الأفعال</span>
             </button>
 
-            {/* تحدي الكتابة (Game Duel Mode) */}
+            {/* تحدي الكتابة */}
             <button
               type="button"
               onClick={() => {
@@ -408,46 +318,29 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="تحدي الكتابة"
-              className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-              } ${
-                activeTab === "writing-duel"
-                  ? "bg-orange-500 text-white border-orange-500 shadow-sm"
-                  : isDarkTheme
-                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                  : "bg-orange-50/60 text-slate-800 border-orange-200/80 hover:bg-orange-50 hover:border-orange-300"
-              }`}
+              className={getNavBtnClass(activeTab === "writing-duel", "bg-orange-500 text-white")}
             >
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  activeTab === "writing-duel"
-                    ? "bg-white/20 text-white"
-                    : isDarkTheme
-                    ? "bg-orange-500/15 text-orange-400 group-hover:bg-orange-500 group-hover:text-white"
-                    : "bg-orange-100 text-orange-700 group-hover:bg-orange-500 group-hover:text-white"
-                }`}
-              >
-                <Swords className="w-4 h-4" />
-              </div>
-              {!isCollapsed && (
-                <span className="truncate whitespace-nowrap">تحدي الكتابة</span>
-              )}
+              <Swords
+                className={getIconClass(
+                  activeTab === "writing-duel",
+                  isDarkTheme ? "text-orange-400/85 group-hover:text-orange-400" : "text-orange-600/85 group-hover:text-orange-600"
+                )}
+              />
+              <span className={labelClass}>تحدي الكتابة</span>
             </button>
           </div>
 
-          <div className={`border-t ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
+          <div className={`border-t mx-1.5 ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
 
           {/* CATEGORY 2: الأدوات الذكية (SMART TOOLS) */}
-          <div className="space-y-1.5">
-            {!isCollapsed && (
-              <div className="px-2 pb-0.5 flex items-center justify-between">
-                <span className={`text-[11px] font-extrabold tracking-wide ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`}>
-                  الأدوات الذكية
-                </span>
-              </div>
-            )}
+          <div className="space-y-1">
+            <div className={`px-3 pb-1 flex items-center justify-between ${isCollapsed ? "md:hidden" : ""}`}>
+              <span className={`text-[11px] font-bold tracking-wide ${isDarkTheme ? "text-slate-500" : "text-slate-400"}`}>
+                الأدوات الذكية
+              </span>
+            </div>
 
-            {/* المساعد الذكي (Violet) */}
+            {/* المساعد الذكي */}
             <button
               type="button"
               onClick={() => {
@@ -455,33 +348,18 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="المساعد الذكي"
-              className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-              } ${
-                activeTab === "ai"
-                  ? "bg-violet-600 text-white border-violet-600 shadow-sm"
-                  : isDarkTheme
-                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                  : "bg-violet-50/45 text-slate-800 border-violet-100 hover:bg-violet-50 hover:border-violet-300"
-              }`}
+              className={getNavBtnClass(activeTab === "ai", "bg-violet-600 text-white")}
             >
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  activeTab === "ai"
-                    ? "bg-white/20 text-white"
-                    : isDarkTheme
-                    ? "bg-violet-500/15 text-violet-400 group-hover:bg-violet-600 group-hover:text-white"
-                    : "bg-violet-100 text-violet-600 group-hover:bg-violet-600 group-hover:text-white"
-                }`}
-              >
-                <Sparkles className="w-4 h-4" />
-              </div>
-              {!isCollapsed && (
-                <span className="truncate whitespace-nowrap">المساعد الذكي</span>
-              )}
+              <Sparkles
+                className={getIconClass(
+                  activeTab === "ai",
+                  isDarkTheme ? "text-violet-400/85 group-hover:text-violet-400" : "text-violet-600/80 group-hover:text-violet-600"
+                )}
+              />
+              <span className={labelClass}>المساعد الذكي</span>
             </button>
 
-            {/* المساعد اللغوي (Sky - Standalone Chat Window) */}
+            {/* المساعد اللغوي */}
             <button
               type="button"
               onClick={() => {
@@ -489,33 +367,18 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="المساعد اللغوي"
-              className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-              } ${
-                activeTab === "ask-ai"
-                  ? "bg-sky-600 text-white border-sky-600 shadow-sm"
-                  : isDarkTheme
-                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                  : "bg-sky-50/45 text-slate-800 border-sky-100 hover:bg-sky-50 hover:border-sky-300"
-              }`}
+              className={getNavBtnClass(activeTab === "ask-ai", "bg-sky-600 text-white")}
             >
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  activeTab === "ask-ai"
-                    ? "bg-white/20 text-white"
-                    : isDarkTheme
-                    ? "bg-sky-500/15 text-sky-400 group-hover:bg-sky-600 group-hover:text-white"
-                    : "bg-sky-100 text-sky-600 group-hover:bg-sky-600 group-hover:text-white"
-                }`}
-              >
-                <MessageSquare className="w-4 h-4" />
-              </div>
-              {!isCollapsed && (
-                <span className="truncate whitespace-nowrap">المساعد اللغوي</span>
-              )}
+              <MessageSquare
+                className={getIconClass(
+                  activeTab === "ask-ai",
+                  isDarkTheme ? "text-sky-400/85 group-hover:text-sky-400" : "text-sky-600/80 group-hover:text-sky-600"
+                )}
+              />
+              <span className={labelClass}>المساعد اللغوي</span>
             </button>
 
-            {/* المصحح اللغوي (Emerald - Secondary, visible only if enabled in Settings) */}
+            {/* المصحح اللغوي (Secondary, visible only if enabled in Settings) */}
             {secondaryVisibility.corrector && (
               <button
                 type="button"
@@ -524,48 +387,31 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                   onClose?.();
                 }}
                 title="المصحح اللغوي"
-                className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                  isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-                } ${
-                  activeTab === "corrector"
-                    ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
-                    : isDarkTheme
-                    ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                    : "bg-emerald-50/45 text-slate-800 border-emerald-100 hover:bg-emerald-50 hover:border-emerald-300"
-                }`}
+                className={getNavBtnClass(activeTab === "corrector", "bg-emerald-600 text-white")}
               >
-                <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                    activeTab === "corrector"
-                      ? "bg-white/20 text-white"
-                      : isDarkTheme
-                      ? "bg-emerald-500/15 text-emerald-400 group-hover:bg-emerald-600 group-hover:text-white"
-                      : "bg-emerald-100 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white"
-                  }`}
-                >
-                  <PenTool className="w-4 h-4" />
-                </div>
-                {!isCollapsed && (
-                  <span className="truncate whitespace-nowrap">المصحح اللغوي</span>
-                )}
+                <PenTool
+                  className={getIconClass(
+                    activeTab === "corrector",
+                    isDarkTheme ? "text-emerald-400/85 group-hover:text-emerald-400" : "text-emerald-600/80 group-hover:text-emerald-600"
+                  )}
+                />
+                <span className={labelClass}>المصحح اللغوي</span>
               </button>
             )}
           </div>
 
-          {/* CATEGORY 3: الأقسام الثانوية (MEDIA & EXTRA PRACTICE - Hidden by default unless toggled in Settings) */}
+          {/* CATEGORY 3: الأقسام الثانوية (MEDIA & EXTRA PRACTICE) */}
           {hasAnySecondaryMediaSection && (
             <>
-              <div className={`border-t ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
-              <div className="space-y-1.5">
-                {!isCollapsed && (
-                  <div className="px-2 pb-0.5 flex items-center justify-between">
-                    <span className={`text-[11px] font-extrabold tracking-wide ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`}>
-                      الوسائط والممارسة
-                    </span>
-                  </div>
-                )}
+              <div className={`border-t mx-1.5 ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
+              <div className="space-y-1">
+                <div className={`px-3 pb-1 flex items-center justify-between ${isCollapsed ? "md:hidden" : ""}`}>
+                  <span className={`text-[11px] font-bold tracking-wide ${isDarkTheme ? "text-slate-500" : "text-slate-400"}`}>
+                    الوسائط والممارسة
+                  </span>
+                </div>
 
-                {/* مشغل الوسائط (Cyan) */}
+                {/* مشغل الوسائط */}
                 {secondaryVisibility.media && (
                   <button
                     type="button"
@@ -574,34 +420,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       onClose?.();
                     }}
                     title="مشغل الوسائط"
-                    className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                      isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-                    } ${
-                      activeTab === "media"
-                        ? "bg-cyan-600 text-white border-cyan-600 shadow-sm"
-                        : isDarkTheme
-                        ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                        : "bg-cyan-50/45 text-slate-800 border-cyan-100 hover:bg-cyan-50 hover:border-cyan-300"
-                    }`}
+                    className={getNavBtnClass(activeTab === "media", "bg-cyan-600 text-white")}
                   >
-                    <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        activeTab === "media"
-                          ? "bg-white/20 text-white"
-                          : isDarkTheme
-                          ? "bg-cyan-500/15 text-cyan-400 group-hover:bg-cyan-600 group-hover:text-white"
-                          : "bg-cyan-100 text-cyan-700 group-hover:bg-cyan-600 group-hover:text-white"
-                      }`}
-                    >
-                      <Film className="w-4 h-4" />
-                    </div>
-                    {!isCollapsed && (
-                      <span className="truncate whitespace-nowrap">مشغل الوسائط</span>
-                    )}
+                    <Film
+                      className={getIconClass(
+                        activeTab === "media",
+                        isDarkTheme ? "text-cyan-400/85 group-hover:text-cyan-400" : "text-cyan-600/80 group-hover:text-cyan-600"
+                      )}
+                    />
+                    <span className={labelClass}>مشغل الوسائط</span>
                   </button>
                 )}
 
-                {/* الكتابات (Teal) */}
+                {/* الكتابات */}
                 {secondaryVisibility.notes && (
                   <button
                     type="button"
@@ -610,34 +441,19 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       onClose?.();
                     }}
                     title="الكتابات"
-                    className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                      isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-                    } ${
-                      activeTab === "notes"
-                        ? "bg-teal-600 text-white border-teal-600 shadow-sm"
-                        : isDarkTheme
-                        ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                        : "bg-teal-50/45 text-slate-800 border-teal-100 hover:bg-teal-50 hover:border-teal-300"
-                    }`}
+                    className={getNavBtnClass(activeTab === "notes", "bg-teal-600 text-white")}
                   >
-                    <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        activeTab === "notes"
-                          ? "bg-white/20 text-white"
-                          : isDarkTheme
-                          ? "bg-teal-500/15 text-teal-400 group-hover:bg-teal-600 group-hover:text-white"
-                          : "bg-teal-100 text-teal-700 group-hover:bg-teal-600 group-hover:text-white"
-                      }`}
-                    >
-                      <NotebookPen className="w-4 h-4" />
-                    </div>
-                    {!isCollapsed && (
-                      <span className="truncate whitespace-nowrap">الكتابات</span>
-                    )}
+                    <NotebookPen
+                      className={getIconClass(
+                        activeTab === "notes",
+                        isDarkTheme ? "text-teal-400/85 group-hover:text-teal-400" : "text-teal-600/80 group-hover:text-teal-600"
+                      )}
+                    />
+                    <span className={labelClass}>الكتابات</span>
                   </button>
                 )}
 
-                {/* استوديو الشادوينج (Orange) */}
+                {/* استوديو الشادوينج */}
                 {secondaryVisibility.shadowing && (
                   <button
                     type="button"
@@ -646,49 +462,32 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       onClose?.();
                     }}
                     title="استوديو الشادوينج"
-                    className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                      isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-                    } ${
-                      activeTab === "shadowing"
-                        ? "bg-orange-600 text-white border-orange-600 shadow-sm"
-                        : isDarkTheme
-                        ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                        : "bg-orange-50/45 text-slate-800 border-orange-100 hover:bg-orange-50 hover:border-orange-300"
-                    }`}
+                    className={getNavBtnClass(activeTab === "shadowing", "bg-orange-600 text-white")}
                   >
-                    <div
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        activeTab === "shadowing"
-                          ? "bg-white/20 text-white"
-                          : isDarkTheme
-                          ? "bg-orange-500/15 text-orange-400 group-hover:bg-orange-600 group-hover:text-white"
-                          : "bg-orange-100 text-orange-600 group-hover:bg-orange-600 group-hover:text-white"
-                      }`}
-                    >
-                      <Headphones className="w-4 h-4" />
-                    </div>
-                    {!isCollapsed && (
-                      <span className="truncate whitespace-nowrap">استوديو الشادوينج</span>
-                    )}
+                    <Headphones
+                      className={getIconClass(
+                        activeTab === "shadowing",
+                        isDarkTheme ? "text-orange-400/85 group-hover:text-orange-400" : "text-orange-600/80 group-hover:text-orange-600"
+                      )}
+                    />
+                    <span className={labelClass}>استوديو الشادوينج</span>
                   </button>
                 )}
               </div>
             </>
           )}
 
-          <div className={`border-t ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
+          <div className={`border-t mx-1.5 ${isDarkTheme ? "border-white/[0.07]" : "border-slate-100"}`} />
 
           {/* CATEGORY 4: النظام (SYSTEM) */}
-          <div className="space-y-1.5">
-            {!isCollapsed && (
-              <div className="px-2 pb-0.5 flex items-center justify-between">
-                <span className={`text-[11px] font-extrabold tracking-wide ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`}>
-                  النظام
-                </span>
-              </div>
-            )}
+          <div className="space-y-1">
+            <div className={`px-3 pb-1 flex items-center justify-between ${isCollapsed ? "md:hidden" : ""}`}>
+              <span className={`text-[11px] font-bold tracking-wide ${isDarkTheme ? "text-slate-500" : "text-slate-400"}`}>
+                النظام
+              </span>
+            </div>
 
-            {/* سلة المهملات (Rose) */}
+            {/* سلة المهملات */}
             <button
               type="button"
               onClick={() => {
@@ -696,94 +495,68 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="سلة المهملات"
-              className={`w-full relative flex items-center gap-2.5 rounded-xl text-right transition-all duration-150 font-bold text-[12.5px] cursor-pointer group border ${
-                isCollapsed ? "justify-center px-0 h-10 w-10 mx-auto" : "px-2.5 py-2 min-h-[42px]"
-              } ${
-                activeTab === "trash"
-                  ? "bg-rose-600 text-white border-rose-600 shadow-sm"
-                  : isDarkTheme
-                  ? "bg-white/[0.03] text-slate-200 border-white/[0.07] hover:bg-white/[0.08] hover:border-white/[0.16] hover:text-white"
-                  : "bg-rose-50/40 text-slate-800 border-rose-100 hover:bg-rose-50 hover:border-rose-300"
-              }`}
+              className={getNavBtnClass(activeTab === "trash", "bg-rose-600 text-white")}
             >
-              <div
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  activeTab === "trash"
-                    ? "bg-white/20 text-white"
-                    : isDarkTheme
-                    ? "bg-rose-500/15 text-rose-400 group-hover:bg-rose-600 group-hover:text-white"
-                    : "bg-rose-100 text-rose-600 group-hover:bg-rose-600 group-hover:text-white"
-                }`}
-              >
-                <Trash2 className="w-4 h-4" />
-              </div>
-              {!isCollapsed && <span className="truncate whitespace-nowrap">سلة المهملات</span>}
+              <Trash2
+                className={getIconClass(
+                  activeTab === "trash",
+                  isDarkTheme ? "text-rose-400/85 group-hover:text-rose-400" : "text-rose-600/80 group-hover:text-rose-600"
+                )}
+              />
+              <span className={labelClass}>سلة المهملات</span>
             </button>
           </div>
         </nav>
 
         {/* ========================================================================= */}
-        {/* 4. SLEEK COMPACT FOOTER (SYNC STATUS + SETTINGS) */}
+        {/* 4. SLEEK COMPACT FOOTER (UNIFIED ALIGNMENT & SPACING)                     */}
         {/* ========================================================================= */}
         <div
-          className={`p-2.5 border-t backdrop-blur-xs space-y-1.5 shrink-0 ${
-            isDarkTheme ? "border-white/[0.08] bg-[#08090C]/90" : "border-slate-200 bg-slate-50/70"
-          } ${isCollapsed ? "flex flex-col items-center" : ""}`}
+          className={`p-2.5 border-t space-y-1 shrink-0 ${
+            isDarkTheme ? "border-white/[0.08] bg-[#08090C]/90" : "border-slate-200/80 bg-slate-50/60"
+          }`}
         >
-          
           {/* Supabase Status Pill */}
-          {dbStatus && dbStatus.supabaseActive ? (
-            !isCollapsed ? (
-              <div
-                className={`p-2 rounded-xl border flex items-center justify-between text-xs shadow-2xs ${
-                  isDarkTheme
-                    ? "bg-[#14171D] border-white/[0.09]"
-                    : "bg-white border-slate-200"
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  {dbStatus.tablesExist ? (
-                    <span className="inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  ) : (
-                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                  )}
-                  <span className={`font-semibold text-[11px] truncate ${isDarkTheme ? "text-slate-200" : "text-slate-700"}`}>
-                    {dbStatus.tablesExist ? "مزامنة سحابية نشطة" : "إعداد جداول Supabase"}
-                  </span>
-                </div>
-
-                {!dbStatus.tablesExist && (
-                  <button
-                    type="button"
-                    onClick={() => setIsSqlModalOpen(true)}
-                    className="px-2 py-0.5 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] rounded-lg transition-colors cursor-pointer shrink-0"
-                  >
-                    SQL
-                  </button>
-                )}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => !dbStatus.tablesExist && setIsSqlModalOpen(true)}
-                title={dbStatus.tablesExist ? "مزامنة سحابية نشطة (Supabase Connected)" : "جداول Supabase مفقودة - اضغط للتهيئة"}
-                className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer relative shadow-2xs ${
-                  isDarkTheme
-                    ? "bg-[#14171D] border-white/[0.09] hover:bg-white/[0.08]"
-                    : "bg-white border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                <Database className={`w-4 h-4 ${isDarkTheme ? "text-slate-300" : "text-slate-600"}`} />
+          {dbStatus && dbStatus.supabaseActive && (
+            <div
+              onClick={() => {
+                if (!dbStatus.tablesExist) setIsSqlModalOpen(true);
+              }}
+              title={dbStatus.tablesExist ? "مزامنة سحابية نشطة" : "جداول Supabase مفقودة - اضغط للتهيئة"}
+              className={`w-full h-9 px-3 rounded-xl border flex items-center justify-between text-xs ${
+                !dbStatus.tablesExist ? "cursor-pointer" : ""
+              } ${
+                isCollapsed ? "md:justify-center md:px-0 md:w-10 md:mx-auto" : ""
+              } ${
+                isDarkTheme
+                  ? "bg-[#14171D] border-white/[0.08] text-slate-300"
+                  : "bg-white border-slate-200/90 text-slate-700"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className={`absolute top-1 right-1 w-2 h-2 rounded-full ${
+                  className={`inline-flex rounded-full h-2 w-2 shrink-0 ${
                     dbStatus.tablesExist ? "bg-emerald-500" : "bg-amber-500"
                   }`}
                 />
-              </button>
-            )
-          ) : null}
+                <span className={`font-semibold text-[11.5px] truncate ${isCollapsed ? "md:hidden" : ""}`}>
+                  {dbStatus.tablesExist ? "مزامنة سحابية نشطة" : "إعداد جداول Supabase"}
+                </span>
+              </div>
 
-          {/* PWA Install Action (hidden automatically when already installed or unsupported) */}
+              {!dbStatus.tablesExist && (
+                <span
+                  className={`px-2 py-0.5 bg-amber-100 text-amber-900 font-bold text-[10px] rounded-lg shrink-0 ${
+                    isCollapsed ? "md:hidden" : ""
+                  }`}
+                >
+                  SQL
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* PWA Install Action */}
           <PWAInstallButton variant="sidebar" collapsed={isCollapsed} dark={isDarkTheme} />
 
           {/* Settings Button */}
@@ -794,16 +567,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
               onClose?.();
             }}
             title="إعدادات النظام"
-            className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right transition-colors font-semibold text-xs cursor-pointer ${
+            className={`w-full h-10 flex items-center gap-3 px-3 rounded-xl text-right transition-colors font-semibold text-[12.5px] cursor-pointer ${
               isDarkTheme
-                ? "text-slate-300 hover:text-white hover:bg-white/[0.08]"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
             } ${
-              isCollapsed ? "justify-center px-0 w-9 h-9 mx-auto" : ""
+              isCollapsed ? "md:justify-center md:px-0 md:w-10 md:mx-auto" : ""
             }`}
           >
-            <Settings className={`w-4 h-4 shrink-0 ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`} />
-            {!isCollapsed && <span>إعدادات النظام</span>}
+            <Settings className={`w-[18px] h-[18px] shrink-0 ${isDarkTheme ? "text-slate-400" : "text-slate-500"}`} />
+            <span className={labelClass}>إعدادات النظام</span>
           </button>
 
           {/* Logout Button */}
@@ -815,16 +588,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 onClose?.();
               }}
               title="تسجيل الخروج"
-              className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right transition-colors font-semibold text-xs cursor-pointer ${
+              className={`w-full h-10 flex items-center gap-3 px-3 rounded-xl text-right transition-colors font-semibold text-[12.5px] cursor-pointer ${
                 isDarkTheme
                   ? "text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
                   : "text-rose-600 hover:text-rose-700 hover:bg-rose-50"
               } ${
-                isCollapsed ? "justify-center px-0 w-9 h-9 mx-auto" : ""
+                isCollapsed ? "md:justify-center md:px-0 md:w-10 md:mx-auto" : ""
               }`}
             >
-              <LogOut className={`w-4 h-4 shrink-0 ${isDarkTheme ? "text-rose-400" : "text-rose-500"}`} />
-              {!isCollapsed && <span>تسجيل الخروج</span>}
+              <LogOut className={`w-[18px] h-[18px] shrink-0 ${isDarkTheme ? "text-rose-400" : "text-rose-500"}`} />
+              <span className={labelClass}>تسجيل الخروج</span>
             </button>
           )}
         </div>

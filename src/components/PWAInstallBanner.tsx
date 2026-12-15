@@ -68,16 +68,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           type="button"
           onClick={handleClick}
           title="تثبيت التطبيق على الجهاز"
-          className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl text-right border transition-colors font-bold text-xs cursor-pointer ${
+          className={`w-full h-10 flex items-center gap-3 px-3 rounded-xl text-right border transition-colors font-semibold text-[12.5px] cursor-pointer ${
             dark
-              ? "text-blue-300 bg-blue-500/15 hover:bg-blue-500/25 border-blue-400/25"
-              : "text-blue-700 bg-blue-50/80 hover:bg-blue-100 border-blue-200/80"
+              ? "text-blue-300 bg-blue-500/12 hover:bg-blue-500/20 border-blue-400/20"
+              : "text-blue-700 bg-blue-50/70 hover:bg-blue-100/80 border-blue-200/70"
           } ${
-            collapsed ? "justify-center px-0 w-9 h-9 mx-auto" : ""
+            collapsed ? "md:justify-center md:px-0 md:w-10 md:mx-auto" : ""
           }`}
         >
-          <Smartphone className={`w-4 h-4 shrink-0 ${dark ? "text-blue-400" : "text-blue-600"}`} />
-          {!collapsed && <span>تثبيت التطبيق</span>}
+          <Smartphone className={`w-[18px] h-[18px] shrink-0 ${dark ? "text-blue-400" : "text-blue-600"}`} />
+          <span className={collapsed ? "md:hidden" : ""}>تثبيت التطبيق</span>
         </button>
         {showGuideModal && (
           <PWAInstallGuideModal isIOS={isIOS} onClose={() => setShowGuideModal(false)} />
