@@ -980,11 +980,22 @@ export function buildSupertonic3QueryParams(overrides?: Partial<Supertonic3Confi
 }
 
 
+export interface MediaCharacter {
+  id: string;
+  name: string;
+  avatarUrl: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface SubtitleCue {
   id: string;
   startTime: number; // in seconds (e.g. 1.25)
   endTime: number;   // in seconds (e.g. 4.80)
   text: string;
+  characterId?: string;
+  characterName?: string;
+  characterAvatarUrl?: string;
 }
 
 export interface MediaSubtitleTrack {

@@ -385,9 +385,11 @@ async function startServer() {
   // ==========================================
   const MEDIA_DIR = path.join(process.cwd(), "uploads", "media");
   const MEDIA_COVERS_DIR = path.join(process.cwd(), "uploads", "media_covers");
+  const CHARACTER_AVATARS_DIR = path.join(process.cwd(), "uploads", "character_avatars");
   const BOOKS_DIR = path.join(process.cwd(), "uploads", "books");
   const MEDIA_META_PATH = path.join(process.cwd(), "media_files.json");
   const MEDIA_FOLDERS_PATH = path.join(process.cwd(), "media_folders.json");
+  const MEDIA_CHARACTERS_PATH = path.join(process.cwd(), "media_characters.json");
   const BOOKS_META_PATH = path.join(process.cwd(), "books.json");
 
   if (!fs.existsSync(MEDIA_DIR)) {
@@ -395,6 +397,9 @@ async function startServer() {
   }
   if (!fs.existsSync(MEDIA_COVERS_DIR)) {
     fs.mkdirSync(MEDIA_COVERS_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(CHARACTER_AVATARS_DIR)) {
+    fs.mkdirSync(CHARACTER_AVATARS_DIR, { recursive: true });
   }
   if (!fs.existsSync(BOOKS_DIR)) {
     try {
@@ -416,11 +421,61 @@ async function startServer() {
     }
   }
 
+  function unlinkCharacterAvatarIfLocal(urlPath?: string) {
+    if (!urlPath || typeof urlPath !== "string") return;
+    const prefix = "/uploads/character_avatars/";
+    if (!urlPath.startsWith(prefix)) return;
+    const safeName = path.basename(urlPath.slice(prefix.length).split("?")[0]);
+    if (!safeName) return;
+    const targetPath = path.join(CHARACTER_AVATARS_DIR, safeName);
+    if (targetPath.startsWith(path.resolve(CHARACTER_AVATARS_DIR)) && fs.existsSync(targetPath)) {
+      try {
+        fs.unlinkSync(targetPath);
+      } catch (e) {}
+    }
+  }
+
+  interface ServerMediaCharacter {
+    id: string;
+    name: string;
+    avatarUrl: string;
+    createdAt: string;
+    updatedAt?: string;
+  }
+
+  function loadMediaCharacters(): ServerMediaCharacter[] {
+    try {
+      if (fs.existsSync(MEDIA_CHARACTERS_PATH)) {
+        const raw = fs.readFileSync(MEDIA_CHARACTERS_PATH, "utf-8").trim();
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            return parsed.filter((c) => c && typeof c.id === "string" && typeof c.name === "string" && typeof c.avatarUrl === "string");
+          }
+        }
+      }
+    } catch (e) {
+      console.error("Error reading media_characters.json:", e);
+    }
+    return [];
+  }
+
+  function saveMediaCharacters(chars: ServerMediaCharacter[]) {
+    try {
+      fs.writeFileSync(MEDIA_CHARACTERS_PATH, JSON.stringify(chars, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error saving media_characters.json:", e);
+    }
+  }
+
   interface ServerSubtitleCue {
     id: string;
     startTime: number;
     endTime: number;
     text: string;
+    characterId?: string;
+    characterName?: string;
+    characterAvatarUrl?: string;
   }
 
   interface ServerSubtitleTrack {
@@ -439,13 +494,23 @@ async function startServer() {
         const start = Math.max(0, Number.isFinite(c.startTime) ? c.startTime : 0);
         const rawEnd = Number.isFinite(c.endTime) ? c.endTime : start + 3;
         const end = rawEnd > start ? rawEnd : start + 0.5;
-        return {
+        const normalized: ServerSubtitleCue & { _origIdx: number } = {
           id: c.id || `cue-${idx + 1}`,
           startTime: start,
           endTime: end,
           text: (c.text || "").trim(),
           _origIdx: idx
         };
+        if (typeof c.characterId === "string" && c.characterId.trim()) {
+          normalized.characterId = c.characterId.trim();
+        }
+        if (typeof c.characterName === "string" && c.characterName.trim()) {
+          normalized.characterName = c.characterName.trim();
+        }
+        if (typeof c.characterAvatarUrl === "string" && c.characterAvatarUrl.trim()) {
+          normalized.characterAvatarUrl = c.characterAvatarUrl.trim();
+        }
+        return normalized;
       })
       .filter((c) => c.text.length > 0);
 
@@ -623,6 +688,11 @@ async function startServer() {
     }
   }));
   app.use("/uploads/media_covers", express.static(MEDIA_COVERS_DIR, {
+    setHeaders: (res) => {
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    }
+  }));
+  app.use("/uploads/character_avatars", express.static(CHARACTER_AVATARS_DIR, {
     setHeaders: (res) => {
       res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     }
@@ -1919,7 +1989,10 @@ async function startServer() {
           id: c.id || `cue-${idx + 1}`,
           startTime: Math.max(0, parseFloat(c.startTime) || 0),
           endTime: Math.max(0.1, parseFloat(c.endTime) || 1),
-          text: (c.text || "").trim()
+          text: (c.text || "").trim(),
+          ...(c.characterId ? { characterId: String(c.characterId) } : {}),
+          ...(c.characterName ? { characterName: String(c.characterName) } : {}),
+          ...(c.characterAvatarUrl ? { characterAvatarUrl: String(c.characterAvatarUrl) } : {})
         }))
       );
 
@@ -2122,7 +2195,10 @@ async function startServer() {
           id: c.id || `cue-${idx + 1}`,
           startTime: Math.max(0, parseFloat(c.startTime) || 0),
           endTime: Math.max(0.1, parseFloat(c.endTime) || 1),
-          text: (c.text || "").trim()
+          text: (c.text || "").trim(),
+          ...(c.characterId ? { characterId: String(c.characterId) } : {}),
+          ...(c.characterName ? { characterName: String(c.characterName) } : {}),
+          ...(c.characterAvatarUrl ? { characterAvatarUrl: String(c.characterAvatarUrl) } : {})
         }))
       );
 
@@ -2730,16 +2806,24 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
         return res.status(500).json({ error: "لم يتمكن الذكاء الاصطناعي من ترجمة المقاطع بشكل صحيح" });
       }
 
+      const sourceCueById = new Map(sourceTrack.cues.map((sc) => [sc.id, sc]));
       const translatedTrack: ServerSubtitleTrack = {
         id: "sub-trans-" + Date.now(),
         label: formatSubtitleTrackProtocol("GEM", targetLanguage || "ar"),
         language: targetLanguage,
-        cues: translatedCues.map((c, idx) => ({
-          id: c.id || `cue-trans-${idx + 1}`,
-          startTime: Math.max(0, parseFloat(c.startTime) || 0),
-          endTime: Math.max(0.1, parseFloat(c.endTime) || (parseFloat(c.startTime) || 0) + 3),
-          text: (c.text || "").trim()
-        })).filter(c => c.text.length > 0),
+        cues: translatedCues.map((c, idx) => {
+          const cid = c.id || `cue-trans-${idx + 1}`;
+          const matchedSrc = sourceCueById.get(cid);
+          return {
+            id: cid,
+            startTime: Math.max(0, parseFloat(c.startTime) || 0),
+            endTime: Math.max(0.1, parseFloat(c.endTime) || (parseFloat(c.startTime) || 0) + 3),
+            text: (c.text || "").trim(),
+            ...(matchedSrc?.characterId ? { characterId: matchedSrc.characterId } : {}),
+            ...(matchedSrc?.characterName ? { characterName: matchedSrc.characterName } : {}),
+            ...(matchedSrc?.characterAvatarUrl ? { characterAvatarUrl: matchedSrc.characterAvatarUrl } : {})
+          };
+        }).filter(c => c.text.length > 0),
         source: "ai",
         uploadedAt: new Date().toISOString()
       };
@@ -2810,6 +2894,742 @@ ${JSON.stringify(sourceTrack.cues.map(c => ({ id: c.id, startTime: c.startTime, 
     } catch (e: any) {
       console.error("Translate subtitles error:", e);
       res.status(500).json({ error: e.message || "حدث خطأ أثناء ترجمة المسار عبر الذكاء الاصطناعي" });
+    }
+  });
+
+  // 10.1 Characters Registry (Public on Server for All Users - Name + Avatar Image ONLY)
+  const characterAvatarMulter = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 }
+  });
+
+  app.get("/api/media/characters", (req, res) => {
+    try {
+      const characters = loadMediaCharacters();
+      res.json({ success: true, characters });
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message || "فشل جلب قائمة الشخصيات" });
+    }
+  });
+
+  app.post("/api/media/characters", characterAvatarMulter.single("avatar"), (req, res) => {
+    try {
+      const cleanName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      if (!cleanName) {
+        return res.status(400).json({ error: "اسم الشخصية مطلوب" });
+      }
+      if (!req.file || !req.file.buffer) {
+        return res.status(400).json({ error: "صورة الشخصية مطلوبة" });
+      }
+
+      const allowedExts = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+      let ext = path.extname(req.file.originalname || "").toLowerCase();
+      if (!allowedExts.includes(ext)) {
+        const mime = (req.file.mimetype || "").toLowerCase();
+        if (mime.includes("png")) ext = ".png";
+        else if (mime.includes("webp")) ext = ".webp";
+        else if (mime.includes("gif")) ext = ".gif";
+        else ext = ".jpg";
+      }
+
+      if (!fs.existsSync(CHARACTER_AVATARS_DIR)) {
+        fs.mkdirSync(CHARACTER_AVATARS_DIR, { recursive: true });
+      }
+
+      const fileName = `char-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+      const diskPath = path.join(CHARACTER_AVATARS_DIR, fileName);
+      fs.writeFileSync(diskPath, req.file.buffer);
+      const avatarUrl = `/uploads/character_avatars/${fileName}`;
+
+      const chars = loadMediaCharacters();
+      const now = new Date().toISOString();
+      const newChar: ServerMediaCharacter = {
+        id: `char-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        name: cleanName.slice(0, 80),
+        avatarUrl,
+        createdAt: now,
+        updatedAt: now
+      };
+      chars.unshift(newChar);
+      saveMediaCharacters(chars);
+
+      res.json({
+        success: true,
+        message: `تمت إضافة الشخصية "${newChar.name}" وحفظها على السيرفر للجميع`,
+        character: newChar,
+        characters: chars
+      });
+    } catch (e: any) {
+      console.error("Create character error:", e);
+      res.status(500).json({ error: e?.message || "فشل حفظ الشخصية على السيرفر" });
+    }
+  });
+
+  app.patch("/api/media/characters/:charId", characterAvatarMulter.single("avatar"), (req, res) => {
+    try {
+      const { charId } = req.params;
+      const chars = loadMediaCharacters();
+      const target = chars.find((c) => c.id === charId);
+      if (!target) {
+        return res.status(404).json({ error: "الشخصية غير موجودة" });
+      }
+
+      const cleanName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      if (cleanName) {
+        target.name = cleanName.slice(0, 80);
+      }
+
+      let oldAvatarToUnlink: string | undefined;
+      if (req.file && req.file.buffer) {
+        const allowedExts = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
+        let ext = path.extname(req.file.originalname || "").toLowerCase();
+        if (!allowedExts.includes(ext)) {
+          const mime = (req.file.mimetype || "").toLowerCase();
+          if (mime.includes("png")) ext = ".png";
+          else if (mime.includes("webp")) ext = ".webp";
+          else if (mime.includes("gif")) ext = ".gif";
+          else ext = ".jpg";
+        }
+        if (!fs.existsSync(CHARACTER_AVATARS_DIR)) {
+          fs.mkdirSync(CHARACTER_AVATARS_DIR, { recursive: true });
+        }
+        const fileName = `char-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+        const diskPath = path.join(CHARACTER_AVATARS_DIR, fileName);
+        fs.writeFileSync(diskPath, req.file.buffer);
+        oldAvatarToUnlink = target.avatarUrl;
+        target.avatarUrl = `/uploads/character_avatars/${fileName}`;
+      }
+
+      target.updatedAt = new Date().toISOString();
+      saveMediaCharacters(chars);
+
+      if (oldAvatarToUnlink && oldAvatarToUnlink !== target.avatarUrl) {
+        unlinkCharacterAvatarIfLocal(oldAvatarToUnlink);
+      }
+
+      // Propagate updated name/avatar to existing classified cues in media_files.json & books.json
+      try {
+        const patchTracks = (subs: any[]) => {
+          let dirty = false;
+          for (const t of subs) {
+            if (!Array.isArray(t?.cues)) continue;
+            for (const c of t.cues) {
+              if (c && c.characterId === target.id) {
+                c.characterName = target.name;
+                c.characterAvatarUrl = target.avatarUrl;
+                dirty = true;
+              }
+            }
+          }
+          return dirty;
+        };
+
+        const mediaList = loadMediaMeta();
+        let mediaDirty = false;
+        for (const m of mediaList) {
+          if (Array.isArray(m.subtitles) && patchTracks(m.subtitles)) {
+            mediaDirty = true;
+          }
+        }
+        if (mediaDirty) saveMediaMeta(mediaList);
+
+        const books = loadBooksJson();
+        let booksDirty = false;
+        for (const b of books) {
+          if (Array.isArray(b.allMedia)) {
+            for (const m of b.allMedia) {
+              if (Array.isArray(m.subtitles) && patchTracks(m.subtitles)) booksDirty = true;
+            }
+          }
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) {
+                for (const m of p.media) {
+                  if (Array.isArray(m.subtitles) && patchTracks(m.subtitles)) booksDirty = true;
+                }
+              }
+            }
+          }
+        }
+        if (booksDirty) saveBooksJson(books);
+      } catch (syncErr) {
+        console.warn("Propagate character update warning:", syncErr);
+      }
+
+      res.json({
+        success: true,
+        message: `تم تحديث الشخصية "${target.name}" بنجاح`,
+        character: target,
+        characters: chars
+      });
+    } catch (e: any) {
+      console.error("Update character error:", e);
+      res.status(500).json({ error: e?.message || "فشل تحديث الشخصية" });
+    }
+  });
+
+  app.delete("/api/media/characters/:charId", (req, res) => {
+    try {
+      const { charId } = req.params;
+      const chars = loadMediaCharacters();
+      const idx = chars.findIndex((c) => c.id === charId);
+      if (idx === -1) {
+        return res.status(404).json({ error: "الشخصية غير موجودة" });
+      }
+      const [removed] = chars.splice(idx, 1);
+      saveMediaCharacters(chars);
+      unlinkCharacterAvatarIfLocal(removed.avatarUrl);
+
+      res.json({
+        success: true,
+        message: `تم حذف الشخصية "${removed.name}"`,
+        characters: chars
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message || "فشل حذف الشخصية" });
+    }
+  });
+
+  // 10.2 AI Character Classification for Transcript Cues (Classifies each sentence to one of the user-selected characters without translating)
+  app.post("/api/media/:id(*)/classify-characters", async (req, res) => {
+    try {
+      let rawId = req.params.id || (req.params as any)[0] || "";
+      try {
+        rawId = decodeURIComponent(rawId);
+      } catch (e) {}
+
+      const cleanId = rawId.replace(/^book-media-/, "");
+      const {
+        trackId,
+        characterIds,
+        selectedModel = "gemini-4-hydrogen",
+        customPrompt = "",
+        customApiKey,
+        geminiApiKey,
+        groqApiKey,
+        cues: clientCues
+      } = req.body || {};
+
+      // STRICT REQUIREMENT: Must select at least 1 character from saved server characters before requesting AI classification
+      if (!Array.isArray(characterIds) || characterIds.length === 0) {
+        return res.status(400).json({
+          error: "لا يمكن تنفيذ الطلب بدون تحديد شخصية واحدة على الأقل. يرجى تحديد الشخصيات أولاً."
+        });
+      }
+
+      const allCharacters = loadMediaCharacters();
+      const charById = new Map(allCharacters.map((c) => [c.id, c]));
+      const seenCharIds = new Set<string>();
+      const selectedCharacters: ServerMediaCharacter[] = [];
+      for (const cid of characterIds) {
+        if (typeof cid === "string" && charById.has(cid) && !seenCharIds.has(cid)) {
+          seenCharIds.add(cid);
+          selectedCharacters.push(charById.get(cid)!);
+        }
+      }
+
+      if (selectedCharacters.length === 0) {
+        return res.status(400).json({
+          error: "لم يتم العثور على الشخصيات المحددة. يرجى إضافة أو اختيار شخصية واحدة على الأقل قبل إرسال الطلب."
+        });
+      }
+
+      const list = loadMediaMeta();
+      let item = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+
+      // Search inside books.json if this belongs to an audiobook / digital book
+      let bookMatch: any = null;
+      try {
+        const books = loadBooksJson();
+        for (const b of books) {
+          const matchFn = (m: any) => {
+            const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+            return (
+              m.id === rawId ||
+              m.id === cleanId ||
+              m.fileName === rawId ||
+              m.fileName === cleanId ||
+              m.title === rawId ||
+              m.title === cleanId ||
+              (urlTail && (urlTail === cleanId || urlTail === rawId))
+            );
+          };
+          if (Array.isArray(b.allMedia)) {
+            const found = b.allMedia.find(matchFn);
+            if (found) { bookMatch = found; break; }
+          }
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) {
+                const found = p.media.find(matchFn);
+                if (found) { bookMatch = found; break; }
+              }
+            }
+          }
+          if (bookMatch) break;
+        }
+      } catch (bErr) {
+        console.error("Error finding media in books for character classification:", bErr);
+      }
+
+      if (!item && bookMatch) {
+        const { currentUserId } = getMediaAuthUser(req);
+        item = {
+          id: rawId,
+          filename: cleanId,
+          originalName: bookMatch.title || bookMatch.fileName || cleanId,
+          title: bookMatch.title || cleanId,
+          size: 0,
+          mimeType: bookMatch.type === "video" ? "video/mp4" : "audio/mpeg",
+          type: bookMatch.type || "audio",
+          uploadedAt: new Date().toISOString(),
+          url: bookMatch.url || `/api/media/stream/${encodeURIComponent(cleanId)}`,
+          subtitles: Array.isArray(bookMatch.subtitles) ? [...bookMatch.subtitles] : [],
+          primaryTrackId: bookMatch.subtitles?.[0]?.id,
+          userId: currentUserId || undefined
+        };
+        list.unshift(item);
+        saveMediaMeta(list);
+      }
+
+      if (!item && Array.isArray(clientCues) && clientCues.length > 0) {
+        const { currentUserId } = getMediaAuthUser(req);
+        item = {
+          id: rawId,
+          filename: cleanId,
+          originalName: cleanId,
+          title: cleanId,
+          size: 0,
+          mimeType: "audio/mpeg",
+          type: "audio",
+          uploadedAt: new Date().toISOString(),
+          url: `/api/media/stream/${encodeURIComponent(cleanId)}`,
+          subtitles: [{
+            id: trackId || "sub-" + Date.now(),
+            label: formatSubtitleTrackProtocol("TRN", "de"),
+            language: "de",
+            cues: normalizeServerSubtitleCues(clientCues),
+            source: "transcribe",
+            uploadedAt: new Date().toISOString()
+          }],
+          primaryTrackId: trackId || "sub-" + Date.now(),
+          userId: currentUserId || undefined
+        };
+        list.unshift(item);
+        saveMediaMeta(list);
+      }
+
+      if (!item) {
+        return res.status(404).json({ error: "الملف الصوتي غير موجود" });
+      }
+
+      let sourceTrack = item.subtitles?.find((t) => t.id === trackId) || item.subtitles?.[0];
+      if (!sourceTrack && bookMatch && Array.isArray(bookMatch.subtitles)) {
+        sourceTrack = bookMatch.subtitles.find((t: any) => t.id === trackId) || bookMatch.subtitles[0];
+        if (sourceTrack) {
+          if (!item.subtitles) item.subtitles = [];
+          item.subtitles.push(sourceTrack);
+        }
+      }
+
+      if ((!sourceTrack || !Array.isArray(sourceTrack.cues) || sourceTrack.cues.length === 0) && Array.isArray(clientCues) && clientCues.length > 0) {
+        sourceTrack = {
+          id: trackId || "sub-" + Date.now(),
+          label: formatSubtitleTrackProtocol("TRN", "de"),
+          language: "de",
+          cues: normalizeServerSubtitleCues(clientCues),
+          source: "transcribe",
+          uploadedAt: new Date().toISOString()
+        };
+        if (!item.subtitles) item.subtitles = [];
+        item.subtitles.push(sourceTrack);
+      }
+
+      if (!sourceTrack || !Array.isArray(sourceTrack.cues) || sourceTrack.cues.length === 0) {
+        return res.status(400).json({ error: "لا يوجد نص تفريغ أو جمل لتصنيفها في هذا المسار" });
+      }
+
+      const requestedModel = (typeof selectedModel === "string" ? selectedModel.trim() : "") || "gemini-4-hydrogen";
+      const isGroq = requestedModel.includes("groq") || requestedModel === "groq-llama-3.3-70b";
+
+      const headerAuth = req.headers.authorization?.startsWith("Bearer ")
+        ? req.headers.authorization.slice(7).trim()
+        : "";
+      const bearerApiKey = headerAuth.startsWith("AIza") ? headerAuth : "";
+      const headerKey = (req.headers["x-gemini-key"] as string) || "";
+      const effectiveGeminiKey =
+        (customApiKey && !isGroq && String(customApiKey).trim()) ||
+        (geminiApiKey && String(geminiApiKey).trim()) ||
+        (req.body.userApiKey && String(req.body.userApiKey).trim()) ||
+        (req.body.apiKey && String(req.body.apiKey).trim()) ||
+        headerKey.trim() ||
+        bearerApiKey ||
+        process.env.GEMINI_API_KEY ||
+        "";
+
+      const effectiveGroqKey =
+        (groqApiKey && String(groqApiKey).trim()) ||
+        (customApiKey && isGroq && String(customApiKey).trim()) ||
+        process.env.GROQ_API_KEY ||
+        "";
+
+      if (isGroq && !effectiveGroqKey) {
+        return res.status(500).json({ error: "مفتاح GROQ_API_KEY غير متوفر. يرجى ضبطه أو اختيار نموذج Gemini." });
+      }
+      if (!isGroq && !effectiveGeminiKey) {
+        return res.status(500).json({ error: "مفتاح GEMINI_API_KEY غير متوفر على السيرفر." });
+      }
+
+      // Map any legacy/deprecated model identifiers to active supported models
+      const resolveActiveGeminiModel = (m: string): string => {
+        const lower = m.toLowerCase();
+        if (
+          !m ||
+          lower.includes("1.5") ||
+          lower.includes("2.0") ||
+          lower === "gemini-pro" ||
+          lower.includes("grok")
+        ) {
+          return "gemini-4-hydrogen";
+        }
+        return m;
+      };
+
+      const activeGeminiModel = resolveActiveGeminiModel(requestedModel);
+      const aiClient = !isGroq
+        ? new GoogleGenAI({
+            apiKey: effectiveGeminiKey,
+            httpOptions: {
+              headers: {
+                "User-Agent": "aistudio-build"
+              }
+            }
+          })
+        : null;
+
+      const resolvedCustomPrompt = (typeof customPrompt === "string" ? customPrompt : "").trim().slice(0, 1200);
+      const allowedCharMap = new Map(selectedCharacters.map((c) => [c.id, c]));
+      const allowedCharByName = new Map(selectedCharacters.map((c) => [c.name.trim().toLowerCase(), c]));
+      const charactersListPayload = selectedCharacters.map((c, idx) => ({
+        index: idx + 1,
+        characterId: c.id,
+        name: c.name
+      }));
+
+      const allCues = sourceTrack.cues;
+      const BATCH_SIZE = 75;
+      const assignmentsByCueId = new Map<string, ServerMediaCharacter>();
+
+      for (let start = 0; start < allCues.length; start += BATCH_SIZE) {
+        const batchCues = allCues.slice(start, start + BATCH_SIZE);
+        const contextBefore = start > 0 ? allCues.slice(Math.max(0, start - 6), start) : [];
+
+        const systemInstruction = `أنت محلل سياق وحوار متخصص في تصنيف الجمل الصوتية وتحديد المتحدث لكل جملة.
+قواعد صارمة جداً:
+1. لا تقم بترجمة الجمل ولا تعديل نصوصها أبداً. مهمتك الوحيدة هي تصنيف كل جملة وتحديد الشخصية التي تنطقها من سياق الحوار.
+2. يجب أن تختار characterId حصراً من قائمة الشخصيات المحددة أدناه فقط، ولا تخترع أي شخصية أخرى.
+3. اعتمد على تسلسل الحوار، الضمائر، المخاطبة، نبرة الكلام، والانتقال المنطقي بين الجمل لتحديد المتحدث بدقة لكل جملة.
+4. أرجع جميع معرفات الجمل المطلوبة بنفس عددها ومعرفاتها.`;
+
+        const outputFormatHint = isGroq
+          ? `أرجع كائن JSON بالشكل التالي:
+{ "items": [ { "id": "معرف الجملة", "characterId": "معرف الشخصية من القائمة أعلاه" } ] }`
+          : `أرجع مصفوفة JSON تحتوي لكل جملة على:
+{ "id": "معرف الجملة", "characterId": "معرف الشخصية من القائمة أعلاه" }`;
+
+        const userPrompt = `الشخصيات المحددة المتاحة لهذا الحوار (مسموح التصنيف ضمنها فقط):
+${JSON.stringify(charactersListPayload, null, 2)}
+${resolvedCustomPrompt ? `\nملاحظات سياقية إضافية من المستخدم:\n${resolvedCustomPrompt}\n` : ""}
+${contextBefore.length > 0 ? `\nجمل سابقة للربط السياقي فقط (لا تُدرجها في الناتج):\n${JSON.stringify(contextBefore.map((c) => ({
+  id: c.id,
+  text: c.text,
+  assignedCharacterId: assignmentsByCueId.get(c.id)?.id || c.characterId || null
+})), null, 2)}\n` : ""}
+الجمل المطلوب تصنيفها الآن:
+${JSON.stringify(batchCues.map((c, idx) => ({ order: start + idx + 1, id: c.id, text: c.text })), null, 2)}
+
+${outputFormatHint}`;
+
+        let rawText = "[]";
+        if (isGroq) {
+          const resGroq = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${effectiveGroqKey}`
+            },
+            body: JSON.stringify({
+              model: "llama-3.3-70b-versatile",
+              temperature: 0.1,
+              messages: [
+                { role: "system", content: systemInstruction },
+                { role: "user", content: userPrompt }
+              ],
+              response_format: { type: "json_object" }
+            })
+          });
+          if (!resGroq.ok) {
+            const errBody = await resGroq.text().catch(() => "");
+            throw new Error(`Groq Error (${resGroq.status}): ${errBody}`);
+          }
+          const groqJson: any = await resGroq.json();
+          rawText = groqJson?.choices?.[0]?.message?.content || "[]";
+        } else {
+          const response = await aiClient!.models.generateContent({
+            model: activeGeminiModel,
+            contents: userPrompt,
+            config: {
+              systemInstruction,
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING, description: "The exact cue id from the input list." },
+                    characterId: { type: Type.STRING, description: "Exact characterId from the provided characters list." }
+                  },
+                  required: ["id", "characterId"]
+                }
+              }
+            }
+          });
+          rawText = (response.text ?? "[]").trim();
+        }
+
+        const parsedRaw = safeExtractAndParseJSON<any>(rawText, []);
+        const parsedList = Array.isArray(parsedRaw)
+          ? parsedRaw
+          : Array.isArray(parsedRaw?.items)
+          ? parsedRaw.items
+          : Array.isArray(parsedRaw?.classifications)
+          ? parsedRaw.classifications
+          : Array.isArray(parsedRaw?.results)
+          ? parsedRaw.results
+          : [];
+        if (Array.isArray(parsedList)) {
+          for (const entry of parsedList) {
+            if (!entry || typeof entry !== "object") continue;
+            const cueId = typeof entry.id === "string" ? entry.id.trim() : "";
+            const rawCharId = typeof entry.characterId === "string" ? entry.characterId.trim() : "";
+            const rawCharName = typeof entry.characterName === "string" ? entry.characterName.trim().toLowerCase() : "";
+            let matchedChar = allowedCharMap.get(rawCharId);
+            if (!matchedChar && rawCharId) {
+              matchedChar = allowedCharByName.get(rawCharId.toLowerCase());
+            }
+            if (!matchedChar && rawCharName) {
+              matchedChar = allowedCharByName.get(rawCharName);
+            }
+            if (cueId && matchedChar) {
+              assignmentsByCueId.set(cueId, matchedChar);
+            }
+          }
+        }
+      }
+
+      if (assignmentsByCueId.size === 0) {
+        return res.status(500).json({ error: "لم يتمكن الذكاء الاصطناعي من تصنيف الجمل بالشخصيات المحددة. جرّب إعادة المحاولة." });
+      }
+
+      // Attach characterId, characterName, characterAvatarUrl onto every classified cue in sourceTrack (preserving text & timings untouched)
+      sourceTrack.cues = sourceTrack.cues.map((cue) => {
+        const assigned = assignmentsByCueId.get(cue.id);
+        if (!assigned) return cue;
+        return {
+          ...cue,
+          characterId: assigned.id,
+          characterName: assigned.name,
+          characterAvatarUrl: assigned.avatarUrl
+        };
+      });
+
+      // Mirror character classification onto paired tracks in the same file whose cue IDs match (e.g., Arabic translation track)
+      if (Array.isArray(item.subtitles)) {
+        for (const t of item.subtitles) {
+          if (!t || t.id === sourceTrack.id || !Array.isArray(t.cues)) continue;
+          t.cues = t.cues.map((c) => {
+            const assigned = assignmentsByCueId.get(c.id);
+            if (!assigned) return c;
+            return {
+              ...c,
+              characterId: assigned.id,
+              characterName: assigned.name,
+              characterAvatarUrl: assigned.avatarUrl
+            };
+          });
+        }
+      }
+
+      saveMediaMeta(list);
+
+      // Sync classified track back into books.json so every user viewing the audiobook sees character avatars & names
+      try {
+        const books = loadBooksJson();
+        let bookChanged = false;
+        const syncBookMedia = (m: any) => {
+          const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+          if (
+            m.id === rawId ||
+            m.id === cleanId ||
+            m.fileName === rawId ||
+            m.fileName === cleanId ||
+            m.title === rawId ||
+            m.title === cleanId ||
+            (urlTail && (urlTail === cleanId || urlTail === rawId))
+          ) {
+            if (!Array.isArray(m.subtitles)) m.subtitles = [];
+            const srcIdx = m.subtitles.findIndex((t: any) => t.id === sourceTrack!.id);
+            if (srcIdx !== -1) {
+              m.subtitles[srcIdx] = sourceTrack;
+            } else {
+              m.subtitles.push(sourceTrack);
+            }
+            for (const t of m.subtitles) {
+              if (!Array.isArray(t?.cues) || t.id === sourceTrack!.id) continue;
+              t.cues = t.cues.map((c: any) => {
+                const assigned = assignmentsByCueId.get(c.id);
+                if (!assigned) return c;
+                return {
+                  ...c,
+                  characterId: assigned.id,
+                  characterName: assigned.name,
+                  characterAvatarUrl: assigned.avatarUrl
+                };
+              });
+            }
+            bookChanged = true;
+          }
+        };
+
+        for (const b of books) {
+          if (Array.isArray(b.allMedia)) {
+            for (const m of b.allMedia) syncBookMedia(m);
+          }
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) {
+                for (const m of p.media) syncBookMedia(m);
+              }
+            }
+          }
+        }
+        if (bookChanged) saveBooksJson(books);
+      } catch (bErr) {
+        console.error("Error syncing classified characters to books.json:", bErr);
+      }
+
+      res.json({
+        success: true,
+        message: `تم تصنيف ${assignmentsByCueId.size} جملة حسب الشخصيات المحددة بنجاح!`,
+        classifiedCount: assignmentsByCueId.size,
+        track: sourceTrack,
+        file: item
+      });
+    } catch (e: any) {
+      console.error("Classify characters error:", e);
+      const errInfo = formatStrictModelError(e, req.body?.selectedModel || "gemini-4-hydrogen");
+      res.status(errInfo.status).json({ error: errInfo.message });
+    }
+  });
+
+  // 10.3 Manually Assign or Clear Character on a Single Cue (Saved permanently for all users)
+  app.patch("/api/media/:id(*)/cues/:cueId(*)/character", (req, res) => {
+    try {
+      let rawId = req.params.id || (req.params as any)[0] || "";
+      let cueId = req.params.cueId || (req.params as any)[1] || "";
+      try { rawId = decodeURIComponent(rawId); } catch {}
+      try { cueId = decodeURIComponent(cueId); } catch {}
+      const cleanId = rawId.replace(/^book-media-/, "");
+
+      const { trackId, characterId } = req.body || {};
+      let assignedChar: ServerMediaCharacter | null = null;
+      if (characterId) {
+        const chars = loadMediaCharacters();
+        assignedChar = chars.find((c) => c.id === characterId) || null;
+        if (!assignedChar) {
+          return res.status(404).json({ error: "الشخصية المحددة غير موجودة" });
+        }
+      }
+
+      const patchCue = (c: any) => {
+        if (!c || c.id !== cueId) return c;
+        const copy = { ...c };
+        if (assignedChar) {
+          copy.characterId = assignedChar.id;
+          copy.characterName = assignedChar.name;
+          copy.characterAvatarUrl = assignedChar.avatarUrl;
+        } else {
+          delete copy.characterId;
+          delete copy.characterName;
+          delete copy.characterAvatarUrl;
+        }
+        return copy;
+      };
+
+      const list = loadMediaMeta();
+      const item = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+      if (item && Array.isArray(item.subtitles)) {
+        for (const t of item.subtitles) {
+          if (!Array.isArray(t.cues)) continue;
+          if (!trackId || t.id === trackId || t.cues.some((c) => c.id === cueId)) {
+            t.cues = t.cues.map(patchCue);
+          }
+        }
+        saveMediaMeta(list);
+      }
+
+      let bookSnapshot: any = null;
+      try {
+        const books = loadBooksJson();
+        let bookChanged = false;
+        const updateMediaItem = (m: any) => {
+          const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+          if (
+            m.id === rawId ||
+            m.id === cleanId ||
+            m.fileName === rawId ||
+            m.fileName === cleanId ||
+            m.title === rawId ||
+            m.title === cleanId ||
+            (urlTail && (urlTail === cleanId || urlTail === rawId))
+          ) {
+            if (Array.isArray(m.subtitles)) {
+              for (const t of m.subtitles) {
+                if (!Array.isArray(t.cues)) continue;
+                if (!trackId || t.id === trackId || t.cues.some((c: any) => c.id === cueId)) {
+                  t.cues = t.cues.map(patchCue);
+                  bookChanged = true;
+                }
+              }
+              bookSnapshot = {
+                id: rawId,
+                subtitles: m.subtitles,
+                primaryTrackId: m.primaryTrackId,
+                secondaryTrackId: m.secondaryTrackId,
+                showDualSubtitles: m.showDualSubtitles
+              };
+            }
+          }
+        };
+        for (const b of books) {
+          if (Array.isArray(b.allMedia)) for (const m of b.allMedia) updateMediaItem(m);
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) for (const m of p.media) updateMediaItem(m);
+            }
+          }
+        }
+        if (bookChanged) saveBooksJson(books);
+      } catch (bErr) {
+        console.error("Error updating cue character in books.json:", bErr);
+      }
+
+      res.json({
+        success: true,
+        file: item || bookSnapshot || null
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message || "فشل تحديث شخصية الجملة" });
     }
   });
 

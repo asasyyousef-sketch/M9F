@@ -21,7 +21,8 @@ import {
   ArrowRight,
   MoreVertical,
   Star,
-  MinusCircle
+  MinusCircle,
+  Users
 } from "lucide-react";
 import { MediaFile } from "../types";
 
@@ -40,6 +41,7 @@ export interface SubtitleOptionsPanelProps {
   onOpenUploadModal: () => void;
   onOpenGradioModal: () => void;
   onOpenTranslateModal: () => void;
+  onOpenCharacterClassifierModal?: () => void;
   onOpenStyleModal: () => void;
   onDownloadSubtitles: (format: "srt" | "vtt" | "txt") => void;
   onCopyTranscript: () => void;
@@ -71,6 +73,7 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
   onOpenUploadModal,
   onOpenGradioModal,
   onOpenTranslateModal,
+  onOpenCharacterClassifierModal,
   onOpenStyleModal,
   onDownloadSubtitles,
   onCopyTranscript,
@@ -430,6 +433,62 @@ export const SubtitleOptionsPanel: React.FC<SubtitleOptionsPanelProps> = ({
                 </span>
               </button>
             </div>
+
+            {/* AI Character Classification (Context-Based Speaker Tagging Without Translation) */}
+            {onOpenCharacterClassifierModal && (
+              <div
+                className={
+                  isSkyTheme
+                    ? `${cardSurfaceClass} p-3.5 space-y-2.5`
+                    : "bg-gradient-to-br from-purple-950/40 to-slate-950 border border-purple-500/40 rounded-xl p-3 space-y-2.5"
+                }
+              >
+                <div className="flex items-start gap-2.5">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                      isSkyTheme ? "bg-[#5EC6F2]/15 text-[#5EC6F2]" : "bg-purple-600 text-white shadow-md"
+                    }`}
+                  >
+                    <Users className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-100"}`} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-xs font-bold text-white flex items-center gap-1.5 flex-wrap">
+                      <span>تصنيف الشخصيات بالذكاء الاصطناعي</span>
+                      <span
+                        className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
+                          isSkyTheme ? "bg-[#5EC6F2]/15 text-[#5EC6F2]" : "bg-purple-500/20 text-purple-300"
+                        }`}
+                      >
+                        بدون ترجمة
+                      </span>
+                    </h3>
+                    <p className="text-[10.5px] text-slate-400 mt-0.5 leading-relaxed">
+                      يحدد المتحدث لكل جملة من سياق النص باستخدام الشخصيات التي تضيفها وتحددها (صورة واسم).
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (onClose) onClose();
+                    onOpenCharacterClassifierModal();
+                  }}
+                  disabled={!activeTrack}
+                  className={`w-full py-2 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 ${
+                    isSkyTheme
+                      ? "bg-white/[0.08] hover:bg-white/[0.14] text-[#5EC6F2] border border-[#5EC6F2]/35"
+                      : "bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md"
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span className="truncate">
+                    {activeTrack
+                      ? `تصنيف شخصيات (${activeTrack.label})`
+                      : "يرجى تحديد مسار نشط أولاً"}
+                  </span>
+                </button>
+              </div>
+            )}
 
             {/* Local Gradio German Whisper STT Server */}
             <div

@@ -74,9 +74,10 @@ import {
   Scissors,
   Image as ImageIcon,
   Settings,
-  MoreHorizontal
+  MoreHorizontal,
+  Users
 } from "lucide-react";
-import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext } from "../types";
+import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext, MediaCharacter } from "../types";
 import {
   parseSubtitleContent,
   normalizeCuesOrderAndOverlaps,
@@ -93,6 +94,7 @@ import { SubtitleStyleModal, SubtitleStylePanel } from "./SubtitleStyleModal";
 import { SubtitleOptionsModal, SubtitleOptionsPanel } from "./SubtitleOptionsModal";
 import { CleanCueEditorModal } from "./CleanCueEditorModal";
 import { CueSplitModal } from "./CueSplitModal";
+import { CharacterClassifierModal } from "./CharacterClassifierModal";
 import { ALL_AVAILABLE_MODELS, AIModelOption } from "./AICorrectorWorkspace";
 import { MediaExplorerView } from "./MediaExplorerView";
 import { BookReaderWorkspace } from "./BookReaderWorkspace";
@@ -940,6 +942,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     return "";
   });
 
+  // Shared Server Characters & AI Speaker Classification State
+  const [characters, setCharacters] = useState<MediaCharacter[]>([]);
+  const [showCharacterClassifierModal, setShowCharacterClassifierModal] = useState<boolean>(false);
+  const [cueCharacterPickerCue, setCueCharacterPickerCue] = useState<SubtitleCue | null>(null);
+  const [isUpdatingCueCharacter, setIsUpdatingCueCharacter] = useState<boolean>(false);
+
   // Subtitle Modals
   const [showSubtitleUploadModal, setShowSubtitleUploadModal] = useState<boolean>(false);
   const [showGradioModal, setShowGradioModal] = useState<boolean>(false);
@@ -1656,6 +1664,122 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
   }, [apiFetch]);
 
+  // Fetch shared media characters (image + name) from server
+  const fetchMediaCharacters = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/media/characters");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.characters)) {
+          setCharacters(data.characters);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load media characters from server:", err);
+    }
+  }, [apiFetch]);
+
+  const characterByIdMap = useMemo(() => {
+    const map = new Map<string, MediaCharacter>();
+    for (const ch of characters) {
+      if (ch && ch.id) map.set(ch.id, ch);
+    }
+    return map;
+  }, [characters]);
+
+  const resolveCueCharacter = useCallback(
+    (cue?: SubtitleCue | null): { id: string; name: string; avatarUrl: string } | null => {
+      if (!cue) return null;
+      if (cue.characterId && characterByIdMap.has(cue.characterId)) {
+        const latest = characterByIdMap.get(cue.characterId)!;
+        return { id: latest.id, name: latest.name, avatarUrl: latest.avatarUrl };
+      }
+      if (cue.characterName && cue.characterAvatarUrl) {
+        return {
+          id: cue.characterId || cue.characterName,
+          name: cue.characterName,
+          avatarUrl: cue.characterAvatarUrl
+        };
+      }
+      return null;
+    },
+    [characterByIdMap]
+  );
+
+  const handleAssignCueCharacter = async (cue: SubtitleCue, character: MediaCharacter | null) => {
+    if (!currentFile) return;
+    setIsUpdatingCueCharacter(true);
+    try {
+      const res = await apiFetch(
+        `/api/media/${encodeURIComponent(currentFile.id)}/cues/${encodeURIComponent(cue.id)}/character`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            trackId: activeTrack?.id,
+            characterId: character ? character.id : null
+          })
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "فشل تحديث شخصية الجملة");
+      }
+
+      const patchCue = (c: SubtitleCue): SubtitleCue => {
+        if (c.id !== cue.id) return c;
+        if (character) {
+          return {
+            ...c,
+            characterId: character.id,
+            characterName: character.name,
+            characterAvatarUrl: character.avatarUrl
+          };
+        }
+        const copy = { ...c };
+        delete copy.characterId;
+        delete copy.characterName;
+        delete copy.characterAvatarUrl;
+        return copy;
+      };
+
+      setCurrentFile((prev) => {
+        if (!prev || prev.id !== currentFile.id) return prev;
+        const nextSubs = (prev.subtitles || []).map((t) => ({
+          ...t,
+          cues: (t.cues || []).map(patchCue)
+        }));
+        if (prev.bookContext || prev.id.startsWith("book-media-")) {
+          syncBookMediaSubtitlesInCache(prev.id, nextSubs, {
+            primaryTrackId: prev.primaryTrackId,
+            secondaryTrackId: prev.secondaryTrackId,
+            showDualSubtitles: prev.showDualSubtitles
+          });
+        }
+        return { ...prev, subtitles: nextSubs };
+      });
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.id === currentFile.id
+            ? {
+                ...f,
+                subtitles: (f.subtitles || []).map((t) => ({
+                  ...t,
+                  cues: (t.cues || []).map(patchCue)
+                }))
+              }
+            : f
+        )
+      );
+      triggerHud(character ? `تم تعيين: ${character.name}` : "تمت إزالة الشخصية", "🎭");
+      setCueCharacterPickerCue(null);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "حدث خطأ أثناء تحديث الشخصية");
+    } finally {
+      setIsUpdatingCueCharacter(false);
+    }
+  };
+
   // Fetch files from server (strictly deduplicated and scoped)
   const fetchMediaFiles = useCallback(async () => {
     setLoading(true);
@@ -1725,7 +1849,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     fetchMediaFiles();
     fetchMediaFolders();
-  }, [currentUser?.id, fetchMediaFiles, fetchMediaFolders]);
+    fetchMediaCharacters();
+  }, [currentUser?.id, fetchMediaFiles, fetchMediaFolders, fetchMediaCharacters]);
 
   // Save currently selected file and open player view in direct cinematic mode
   const handleSelectFile = (file: MediaFile | null, autoPlay: boolean = true) => {
@@ -2777,7 +2902,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         id: c.id || `cue-${idx + 1}`,
         startTime: Math.max(0, parseFloat(String(c.startTime)) || 0),
         endTime: Math.max(0.1, parseFloat(String(c.endTime)) || 1),
-        text: (c.text || "").trim()
+        text: (c.text || "").trim(),
+        ...(c.characterId ? { characterId: c.characterId } : {}),
+        ...(c.characterName ? { characterName: c.characterName } : {}),
+        ...(c.characterAvatarUrl ? { characterAvatarUrl: c.characterAvatarUrl } : {})
       })).filter((c) => c.text.length > 0)
     );
 
@@ -3248,7 +3376,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             id: sc.id,
             startTime: sc.startTime,
             endTime: sc.endTime,
-            text: partText || matchingSecCue!.text
+            text: partText || matchingSecCue!.text,
+            ...(sc.characterId ? { characterId: sc.characterId } : {}),
+            ...(sc.characterName ? { characterName: sc.characterName } : {}),
+            ...(sc.characterAvatarUrl ? { characterAvatarUrl: sc.characterAvatarUrl } : {})
           };
         });
 
@@ -5796,18 +5927,33 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         </button>
 
                         {activeTrack && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShowTranslateModal(true);
-                              setShowTopOptionsMenu(false);
-                            }}
-                            className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
-                          >
-                            <Sparkles className="w-4 h-4 text-[#5EC6F2]" />
-                            <span>ترجمة بالذكاء الاصطناعي</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowTranslateModal(true);
+                                setShowTopOptionsMenu(false);
+                              }}
+                              className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                            >
+                              <Sparkles className="w-4 h-4 text-[#5EC6F2]" />
+                              <span>ترجمة بالذكاء الاصطناعي</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowCharacterClassifierModal(true);
+                                setShowTopOptionsMenu(false);
+                              }}
+                              className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                            >
+                              <Users className="w-4 h-4 text-[#5EC6F2]" />
+                              <span>تصنيف الشخصيات بالذكاء</span>
+                            </button>
+                          </>
                         )}
 
                         {currentFile.type === "audio" && (
@@ -6197,24 +6343,43 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 <span>رفع ترجمة (SRT/VTT)</span>
                               </button>
 
-                              {/* 5. Gemini AI Translation */}
+                              {/* 5. Gemini AI Translation & Character Classification */}
                               {activeTrack && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setShowTranslateModal(true);
-                                    setShowTopOptionsMenu(false);
-                                  }}
-                                  className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
-                                    isSkyTheme
-                                      ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
-                                      : "hover:bg-slate-800 text-slate-200 hover:text-white"
-                                  }`}
-                                >
-                                  <Sparkles className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
-                                  <span>ترجمة بالذكاء الاصطناعي</span>
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setShowTranslateModal(true);
+                                      setShowTopOptionsMenu(false);
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                                      isSkyTheme
+                                        ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
+                                        : "hover:bg-slate-800 text-slate-200 hover:text-white"
+                                    }`}
+                                  >
+                                    <Sparkles className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
+                                    <span>ترجمة بالذكاء الاصطناعي</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setShowCharacterClassifierModal(true);
+                                      setShowTopOptionsMenu(false);
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                                      isSkyTheme
+                                        ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
+                                        : "hover:bg-slate-800 text-slate-200 hover:text-white"
+                                    }`}
+                                  >
+                                    <Users className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
+                                    <span>تصنيف الشخصيات بالذكاء</span>
+                                  </button>
+                                </>
                               )}
 
                               {/* 6. Audio Scene Background Image (50%) */}
@@ -6709,12 +6874,30 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           {showPrimarySubtitle && (currentCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentCue)) && (() => {
                             const text = currentCue ? currentCue.text : getSamplePrimarySubtitleText();
                             const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
+                            const speaker = resolveCueCharacter(currentCue);
                             return (
-                              <div
-                                dir={dir}
-                                style={getSubtitleTrackComputedStyle(primarySubStyle, isImmersiveMode, text)}
-                              >
-                                <span>{text}</span>
+                              <div className="flex flex-col items-center gap-1.5 max-w-full">
+                                {speaker && (
+                                  <div
+                                    dir="rtl"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/20 shadow-lg"
+                                  >
+                                    <img
+                                      src={speaker.avatarUrl}
+                                      alt={speaker.name}
+                                      className="w-5 h-5 rounded-full object-cover border border-white/30 shrink-0"
+                                    />
+                                    <span className="text-[11px] font-bold text-white leading-none">
+                                      {speaker.name}
+                                    </span>
+                                  </div>
+                                )}
+                                <div
+                                  dir={dir}
+                                  style={getSubtitleTrackComputedStyle(primarySubStyle, isImmersiveMode, text)}
+                                >
+                                  <span>{text}</span>
+                                </div>
                               </div>
                             );
                           })()}
@@ -6739,11 +6922,27 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           {showPrimarySubtitle && (currentCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentCue)) && (() => {
                             const text = currentCue ? currentCue.text : getSamplePrimarySubtitleText();
                             const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
+                            const speaker = resolveCueCharacter(currentCue);
                             return (
                               <div
-                                className="absolute inset-x-0 flex flex-col items-center justify-center px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
+                                className="absolute inset-x-0 flex flex-col items-center justify-center gap-1.5 px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
                                 style={getSubtitlePositionStyle(primarySubStyle.position, primarySubStyle.offsetY)}
                               >
+                                {speaker && (
+                                  <div
+                                    dir="rtl"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/20 shadow-lg"
+                                  >
+                                    <img
+                                      src={speaker.avatarUrl}
+                                      alt={speaker.name}
+                                      className="w-5 h-5 rounded-full object-cover border border-white/30 shrink-0"
+                                    />
+                                    <span className="text-[11px] font-bold text-white leading-none">
+                                      {speaker.name}
+                                    </span>
+                                  </div>
+                                )}
                                 <div
                                   dir={dir}
                                   style={getSubtitleTrackComputedStyle(primarySubStyle, isImmersiveMode, text)}
@@ -7525,6 +7724,22 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <Search className="w-3.5 h-3.5" />
                             </button>
 
+                            {/* AI Character Classifier Quick Button */}
+                            {activeCues.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setShowCharacterClassifierModal(true)}
+                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                  isSkyTheme
+                                    ? "text-[#5EC6F2] hover:bg-white/[0.06]"
+                                    : "text-purple-400 hover:text-purple-300 hover:bg-slate-700/70"
+                                }`}
+                                title="تصنيف الشخصيات بالذكاء الاصطناعي"
+                              >
+                                <Users className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
                             {/* Subtitles / Export quick button in Sky Studio */}
                             {isSkyTheme && (
                               <button
@@ -7671,6 +7886,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           setShowGradioModal(true);
                         }}
                         onOpenTranslateModal={() => setShowTranslateModal(true)}
+                        onOpenCharacterClassifierModal={() => setShowCharacterClassifierModal(true)}
                         onOpenStyleModal={() => openStyleInSidebar("options")}
                         onDownloadSubtitles={handleDownloadSubtitles}
                         onCopyTranscript={handleCopyTranscript}
@@ -7826,9 +8042,37 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                                 {/* Main Text Content — unified RTL right alignment regardless of language */}
                                 <div
-                                  className="flex-1 min-w-0 space-y-0.5 text-right"
+                                  className="flex-1 min-w-0 space-y-1 text-right"
                                   dir="rtl"
                                 >
+                                  {(() => {
+                                    const cueChar = resolveCueCharacter(cue);
+                                    if (!cueChar) return null;
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setCueCharacterPickerCue(cue);
+                                        }}
+                                        className={`inline-flex items-center gap-1.5 pl-2 pr-1 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                                          isSkyTheme
+                                            ? "bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-slate-100"
+                                            : "bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-slate-100"
+                                        }`}
+                                        title="اضغط لتغيير الشخصية أو إزالتها"
+                                      >
+                                        <img
+                                          src={cueChar.avatarUrl}
+                                          alt={cueChar.name}
+                                          className="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-cover shrink-0 border border-white/20"
+                                        />
+                                        <span className="text-[10.5px] font-bold truncate max-w-[140px]">
+                                          {cueChar.name}
+                                        </span>
+                                      </button>
+                                    );
+                                  })()}
                                   <p
                                     dir="rtl"
                                     className={`text-right ${
@@ -8038,6 +8282,26 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 >
                   <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
                   <span>سؤال الذكاء 🤖</span>
+                </button>
+
+                {/* 5.5 Assign / Change Speaker Character */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const targetCue = cueMenuAnchor.cue;
+                    setCueOptionsMenuId(null);
+                    setCueMenuAnchor(null);
+                    setCueCharacterPickerCue(targetCue);
+                  }}
+                  className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                    isSkyTheme
+                      ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
+                      : "hover:bg-indigo-500/20 text-indigo-300 hover:text-indigo-200"
+                  }`}
+                >
+                  <Users className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
+                  <span>تعيين الشخصية</span>
                 </button>
 
                 {/* 6. Delete with Confirmation / حذف */}
@@ -9143,6 +9407,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           setShowGradioModal(true);
         }}
         onOpenTranslateModal={() => setShowTranslateModal(true)}
+        onOpenCharacterClassifierModal={() => setShowCharacterClassifierModal(true)}
         onOpenStyleModal={() => openStyleInSidebar("options")}
         onDownloadSubtitles={handleDownloadSubtitles}
         onCopyTranscript={handleCopyTranscript}
@@ -9436,6 +9701,165 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               >
                 تم
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: AI CHARACTER CLASSIFIER & SHARED CHARACTER LIBRARY */}
+      {/* ======================================================== */}
+      <CharacterClassifierModal
+        isOpen={showCharacterClassifierModal}
+        onClose={() => setShowCharacterClassifierModal(false)}
+        currentFile={currentFile}
+        activeTrack={activeTrack}
+        characters={characters}
+        onCharactersChange={(nextChars) => setCharacters(nextChars)}
+        selectedAiModel={selectedAiModel}
+        onSelectAiModel={handleSelectAiModel}
+        apiFetch={apiFetch}
+        getSavedGeminiKey={getSavedGeminiKey}
+        playerTheme={playerTheme}
+        onClassificationComplete={(data) => {
+          setShowCharacterClassifierModal(false);
+          if (data.file && currentFile) {
+            const nextSubs = Array.isArray(data.file.subtitles) ? data.file.subtitles : currentFile.subtitles;
+            setCurrentFile((prev) =>
+              prev && prev.id === currentFile.id
+                ? {
+                    ...prev,
+                    ...data.file,
+                    url: data.file.url || prev.url,
+                    type: data.file.type || prev.type,
+                    title: data.file.title || prev.title,
+                    bookContext: prev.bookContext,
+                    subtitles: nextSubs
+                  }
+                : prev
+            );
+            setFiles((prev) =>
+              prev.map((f) =>
+                f.id === data.file!.id || f.id === currentFile.id
+                  ? { ...f, ...data.file, subtitles: nextSubs }
+                  : f
+              )
+            );
+            if (currentFile.bookContext || currentFile.id.startsWith("book-media-")) {
+              syncBookMediaSubtitlesInCache(currentFile.id, nextSubs || [], {
+                primaryTrackId: data.file.primaryTrackId ?? currentFile.primaryTrackId,
+                secondaryTrackId: data.file.secondaryTrackId ?? currentFile.secondaryTrackId,
+                showDualSubtitles: data.file.showDualSubtitles ?? currentFile.showDualSubtitles
+              });
+            }
+          }
+          setSuccessMsg(data.message || "تم تصنيف الشخصيات في التفريغ بنجاح!");
+          triggerHud("تم تصنيف الشخصيات ✓", "🎭");
+        }}
+      />
+
+      {/* ======================================================== */}
+      {/* MODAL: QUICK SINGLE-CUE SPEAKER PICKER */}
+      {/* ======================================================== */}
+      {cueCharacterPickerCue && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 animate-fadeIn"
+          onClick={() => {
+            if (!isUpdatingCueCharacter) setCueCharacterPickerCue(null);
+          }}
+        >
+          <div
+            dir="rtl"
+            onClick={(e) => e.stopPropagation()}
+            className={`rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden text-slate-100 animate-scaleUp ${
+              isSkyTheme
+                ? "bg-[#14171C] border border-white/[0.1]"
+                : "bg-slate-900 border border-slate-700"
+            }`}
+          >
+            <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <Users className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
+                <h3 className="text-xs sm:text-sm font-bold text-white truncate">
+                  تحديد شخصية الجملة
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCueCharacterPickerCue(null)}
+                disabled={isUpdatingCueCharacter}
+                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 space-y-3 max-h-[65vh] overflow-y-auto custom-scrollbar">
+              <p className="text-[11px] text-slate-300 bg-white/[0.04] rounded-xl p-2.5 leading-relaxed line-clamp-3">
+                {cueCharacterPickerCue.text}
+              </p>
+
+              {characters.length === 0 ? (
+                <div className="text-center py-4 space-y-2">
+                  <p className="text-xs text-slate-400">لا توجد شخصيات مضافة بعد.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCueCharacterPickerCue(null);
+                      setShowCharacterClassifierModal(true);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                      isSkyTheme
+                        ? "bg-[#5EC6F2] text-[#0E171D]"
+                        : "bg-indigo-600 text-white"
+                    }`}
+                  >
+                    إضافة شخصيات وتصنيف بالذكاء
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {characters.map((ch) => {
+                    const isAssigned = cueCharacterPickerCue.characterId === ch.id;
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        disabled={isUpdatingCueCharacter}
+                        onClick={() => handleAssignCueCharacter(cueCharacterPickerCue, ch)}
+                        className={`w-full p-2 rounded-xl border transition-all flex items-center justify-between gap-2.5 cursor-pointer disabled:opacity-50 ${
+                          isAssigned
+                            ? isSkyTheme
+                              ? "bg-[#5EC6F2]/15 border-[#5EC6F2] text-white"
+                              : "bg-indigo-600/25 border-indigo-400 text-white"
+                            : "bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.07] text-slate-200"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={ch.avatarUrl}
+                            alt={ch.name}
+                            className="w-8 h-8 rounded-full object-cover border border-white/15 shrink-0"
+                          />
+                          <span className="text-xs font-bold truncate">{ch.name}</span>
+                        </div>
+                        {isAssigned && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
+                      </button>
+                    );
+                  })}
+
+                  {cueCharacterPickerCue.characterId && (
+                    <button
+                      type="button"
+                      disabled={isUpdatingCueCharacter}
+                      onClick={() => handleAssignCueCharacter(cueCharacterPickerCue, null)}
+                      className="w-full py-2 rounded-xl text-xs font-bold text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 cursor-pointer"
+                    >
+                      إزالة الشخصية من هذه الجملة
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
