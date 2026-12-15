@@ -70,8 +70,7 @@ export const StageSpeakerBadge: React.FC<{
   speaker: ResolvedCueSpeaker;
   styleId: CharacterDisplayStyleId;
   isSkyTheme: boolean;
-  isRoleplayTurn?: boolean;
-}> = ({ speaker, styleId, isSkyTheme, isRoleplayTurn = false }) => {
+}> = ({ speaker, styleId, isSkyTheme }) => {
   const accentRing = isSkyTheme ? "border-[#5EC6F2]/70" : "border-blue-400/70";
 
   if (styleId === "style_7") {
@@ -82,9 +81,8 @@ export const StageSpeakerBadge: React.FC<{
           alt={speaker.name}
           className={`w-12 h-12 rounded-full object-cover border-2 ${accentRing} shadow-[0_4px_18px_rgba(0,0,0,0.75)]`}
         />
-        <span className="px-3 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs font-bold text-white shadow inline-flex items-center gap-1.5">
-          <span>{speaker.name}</span>
-          {isRoleplayTurn && <span className="text-[10.5px] font-bold text-emerald-300">· دورك</span>}
+        <span className="px-3 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-xs font-bold text-white shadow">
+          {speaker.name}
         </span>
       </div>
     );
@@ -103,11 +101,6 @@ export const StageSpeakerBadge: React.FC<{
       <span className="text-xs sm:text-[13px] font-bold text-white leading-none">
         {speaker.name}
       </span>
-      {isRoleplayTurn && (
-        <span className="text-[10.5px] font-bold text-emerald-300 leading-none">
-          · دورك
-        </span>
-      )}
     </div>
   );
 };
@@ -132,7 +125,6 @@ export interface TranscriptCueRowProps {
   matchingSecDir?: "rtl" | "ltr";
   showDualSubtitles: boolean;
   isMenuOpen: boolean;
-  isRoleplayCharacter?: boolean;
   onSelectCue: () => void;
   onDoubleClickCue: (e: React.MouseEvent) => void;
   onSeekToCue: (e: React.MouseEvent) => void;
@@ -158,7 +150,6 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
   matchingSecDir,
   showDualSubtitles,
   isMenuOpen,
-  isRoleplayCharacter = false,
   onSelectCue,
   onDoubleClickCue,
   onSeekToCue,
@@ -279,16 +270,6 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
     </div>
   );
 
-  const roleplayBadge = isRoleplayCharacter ? (
-    <span
-      className={`text-[10px] font-bold shrink-0 ${
-        isCurrent ? "text-emerald-300" : "text-emerald-400/75"
-      }`}
-    >
-      · دورك
-    </span>
-  ) : null;
-
   if (!speaker) {
     return wrapRow("flex items-center justify-between gap-2.5", (
       <>
@@ -303,7 +284,6 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
         <div className="flex-1 min-w-0 space-y-0.5 text-right" dir="rtl">
           {mainTextBlock}
         </div>
-        {roleplayBadge}
         {actionsGroup}
       </>
     ));
@@ -317,29 +297,26 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
       <>
         {!isSameSpeakerAsPrev && (
           <div className="flex items-center justify-between gap-2 pt-0.5" dir="rtl">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
-                onClick={onOpenSpeakerPicker}
-                className="inline-flex items-center gap-2.5 cursor-pointer min-w-0"
-                title="اضغط لتغيير الشخصية أو إزالتها"
+            <button
+              type="button"
+              onClick={onOpenSpeakerPicker}
+              className="inline-flex items-center gap-2.5 cursor-pointer"
+              title="اضغط لتغيير الشخصية أو إزالتها"
+            >
+              <img
+                src={speaker.avatarUrl}
+                alt={speaker.name}
+                className={`w-11 h-11 rounded-full object-cover border-2 shadow-md ${activeAvatarRing}`}
+              />
+              <span
+                className={`text-xs sm:text-[13px] font-black ${
+                  isCurrent ? activeAccentColor : "text-white"
+                }`}
               >
-                <img
-                  src={speaker.avatarUrl}
-                  alt={speaker.name}
-                  className={`w-11 h-11 rounded-full object-cover border-2 shadow-md ${activeAvatarRing}`}
-                />
-                <span
-                  className={`text-xs sm:text-[13px] font-black truncate ${
-                    isCurrent ? activeAccentColor : "text-white"
-                  }`}
-                >
-                  {speaker.name}
-                </span>
-              </button>
-              {roleplayBadge}
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
+                {speaker.name}
+              </span>
+            </button>
+            <div className="flex items-center gap-1">
               {timestampBtn}
               {actionsGroup}
             </div>
@@ -360,7 +337,6 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
           </div>
           {isSameSpeakerAsPrev && (
             <div className="flex items-center gap-1 shrink-0">
-              {roleplayBadge}
               {timestampBtn}
               {actionsGroup}
             </div>
@@ -397,18 +373,15 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
 
       <div className="flex-1 min-w-0 space-y-1 text-right" dir="rtl">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1 min-w-0">
-            <button
-              type="button"
-              onClick={onOpenSpeakerPicker}
-              className={`text-xs font-extrabold truncate cursor-pointer hover:underline ${
-                isCurrent ? activeAccentColor : isSkyTheme ? "text-[#7DD3FC]" : "text-indigo-300"
-              }`}
-            >
-              {speaker.name}
-            </button>
-            {roleplayBadge}
-          </div>
+          <button
+            type="button"
+            onClick={onOpenSpeakerPicker}
+            className={`text-xs font-extrabold truncate cursor-pointer hover:underline ${
+              isCurrent ? activeAccentColor : isSkyTheme ? "text-[#7DD3FC]" : "text-indigo-300"
+            }`}
+          >
+            {speaker.name}
+          </button>
           {timestampBtn}
         </div>
         {mainTextBlock}

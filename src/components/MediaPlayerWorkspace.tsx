@@ -76,8 +76,7 @@ import {
   Settings,
   MoreHorizontal,
   Users,
-  LayoutGrid,
-  Drama
+  LayoutGrid
 } from "lucide-react";
 import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext, MediaCharacter } from "../types";
 import {
@@ -106,7 +105,6 @@ import {
   TranscriptCueRow,
   CharacterStylePickerModal
 } from "./CharacterDisplayStyles";
-import { RoleplayModal, ClipRoleplaySpeaker } from "./RoleplayModal";
 import { ALL_AVAILABLE_MODELS, AIModelOption } from "./AICorrectorWorkspace";
 import { MediaExplorerView } from "./MediaExplorerView";
 import { BookReaderWorkspace } from "./BookReaderWorkspace";
@@ -973,32 +971,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       return {};
     }
   });
-  const [showRoleplayModal, setShowRoleplayModal] = useState<boolean>(false);
-  const [roleplayCharByFile, setRoleplayCharByFile] = useState<Record<string, string>>(() => {
-    if (typeof window === "undefined") return {};
-    try {
-      const saved = localStorage.getItem("media_player_roleplay_char_by_file");
-      const parsed = saved ? JSON.parse(saved) : {};
-      return parsed && typeof parsed === "object" ? parsed : {};
-    } catch {
-      return {};
-    }
-  });
-  const [roleplayMuteMode, setRoleplayMuteMode] = useState<"mute" | "whisper">(() => {
-    if (typeof window === "undefined") return "mute";
-    try {
-      const saved = localStorage.getItem("media_player_roleplay_mode");
-      return saved === "whisper" ? "whisper" : "mute";
-    } catch {
-      return "mute";
-    }
-  });
-  const [isRoleplayTurnNow, setIsRoleplayTurnNow] = useState<boolean>(false);
-  const roleplayAudioOverrideRef = useRef<{ active: boolean; mode: "mute" | "whisper" }>({
-    active: false,
-    mode: "mute"
-  });
-  const evaluateRoleplayRef = useRef<((timeSec?: number) => void) | null>(null);
 
   const isCharactersHiddenForCurrentFile = Boolean(
     currentFile?.id && hiddenCharactersMediaIds[currentFile.id]
@@ -1085,17 +1057,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             : f
         )
       );
-      if (currentFile.id) {
-        setRoleplayCharByFile((prev) => {
-          if (!prev[currentFile.id]) return prev;
-          const next = { ...prev };
-          delete next[currentFile.id];
-          try {
-            localStorage.setItem("media_player_roleplay_char_by_file", JSON.stringify(next));
-          } catch {}
-          return next;
-        });
-      }
       setSuccessMsg("تم إلغاء الشخصيات من هذا المقطع بنجاح");
       triggerHud("تم إلغاء الشخصيات من المقطع ✓", "🗑️");
     } catch (err: any) {
@@ -1842,13 +1803,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     return map;
   }, [characters]);
 
-  const getRawCueCharacterId = useCallback((cue?: SubtitleCue | null): string | null => {
-    if (!cue) return null;
-    if (cue.characterId) return cue.characterId;
-    if (cue.characterName) return cue.characterName;
-    return null;
-  }, []);
-
   const resolveCueCharacter = useCallback(
     (cue?: SubtitleCue | null): { id: string; name: string; avatarUrl: string } | null => {
       if (!cue || isCharactersHiddenForCurrentFile) return null;
@@ -2525,73 +2479,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
     return activeCues[0] || null;
   }, [activeCues, currentCue, currentTime]);
-
-  const clipRoleplaySpeakers = useMemo<ClipRoleplaySpeaker[]>(() => {
-    const counts = new Map<string, ClipRoleplaySpeaker>();
-    for (const cue of activeCues) {
-      const rawId = getRawCueCharacterId(cue);
-      if (!rawId) continue;
-      const existing = counts.get(rawId);
-      if (existing) {
-        existing.cueCount += 1;
-        continue;
-      }
-      const fromLib = cue.characterId ? characterByIdMap.get(cue.characterId) : undefined;
-      counts.set(rawId, {
-        id: rawId,
-        name: fromLib?.name || cue.characterName || "شخصية",
-        avatarUrl: fromLib?.avatarUrl || cue.characterAvatarUrl || "",
-        cueCount: 1
-      });
-    }
-    return Array.from(counts.values()).sort((a, b) => b.cueCount - a.cueCount);
-  }, [activeCues, characterByIdMap, getRawCueCharacterId]);
-
-  const activeRoleplayCharId = useMemo(() => {
-    if (!currentFile?.id) return null;
-    const saved = roleplayCharByFile[currentFile.id];
-    if (!saved) return null;
-    return clipRoleplaySpeakers.some((s) => s.id === saved) ? saved : null;
-  }, [currentFile?.id, roleplayCharByFile, clipRoleplaySpeakers]);
-
-  const activeRoleplaySpeaker = useMemo(
-    () => clipRoleplaySpeakers.find((s) => s.id === activeRoleplayCharId) || null,
-    [clipRoleplaySpeakers, activeRoleplayCharId]
-  );
-
-  const handleSelectRoleplayCharId = useCallback(
-    (charId: string | null) => {
-      if (!currentFile?.id) return;
-      const fileId = currentFile.id;
-      setRoleplayCharByFile((prev) => {
-        const next = { ...prev };
-        if (charId) next[fileId] = charId;
-        else delete next[fileId];
-        try {
-          localStorage.setItem("media_player_roleplay_char_by_file", JSON.stringify(next));
-        } catch {}
-        return next;
-      });
-      if (charId) {
-        const sp = clipRoleplaySpeakers.find((s) => s.id === charId);
-        triggerHud(sp ? `تمثيل دور: ${sp.name}` : "تم تفعيل وضع تمثيل الأدوار", "🎭");
-      } else {
-        triggerHud("تم إيقاف وضع تمثيل الأدوار", "🔊");
-      }
-    },
-    [currentFile?.id, clipRoleplaySpeakers, triggerHud]
-  );
-
-  const handleChangeRoleplayMuteMode = useCallback(
-    (mode: "mute" | "whisper") => {
-      setRoleplayMuteMode(mode);
-      try {
-        localStorage.setItem("media_player_roleplay_mode", mode);
-      } catch {}
-      triggerHud(mode === "mute" ? "كتم تام أثناء دورك (0%)" : "صوت هامس للمساعدة (15%)", mode === "mute" ? "🔇" : "🔉");
-    },
-    [triggerHud]
-  );
 
   // Secondary Subtitle Track (For Dual Subtitles / الترجمة المزدوجة)
   const secondaryTrack = useMemo(() => {
@@ -3799,13 +3686,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     const el = getMediaElement();
     if (!el) return;
 
-    const rp = roleplayAudioOverrideRef.current;
-    const effectiveMute = targetMute || (rp.active && rp.mode === "mute");
-    const effectiveGain = effectiveMute
-      ? 0
-      : rp.active && rp.mode === "whisper"
-      ? Math.min(targetVol, 0.15)
-      : targetVol; // Can be 0 to 3.0 (0% to 300%)
+    const effectiveGain = targetMute ? 0 : targetVol; // Can be 0 to 3.0 (0% to 300%)
 
     // Only engage Web Audio Graph if super volume booster (>100%) or voice clarifier is active
     if (effectiveGain > 1.0 || clarifierActive) {
@@ -3829,8 +3710,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
 
     // Direct native fallback - 100% stable, zero CORS restriction, hardware-accelerated
-    el.muted = effectiveMute;
-    el.volume = Math.min(1, Math.max(0, effectiveMute ? 0 : effectiveGain > 1 ? 1 : effectiveGain));
+    el.muted = targetMute;
+    el.volume = Math.min(1, Math.max(0, targetMute ? 0 : targetVol > 1 ? 1 : targetVol));
   }, [currentFile]);
 
   const stopSingleSentenceMonitor = useCallback(() => {
@@ -3853,7 +3734,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     const el = getMediaElement();
     if (!el) return;
 
-    evaluateRoleplayRef.current?.(el.currentTime);
     syncAudioGain(volume, isMuted, voiceClarifier);
 
     const playPromise = el.play();
@@ -3892,98 +3772,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     segmentStopRafRef.current = requestAnimationFrame(tick);
   }, [currentFile, stopSingleSentenceMonitor]);
 
-  // Frame-accurate Roleplay Audio Mute / Whisper Engine
-  const evaluateRoleplayAtTime = useCallback(
-    (explicitTime?: number) => {
-      if (!activeRoleplayCharId || activeCues.length === 0) {
-        if (roleplayAudioOverrideRef.current.active) {
-          roleplayAudioOverrideRef.current = { active: false, mode: roleplayMuteMode };
-          syncAudioGain(volume, isMuted, voiceClarifier);
-        }
-        setIsRoleplayTurnNow((prev) => (prev ? false : prev));
-        return;
-      }
-
-      const el = getMediaElement();
-      const t = explicitTime !== undefined ? explicitTime : el ? el.currentTime : currentTime;
-
-      let cueAtT: SubtitleCue | null = null;
-      for (let i = activeCues.length - 1; i >= 0; i--) {
-        const c = activeCues[i];
-        if (c.startTime <= t && t <= c.endTime) {
-          cueAtT = c;
-          break;
-        }
-      }
-
-      let isTurn = false;
-      if (cueAtT) {
-        isTurn = getRawCueCharacterId(cueAtT) === activeRoleplayCharId;
-      } else {
-        // 50ms lookahead pre-mute so the opening syllable of the user's line never bleeds through
-        for (let i = 0; i < activeCues.length; i++) {
-          const c = activeCues[i];
-          if (c.startTime > t && c.startTime - t <= 0.05) {
-            if (getRawCueCharacterId(c) === activeRoleplayCharId) {
-              isTurn = true;
-            }
-            break;
-          }
-          if (c.startTime > t + 0.05) break;
-        }
-      }
-
-      if (
-        roleplayAudioOverrideRef.current.active !== isTurn ||
-        roleplayAudioOverrideRef.current.mode !== roleplayMuteMode
-      ) {
-        roleplayAudioOverrideRef.current = { active: isTurn, mode: roleplayMuteMode };
-        syncAudioGain(volume, isMuted, voiceClarifier);
-      }
-      setIsRoleplayTurnNow((prev) => (prev === isTurn ? prev : isTurn));
-    },
-    [
-      activeRoleplayCharId,
-      activeCues,
-      roleplayMuteMode,
-      volume,
-      isMuted,
-      voiceClarifier,
-      syncAudioGain,
-      getRawCueCharacterId,
-      currentTime
-    ]
-  );
-
-  useEffect(() => {
-    evaluateRoleplayRef.current = evaluateRoleplayAtTime;
-  }, [evaluateRoleplayAtTime]);
-
-  useEffect(() => {
-    evaluateRoleplayAtTime();
-    return () => {
-      if (roleplayAudioOverrideRef.current.active) {
-        roleplayAudioOverrideRef.current = { active: false, mode: roleplayMuteMode };
-      }
-    };
-  }, [evaluateRoleplayAtTime, roleplayMuteMode]);
-
-  useEffect(() => {
-    if (!isPlaying || !activeRoleplayCharId) return;
-    let rafId: number | null = null;
-    const tick = () => {
-      const el = getMediaElement();
-      if (el) {
-        evaluateRoleplayRef.current?.(el.currentTime);
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-    };
-  }, [isPlaying, activeRoleplayCharId]);
-
   const togglePlay = useCallback(() => {
     singleSentencePlaybackEndRef.current = null;
     stopSingleSentenceMonitor();
@@ -4010,7 +3798,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     // Direct currentTime assignment is hardware-accelerated, frame-accurate, and avoids keyframe-snapping delay
     el.currentTime = boundedTime;
     setCurrentTime(boundedTime);
-    evaluateRoleplayRef.current?.(boundedTime);
   }, [duration, currentFile]);
 
   // Calculate exact 0..1 timeline fraction, taking into account screen/container rotation
@@ -4905,7 +4692,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       if (!isShadowingStudioOpenRef.current) {
         setCurrentTime(cur);
       }
-      evaluateRoleplayRef.current?.(cur);
       // Auto-stop when single-sentence playback limit is reached
       if (
         singleSentencePlaybackEndRef.current !== null &&
@@ -6739,30 +6525,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     <LayoutGrid className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
                                     <span>عرض وإطفاء الشخصيات</span>
                                   </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setShowRoleplayModal(true);
-                                      setShowTopOptionsMenu(false);
-                                    }}
-                                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between gap-2 cursor-pointer border-0 ${
-                                      isSkyTheme
-                                        ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
-                                        : "hover:bg-slate-800 text-slate-200 hover:text-white"
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-2">
-                                      <Drama className={`w-4 h-4 ${activeRoleplaySpeaker ? "text-emerald-400" : isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
-                                      <span>وضع تمثيل الأدوار</span>
-                                    </div>
-                                    {activeRoleplaySpeaker && (
-                                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300">
-                                        {activeRoleplaySpeaker.name}
-                                      </span>
-                                    )}
-                                  </button>
                                 </>
                               )}
 
@@ -7259,28 +7021,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             const text = currentCue ? currentCue.text : getSamplePrimarySubtitleText();
                             const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             const speaker = resolveCueCharacter(currentCue);
-                            const isCueRoleplayTurn = Boolean(
-                              activeRoleplayCharId &&
-                                currentCue &&
-                                (getRawCueCharacterId(currentCue) === activeRoleplayCharId || isRoleplayTurnNow)
-                            );
                             return (
                               <div className="w-full flex flex-col items-center gap-2">
-                                {speaker ? (
+                                {speaker && (
                                   <StageSpeakerBadge
                                     speaker={speaker}
                                     styleId={characterDisplayStyle}
                                     isSkyTheme={isSkyTheme}
-                                    isRoleplayTurn={isCueRoleplayTurn}
                                   />
-                                ) : isCueRoleplayTurn ? (
-                                  <div
-                                    dir="rtl"
-                                    className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-[11px] font-bold text-emerald-300 shadow"
-                                  >
-                                    <span>دورك{activeRoleplaySpeaker ? `: ${activeRoleplaySpeaker.name}` : ""}</span>
-                                  </div>
-                                ) : null}
+                                )}
                                 <div
                                   dir={dir}
                                   style={getSubtitleTrackComputedStyle(primarySubStyle, isImmersiveMode, text)}
@@ -7312,31 +7061,18 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             const text = currentCue ? currentCue.text : getSamplePrimarySubtitleText();
                             const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             const speaker = resolveCueCharacter(currentCue);
-                            const isCueRoleplayTurn = Boolean(
-                              activeRoleplayCharId &&
-                                currentCue &&
-                                (getRawCueCharacterId(currentCue) === activeRoleplayCharId || isRoleplayTurnNow)
-                            );
                             return (
                               <div
                                 className="absolute inset-x-0 flex flex-col items-center justify-center gap-2 px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
                                 style={getSubtitlePositionStyle(primarySubStyle.position, primarySubStyle.offsetY)}
                               >
-                                {speaker ? (
+                                {speaker && (
                                   <StageSpeakerBadge
                                     speaker={speaker}
                                     styleId={characterDisplayStyle}
                                     isSkyTheme={isSkyTheme}
-                                    isRoleplayTurn={isCueRoleplayTurn}
                                   />
-                                ) : isCueRoleplayTurn ? (
-                                  <div
-                                    dir="rtl"
-                                    className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/15 text-[11px] font-bold text-emerald-300 shadow"
-                                  >
-                                    <span>دورك{activeRoleplaySpeaker ? `: ${activeRoleplaySpeaker.name}` : ""}</span>
-                                  </div>
-                                ) : null}
+                                )}
                                 <div
                                   dir={dir}
                                   style={getSubtitleTrackComputedStyle(primarySubStyle, isImmersiveMode, text)}
@@ -8136,30 +7872,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setShowCharacterStylePickerModal(true)}
-                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                  className={`px-1.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[10.5px] font-bold ${
                                     isCharactersHiddenForCurrentFile
                                       ? "text-amber-300 bg-amber-500/15 hover:bg-amber-500/25"
                                       : isSkyTheme
-                                      ? "text-[#9AA3AF] hover:text-[#5EC6F2] hover:bg-white/[0.06]"
-                                      : "text-slate-400 hover:text-amber-300 hover:bg-slate-700/70"
+                                      ? "text-[#5EC6F2] bg-[#5EC6F2]/10 hover:bg-[#5EC6F2]/20"
+                                      : "text-amber-300 bg-amber-500/10 hover:bg-amber-500/20"
                                   }`}
-                                  title={isCharactersHiddenForCurrentFile ? "الشخصيات مطفأة — اضغط للإظهار أو تغيير الشكل" : "مظهر وإطفاء عرض الشخصيات"}
+                                  title="مظهر وإطفاء عرض الشخصيات"
                                 >
-                                  <LayoutGrid className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setShowRoleplayModal(true)}
-                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                                    activeRoleplaySpeaker
-                                      ? "text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25"
-                                      : isSkyTheme
-                                      ? "text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
-                                      : "text-slate-400 hover:text-white hover:bg-slate-700/70"
-                                  }`}
-                                  title={activeRoleplaySpeaker ? `وضع التمثيل: ${activeRoleplaySpeaker.name}` : "وضع تمثيل الأدوار (Roleplay)"}
-                                >
-                                  <Drama className="w-3.5 h-3.5" />
+                                  <LayoutGrid className="w-3 h-3" />
+                                  <span>{isCharactersHiddenForCurrentFile ? "مطفأة" : "الشكل"}</span>
                                 </button>
                               </>
                             )}
@@ -8324,47 +8047,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     </div>
                   ) : (
                     <>
-                      {/* Compact Active Roleplay Strip inside Transcript Panel */}
-                      {activeRoleplaySpeaker && (
-                        <div
-                          dir="rtl"
-                          className={`px-3.5 py-1.5 flex items-center justify-between gap-2 shrink-0 border-b ${
-                            isSkyTheme
-                              ? "bg-white/[0.03] border-white/[0.06]"
-                              : "bg-slate-900/60 border-slate-700/70"
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setShowRoleplayModal(true)}
-                            className="flex items-center gap-2 min-w-0 cursor-pointer hover:opacity-85 transition-opacity"
-                            title="تغيير الشخصية أو وضع الصوت"
-                          >
-                            {activeRoleplaySpeaker.avatarUrl && (
-                              <img
-                                src={activeRoleplaySpeaker.avatarUrl}
-                                alt={activeRoleplaySpeaker.name}
-                                className="w-5 h-5 rounded-full object-cover border border-white/20 shrink-0"
-                              />
-                            )}
-                            <span className="text-[11px] font-bold text-slate-200 truncate">
-                              دورك: <span className="text-emerald-300">{activeRoleplaySpeaker.name}</span>
-                            </span>
-                            <span className="text-[10px] text-slate-400 shrink-0">
-                              ({roleplayMuteMode === "mute" ? "كتم" : "15%"})
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleSelectRoleplayCharId(null)}
-                            className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/[0.08] cursor-pointer shrink-0"
-                            title="إيقاف وضع تمثيل الأدوار"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-
                       {/* Search inside Subtitles */}
                       {showTranscriptSearch && (
                         <div
@@ -8473,9 +8155,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 matchingSecDir={matchingSec ? detectTextDirection(matchingSec.text) : undefined}
                                 showDualSubtitles={showDualSubtitles}
                                 isMenuOpen={cueOptionsMenuId === cue.id}
-                                isRoleplayCharacter={Boolean(
-                                  activeRoleplayCharId && getRawCueCharacterId(cue) === activeRoleplayCharId
-                                )}
                                 onSelectCue={() => handleCueClick(cue)}
                                 onDoubleClickCue={(e) => {
                                   e.stopPropagation();
@@ -10145,21 +9824,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         hasClassifiedCharactersInClip={hasClassifiedCharactersInClip}
         onClearCharactersFromClip={handleClearCharactersFromCurrentClip}
         sampleCharacter={characters[0] || null}
-        playerTheme={playerTheme}
-      />
-
-      {/* ======================================================== */}
-      {/* MODAL: ROLEPLAY MODE (MUTE / WHISPER FOR YOUR CHARACTER) */}
-      {/* ======================================================== */}
-      <RoleplayModal
-        isOpen={showRoleplayModal}
-        onClose={() => setShowRoleplayModal(false)}
-        clipSpeakers={clipRoleplaySpeakers}
-        selectedRoleplayCharId={activeRoleplayCharId}
-        onSelectRoleplayCharId={handleSelectRoleplayCharId}
-        roleplayMuteMode={roleplayMuteMode}
-        onChangeRoleplayMuteMode={handleChangeRoleplayMuteMode}
-        onOpenCharacterClassifier={() => setShowCharacterClassifierModal(true)}
         playerTheme={playerTheme}
       />
 
