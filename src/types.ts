@@ -997,6 +997,7 @@ export interface SubtitleCue {
   characterId?: string;
   characterName?: string;
   characterAvatarUrl?: string;
+  characterEmoji?: string;
 }
 
 export interface MediaSubtitleTrack {

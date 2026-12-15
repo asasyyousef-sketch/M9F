@@ -14,7 +14,9 @@ import {
   Square,
   Image as ImageIcon,
   LayoutGrid,
-  Search
+  Search,
+  Smile,
+  Lock
 } from "lucide-react";
 import { MediaCharacter, MediaFile, MediaSubtitleTrack } from "../types";
 import { ALL_AVAILABLE_MODELS } from "./AICorrectorWorkspace";
@@ -33,6 +35,12 @@ export interface CharacterClassifierModalProps {
     file?: MediaFile;
     message?: string;
     classifiedCount?: number;
+  }) => void;
+  onEmojiClassificationComplete?: (data: {
+    track?: MediaSubtitleTrack;
+    file?: MediaFile;
+    message?: string;
+    emojiCount?: number;
   }) => void;
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   getSavedGeminiKey: () => string;
@@ -136,6 +144,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
   selectedAiModel,
   onSelectAiModel,
   onClassificationComplete,
+  onEmojiClassificationComplete,
   apiFetch,
   getSavedGeminiKey,
   onOpenStylePicker,
@@ -174,6 +183,10 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
   const [isClassifying, setIsClassifying] = useState<boolean>(false);
   const [classifyError, setClassifyError] = useState<string | null>(null);
 
+  // Separate Character Emoji Classification request state
+  const [isClassifyingEmojis, setIsClassifyingEmojis] = useState<boolean>(false);
+  const [emojiError, setEmojiError] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const clipCharIdSet = useMemo(() => new Set(clipCharacterIds || []), [clipCharacterIds]);
@@ -204,6 +217,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
   useEffect(() => {
     if (isOpen) {
       setClassifyError(null);
+      setEmojiError(null);
       setCharFormError(null);
       setConfirmDeleteCharId(null);
       setCharSearchQuery("");
@@ -212,6 +226,16 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
       }
     }
   }, [isOpen, characters.length]);
+
+  const classifiedCuesCount = useMemo(
+    () => (activeTrack?.cues || []).filter((c) => Boolean(c.characterId || c.characterName)).length,
+    [activeTrack]
+  );
+  const existingEmojiCount = useMemo(
+    () => (activeTrack?.cues || []).filter((c) => Boolean(c.characterEmoji)).length,
+    [activeTrack]
+  );
+  const hasClassifiedCharactersInTrack = classifiedCuesCount > 0;
 
   if (!isOpen || !currentFile) return null;
 
@@ -419,11 +443,71 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
     }
   };
 
+  const handleSubmitEmojiClassification = async () => {
+    if (!activeTrack || activeCuesCount === 0) {
+      setEmojiError("لا يوجد مسار تفريغ أو جمل نشطة.");
+      return;
+    }
+    if (!hasClassifiedCharactersInTrack) {
+      setEmojiError("لا يمكن إرسال طلب الإيموجي قبل تصنيف الشخصيات في هذا المقطع أولاً.");
+      return;
+    }
+
+    setIsClassifyingEmojis(true);
+    setEmojiError(null);
+
+    try {
+      const savedKey = getSavedGeminiKey();
+      const res = await apiFetch(`/api/media/${encodeURIComponent(currentFile.id)}/classify-character-emojis`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(savedKey ? { "x-gemini-key": savedKey } : {})
+        },
+        body: JSON.stringify({
+          trackId: activeTrack.id,
+          selectedModel: effectiveModel,
+          customPrompt: customPrompt.trim() || undefined,
+          customApiKey: savedKey || undefined,
+          geminiApiKey: savedKey || undefined,
+          cues: activeTrack.cues
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "فشل توليد إيموجي الشخصيات بالذكاء الاصطناعي");
+      }
+
+      if (onEmojiClassificationComplete) {
+        onEmojiClassificationComplete({
+          track: data.track,
+          file: data.file,
+          message: data.message,
+          emojiCount: data.emojiCount
+        });
+      } else {
+        onClassificationComplete({
+          track: data.track,
+          file: data.file,
+          message: data.message,
+          classifiedCount: data.emojiCount
+        });
+      }
+    } catch (err: any) {
+      setEmojiError(err?.message || "حدث خطأ أثناء توليد إيموجي الشخصيات");
+    } finally {
+      setIsClassifyingEmojis(false);
+    }
+  };
+
+  const isBusyAny = isClassifying || isClassifyingEmojis;
+
   return (
     <div
       className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fadeIn"
       onClick={() => {
-        if (!isClassifying) onClose();
+        if (!isBusyAny) onClose();
       }}
     >
       <div
@@ -474,23 +558,23 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
               <button
                 type="button"
                 onClick={onOpenStylePicker}
-                disabled={isClassifying}
+                disabled={isBusyAny}
                 className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-40 ${
                   isSkyTheme
                     ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#5EC6F2] border border-[#5EC6F2]/30"
                     : "bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700"
                 }`}
-                title="مظهر وإطفاء عرض الشخصيات في المقطع"
+                title="مظهر وإطفاء عرض الشخصيات والإيموجي في المقطع"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>عرض وإطفاء الشخصيات</span>
+                <span>المظهر والإيموجي</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={onClose}
-              disabled={isClassifying}
+              disabled={isBusyAny}
               className={`p-1.5 rounded-xl transition-colors cursor-pointer disabled:opacity-40 ${
                 isSkyTheme
                   ? "text-slate-400 hover:text-white bg-white/[0.05] hover:bg-white/[0.1]"
@@ -952,6 +1036,77 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
               <span>{classifyError}</span>
             </div>
           )}
+
+          {/* Separate Request Card: Per-Cue Character Emotion/Focus Emoji (Locked until Characters are Classified) */}
+          <div
+            className={`rounded-2xl p-3 border space-y-2.5 ${
+              hasClassifiedCharactersInTrack
+                ? isSkyTheme
+                  ? "bg-white/[0.03] border-[#5EC6F2]/30"
+                  : "bg-slate-950/70 border-indigo-500/35"
+                : isSkyTheme
+                ? "bg-white/[0.02] border-white/[0.06] opacity-85"
+                : "bg-slate-950/50 border-slate-800 opacity-85"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2.5 flex-wrap">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                  {hasClassifiedCharactersInTrack ? (
+                    <Smile className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
+                  ) : (
+                    <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                  )}
+                  <span>إيموجي مشاعر وتركيز الشخصيات (طلب مستقل)</span>
+                </div>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {hasClassifiedCharactersInTrack
+                    ? `يرسل كل جملة مع معلومات شخصيتها (${classifiedCuesCount} جملة مصنّفة${
+                        existingEmojiCount > 0 ? ` · ${existingEmojiCount} بإيموجي حالياً` : ""
+                      }) لاختيار إيموجي واحد يعبر عن الشعور أو التركيز.`
+                    : "مقفل: يجب تصنيف الشخصيات في هذا المقطع أولاً حتى يُرسل الإيموجي مترابطاً مع شخصية كل جملة."}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSubmitEmojiClassification}
+                disabled={!hasClassifiedCharactersInTrack || isBusyAny || !activeTrack || activeCuesCount === 0}
+                className={`px-3.5 py-2 rounded-xl text-[11px] font-black transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0 ${
+                  hasClassifiedCharactersInTrack
+                    ? isSkyTheme
+                      ? "bg-[#5EC6F2]/18 hover:bg-[#5EC6F2]/28 text-[#7DD3FC] border border-[#5EC6F2]/45"
+                      : "bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-400/50"
+                    : "bg-slate-800 text-slate-400 border border-slate-700"
+                }`}
+              >
+                {isClassifyingEmojis ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>جاري توليد الإيموجي...</span>
+                  </>
+                ) : (
+                  <>
+                    {hasClassifiedCharactersInTrack ? (
+                      <Smile className="w-3.5 h-3.5" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {existingEmojiCount > 0 ? "إعادة توليد الإيموجي" : "توليد إيموجي الشخصيات"}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {emojiError && (
+              <div className="rounded-xl px-3 py-2 bg-rose-500/15 border border-rose-500/40 text-rose-200 flex items-center gap-2 text-[11px] font-bold">
+                <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <span>{emojiError}</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer Actions */}
@@ -967,7 +1122,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
           <button
             type="button"
             onClick={handleSubmitClassification}
-            disabled={isClassifying || selectedCharacterIds.length === 0 || !activeTrack || activeCuesCount === 0}
+            disabled={isBusyAny || selectedCharacterIds.length === 0 || !activeTrack || activeCuesCount === 0}
             className={`flex-1 py-2.5 px-4 font-black text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
               isSkyTheme
                 ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
@@ -994,7 +1149,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
           <button
             type="button"
             onClick={onClose}
-            disabled={isClassifying}
+            disabled={isBusyAny}
             className={`px-4 py-2.5 font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-40 ${
               isSkyTheme
                 ? "bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 border border-white/[0.08]"

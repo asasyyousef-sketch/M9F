@@ -477,6 +477,7 @@ async function startServer() {
     characterId?: string;
     characterName?: string;
     characterAvatarUrl?: string;
+    characterEmoji?: string;
   }
 
   interface ServerSubtitleTrack {
@@ -510,6 +511,9 @@ async function startServer() {
         }
         if (typeof c.characterAvatarUrl === "string" && c.characterAvatarUrl.trim()) {
           normalized.characterAvatarUrl = c.characterAvatarUrl.trim();
+        }
+        if (typeof c.characterEmoji === "string" && c.characterEmoji.trim()) {
+          normalized.characterEmoji = c.characterEmoji.trim();
         }
         return normalized;
       })
@@ -3579,6 +3583,7 @@ ${outputFormatHint}`;
           delete copy.characterId;
           delete copy.characterName;
           delete copy.characterAvatarUrl;
+          delete copy.characterEmoji;
         }
         return copy;
       };
@@ -3663,6 +3668,7 @@ ${outputFormatHint}`;
         delete copy.characterId;
         delete copy.characterName;
         delete copy.characterAvatarUrl;
+        delete copy.characterEmoji;
         return copy;
       };
 
@@ -3729,6 +3735,529 @@ ${outputFormatHint}`;
       });
     } catch (e: any) {
       res.status(500).json({ error: e?.message || "فشل إلغاء تصنيف الشخصيات" });
+    }
+  });
+
+  // 10.5 AI Character Emotion/Focus Emoji Classification (Separate request; strictly requires classified characters first)
+  app.post("/api/media/:id(*)/classify-character-emojis", async (req, res) => {
+    try {
+      let rawId = req.params.id || (req.params as any)[0] || "";
+      try {
+        rawId = decodeURIComponent(rawId);
+      } catch (e) {}
+
+      const cleanId = rawId.replace(/^book-media-/, "");
+      const {
+        trackId,
+        selectedModel = "gemini-4-hydrogen",
+        customPrompt = "",
+        customApiKey,
+        geminiApiKey,
+        groqApiKey,
+        cues: clientCues
+      } = req.body || {};
+
+      const list = loadMediaMeta();
+      let item = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+
+      let bookMatch: any = null;
+      try {
+        const books = loadBooksJson();
+        for (const b of books) {
+          const matchFn = (m: any) => {
+            const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+            return (
+              m.id === rawId ||
+              m.id === cleanId ||
+              m.fileName === rawId ||
+              m.fileName === cleanId ||
+              m.title === rawId ||
+              m.title === cleanId ||
+              (urlTail && (urlTail === cleanId || urlTail === rawId))
+            );
+          };
+          if (Array.isArray(b.allMedia)) {
+            const found = b.allMedia.find(matchFn);
+            if (found) { bookMatch = found; break; }
+          }
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) {
+                const found = p.media.find(matchFn);
+                if (found) { bookMatch = found; break; }
+              }
+            }
+          }
+          if (bookMatch) break;
+        }
+      } catch (bErr) {
+        console.error("Error finding media in books for character emoji classification:", bErr);
+      }
+
+      if (!item && bookMatch) {
+        const { currentUserId } = getMediaAuthUser(req);
+        item = {
+          id: rawId,
+          filename: cleanId,
+          originalName: bookMatch.title || bookMatch.fileName || cleanId,
+          title: bookMatch.title || cleanId,
+          size: 0,
+          mimeType: bookMatch.type === "video" ? "video/mp4" : "audio/mpeg",
+          type: bookMatch.type || "audio",
+          uploadedAt: new Date().toISOString(),
+          url: bookMatch.url || `/api/media/stream/${encodeURIComponent(cleanId)}`,
+          subtitles: Array.isArray(bookMatch.subtitles) ? [...bookMatch.subtitles] : [],
+          primaryTrackId: bookMatch.subtitles?.[0]?.id,
+          userId: currentUserId || undefined
+        };
+        list.unshift(item);
+        saveMediaMeta(list);
+      }
+
+      let sourceTrack = item?.subtitles?.find((t) => t.id === trackId) || item?.subtitles?.[0];
+      if (!sourceTrack && bookMatch && Array.isArray(bookMatch.subtitles)) {
+        sourceTrack = bookMatch.subtitles.find((t: any) => t.id === trackId) || bookMatch.subtitles[0];
+        if (sourceTrack && item) {
+          if (!item.subtitles) item.subtitles = [];
+          item.subtitles.push(sourceTrack);
+        }
+      }
+
+      if ((!sourceTrack || !Array.isArray(sourceTrack.cues) || sourceTrack.cues.length === 0) && Array.isArray(clientCues) && clientCues.length > 0 && item) {
+        sourceTrack = {
+          id: trackId || "sub-" + Date.now(),
+          label: formatSubtitleTrackProtocol("TRN", "de"),
+          language: "de",
+          cues: normalizeServerSubtitleCues(clientCues),
+          source: "transcribe",
+          uploadedAt: new Date().toISOString()
+        };
+        if (!item.subtitles) item.subtitles = [];
+        item.subtitles.push(sourceTrack);
+      }
+
+      if (!item || !sourceTrack || !Array.isArray(sourceTrack.cues) || sourceTrack.cues.length === 0) {
+        return res.status(400).json({ error: "لا يوجد مسار تفريغ أو جمل نشطة لتوليد الإيموجي." });
+      }
+
+      // Merge any character assignment present on clientCues if server cue didn't have it yet
+      const clientCueMap = new Map<string, any>();
+      if (Array.isArray(clientCues)) {
+        for (const cc of clientCues) {
+          if (cc && typeof cc.id === "string") clientCueMap.set(cc.id, cc);
+        }
+      }
+      sourceTrack.cues = sourceTrack.cues.map((c) => {
+        if (c.characterId || c.characterName) return c;
+        const cc = clientCueMap.get(c.id);
+        if (cc && (cc.characterId || cc.characterName)) {
+          return {
+            ...c,
+            ...(cc.characterId ? { characterId: cc.characterId } : {}),
+            ...(cc.characterName ? { characterName: cc.characterName } : {}),
+            ...(cc.characterAvatarUrl ? { characterAvatarUrl: cc.characterAvatarUrl } : {})
+          };
+        }
+        return c;
+      });
+
+      const hasAnyClassifiedCharacter = sourceTrack.cues.some((c) => Boolean(c.characterId || c.characterName));
+      if (!hasAnyClassifiedCharacter) {
+        return res.status(400).json({
+          error: "لا يمكن إرسال طلب إيموجي الشخصيات قبل تصنيف الشخصيات في هذا المقطع أولاً."
+        });
+      }
+
+      const requestedModel = (typeof selectedModel === "string" ? selectedModel.trim() : "") || "gemini-4-hydrogen";
+      const isGroq = requestedModel.includes("groq") || requestedModel === "groq-llama-3.3-70b";
+
+      const headerAuth = req.headers.authorization?.startsWith("Bearer ")
+        ? req.headers.authorization.slice(7).trim()
+        : "";
+      const bearerApiKey = headerAuth.startsWith("AIza") ? headerAuth : "";
+      const headerKey = (req.headers["x-gemini-key"] as string) || "";
+      const effectiveGeminiKey =
+        (customApiKey && !isGroq && String(customApiKey).trim()) ||
+        (geminiApiKey && String(geminiApiKey).trim()) ||
+        (req.body.userApiKey && String(req.body.userApiKey).trim()) ||
+        (req.body.apiKey && String(req.body.apiKey).trim()) ||
+        headerKey.trim() ||
+        bearerApiKey ||
+        process.env.GEMINI_API_KEY ||
+        "";
+
+      const effectiveGroqKey =
+        (groqApiKey && String(groqApiKey).trim()) ||
+        (customApiKey && isGroq && String(customApiKey).trim()) ||
+        process.env.GROQ_API_KEY ||
+        "";
+
+      if (isGroq && !effectiveGroqKey) {
+        return res.status(500).json({ error: "مفتاح GROQ_API_KEY غير متوفر. يرجى ضبطه أو اختيار نموذج Gemini." });
+      }
+      if (!isGroq && !effectiveGeminiKey) {
+        return res.status(500).json({ error: "مفتاح GEMINI_API_KEY غير متوفر على السيرفر." });
+      }
+
+      const resolveActiveGeminiModel = (m: string): string => {
+        const lower = m.toLowerCase();
+        if (
+          !m ||
+          lower.includes("1.5") ||
+          lower.includes("2.0") ||
+          lower === "gemini-pro" ||
+          lower.includes("grok")
+        ) {
+          return "gemini-4-hydrogen";
+        }
+        return m;
+      };
+
+      const activeGeminiModel = resolveActiveGeminiModel(requestedModel);
+      const aiClient = !isGroq
+        ? new GoogleGenAI({
+            apiKey: effectiveGeminiKey,
+            httpOptions: {
+              headers: {
+                "User-Agent": "aistudio-build"
+              }
+            }
+          })
+        : null;
+
+      const allCharacters = loadMediaCharacters();
+      const charById = new Map(allCharacters.map((c) => [c.id, c]));
+      const charByName = new Map(allCharacters.map((c) => [c.name.trim().toLowerCase(), c]));
+      const resolvedCustomPrompt = (typeof customPrompt === "string" ? customPrompt : "").trim().slice(0, 1200);
+
+      const resolveSpeakerMeta = (cue: ServerSubtitleCue) => {
+        const byId = cue.characterId ? charById.get(cue.characterId) : undefined;
+        const byName = !byId && cue.characterName ? charByName.get(cue.characterName.trim().toLowerCase()) : undefined;
+        const ch = byId || byName;
+        const name = ch?.name || cue.characterName || "";
+        const gender = ch?.gender ? (ch.gender === "male" ? "ذكر (male)" : "أنثى (female)") : undefined;
+        return name ? { name, ...(gender ? { gender } : {}) } : null;
+      };
+
+      const extractSingleEmoji = (raw: any): string => {
+        if (typeof raw !== "string") return "";
+        const trimmed = raw.trim();
+        if (!trimmed) return "";
+        // Prefer Intl.Segmenter to keep exactly 1 grapheme cluster (handles ZWJ & skin-tone/gender emojis cleanly)
+        let firstGrapheme = trimmed;
+        try {
+          const Seg = (Intl as any)?.Segmenter;
+          if (Seg) {
+            const seg = new Seg("en", { granularity: "grapheme" });
+            for (const part of seg.segment(trimmed)) {
+              if (part?.segment && part.segment.trim()) {
+                firstGrapheme = part.segment.trim();
+                break;
+              }
+            }
+          }
+        } catch {}
+        // Reject plain alphanumeric ASCII tokens
+        if (/^[a-zA-Z0-9.,!?;:'"`~@#$%^&*()_+\-=\[\]{}|\\/<>]+$/.test(firstGrapheme)) {
+          return "";
+        }
+        return firstGrapheme;
+      };
+
+      const allCues = sourceTrack.cues;
+      const BATCH_SIZE = 75;
+      const emojisByCueId = new Map<string, string>();
+
+      for (let start = 0; start < allCues.length; start += BATCH_SIZE) {
+        const batchCues = allCues.slice(start, start + BATCH_SIZE);
+        const contextBefore = start > 0 ? allCues.slice(Math.max(0, start - 6), start) : [];
+
+        const systemInstruction = `أنت محلل مشاعر ونبرة حوار متخصص في اختيار إيموجي تعبيري واحد لكل جملة بناءً على سياق الحوار ومعلومات الشخصية المتحدثة.
+قواعد صارمة:
+1. لا تترجم الجمل ولا تعدّل نصوصها أبداً.
+2. لكل جملة تحتوي على متحدث، اختر إيموجي واحداً فقط (1 emoji) يعكس بدقة مشاعر الشخصية، نبرتها النفسية، نيتها، أو محور تركيز كلامها في تلك الجملة.
+3. خذ بعين الاعتبار هوية المتحدث (الاسم والنوع: ذكر/أنثى) وسياق الجمل السابقة وتطوّر حالة الشخصية عبر الحوار؛ فالإيموجي يتأثر بطبيعة المتحدث وموقفه.
+4. استفد بحرية كاملة من ثراء وتنوّع جميع رموز الإيموجي التعبيرية المتاحة في Unicode ولا تحصر نفسك في وجوه مكررة، وتجنّب تكرار الإيموجي نفسه بشكل آلي في جمل متتالية إلا إذا استمر نفس الشعور بدقة.
+5. أرجع جميع معرفات الجمل المطلوبة بنفس عددها ومعرفاتها، بحيث يحتوي حقل emoji على رمز إيموجي واحد فقط بدون أي كلمات أو شرح.`;
+
+        const outputFormatHint = isGroq
+          ? `أرجع كائن JSON بالشكل التالي:
+{ "items": [ { "id": "معرف الجملة", "emoji": "إيموجي واحد فقط" } ] }`
+          : `أرجع مصفوفة JSON تحتوي لكل جملة على:
+{ "id": "معرف الجملة", "emoji": "إيموجي واحد فقط" }`;
+
+        const userPrompt = `${resolvedCustomPrompt ? `ملاحظات سياقية إضافية من المستخدم:\n${resolvedCustomPrompt}\n\n` : ""}${
+          contextBefore.length > 0
+            ? `جمل سابقة للربط السياقي والنبرة فقط (لا تُدرجها في الناتج):\n${JSON.stringify(
+                contextBefore.map((c) => ({
+                  id: c.id,
+                  speaker: resolveSpeakerMeta(c),
+                  emoji: emojisByCueId.get(c.id) || c.characterEmoji || null,
+                  text: c.text
+                })),
+                null,
+                2
+              )}\n\n`
+            : ""
+        }الجمل المطلوب اختيار إيموجي واحد لكل منها الآن (مع معلومات الشخصية المتحدثة لكل جملة):
+${JSON.stringify(
+  batchCues.map((c, idx) => ({
+    order: start + idx + 1,
+    id: c.id,
+    speaker: resolveSpeakerMeta(c),
+    text: c.text
+  })),
+  null,
+  2
+)}
+
+${outputFormatHint}`;
+
+        let rawText = "[]";
+        if (isGroq) {
+          const resGroq = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${effectiveGroqKey}`
+            },
+            body: JSON.stringify({
+              model: "llama-3.3-70b-versatile",
+              temperature: 0.25,
+              messages: [
+                { role: "system", content: systemInstruction },
+                { role: "user", content: userPrompt }
+              ],
+              response_format: { type: "json_object" }
+            })
+          });
+          if (!resGroq.ok) {
+            const errBody = await resGroq.text().catch(() => "");
+            throw new Error(`Groq Error (${resGroq.status}): ${errBody}`);
+          }
+          const groqJson: any = await resGroq.json();
+          rawText = groqJson?.choices?.[0]?.message?.content || "[]";
+        } else {
+          const response = await aiClient!.models.generateContent({
+            model: activeGeminiModel,
+            contents: userPrompt,
+            config: {
+              systemInstruction,
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING, description: "The exact cue id from the input list." },
+                    emoji: { type: Type.STRING, description: "Exactly one single Unicode emoji character representing the speaker's feeling or focus." }
+                  },
+                  required: ["id", "emoji"]
+                }
+              }
+            }
+          });
+          rawText = (response.text ?? "[]").trim();
+        }
+
+        const parsedRaw = safeExtractAndParseJSON<any>(rawText, []);
+        const parsedList = Array.isArray(parsedRaw)
+          ? parsedRaw
+          : Array.isArray(parsedRaw?.items)
+          ? parsedRaw.items
+          : Array.isArray(parsedRaw?.emojis)
+          ? parsedRaw.emojis
+          : Array.isArray(parsedRaw?.results)
+          ? parsedRaw.results
+          : [];
+        if (Array.isArray(parsedList)) {
+          for (const entry of parsedList) {
+            if (!entry || typeof entry !== "object") continue;
+            const cueId = typeof entry.id === "string" ? entry.id.trim() : "";
+            const singleEmoji = extractSingleEmoji(entry.emoji ?? entry.characterEmoji);
+            if (cueId && singleEmoji) {
+              emojisByCueId.set(cueId, singleEmoji);
+            }
+          }
+        }
+      }
+
+      if (emojisByCueId.size === 0) {
+        return res.status(500).json({ error: "لم يتمكن الذكاء الاصطناعي من توليد إيموجي الشخصيات. جرّب إعادة المحاولة." });
+      }
+
+      sourceTrack.cues = sourceTrack.cues.map((cue) => {
+        if (!cue.characterId && !cue.characterName) return cue;
+        const emoji = emojisByCueId.get(cue.id);
+        if (!emoji) return cue;
+        return {
+          ...cue,
+          characterEmoji: emoji
+        };
+      });
+
+      if (Array.isArray(item.subtitles)) {
+        for (const t of item.subtitles) {
+          if (!t || t.id === sourceTrack.id || !Array.isArray(t.cues)) continue;
+          t.cues = t.cues.map((c) => {
+            if (!c.characterId && !c.characterName) return c;
+            const emoji = emojisByCueId.get(c.id);
+            if (!emoji) return c;
+            return {
+              ...c,
+              characterEmoji: emoji
+            };
+          });
+        }
+      }
+
+      saveMediaMeta(list);
+
+      try {
+        const books = loadBooksJson();
+        let bookChanged = false;
+        const syncBookMedia = (m: any) => {
+          const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+          if (
+            m.id === rawId ||
+            m.id === cleanId ||
+            m.fileName === rawId ||
+            m.fileName === cleanId ||
+            m.title === rawId ||
+            m.title === cleanId ||
+            (urlTail && (urlTail === cleanId || urlTail === rawId))
+          ) {
+            if (!Array.isArray(m.subtitles)) m.subtitles = [];
+            const srcIdx = m.subtitles.findIndex((t: any) => t.id === sourceTrack!.id);
+            if (srcIdx !== -1) {
+              m.subtitles[srcIdx] = sourceTrack;
+            } else {
+              m.subtitles.push(sourceTrack);
+            }
+            for (const t of m.subtitles) {
+              if (!Array.isArray(t?.cues) || t.id === sourceTrack!.id) continue;
+              t.cues = t.cues.map((c: any) => {
+                if (!c.characterId && !c.characterName) return c;
+                const emoji = emojisByCueId.get(c.id);
+                if (!emoji) return c;
+                return {
+                  ...c,
+                  characterEmoji: emoji
+                };
+              });
+            }
+            bookChanged = true;
+          }
+        };
+
+        for (const b of books) {
+          if (Array.isArray(b.allMedia)) {
+            for (const m of b.allMedia) syncBookMedia(m);
+          }
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) {
+                for (const m of p.media) syncBookMedia(m);
+              }
+            }
+          }
+        }
+        if (bookChanged) saveBooksJson(books);
+      } catch (bErr) {
+        console.error("Error syncing character emojis to books.json:", bErr);
+      }
+
+      res.json({
+        success: true,
+        message: `تم توليد إيموجي المشاعر لـ ${emojisByCueId.size} جملة بنجاح!`,
+        emojiCount: emojisByCueId.size,
+        track: sourceTrack,
+        file: item
+      });
+    } catch (e: any) {
+      console.error("Classify character emojis error:", e);
+      const errInfo = formatStrictModelError(e, req.body?.selectedModel || "gemini-4-hydrogen");
+      res.status(errInfo.status).json({ error: errInfo.message });
+    }
+  });
+
+  // 10.6 Clear/Remove character emojis only from a media clip (preserving character assignments)
+  app.post("/api/media/:id(*)/clear-character-emojis", (req, res) => {
+    try {
+      let rawId = req.params.id || (req.params as any)[0] || "";
+      try { rawId = decodeURIComponent(rawId); } catch {}
+      const cleanId = rawId.replace(/^book-media-/, "");
+
+      const stripCueEmoji = (c: any) => {
+        if (!c || typeof c !== "object") return c;
+        const copy = { ...c };
+        delete copy.characterEmoji;
+        return copy;
+      };
+
+      const list = loadMediaMeta();
+      const item = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+      if (item && Array.isArray(item.subtitles)) {
+        for (const t of item.subtitles) {
+          if (Array.isArray(t.cues)) {
+            t.cues = t.cues.map(stripCueEmoji);
+          }
+        }
+        saveMediaMeta(list);
+      }
+
+      let bookSnapshot: any = null;
+      try {
+        const books = loadBooksJson();
+        let bookChanged = false;
+        const clearInMedia = (m: any) => {
+          const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+          if (
+            m.id === rawId ||
+            m.id === cleanId ||
+            m.fileName === rawId ||
+            m.fileName === cleanId ||
+            m.title === rawId ||
+            m.title === cleanId ||
+            (urlTail && (urlTail === cleanId || urlTail === rawId))
+          ) {
+            if (Array.isArray(m.subtitles)) {
+              for (const t of m.subtitles) {
+                if (Array.isArray(t.cues)) {
+                  t.cues = t.cues.map(stripCueEmoji);
+                  bookChanged = true;
+                }
+              }
+              bookSnapshot = {
+                id: rawId,
+                subtitles: m.subtitles,
+                primaryTrackId: m.primaryTrackId,
+                secondaryTrackId: m.secondaryTrackId,
+                showDualSubtitles: m.showDualSubtitles
+              };
+            }
+          }
+        };
+        for (const b of books) {
+          if (Array.isArray(b.allMedia)) for (const m of b.allMedia) clearInMedia(m);
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) for (const m of p.media) clearInMedia(m);
+            }
+          }
+        }
+        if (bookChanged) saveBooksJson(books);
+      } catch (bErr) {
+        console.error("Error clearing character emojis in books.json:", bErr);
+      }
+
+      res.json({
+        success: true,
+        message: "تم إلغاء إيموجي الشخصيات من هذا المقطع",
+        file: item || bookSnapshot || null
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message || "فشل إلغاء إيموجي الشخصيات" });
     }
   });
 
