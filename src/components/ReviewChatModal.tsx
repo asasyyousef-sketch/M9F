@@ -1542,6 +1542,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   };
 
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isImageMenuOpen, setIsImageMenuOpen] = useState(false);
   const [isImageMode, setIsImageMode] = useState(false);
@@ -1559,8 +1560,44 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatScrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const imageMenuRef = useRef<HTMLDivElement>(null);
+  const imageMenuButtonRef = useRef<HTMLButtonElement>(null);
   const isInitialOpenRef = useRef(true);
   const pendingLoadMoreScrollRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
+
+  // Auto-expand question input textarea cleanly as text grows
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [inputMessage, isOpen]);
+
+  // Close images quick menu on outside click or Escape key
+  useEffect(() => {
+    if (!isImageMenuOpen) return;
+    const handleOutsideMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        imageMenuRef.current?.contains(target) ||
+        imageMenuButtonRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setIsImageMenuOpen(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsImageMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideMouseDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideMouseDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isImageMenuOpen]);
 
   // Reset pagination and reload chat history when card or modal changes
   useEffect(() => {
@@ -1569,6 +1606,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       isInitialOpenRef.current = true;
       setIsImageMenuOpen(false);
       setIsHeaderMenuOpen(false);
+      setConfirmClearChat(false);
       try {
         const saved = localStorage.getItem(`review_chat_history_${card.id}`);
         if (saved) {
@@ -1995,10 +2033,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   };
 
   const handleClearHistory = () => {
-    if (window.confirm("هل ترغب في مسح سجل محادثة هذه البطاقة؟")) {
-      setMessages([]);
+    setMessages([]);
+    try {
       localStorage.removeItem(`review_chat_history_${card.id}`);
-    }
+    } catch {}
+    setConfirmClearChat(false);
+    setIsHeaderMenuOpen(false);
+    setToastMessage("تم مسح سجل المحادثة");
+    setTimeout(() => setToastMessage(null), 2500);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -2525,7 +2567,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         }`}
         onClick={(e) => {
           e.stopPropagation();
-          if (isHeaderMenuOpen) setIsHeaderMenuOpen(false);
+          if (isHeaderMenuOpen) {
+            setIsHeaderMenuOpen(false);
+          }
         }}
       >
         {/* MINIMAL TOP HEADER (NO MODEL NAME) */}
@@ -2561,6 +2605,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                setConfirmClearChat(false);
                 setIsHeaderMenuOpen((prev) => !prev);
               }}
               title="المزيد من الخيارات"
@@ -2648,9 +2693,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   {messages.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setIsHeaderMenuOpen(false);
-                        handleClearHistory();
+                        setConfirmClearChat(true);
                       }}
                       className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
                         isDarkChat
@@ -3077,6 +3123,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           <AnimatePresence>
             {isImageMenuOpen && (
               <motion.div
+                ref={imageMenuRef}
                 initial={{ opacity: 0, y: 8, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.97 }}
@@ -3133,6 +3180,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           <div className="flex items-center justify-end gap-2 mb-2.5">
             <div className="flex items-center gap-2 shrink-0">
               <button
+                ref={imageMenuButtonRef}
                 type="button"
                 onClick={() => setIsImageMenuOpen(!isImageMenuOpen)}
                 title="فتح قائمة طلب الصور"
@@ -3183,7 +3231,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               placeholder="اكتب سؤالك..."
               rows={1}
               dir="rtl"
-              className={`flex-1 min-h-[36px] max-h-24 bg-transparent border-0 outline-none resize-none text-[13.5px] font-normal px-1.5 py-1.5 leading-relaxed text-right ${
+              className={`flex-1 min-h-[36px] max-h-28 overflow-y-auto bg-transparent border-0 outline-none resize-none text-[13.5px] font-normal px-1.5 py-1.5 leading-relaxed text-right ${
                 isDarkChat
                   ? "text-[#F3F4F6] placeholder:text-[#7D8590]"
                   : "text-slate-900 placeholder:text-slate-400"
@@ -4032,6 +4080,65 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     }`}
                   >
                     حفظ وإغلاق
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* CLEAR CHAT CONFIRMATION POPUP MODAL */}
+        <AnimatePresence>
+          {confirmClearChat && (
+            <div
+              className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 ${enableChatAnimations ? "animate-fade-in" : ""}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmClearChat(false);
+              }}
+            >
+              <motion.div
+                initial={enableChatAnimations ? { scale: 0.95, opacity: 0, y: 10 } : false}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={enableChatAnimations ? { scale: 0.95, opacity: 0, y: 10 } : undefined}
+                transition={enableChatAnimations ? { duration: 0.14 } : { duration: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                dir="rtl"
+                className={`rounded-2xl max-w-xs w-full p-5 shadow-2xl border text-center space-y-4 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
+                    : "bg-white border-slate-200 text-slate-900"
+                }`}
+              >
+                <div className="flex flex-col items-center gap-2.5">
+                  <div
+                    className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                      isDarkChat ? "bg-rose-500/15 text-rose-400" : "bg-rose-100 text-rose-600"
+                    }`}
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-bold text-sm">هل تريد مسح المحادثة؟</h3>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleClearHistory}
+                    className="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer active:scale-95 transition-all"
+                  >
+                    نعم
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearChat(false)}
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors ${
+                      isDarkChat
+                        ? "bg-white/[0.08] hover:bg-white/[0.14] text-slate-200"
+                        : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    لا
                   </button>
                 </div>
               </motion.div>
