@@ -7022,7 +7022,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             const speaker = resolveCueCharacter(currentCue);
                             return (
-                              <div className="flex flex-col items-center gap-2 max-w-full">
+                              <div className="w-full flex flex-col items-center gap-2">
                                 {speaker && (
                                   <StageSpeakerBadge
                                     speaker={speaker}
