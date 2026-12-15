@@ -447,10 +447,10 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                     ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#5EC6F2] border border-[#5EC6F2]/30"
                     : "bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700"
                 }`}
-                title="اختيار شكل عرض الشخصيات (10 أشكال مؤقتة)"
+                title="مظهر وإطفاء عرض الشخصيات في المقطع"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span>أشكال العرض (10)</span>
+                <span>عرض وإطفاء الشخصيات</span>
               </button>
             )}
 

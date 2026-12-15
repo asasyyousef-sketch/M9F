@@ -3633,6 +3633,88 @@ ${outputFormatHint}`;
     }
   });
 
+  // 10.4 Clear/Remove all character classifications from a media clip
+  app.post("/api/media/:id(*)/clear-characters", (req, res) => {
+    try {
+      let rawId = req.params.id || (req.params as any)[0] || "";
+      try { rawId = decodeURIComponent(rawId); } catch {}
+      const cleanId = rawId.replace(/^book-media-/, "");
+
+      const stripCueChar = (c: any) => {
+        if (!c || typeof c !== "object") return c;
+        const copy = { ...c };
+        delete copy.characterId;
+        delete copy.characterName;
+        delete copy.characterAvatarUrl;
+        return copy;
+      };
+
+      const list = loadMediaMeta();
+      const item = list.find((m) => m.id === rawId || m.id === cleanId || m.filename === rawId || m.filename === cleanId);
+      if (item && Array.isArray(item.subtitles)) {
+        for (const t of item.subtitles) {
+          if (Array.isArray(t.cues)) {
+            t.cues = t.cues.map(stripCueChar);
+          }
+        }
+        saveMediaMeta(list);
+      }
+
+      let bookSnapshot: any = null;
+      try {
+        const books = loadBooksJson();
+        let bookChanged = false;
+        const clearInMedia = (m: any) => {
+          const urlTail = typeof m.url === "string" ? decodeURIComponent(m.url.split("/").pop() || "") : "";
+          if (
+            m.id === rawId ||
+            m.id === cleanId ||
+            m.fileName === rawId ||
+            m.fileName === cleanId ||
+            m.title === rawId ||
+            m.title === cleanId ||
+            (urlTail && (urlTail === cleanId || urlTail === rawId))
+          ) {
+            if (Array.isArray(m.subtitles)) {
+              for (const t of m.subtitles) {
+                if (Array.isArray(t.cues)) {
+                  t.cues = t.cues.map(stripCueChar);
+                  bookChanged = true;
+                }
+              }
+              bookSnapshot = {
+                id: rawId,
+                subtitles: m.subtitles,
+                primaryTrackId: m.primaryTrackId,
+                secondaryTrackId: m.secondaryTrackId,
+                showDualSubtitles: m.showDualSubtitles
+              };
+            }
+          }
+        };
+        for (const b of books) {
+          if (Array.isArray(b.allMedia)) for (const m of b.allMedia) clearInMedia(m);
+          if (Array.isArray(b.pages)) {
+            for (const p of b.pages) {
+              if (Array.isArray(p.media)) for (const m of p.media) clearInMedia(m);
+            }
+          }
+        }
+        if (bookChanged) saveBooksJson(books);
+      } catch (bErr) {
+        console.error("Error clearing characters in books.json:", bErr);
+      }
+
+      res.json({
+        success: true,
+        message: "تم إلغاء تصنيف الشخصيات من هذا المقطع",
+        file: item || bookSnapshot || null
+      });
+    } catch (e: any) {
+      res.status(500).json({ error: e?.message || "فشل إلغاء تصنيف الشخصيات" });
+    }
+  });
+
   // API Route - Conjugate German Verbs using Gemini AI with irregular letters highlight
   app.post("/api/verbs/conjugate", async (req, res) => {
     try {

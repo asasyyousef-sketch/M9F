@@ -101,7 +101,6 @@ import {
   CHARACTER_DISPLAY_STYLES,
   loadTempCharacterDisplayStyle,
   saveTempCharacterDisplayStyle,
-  clearTempCharacterDisplayStyle,
   StageSpeakerBadge,
   TranscriptCueRow,
   CharacterStylePickerModal
@@ -962,6 +961,27 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     loadTempCharacterDisplayStyle()
   );
   const [showCharacterStylePickerModal, setShowCharacterStylePickerModal] = useState<boolean>(false);
+  const [hiddenCharactersMediaIds, setHiddenCharactersMediaIds] = useState<Record<string, boolean>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const saved = localStorage.getItem("media_player_hidden_chars_by_file");
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const isCharactersHiddenForCurrentFile = Boolean(
+    currentFile?.id && hiddenCharactersMediaIds[currentFile.id]
+  );
+
+  const hasClassifiedCharactersInClip = useMemo(() => {
+    if (!currentFile?.subtitles) return false;
+    return currentFile.subtitles.some((t) =>
+      Array.isArray(t.cues) && t.cues.some((c) => Boolean(c.characterId || c.characterName))
+    );
+  }, [currentFile]);
 
   const handleSelectCharacterDisplayStyle = (styleId: CharacterDisplayStyleId) => {
     setCharacterDisplayStyle(styleId);
@@ -970,10 +990,78 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     triggerHud(meta ? `الشكل ${meta.num}: ${meta.title}` : "تم تغيير شكل العرض", "🎨");
   };
 
-  const handleResetCharacterDisplayStyle = () => {
-    const defStyle = clearTempCharacterDisplayStyle();
-    setCharacterDisplayStyle(defStyle);
-    triggerHud("تمت استعادة الشكل الافتراضي", "↩️");
+  const handleToggleCharactersHiddenForCurrentFile = () => {
+    if (!currentFile?.id) return;
+    const fileId = currentFile.id;
+    const nextHidden = !hiddenCharactersMediaIds[fileId];
+    setHiddenCharactersMediaIds((prev) => {
+      const next = { ...prev };
+      if (nextHidden) next[fileId] = true;
+      else delete next[fileId];
+      try {
+        localStorage.setItem("media_player_hidden_chars_by_file", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    triggerHud(
+      nextHidden ? "تم إطفاء عرض الشخصيات في هذا المقطع" : "تم تشغيل عرض الشخصيات",
+      nextHidden ? "🙈" : "🎭"
+    );
+  };
+
+  const handleClearCharactersFromCurrentClip = async () => {
+    if (!currentFile) return;
+    try {
+      const res = await apiFetch(
+        `/api/media/${encodeURIComponent(currentFile.id)}/clear-characters`,
+        { method: "POST" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "فشل إلغاء الشخصيات من المقطع");
+      }
+
+      const stripCue = (c: SubtitleCue): SubtitleCue => {
+        const copy = { ...c };
+        delete copy.characterId;
+        delete copy.characterName;
+        delete copy.characterAvatarUrl;
+        return copy;
+      };
+
+      setCurrentFile((prev) => {
+        if (!prev || prev.id !== currentFile.id) return prev;
+        const nextSubs = (prev.subtitles || []).map((t) => ({
+          ...t,
+          cues: (t.cues || []).map(stripCue)
+        }));
+        if (prev.bookContext || prev.id.startsWith("book-media-")) {
+          syncBookMediaSubtitlesInCache(prev.id, nextSubs, {
+            primaryTrackId: prev.primaryTrackId,
+            secondaryTrackId: prev.secondaryTrackId,
+            showDualSubtitles: prev.showDualSubtitles
+          });
+        }
+        return { ...prev, subtitles: nextSubs };
+      });
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.id === currentFile.id
+            ? {
+                ...f,
+                subtitles: (f.subtitles || []).map((t) => ({
+                  ...t,
+                  cues: (t.cues || []).map(stripCue)
+                }))
+              }
+            : f
+        )
+      );
+      setSuccessMsg("تم إلغاء الشخصيات من هذا المقطع بنجاح");
+      triggerHud("تم إلغاء الشخصيات من المقطع ✓", "🗑️");
+    } catch (err: any) {
+      setErrorMsg(err?.message || "حدث خطأ أثناء إلغاء الشخصيات");
+    }
   };
 
   // Subtitle Modals
@@ -1717,7 +1805,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   const resolveCueCharacter = useCallback(
     (cue?: SubtitleCue | null): { id: string; name: string; avatarUrl: string } | null => {
-      if (!cue) return null;
+      if (!cue || isCharactersHiddenForCurrentFile) return null;
       if (cue.characterId && characterByIdMap.has(cue.characterId)) {
         const latest = characterByIdMap.get(cue.characterId)!;
         return { id: latest.id, name: latest.name, avatarUrl: latest.avatarUrl };
@@ -1731,7 +1819,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       }
       return null;
     },
-    [characterByIdMap]
+    [characterByIdMap, isCharactersHiddenForCurrentFile]
   );
 
   const handleAssignCueCharacter = async (cue: SubtitleCue, character: MediaCharacter | null) => {
@@ -5992,7 +6080,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
                             >
                               <LayoutGrid className="w-4 h-4 text-[#5EC6F2]" />
-                              <span>أشكال عرض الشخصيات (10)</span>
+                              <span>عرض وإطفاء الشخصيات</span>
                             </button>
                           </>
                         )}
@@ -6435,7 +6523,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     }`}
                                   >
                                     <LayoutGrid className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
-                                    <span>أشكال عرض الشخصيات (10)</span>
+                                    <span>عرض وإطفاء الشخصيات</span>
                                   </button>
                                 </>
                               )}
@@ -7766,7 +7854,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <Search className="w-3.5 h-3.5" />
                             </button>
 
-                            {/* AI Character Classifier Quick Button + Temporary 10-Style Picker */}
+                            {/* AI Character Classifier Quick Button + 2-Style & Hide/Clear Picker */}
                             {activeCues.length > 0 && (
                               <>
                                 <button
@@ -7785,14 +7873,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                   type="button"
                                   onClick={() => setShowCharacterStylePickerModal(true)}
                                   className={`px-1.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[10.5px] font-bold ${
-                                    isSkyTheme
+                                    isCharactersHiddenForCurrentFile
+                                      ? "text-amber-300 bg-amber-500/15 hover:bg-amber-500/25"
+                                      : isSkyTheme
                                       ? "text-[#5EC6F2] bg-[#5EC6F2]/10 hover:bg-[#5EC6F2]/20"
                                       : "text-amber-300 bg-amber-500/10 hover:bg-amber-500/20"
                                   }`}
-                                  title="اختيار شكل عرض الشخصيات (10 أشكال مؤقتة)"
+                                  title="مظهر وإطفاء عرض الشخصيات"
                                 >
                                   <LayoutGrid className="w-3 h-3" />
-                                  <span>الشكل</span>
+                                  <span>{isCharactersHiddenForCurrentFile ? "مطفأة" : "الشكل"}</span>
                                 </button>
                               </>
                             )}
@@ -9676,6 +9766,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         playerTheme={playerTheme}
         onClassificationComplete={(data) => {
           setShowCharacterClassifierModal(false);
+          if (currentFile?.id && hiddenCharactersMediaIds[currentFile.id]) {
+            setHiddenCharactersMediaIds((prev) => {
+              const next = { ...prev };
+              delete next[currentFile.id];
+              try {
+                localStorage.setItem("media_player_hidden_chars_by_file", JSON.stringify(next));
+              } catch {}
+              return next;
+            });
+          }
           if (data.file && currentFile) {
             const nextSubs = Array.isArray(data.file.subtitles) ? data.file.subtitles : currentFile.subtitles;
             setCurrentFile((prev) =>
@@ -9712,14 +9812,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       />
 
       {/* ======================================================== */}
-      {/* MODAL: TEMPORARY 10 CHARACTER DISPLAY STYLES PICKER */}
+      {/* MODAL: CHARACTER DISPLAY (2 STYLES) + HIDE / CLEAR CLIP */}
       {/* ======================================================== */}
       <CharacterStylePickerModal
         isOpen={showCharacterStylePickerModal}
         onClose={() => setShowCharacterStylePickerModal(false)}
         selectedStyle={characterDisplayStyle}
         onSelectStyle={handleSelectCharacterDisplayStyle}
-        onResetTempStyle={handleResetCharacterDisplayStyle}
+        charactersHidden={isCharactersHiddenForCurrentFile}
+        onToggleCharactersHidden={handleToggleCharactersHiddenForCurrentFile}
+        hasClassifiedCharactersInClip={hasClassifiedCharactersInClip}
+        onClearCharactersFromClip={handleClearCharactersFromCurrentClip}
         sampleCharacter={characters[0] || null}
         playerTheme={playerTheme}
       />
