@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   X,
   Users,
@@ -12,9 +12,9 @@ import {
   AlertCircle,
   CheckSquare,
   Square,
-  Bot,
   Image as ImageIcon,
-  LayoutGrid
+  LayoutGrid,
+  Search
 } from "lucide-react";
 import { MediaCharacter, MediaFile, MediaSubtitleTrack } from "../types";
 import { ALL_AVAILABLE_MODELS } from "./AICorrectorWorkspace";
@@ -37,6 +37,8 @@ export interface CharacterClassifierModalProps {
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   getSavedGeminiKey: () => string;
   onOpenStylePicker?: () => void;
+  clipCharacterIds?: string[];
+  bookCharacterIds?: string[];
   playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }
 
@@ -137,12 +139,15 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
   apiFetch,
   getSavedGeminiKey,
   onOpenStylePicker,
+  clipCharacterIds,
+  bookCharacterIds,
   playerTheme = "classic"
 }) => {
   const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
   const isSkyMinimal = playerTheme === "sky_minimal";
 
   const [selectedCharacterIds, setSelectedCharacterIds] = useState<string[]>([]);
+  const [charSearchQuery, setCharSearchQuery] = useState<string>("");
   const [customPrompt, setCustomPrompt] = useState<string>(() => {
     if (typeof window !== "undefined") {
       return localStorage.getItem("media_classify_custom_prompt") || "";
@@ -170,18 +175,37 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const clipCharIdSet = useMemo(() => new Set(clipCharacterIds || []), [clipCharacterIds]);
+  const bookCharIdSet = useMemo(() => new Set(bookCharacterIds || []), [bookCharacterIds]);
+
+  const sortedAndFilteredCharacters = useMemo(() => {
+    const query = charSearchQuery.trim().toLowerCase();
+    const withRank = characters
+      .map((char, index) => {
+        const inClip = clipCharIdSet.has(char.id);
+        const inBook = !inClip && bookCharIdSet.has(char.id);
+        const rank = inClip ? 0 : inBook ? 1 : 2;
+        return { char, index, rank, inClip, inBook };
+      })
+      .filter(({ char }) => !query || char.name.toLowerCase().includes(query));
+
+    withRank.sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.index - b.index));
+    return withRank;
+  }, [characters, charSearchQuery, clipCharIdSet, bookCharIdSet]);
+
   // Keep selectedCharacterIds valid whenever characters list updates
   useEffect(() => {
     const validIds = new Set(characters.map((c) => c.id));
     setSelectedCharacterIds((prev) => prev.filter((id) => validIds.has(id)));
   }, [characters]);
 
-  // Reset transient error when modal opens
+  // Reset transient state when modal opens
   useEffect(() => {
     if (isOpen) {
       setClassifyError(null);
       setCharFormError(null);
       setConfirmDeleteCharId(null);
+      setCharSearchQuery("");
       if (characters.length === 0) {
         setShowCharForm(true);
       }
@@ -426,11 +450,11 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-bold text-white truncate">
-                تصنيف الشخصيات من سياق النص
+                تصنيف الشخصيات
               </h2>
               <p className="text-[11px] text-slate-400 truncate">
                 {activeTrack
-                  ? `${activeTrack.label} • ${activeCuesCount} جملة (تصنيف فقط بدون ترجمة)`
+                  ? `${activeTrack.label} • ${activeCuesCount} جملة`
                   : "اختر مسار تفريغ أولاً"}
               </p>
             </div>
@@ -471,57 +495,73 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4 custom-scrollbar text-xs">
-          {/* Step 1: Select Characters (REQUIRED) */}
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3 custom-scrollbar text-xs">
+          {/* Character Library Panel (Search + Actions + Smart-Sorted Grid) */}
           <div
-            className={`rounded-2xl p-3 sm:p-3.5 space-y-3 border ${
+            className={`rounded-2xl p-3 space-y-2.5 border ${
               isSkyTheme
                 ? "bg-white/[0.03] border-white/[0.07]"
                 : "bg-slate-950/60 border-slate-800"
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
-                  <span>1. حدّد الشخصيات المشاركة في هذا المقطع</span>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      selectedCharacterIds.length > 0
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2]/15 text-[#5EC6F2]"
-                          : "bg-emerald-500/20 text-emerald-300"
-                        : "bg-amber-500/15 text-amber-300"
-                    }`}
+            {/* Compact Toolbar: Search + Actions */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[165px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={charSearchQuery}
+                  onChange={(e) => setCharSearchQuery(e.target.value)}
+                  placeholder="بحث بالاسم..."
+                  className={`w-full pr-8 pl-7 py-1.5 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
+                    isSkyTheme
+                      ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                      : "bg-slate-900 border-slate-700 focus:border-indigo-500"
+                  }`}
+                />
+                {charSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setCharSearchQuery("")}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    title="مسح البحث"
                   >
-                    {selectedCharacterIds.length > 0
-                      ? `محدد: ${selectedCharacterIds.length}`
-                      : "مطلوب التحديد"}
-                  </span>
-                </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  الشخصيات والصور محفوظة على السيرفر ليراها جميع المستخدمين بجانب الجمل.
-                </p>
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={`text-[10.5px] font-bold px-2 py-1 rounded-lg ${
+                    selectedCharacterIds.length > 0
+                      ? isSkyTheme
+                        ? "bg-[#5EC6F2]/15 text-[#5EC6F2]"
+                        : "bg-emerald-500/20 text-emerald-300"
+                      : "bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  {selectedCharacterIds.length > 0 ? `محدد: ${selectedCharacterIds.length}` : "حدد 1+"}
+                </span>
+
                 {characters.length > 0 && (
                   <>
                     <button
                       type="button"
                       onClick={handleSelectAll}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                         isSkyTheme
                           ? "bg-white/[0.06] hover:bg-white/[0.12] text-slate-200"
                           : "bg-slate-800 hover:bg-slate-700 text-slate-200"
                       }`}
                     >
-                      تحديد الكل
+                      الكل
                     </button>
                     {selectedCharacterIds.length > 0 && (
                       <button
                         type="button"
                         onClick={handleClearSelection}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                           isSkyTheme
                             ? "bg-white/[0.05] hover:bg-white/[0.1] text-slate-400"
                             : "bg-slate-800/70 hover:bg-slate-700 text-slate-400"
@@ -532,6 +572,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                     )}
                   </>
                 )}
+
                 <button
                   type="button"
                   onClick={() => (showCharForm && !editingChar ? closeCharForm() : openCreateForm())}
@@ -542,7 +583,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                   }`}
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>إضافة شخصية</span>
+                  <span>إضافة</span>
                 </button>
               </div>
             </div>
@@ -551,7 +592,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
             {showCharForm && (
               <form
                 onSubmit={handleSaveCharacter}
-                className={`rounded-2xl p-3 space-y-3 border animate-fadeIn ${
+                className={`rounded-2xl p-3 space-y-2.5 border animate-fadeIn ${
                   isSkyTheme
                     ? "bg-[#181B20] border-[#5EC6F2]/30"
                     : "bg-slate-900 border-indigo-500/40"
@@ -559,7 +600,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-white">
-                    {editingChar ? `تعديل الشخصية: ${editingChar.name}` : "إضافة شخصية جديدة (صورة واسم فقط)"}
+                    {editingChar ? `تعديل: ${editingChar.name}` : "شخصية جديدة"}
                   </span>
                   <button
                     type="button"
@@ -571,7 +612,6 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center gap-3">
-                  {/* Avatar Picker */}
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -582,7 +622,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className={`w-20 h-20 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-1 overflow-hidden shrink-0 cursor-pointer transition-all ${
+                    className={`w-16 h-16 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-1 overflow-hidden shrink-0 cursor-pointer transition-all ${
                       charAvatarPreview
                         ? isSkyTheme
                           ? "border-[#5EC6F2]/70 bg-black/30"
@@ -602,29 +642,25 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                     ) : (
                       <>
                         <Upload className="w-4 h-4" />
-                        <span className="text-[10px] font-bold">رفع صورة</span>
+                        <span className="text-[10px] font-bold">صورة</span>
                       </>
                     )}
                   </button>
 
-                  {/* Name Input + Save Actions */}
                   <div className="flex-1 w-full space-y-2">
-                    <label className="block text-[11px] font-bold text-slate-300">
-                      اسم الشخصية
-                    </label>
                     <input
                       type="text"
                       maxLength={80}
                       value={charNameInput}
                       onChange={(e) => setCharNameInput(e.target.value)}
-                      placeholder="مثال: ماركوس، سارة، المذيع..."
+                      placeholder="اسم الشخصية (مثال: ماركوس، سارة...)"
                       className={`w-full px-3 py-2 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
                         isSkyTheme
                           ? "bg-[#101215] border-white/[0.12] focus:border-[#5EC6F2]"
                           : "bg-slate-950 border-slate-700 focus:border-indigo-500"
                       }`}
                     />
-                    <div className="flex items-center gap-2 pt-0.5">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
@@ -652,7 +688,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                         ) : (
                           <Check className="w-3.5 h-3.5" />
                         )}
-                        <span>{editingChar ? "حفظ التعديل" : "حفظ الشخصية للجميع"}</span>
+                        <span>{editingChar ? "حفظ التعديل" : "حفظ"}</span>
                       </button>
                     </div>
                   </div>
@@ -667,18 +703,19 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
               </form>
             )}
 
-            {/* Saved Characters Grid */}
+            {/* Saved Characters Grid (Smart-sorted: Clip first, then Book, then Others) */}
             {characters.length === 0 ? (
-              <div className="py-5 text-center text-slate-400 space-y-1.5">
+              <div className="py-5 text-center text-slate-400 space-y-1">
                 <Users className="w-7 h-7 text-slate-600 mx-auto" />
                 <p className="text-xs font-bold text-slate-300">لا توجد شخصيات محفوظة بعد</p>
-                <p className="text-[11px] text-slate-500">
-                  أضف صورة واسم كل شخصية أعلاه ثم حددها لإرسال طلب التصنيف.
-                </p>
+              </div>
+            ) : sortedAndFilteredCharacters.length === 0 ? (
+              <div className="py-5 text-center text-slate-400 text-xs">
+                لا توجد شخصية مطابقة لـ «{charSearchQuery.trim()}»
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {characters.map((char) => {
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[260px] overflow-y-auto custom-scrollbar pr-0.5">
+                {sortedAndFilteredCharacters.map(({ char, inClip, inBook }) => {
                   const isSelected = selectedCharacterIds.includes(char.id);
                   const isConfirmingDelete = confirmDeleteCharId === char.id;
 
@@ -725,6 +762,19 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                         <p className="text-xs font-bold truncate" title={char.name}>
                           {char.name}
                         </p>
+                        {(inClip || inBook) && (
+                          <span
+                            className={`inline-block text-[9.5px] font-bold px-1.5 py-0.5 rounded mt-0.5 ${
+                              inClip
+                                ? isSkyTheme
+                                  ? "bg-[#5EC6F2]/15 text-[#7DD3FC]"
+                                  : "bg-emerald-500/15 text-emerald-300"
+                                : "bg-white/[0.07] text-slate-300"
+                            }`}
+                          >
+                            {inClip ? "المقطع" : "الكتاب"}
+                          </span>
+                        )}
                         {isConfirmingDelete ? (
                           <div
                             className="flex items-center gap-1 mt-1"
@@ -748,7 +798,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                           </div>
                         ) : (
                           <div
-                            className="flex items-center gap-1 mt-1"
+                            className="flex items-center gap-1 mt-0.5"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button
@@ -779,37 +829,21 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
               </div>
             )}
 
-            {/* Strict Selection Validation Banner */}
             {selectedCharacterIds.length === 0 && (
-              <div className="rounded-xl px-3 py-2.5 bg-amber-500/10 border border-amber-500/35 text-amber-200 flex items-center gap-2 text-[11px] font-bold">
-                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>
-                  يجب تحديد شخصية واحدة على الأقل (شخصية، شخصيتين، ثلاث أو أكثر) ليتم إرسالها إلى الذكاء الاصطناعي وتصنيف الجمل على أساسها.
-                </span>
+              <div className="rounded-xl px-3 py-2 bg-amber-500/10 border border-amber-500/35 text-amber-200 flex items-center gap-2 text-[11px] font-bold">
+                <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>حدد شخصية واحدة على الأقل لتصنيف الجمل على أساسها.</span>
               </div>
             )}
           </div>
 
-          {/* Step 2: AI Model & Optional Context Hint */}
-          <div
-            className={`rounded-2xl p-3 sm:p-3.5 space-y-3 border ${
-              isSkyTheme
-                ? "bg-white/[0.03] border-white/[0.07]"
-                : "bg-slate-950/60 border-slate-800"
-            }`}
-          >
-            <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
-              <Bot className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-              <span>2. نموذج الذكاء الاصطناعي وسياق الحوار</span>
-            </h3>
-
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-slate-300">
-                اختر نموذج التصنيف
-              </label>
+          {/* Compact 2-Column AI Model & Context Hint */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+            <div className="sm:col-span-5">
               <select
                 value={effectiveModel}
                 onChange={(e) => onSelectAiModel(e.target.value)}
+                aria-label="نموذج الذكاء الاصطناعي"
                 className={`w-full px-3 py-2 rounded-xl text-xs text-white focus:outline-hidden border ${
                   isSkyTheme
                     ? "bg-[#101215] border-white/[0.12] focus:border-[#5EC6F2]"
@@ -824,12 +858,9 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
               </select>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-slate-300">
-                وصف إضافي للسياق (اختياري)
-              </label>
-              <textarea
-                rows={2}
+            <div className="sm:col-span-7">
+              <input
+                type="text"
                 maxLength={800}
                 value={customPrompt}
                 onChange={(e) => {
@@ -840,16 +871,13 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                     else localStorage.removeItem("media_classify_custom_prompt");
                   } catch {}
                 }}
-                placeholder="مثال: المشهد عبارة عن حوار في مقهى، الشخصية الأولى هي النادل والثانية هي الزبون..."
-                className={`w-full rounded-xl p-2.5 text-xs text-white placeholder-slate-500 focus:outline-hidden resize-y border ${
+                placeholder="وصف إضافي للسياق (اختياري): مثلاً حوار في مقهى..."
+                className={`w-full rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
                   isSkyTheme
                     ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
                     : "bg-slate-900 border-slate-700 focus:border-indigo-500"
                 }`}
               />
-              <p className="text-[10.5px] text-slate-400">
-                لن يقوم الذكاء الاصطناعي بترجمة الجمل أو تغيير نصوصها — سيصنف كل جملة لإحدى الشخصيات المحددة أعلاه فقط.
-              </p>
             </div>
           </div>
 

@@ -113,7 +113,7 @@ import { ReviewChatModal, ReviewChatMessage } from "./ReviewChatModal";
 import { ShadowingStudioModal } from "./ShadowingStudioModal";
 import { speakClient } from "./Modals";
 import { useAuth } from "../context/AuthContext";
-import { syncBookMediaSubtitlesInCache } from "../utils/bookStorage";
+import { syncBookMediaSubtitlesInCache, getCachedBooks, fetchBooksFromServer } from "../utils/bookStorage";
 
 export interface SubtitleTrackStyleConfig {
   fontSize: number; // in px
@@ -956,6 +956,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [characters, setCharacters] = useState<MediaCharacter[]>([]);
   const [showCharacterClassifierModal, setShowCharacterClassifierModal] = useState<boolean>(false);
   const [cueCharacterPickerCue, setCueCharacterPickerCue] = useState<SubtitleCue | null>(null);
+  const [cueCharPickerSearch, setCueCharPickerSearch] = useState<string>("");
+  const [cachedBooksTick, setCachedBooksTick] = useState<number>(0);
   const [isUpdatingCueCharacter, setIsUpdatingCueCharacter] = useState<boolean>(false);
   const [characterDisplayStyle, setCharacterDisplayStyle] = useState<CharacterDisplayStyleId>(() =>
     loadTempCharacterDisplayStyle()
@@ -1802,6 +1804,106 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
     return map;
   }, [characters]);
+
+  useEffect(() => {
+    if (!showCharacterClassifierModal && !cueCharacterPickerCue) return;
+    if (!currentFile) return;
+    const isBookMedia = Boolean(currentFile.bookContext || currentFile.id.startsWith("book-media-"));
+    if (isBookMedia && getCachedBooks().length === 0) {
+      fetchBooksFromServer()
+        .then(() => setCachedBooksTick((n) => n + 1))
+        .catch(() => {});
+    }
+  }, [showCharacterClassifierModal, cueCharacterPickerCue, currentFile]);
+
+  const { clipCharacterIds, bookCharacterIds } = useMemo(() => {
+    const clipIds = new Set<string>();
+    const bookIds = new Set<string>();
+    const nameToId = new Map<string, string>();
+    for (const ch of characters) {
+      if (ch?.id && ch?.name) {
+        nameToId.set(ch.name.trim().toLowerCase(), ch.id);
+      }
+    }
+
+    const collectCues = (tracks: MediaSubtitleTrack[] | undefined, target: Set<string>) => {
+      if (!Array.isArray(tracks)) return;
+      for (const track of tracks) {
+        if (!Array.isArray(track?.cues)) continue;
+        for (const cue of track.cues) {
+          if (cue?.characterId && characterByIdMap.has(cue.characterId)) {
+            target.add(cue.characterId);
+          } else if (cue?.characterName) {
+            const matchedId = nameToId.get(cue.characterName.trim().toLowerCase());
+            if (matchedId) target.add(matchedId);
+          }
+        }
+      }
+    };
+
+    if (currentFile) {
+      collectCues(currentFile.subtitles, clipIds);
+
+      const cachedBooks = getCachedBooks();
+      const cleanId = currentFile.id.replace(/^book-media-/, "");
+      let targetBook = currentFile.bookContext?.bookId
+        ? cachedBooks.find((b) => b.id === currentFile.bookContext!.bookId)
+        : undefined;
+
+      if (!targetBook && currentFile.id.startsWith("book-media-")) {
+        targetBook = cachedBooks.find((b) => {
+          const allMedia = Array.isArray(b.allMedia) ? b.allMedia : [];
+          const pageMedia = Array.isArray(b.pages) ? b.pages.flatMap((p) => p.media || []) : [];
+          return [...allMedia, ...pageMedia].some(
+            (m) =>
+              m.id === currentFile.id ||
+              m.id === cleanId ||
+              `book-media-${m.id}` === currentFile.id ||
+              m.fileName === cleanId
+          );
+        });
+      }
+
+      if (targetBook) {
+        const bookMediaList = [
+          ...(Array.isArray(targetBook.allMedia) ? targetBook.allMedia : []),
+          ...(Array.isArray(targetBook.pages) ? targetBook.pages.flatMap((p) => p.media || []) : [])
+        ];
+        for (const bm of bookMediaList) {
+          collectCues(bm?.subtitles, bookIds);
+        }
+      }
+
+      const resolvedBookId = currentFile.bookContext?.bookId || targetBook?.id;
+      if (resolvedBookId) {
+        for (const f of files) {
+          if (f.id !== currentFile.id && f.bookContext?.bookId === resolvedBookId) {
+            collectCues(f.subtitles, bookIds);
+          }
+        }
+      }
+    }
+
+    return {
+      clipCharacterIds: Array.from(clipIds),
+      bookCharacterIds: Array.from(bookIds)
+    };
+  }, [currentFile, characters, characterByIdMap, files, cachedBooksTick]);
+
+  const sortedCuePickerCharacters = useMemo(() => {
+    const clipSet = new Set(clipCharacterIds);
+    const bookSet = new Set(bookCharacterIds);
+    const q = cueCharPickerSearch.trim().toLowerCase();
+    return characters
+      .map((ch, idx) => {
+        const inClip = clipSet.has(ch.id);
+        const inBook = !inClip && bookSet.has(ch.id);
+        const rank = inClip ? 0 : inBook ? 1 : 2;
+        return { ch, idx, rank, inClip, inBook };
+      })
+      .filter(({ ch }) => !q || ch.name.toLowerCase().includes(q))
+      .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.idx - b.idx));
+  }, [characters, clipCharacterIds, bookCharacterIds, cueCharPickerSearch]);
 
   const resolveCueCharacter = useCallback(
     (cue?: SubtitleCue | null): { id: string; name: string; avatarUrl: string } | null => {
@@ -8169,6 +8271,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 onOpenSpeakerPicker={(e) => {
                                   e.stopPropagation();
+                                  setCueCharPickerSearch("");
                                   setCueCharacterPickerCue(cue);
                                 }}
                                 onOpenShadowing={(e) => {
@@ -9763,6 +9866,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         apiFetch={apiFetch}
         getSavedGeminiKey={getSavedGeminiKey}
         onOpenStylePicker={() => setShowCharacterStylePickerModal(true)}
+        clipCharacterIds={clipCharacterIds}
+        bookCharacterIds={bookCharacterIds}
         playerTheme={playerTheme}
         onClassificationComplete={(data) => {
           setShowCharacterClassifierModal(false);
@@ -9887,35 +9992,80 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="space-y-1.5">
-                  {characters.map((ch) => {
-                    const isAssigned = cueCharacterPickerCue.characterId === ch.id;
-                    return (
+                <div className="space-y-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={cueCharPickerSearch}
+                      onChange={(e) => setCueCharPickerSearch(e.target.value)}
+                      placeholder="بحث بالاسم..."
+                      className={`w-full pr-8 pl-7 py-1.5 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
+                        isSkyTheme
+                          ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                          : "bg-slate-950 border-slate-700 focus:border-indigo-500"
+                      }`}
+                    />
+                    {cueCharPickerSearch && (
                       <button
-                        key={ch.id}
                         type="button"
-                        disabled={isUpdatingCueCharacter}
-                        onClick={() => handleAssignCueCharacter(cueCharacterPickerCue, ch)}
-                        className={`w-full p-2 rounded-xl border transition-all flex items-center justify-between gap-2.5 cursor-pointer disabled:opacity-50 ${
-                          isAssigned
-                            ? isSkyTheme
-                              ? "bg-[#5EC6F2]/15 border-[#5EC6F2] text-white"
-                              : "bg-indigo-600/25 border-indigo-400 text-white"
-                            : "bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.07] text-slate-200"
-                        }`}
+                        onClick={() => setCueCharPickerSearch("")}
+                        className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <img
-                            src={ch.avatarUrl}
-                            alt={ch.name}
-                            className="w-8 h-8 rounded-full object-cover border border-white/15 shrink-0"
-                          />
-                          <span className="text-xs font-bold truncate">{ch.name}</span>
-                        </div>
-                        {isAssigned && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
+                        <X className="w-3.5 h-3.5" />
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
+
+                  {sortedCuePickerCharacters.length === 0 ? (
+                    <p className="text-center py-3 text-xs text-slate-400">
+                      لا توجد شخصية مطابقة
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {sortedCuePickerCharacters.map(({ ch, inClip, inBook }) => {
+                        const isAssigned = cueCharacterPickerCue.characterId === ch.id;
+                        return (
+                          <button
+                            key={ch.id}
+                            type="button"
+                            disabled={isUpdatingCueCharacter}
+                            onClick={() => handleAssignCueCharacter(cueCharacterPickerCue, ch)}
+                            className={`w-full p-2 rounded-xl border transition-all flex items-center justify-between gap-2.5 cursor-pointer disabled:opacity-50 ${
+                              isAssigned
+                                ? isSkyTheme
+                                  ? "bg-[#5EC6F2]/15 border-[#5EC6F2] text-white"
+                                  : "bg-indigo-600/25 border-indigo-400 text-white"
+                                : "bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.07] text-slate-200"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img
+                                src={ch.avatarUrl}
+                                alt={ch.name}
+                                className="w-8 h-8 rounded-full object-cover border border-white/15 shrink-0"
+                              />
+                              <span className="text-xs font-bold truncate">{ch.name}</span>
+                              {(inClip || inBook) && (
+                                <span
+                                  className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                    inClip
+                                      ? isSkyTheme
+                                        ? "bg-[#5EC6F2]/15 text-[#7DD3FC]"
+                                        : "bg-emerald-500/15 text-emerald-300"
+                                      : "bg-white/[0.07] text-slate-300"
+                                  }`}
+                                >
+                                  {inClip ? "المقطع" : "الكتاب"}
+                                </span>
+                              )}
+                            </div>
+                            {isAssigned && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {cueCharacterPickerCue.characterId && (
                     <button
