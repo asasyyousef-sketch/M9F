@@ -101,10 +101,6 @@ import {
   CHARACTER_DISPLAY_STYLES,
   loadTempCharacterDisplayStyle,
   saveTempCharacterDisplayStyle,
-  EmojiDisplayStyleId,
-  EMOJI_DISPLAY_STYLES,
-  loadTempEmojiDisplayStyle,
-  saveTempEmojiDisplayStyle,
   StageSpeakerBadge,
   TranscriptCueRow,
   CharacterStylePickerModal
@@ -966,9 +962,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [characterDisplayStyle, setCharacterDisplayStyle] = useState<CharacterDisplayStyleId>(() =>
     loadTempCharacterDisplayStyle()
   );
-  const [emojiDisplayStyle, setEmojiDisplayStyle] = useState<EmojiDisplayStyleId>(() =>
-    loadTempEmojiDisplayStyle()
-  );
   const [showCharacterStylePickerModal, setShowCharacterStylePickerModal] = useState<boolean>(false);
   const [hiddenCharactersMediaIds, setHiddenCharactersMediaIds] = useState<Record<string, boolean>>(() => {
     if (typeof window === "undefined") return {};
@@ -980,23 +973,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       return {};
     }
   });
-  const [hiddenEmojisMediaIds, setHiddenEmojisMediaIds] = useState<Record<string, boolean>>(() => {
-    if (typeof window === "undefined") return {};
-    try {
-      const saved = localStorage.getItem("media_player_hidden_emojis_by_file");
-      const parsed = saved ? JSON.parse(saved) : {};
-      return parsed && typeof parsed === "object" ? parsed : {};
-    } catch {
-      return {};
-    }
-  });
 
   const isCharactersHiddenForCurrentFile = Boolean(
     currentFile?.id && hiddenCharactersMediaIds[currentFile.id]
-  );
-
-  const isEmojisHiddenForCurrentFile = Boolean(
-    currentFile?.id && hiddenEmojisMediaIds[currentFile.id]
   );
 
   const hasClassifiedCharactersInClip = useMemo(() => {
@@ -1006,25 +985,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     );
   }, [currentFile]);
 
-  const hasClassifiedEmojisInClip = useMemo(() => {
-    if (!currentFile?.subtitles) return false;
-    return currentFile.subtitles.some((t) =>
-      Array.isArray(t.cues) && t.cues.some((c) => Boolean(c.characterEmoji))
-    );
-  }, [currentFile]);
-
   const handleSelectCharacterDisplayStyle = (styleId: CharacterDisplayStyleId) => {
     setCharacterDisplayStyle(styleId);
     saveTempCharacterDisplayStyle(styleId);
     const meta = CHARACTER_DISPLAY_STYLES.find((s) => s.id === styleId);
     triggerHud(meta ? `الشكل ${meta.num}: ${meta.title}` : "تم تغيير شكل العرض", "🎨");
-  };
-
-  const handleSelectEmojiDisplayStyle = (styleId: EmojiDisplayStyleId) => {
-    setEmojiDisplayStyle(styleId);
-    saveTempEmojiDisplayStyle(styleId);
-    const meta = EMOJI_DISPLAY_STYLES.find((s) => s.id === styleId);
-    triggerHud(meta ? `إيموجي ${meta.num}: ${meta.title}` : "تم تغيير شكل الإيموجي", "😊");
   };
 
   const handleToggleCharactersHiddenForCurrentFile = () => {
@@ -1046,25 +1011,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     );
   };
 
-  const handleToggleEmojisHiddenForCurrentFile = () => {
-    if (!currentFile?.id) return;
-    const fileId = currentFile.id;
-    const nextHidden = !hiddenEmojisMediaIds[fileId];
-    setHiddenEmojisMediaIds((prev) => {
-      const next = { ...prev };
-      if (nextHidden) next[fileId] = true;
-      else delete next[fileId];
-      try {
-        localStorage.setItem("media_player_hidden_emojis_by_file", JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-    triggerHud(
-      nextHidden ? "تم إطفاء عرض الإيموجي في هذا المقطع" : "تم تشغيل عرض الإيموجي",
-      nextHidden ? "🙈" : "😊"
-    );
-  };
-
   const handleClearCharactersFromCurrentClip = async () => {
     if (!currentFile) return;
     try {
@@ -1082,7 +1028,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         delete copy.characterId;
         delete copy.characterName;
         delete copy.characterAvatarUrl;
-        delete copy.characterEmoji;
         return copy;
       };
 
@@ -1118,59 +1063,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       triggerHud("تم إلغاء الشخصيات من المقطع ✓", "🗑️");
     } catch (err: any) {
       setErrorMsg(err?.message || "حدث خطأ أثناء إلغاء الشخصيات");
-    }
-  };
-
-  const handleClearEmojisFromCurrentClip = async () => {
-    if (!currentFile) return;
-    try {
-      const res = await apiFetch(
-        `/api/media/${encodeURIComponent(currentFile.id)}/clear-character-emojis`,
-        { method: "POST" }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error || "فشل إلغاء الإيموجي من المقطع");
-      }
-
-      const stripEmoji = (c: SubtitleCue): SubtitleCue => {
-        const copy = { ...c };
-        delete copy.characterEmoji;
-        return copy;
-      };
-
-      setCurrentFile((prev) => {
-        if (!prev || prev.id !== currentFile.id) return prev;
-        const nextSubs = (prev.subtitles || []).map((t) => ({
-          ...t,
-          cues: (t.cues || []).map(stripEmoji)
-        }));
-        if (prev.bookContext || prev.id.startsWith("book-media-")) {
-          syncBookMediaSubtitlesInCache(prev.id, nextSubs, {
-            primaryTrackId: prev.primaryTrackId,
-            secondaryTrackId: prev.secondaryTrackId,
-            showDualSubtitles: prev.showDualSubtitles
-          });
-        }
-        return { ...prev, subtitles: nextSubs };
-      });
-      setFiles((prev) =>
-        prev.map((f) =>
-          f.id === currentFile.id
-            ? {
-                ...f,
-                subtitles: (f.subtitles || []).map((t) => ({
-                  ...t,
-                  cues: (t.cues || []).map(stripEmoji)
-                }))
-              }
-            : f
-        )
-      );
-      setSuccessMsg("تم إلغاء الإيموجي من هذا المقطع بنجاح");
-      triggerHud("تم حذف الإيموجي من المقطع ✓", "🗑️");
-    } catch (err: any) {
-      setErrorMsg(err?.message || "حدث خطأ أثناء إلغاء الإيموجي");
     }
   };
 
@@ -2066,7 +1958,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         delete copy.characterId;
         delete copy.characterName;
         delete copy.characterAvatarUrl;
-        delete copy.characterEmoji;
         return copy;
       };
 
@@ -7239,8 +7130,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     speaker={speaker}
                                     styleId={characterDisplayStyle}
                                     isSkyTheme={isSkyTheme}
-                                    emoji={!isEmojisHiddenForCurrentFile ? currentCue?.characterEmoji : null}
-                                    emojiStyleId={emojiDisplayStyle}
                                   />
                                 )}
                                 <div
@@ -7284,8 +7173,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     speaker={speaker}
                                     styleId={characterDisplayStyle}
                                     isSkyTheme={isSkyTheme}
-                                    emoji={!isEmojisHiddenForCurrentFile ? currentCue?.characterEmoji : null}
-                                    emojiStyleId={emojiDisplayStyle}
                                   />
                                 )}
                                 <div
@@ -8358,8 +8245,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 speaker={speaker}
                                 isSameSpeakerAsPrev={isSameSpeakerAsPrev}
                                 styleId={characterDisplayStyle}
-                                cueEmoji={!isEmojisHiddenForCurrentFile ? cue.characterEmoji : null}
-                                emojiStyleId={emojiDisplayStyle}
                                 isCurrent={isCurrent}
                                 activeCueRef={activeCueRef}
                                 isSkyTheme={isSkyTheme}
@@ -10029,55 +9914,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           setSuccessMsg(data.message || "تم تصنيف الشخصيات في التفريغ بنجاح!");
           triggerHud("تم تصنيف الشخصيات ✓", "🎭");
         }}
-        onEmojiClassificationComplete={(data) => {
-          setShowCharacterClassifierModal(false);
-          if (currentFile?.id && hiddenEmojisMediaIds[currentFile.id]) {
-            setHiddenEmojisMediaIds((prev) => {
-              const next = { ...prev };
-              delete next[currentFile.id];
-              try {
-                localStorage.setItem("media_player_hidden_emojis_by_file", JSON.stringify(next));
-              } catch {}
-              return next;
-            });
-          }
-          if (data.file && currentFile) {
-            const nextSubs = Array.isArray(data.file.subtitles) ? data.file.subtitles : currentFile.subtitles;
-            setCurrentFile((prev) =>
-              prev && prev.id === currentFile.id
-                ? {
-                    ...prev,
-                    ...data.file,
-                    url: data.file.url || prev.url,
-                    type: data.file.type || prev.type,
-                    title: data.file.title || prev.title,
-                    bookContext: prev.bookContext,
-                    subtitles: nextSubs
-                  }
-                : prev
-            );
-            setFiles((prev) =>
-              prev.map((f) =>
-                f.id === data.file!.id || f.id === currentFile.id
-                  ? { ...f, ...data.file, subtitles: nextSubs }
-                  : f
-              )
-            );
-            if (currentFile.bookContext || currentFile.id.startsWith("book-media-")) {
-              syncBookMediaSubtitlesInCache(currentFile.id, nextSubs || [], {
-                primaryTrackId: data.file.primaryTrackId ?? currentFile.primaryTrackId,
-                secondaryTrackId: data.file.secondaryTrackId ?? currentFile.secondaryTrackId,
-                showDualSubtitles: data.file.showDualSubtitles ?? currentFile.showDualSubtitles
-              });
-            }
-          }
-          setSuccessMsg(data.message || "تم توليد إيموجي الشخصيات بنجاح!");
-          triggerHud("تم توليد إيموجي الشخصيات ✓", "😊");
-        }}
       />
 
       {/* ======================================================== */}
-      {/* MODAL: CHARACTER DISPLAY (2 STYLES) + 10 TEMP EMOJI STYLES */}
+      {/* MODAL: CHARACTER DISPLAY (2 STYLES) + HIDE / CLEAR CLIP */}
       {/* ======================================================== */}
       <CharacterStylePickerModal
         isOpen={showCharacterStylePickerModal}
@@ -10088,12 +9928,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         onToggleCharactersHidden={handleToggleCharactersHiddenForCurrentFile}
         hasClassifiedCharactersInClip={hasClassifiedCharactersInClip}
         onClearCharactersFromClip={handleClearCharactersFromCurrentClip}
-        selectedEmojiStyle={emojiDisplayStyle}
-        onSelectEmojiStyle={handleSelectEmojiDisplayStyle}
-        emojisHidden={isEmojisHiddenForCurrentFile}
-        onToggleEmojisHidden={handleToggleEmojisHiddenForCurrentFile}
-        hasClassifiedEmojisInClip={hasClassifiedEmojisInClip}
-        onClearEmojisFromClip={handleClearEmojisFromCurrentClip}
         sampleCharacter={characters[0] || null}
         playerTheme={playerTheme}
       />
