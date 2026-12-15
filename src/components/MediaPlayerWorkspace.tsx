@@ -75,7 +75,8 @@ import {
   Image as ImageIcon,
   Settings,
   MoreHorizontal,
-  Users
+  Users,
+  LayoutGrid
 } from "lucide-react";
 import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext, MediaCharacter } from "../types";
 import {
@@ -95,6 +96,16 @@ import { SubtitleOptionsModal, SubtitleOptionsPanel } from "./SubtitleOptionsMod
 import { CleanCueEditorModal } from "./CleanCueEditorModal";
 import { CueSplitModal } from "./CueSplitModal";
 import { CharacterClassifierModal } from "./CharacterClassifierModal";
+import {
+  CharacterDisplayStyleId,
+  CHARACTER_DISPLAY_STYLES,
+  loadTempCharacterDisplayStyle,
+  saveTempCharacterDisplayStyle,
+  clearTempCharacterDisplayStyle,
+  StageSpeakerBadge,
+  TranscriptCueRow,
+  CharacterStylePickerModal
+} from "./CharacterDisplayStyles";
 import { ALL_AVAILABLE_MODELS, AIModelOption } from "./AICorrectorWorkspace";
 import { MediaExplorerView } from "./MediaExplorerView";
 import { BookReaderWorkspace } from "./BookReaderWorkspace";
@@ -947,6 +958,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [showCharacterClassifierModal, setShowCharacterClassifierModal] = useState<boolean>(false);
   const [cueCharacterPickerCue, setCueCharacterPickerCue] = useState<SubtitleCue | null>(null);
   const [isUpdatingCueCharacter, setIsUpdatingCueCharacter] = useState<boolean>(false);
+  const [characterDisplayStyle, setCharacterDisplayStyle] = useState<CharacterDisplayStyleId>(() =>
+    loadTempCharacterDisplayStyle()
+  );
+  const [showCharacterStylePickerModal, setShowCharacterStylePickerModal] = useState<boolean>(false);
+
+  const handleSelectCharacterDisplayStyle = (styleId: CharacterDisplayStyleId) => {
+    setCharacterDisplayStyle(styleId);
+    saveTempCharacterDisplayStyle(styleId);
+    const meta = CHARACTER_DISPLAY_STYLES.find((s) => s.id === styleId);
+    triggerHud(meta ? `الشكل ${meta.num}: ${meta.title}` : "تم تغيير شكل العرض", "🎨");
+  };
+
+  const handleResetCharacterDisplayStyle = () => {
+    const defStyle = clearTempCharacterDisplayStyle();
+    setCharacterDisplayStyle(defStyle);
+    triggerHud("تمت استعادة الشكل الافتراضي", "↩️");
+  };
 
   // Subtitle Modals
   const [showSubtitleUploadModal, setShowSubtitleUploadModal] = useState<boolean>(false);
@@ -5953,6 +5981,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <Users className="w-4 h-4 text-[#5EC6F2]" />
                               <span>تصنيف الشخصيات بالذكاء</span>
                             </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowCharacterStylePickerModal(true);
+                                setShowTopOptionsMenu(false);
+                              }}
+                              className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                            >
+                              <LayoutGrid className="w-4 h-4 text-[#5EC6F2]" />
+                              <span>أشكال عرض الشخصيات (10)</span>
+                            </button>
                           </>
                         )}
 
@@ -6378,6 +6419,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                   >
                                     <Users className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
                                     <span>تصنيف الشخصيات بالذكاء</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setShowCharacterStylePickerModal(true);
+                                      setShowTopOptionsMenu(false);
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                                      isSkyTheme
+                                        ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
+                                        : "hover:bg-slate-800 text-slate-200 hover:text-white"
+                                    }`}
+                                  >
+                                    <LayoutGrid className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
+                                    <span>أشكال عرض الشخصيات (10)</span>
                                   </button>
                                 </>
                               )}
@@ -6876,21 +6934,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             const speaker = resolveCueCharacter(currentCue);
                             return (
-                              <div className="flex flex-col items-center gap-1.5 max-w-full">
+                              <div className="flex flex-col items-center gap-2 max-w-full">
                                 {speaker && (
-                                  <div
-                                    dir="rtl"
-                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/20 shadow-lg"
-                                  >
-                                    <img
-                                      src={speaker.avatarUrl}
-                                      alt={speaker.name}
-                                      className="w-5 h-5 rounded-full object-cover border border-white/30 shrink-0"
-                                    />
-                                    <span className="text-[11px] font-bold text-white leading-none">
-                                      {speaker.name}
-                                    </span>
-                                  </div>
+                                  <StageSpeakerBadge
+                                    speaker={speaker}
+                                    styleId={characterDisplayStyle}
+                                    isSkyTheme={isSkyTheme}
+                                  />
                                 )}
                                 <div
                                   dir={dir}
@@ -6925,23 +6975,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             const speaker = resolveCueCharacter(currentCue);
                             return (
                               <div
-                                className="absolute inset-x-0 flex flex-col items-center justify-center gap-1.5 px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
+                                className="absolute inset-x-0 flex flex-col items-center justify-center gap-2 px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
                                 style={getSubtitlePositionStyle(primarySubStyle.position, primarySubStyle.offsetY)}
                               >
                                 {speaker && (
-                                  <div
-                                    dir="rtl"
-                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/20 shadow-lg"
-                                  >
-                                    <img
-                                      src={speaker.avatarUrl}
-                                      alt={speaker.name}
-                                      className="w-5 h-5 rounded-full object-cover border border-white/30 shrink-0"
-                                    />
-                                    <span className="text-[11px] font-bold text-white leading-none">
-                                      {speaker.name}
-                                    </span>
-                                  </div>
+                                  <StageSpeakerBadge
+                                    speaker={speaker}
+                                    styleId={characterDisplayStyle}
+                                    isSkyTheme={isSkyTheme}
+                                  />
                                 )}
                                 <div
                                   dir={dir}
@@ -7724,20 +7766,35 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <Search className="w-3.5 h-3.5" />
                             </button>
 
-                            {/* AI Character Classifier Quick Button */}
+                            {/* AI Character Classifier Quick Button + Temporary 10-Style Picker */}
                             {activeCues.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setShowCharacterClassifierModal(true)}
-                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                                  isSkyTheme
-                                    ? "text-[#5EC6F2] hover:bg-white/[0.06]"
-                                    : "text-purple-400 hover:text-purple-300 hover:bg-slate-700/70"
-                                }`}
-                                title="تصنيف الشخصيات بالذكاء الاصطناعي"
-                              >
-                                <Users className="w-3.5 h-3.5" />
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowCharacterClassifierModal(true)}
+                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                    isSkyTheme
+                                      ? "text-[#5EC6F2] hover:bg-white/[0.06]"
+                                      : "text-purple-400 hover:text-purple-300 hover:bg-slate-700/70"
+                                  }`}
+                                  title="تصنيف الشخصيات بالذكاء الاصطناعي"
+                                >
+                                  <Users className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setShowCharacterStylePickerModal(true)}
+                                  className={`px-1.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[10.5px] font-bold ${
+                                    isSkyTheme
+                                      ? "text-[#5EC6F2] bg-[#5EC6F2]/10 hover:bg-[#5EC6F2]/20"
+                                      : "text-amber-300 bg-amber-500/10 hover:bg-amber-500/20"
+                                  }`}
+                                  title="اختيار شكل عرض الشخصيات (10 أشكال مؤقتة)"
+                                >
+                                  <LayoutGrid className="w-3 h-3" />
+                                  <span>الشكل</span>
+                                </button>
+                              </>
                             )}
 
                             {/* Subtitles / Export quick button in Sky Studio */}
@@ -7979,162 +8036,57 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             </div>
                           </div>
                         ) : (
-                          filteredCues.map((cue) => {
+                          filteredCues.map((cue, idx) => {
                             const isCurrent = currentCue ? currentCue.id === cue.id : lastActiveOrPastCue?.id === cue.id;
                             const matchingSec = secondaryCueMap.get(cue.id);
+                            const speaker = resolveCueCharacter(cue);
+                            const prevCue = idx > 0 ? filteredCues[idx - 1] : null;
+                            const prevSpeaker = prevCue ? resolveCueCharacter(prevCue) : null;
+                            const isSameSpeakerAsPrev = Boolean(
+                              speaker && prevSpeaker && speaker.id === prevSpeaker.id
+                            );
 
                             return (
-                              <div
+                              <TranscriptCueRow
                                 key={cue.id}
-                                ref={isCurrent ? activeCueRef : null}
-                                data-active-cue={isCurrent ? "true" : undefined}
-                                onClick={() => handleCueClick(cue)}
-                                onDoubleClick={(e) => {
+                                cue={cue}
+                                speaker={speaker}
+                                isSameSpeakerAsPrev={isSameSpeakerAsPrev}
+                                styleId={characterDisplayStyle}
+                                isCurrent={isCurrent}
+                                activeCueRef={activeCueRef}
+                                isSkyTheme={isSkyTheme}
+                                isSkyStudio={isSkyStudio}
+                                isSkyMinimal={isSkyMinimal}
+                                showCueTimestamps={showCueTimestamps}
+                                formattedTime={formatSecondsToClock(cue.startTime)}
+                                textDir={detectTextDirection(cue.text)}
+                                matchingSecText={matchingSec?.text}
+                                matchingSecDir={matchingSec ? detectTextDirection(matchingSec.text) : undefined}
+                                showDualSubtitles={showDualSubtitles}
+                                isMenuOpen={cueOptionsMenuId === cue.id}
+                                onSelectCue={() => handleCueClick(cue)}
+                                onDoubleClickCue={(e) => {
                                   e.stopPropagation();
                                   if (Date.now() - fullscreenExitCooldownRef.current < 800) {
                                     return;
                                   }
                                   handleOpenSentenceChat(cue);
                                 }}
-                                className={`transition-colors duration-150 flex items-center justify-between gap-2.5 cursor-pointer group ${
-                                  isSkyStudio
-                                    ? `px-3.5 py-2.5 ${isCurrent ? "bg-[#222831] text-white" : "hover:bg-white/[0.03] text-[#D1D5DB] hover:text-white"}`
-                                    : isSkyMinimal
-                                    ? `px-2 py-1.5 rounded-lg ${isCurrent ? "text-white" : "text-[#D1D5DB] hover:text-white"}`
-                                    : `px-2.5 py-2 rounded-lg border ${
-                                        isCurrent
-                                          ? "bg-blue-600/25 border-blue-500/80 text-white shadow-xs"
-                                          : "border-transparent hover:bg-slate-800/80 text-slate-300 hover:text-white"
-                                      }`
-                                }`}
-                                title="نقرة للانتقال • نقرتان لمحادثة الذكاء الاصطناعي مع الجملة"
-                              >
-                                {/* Sky-blue crisp vertical bar indicator on active cue in Sky themes */}
-                                {isSkyTheme && (
-                                  <span
-                                    className={`w-[3.5px] self-stretch rounded-full shrink-0 transition-opacity ${
-                                      isCurrent ? "bg-[#5EC6F2] opacity-100" : "bg-transparent opacity-0"
-                                    }`}
-                                  />
-                                )}
-
-                                {/* Left/Start: Optional Timestamp Badge */}
-                                {showCueTimestamps && (
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      seekToCue(cue);
-                                    }}
-                                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0 transition-colors cursor-pointer border ${
-                                      isSkyTheme
-                                        ? isCurrent
-                                          ? "bg-[#5EC6F2] border-[#5EC6F2] text-[#0E171D]"
-                                          : "bg-white/[0.05] text-[#5EC6F2] border-white/[0.08]"
-                                        : isCurrent
-                                        ? "bg-blue-600 border-blue-500 text-white shadow-xs"
-                                        : "bg-slate-950 text-blue-400 group-hover:bg-blue-950 border-slate-800"
-                                    }`}
-                                    title="اضغط للانتقال لهذا التوقيت"
-                                  >
-                                    {formatSecondsToClock(cue.startTime)}
-                                  </button>
-                                )}
-
-                                {/* Main Text Content — unified RTL right alignment regardless of language */}
-                                <div
-                                  className="flex-1 min-w-0 space-y-1 text-right"
-                                  dir="rtl"
-                                >
-                                  {(() => {
-                                    const cueChar = resolveCueCharacter(cue);
-                                    if (!cueChar) return null;
-                                    return (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setCueCharacterPickerCue(cue);
-                                        }}
-                                        className={`inline-flex items-center gap-1.5 pl-2 pr-1 py-0.5 rounded-full border transition-colors cursor-pointer ${
-                                          isSkyTheme
-                                            ? "bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-slate-100"
-                                            : "bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-slate-100"
-                                        }`}
-                                        title="اضغط لتغيير الشخصية أو إزالتها"
-                                      >
-                                        <img
-                                          src={cueChar.avatarUrl}
-                                          alt={cueChar.name}
-                                          className="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-cover shrink-0 border border-white/20"
-                                        />
-                                        <span className="text-[10.5px] font-bold truncate max-w-[140px]">
-                                          {cueChar.name}
-                                        </span>
-                                      </button>
-                                    );
-                                  })()}
-                                  <p
-                                    dir="rtl"
-                                    className={`text-right ${
-                                      isSkyTheme ? "text-[13px] sm:text-[13.5px]" : "text-xs"
-                                    } leading-relaxed font-sans font-medium break-words ${
-                                      isCurrent ? "text-white font-semibold" : isSkyTheme ? "text-[#D1D5DB]" : "text-slate-200"
-                                    }`}
-                                  >
-                                    <bdi dir={detectTextDirection(cue.text)}>{cue.text}</bdi>
-                                  </p>
-                                  {showDualSubtitles && matchingSec && (
-                                    <p
-                                      dir="rtl"
-                                      className={`text-right text-[11px] font-medium pt-0.5 break-words ${
-                                        isSkyTheme
-                                          ? "text-[#7DD3FC] border-t border-white/[0.06]"
-                                          : "text-emerald-300 border-t border-slate-700/60"
-                                      }`}
-                                    >
-                                      <bdi dir={detectTextDirection(matchingSec.text)}>{matchingSec.text}</bdi>
-                                    </p>
-                                  )}
-                                </div>
-
-                                {/* Sentence Options Button (Mic + MoreVertical) */}
-                                <div className="relative shrink-0 self-center flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleOpenShadowing(cue);
-                                    }}
-                                    className={`p-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-center border-0 outline-none ${
-                                      isSkyTheme
-                                        ? isCurrent
-                                          ? "text-[#9AA3AF] hover:text-[#5EC6F2]"
-                                          : "text-[#6B7280] hover:text-[#5EC6F2]"
-                                        : "text-slate-400 hover:text-purple-300 hover:bg-purple-500/20"
-                                    }`}
-                                    title="ممارسة الشادوينج والمحاكاة الصوتية (Shadowing)"
-                                  >
-                                    <Mic className="w-3.5 h-3.5" />
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={(e) => handleToggleCueMenu(cue, e)}
-                                    className={`p-1 rounded-md transition-all cursor-pointer flex items-center justify-center border-0 outline-none ${
-                                      cueOptionsMenuId === cue.id
-                                        ? isSkyTheme
-                                          ? "bg-[#5EC6F2] text-[#0E171D]"
-                                          : "bg-blue-600 text-white shadow-xs"
-                                        : isSkyTheme
-                                        ? "opacity-50 group-hover:opacity-100 text-[#9AA3AF] hover:text-white hover:bg-white/[0.06]"
-                                        : "hover:bg-slate-700/60 text-slate-400 hover:text-white"
-                                    }`}
-                                    title="خيارات"
-                                  >
-                                    <MoreVertical className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
+                                onSeekToCue={(e) => {
+                                  e.stopPropagation();
+                                  seekToCue(cue);
+                                }}
+                                onOpenSpeakerPicker={(e) => {
+                                  e.stopPropagation();
+                                  setCueCharacterPickerCue(cue);
+                                }}
+                                onOpenShadowing={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenShadowing(cue);
+                                }}
+                                onToggleCueMenu={(e) => handleToggleCueMenu(cue, e)}
+                              />
                             );
                           })
                         )}
@@ -9720,6 +9672,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         onSelectAiModel={handleSelectAiModel}
         apiFetch={apiFetch}
         getSavedGeminiKey={getSavedGeminiKey}
+        onOpenStylePicker={() => setShowCharacterStylePickerModal(true)}
         playerTheme={playerTheme}
         onClassificationComplete={(data) => {
           setShowCharacterClassifierModal(false);
@@ -9756,6 +9709,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           setSuccessMsg(data.message || "تم تصنيف الشخصيات في التفريغ بنجاح!");
           triggerHud("تم تصنيف الشخصيات ✓", "🎭");
         }}
+      />
+
+      {/* ======================================================== */}
+      {/* MODAL: TEMPORARY 10 CHARACTER DISPLAY STYLES PICKER */}
+      {/* ======================================================== */}
+      <CharacterStylePickerModal
+        isOpen={showCharacterStylePickerModal}
+        onClose={() => setShowCharacterStylePickerModal(false)}
+        selectedStyle={characterDisplayStyle}
+        onSelectStyle={handleSelectCharacterDisplayStyle}
+        onResetTempStyle={handleResetCharacterDisplayStyle}
+        sampleCharacter={characters[0] || null}
+        playerTheme={playerTheme}
       />
 
       {/* ======================================================== */}

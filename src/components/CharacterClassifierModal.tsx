@@ -13,7 +13,8 @@ import {
   CheckSquare,
   Square,
   Bot,
-  Image as ImageIcon
+  Image as ImageIcon,
+  LayoutGrid
 } from "lucide-react";
 import { MediaCharacter, MediaFile, MediaSubtitleTrack } from "../types";
 import { ALL_AVAILABLE_MODELS } from "./AICorrectorWorkspace";
@@ -35,6 +36,7 @@ export interface CharacterClassifierModalProps {
   }) => void;
   apiFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   getSavedGeminiKey: () => string;
+  onOpenStylePicker?: () => void;
   playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }
 
@@ -134,6 +136,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
   onClassificationComplete,
   apiFetch,
   getSavedGeminiKey,
+  onOpenStylePicker,
   playerTheme = "classic"
 }) => {
   const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
@@ -433,19 +436,38 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isClassifying}
-            className={`p-1.5 rounded-xl transition-colors cursor-pointer disabled:opacity-40 ${
-              isSkyTheme
-                ? "text-slate-400 hover:text-white bg-white/[0.05] hover:bg-white/[0.1]"
-                : "text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800"
-            }`}
-            title="إغلاق"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenStylePicker && (
+              <button
+                type="button"
+                onClick={onOpenStylePicker}
+                disabled={isClassifying}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-40 ${
+                  isSkyTheme
+                    ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#5EC6F2] border border-[#5EC6F2]/30"
+                    : "bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700"
+                }`}
+                title="اختيار شكل عرض الشخصيات (10 أشكال مؤقتة)"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>أشكال العرض (10)</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isClassifying}
+              className={`p-1.5 rounded-xl transition-colors cursor-pointer disabled:opacity-40 ${
+                isSkyTheme
+                  ? "text-slate-400 hover:text-white bg-white/[0.05] hover:bg-white/[0.1]"
+                  : "text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-800"
+              }`}
+              title="إغلاق"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
