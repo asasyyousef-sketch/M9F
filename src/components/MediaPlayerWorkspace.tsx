@@ -8476,22 +8476,27 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             {editingCue && (
               <CleanCueEditorModal
                 cue={editingCue}
+                mediaUrl={currentFile?.url}
+                mediaDuration={duration > 0 ? duration : undefined}
                 activeTrackLabel={activeTrack?.label || "الترجمة"}
                 secondaryTrackLabel={secondaryTrack && secondaryTrack.id !== activeTrackId ? secondaryTrack.label : undefined}
                 currentTime={currentTime}
                 initialSyncSecondary={syncWithSecondaryTrack}
+                isPlaying={isPlaying}
+                getPlaybackSnapshot={getShadowingPlaybackSnapshot}
+                onPlaySegment={(start, end) => handlePlayShadowingSegment(start, end, 1.0)}
+                onStopSegment={handleStopShadowingSegment}
                 onSave={(cleanCue, shouldSync) => {
+                  handleStopShadowingSegment();
                   handleSaveEditedCue(cleanCue, shouldSync);
                 }}
                 onClose={() => {
+                  handleStopShadowingSegment();
                   setEditingCue(null);
                   originalCueTimesRef.current = null;
                 }}
                 onPreview={(start, end) => {
-                  handleSeek(start);
-                  startSingleSentenceMonitor(end);
-                  smoothPlay();
-                  triggerHud("معاينة توقيت المقطع", "▶");
+                  handlePlayShadowingSegment(start, end, 1.0);
                 }}
                 playerTheme={playerTheme}
               />
