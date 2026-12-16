@@ -59,10 +59,10 @@ function roundCenti(n: number): number {
 }
 
 function formatRelTime(seconds: number): string {
-  const safe = Number.isFinite(seconds) && seconds >= 0 ? seconds : 0;
+  const safe = Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 10) / 10 : 0;
   const mins = Math.floor(safe / 60);
   const secs = Math.floor(safe % 60);
-  const tenths = Math.floor((safe % 1) * 10);
+  const tenths = Math.round((safe % 1) * 10) % 10;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
 }
 
@@ -142,7 +142,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   const [syncSecondary, setSyncSecondary] = useState<boolean>(initialSyncSecondary);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [playingMode, setPlayingMode] = useState<"none" | "full" | number>("none");
-  const [peaks, setPeaks] = useState<number[]>(() => generateSimulatedPeaks(cue.text, 90));
+  const [peaks, setPeaks] = useState<number[]>(() => generateSimulatedPeaks(cue.text, 64));
 
   const userTouchedCutRef = useRef<boolean>(false);
 
@@ -150,7 +150,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   useEffect(() => {
     let cancelled = false;
     if (mediaUrl) {
-      getMediaSegmentPeaks(mediaUrl, cue.startTime, cue.endTime, 90).then((realPeaks) => {
+      getMediaSegmentPeaks(mediaUrl, cue.startTime, cue.endTime, 64).then((realPeaks) => {
         if (cancelled || realPeaks.length === 0) return;
         setPeaks(realPeaks);
 
@@ -240,15 +240,17 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    const padX = 12;
+    const padX = 10;
     const innerW = Math.max(20, width - padX * 2);
     const barList = peaksRef.current;
-    const count = barList.length || 90;
-    const gap = 2;
-    const barW = Math.max(1.5, (innerW - gap * (count - 1)) / count);
-    const radius = Math.min(barW / 2, 2.5);
-    const topBand = 18;
-    const waveTop = topBand + 4;
+    const count = barList.length || 64;
+    // Exact slot division guarantees 1:1 alignment between bar centers and timeToX on every screen width
+    const slotW = innerW / count;
+    const gap = Math.min(2, slotW * 0.32);
+    const barW = Math.max(1.2, slotW - gap);
+    const radius = Math.min(barW / 2, 2);
+    const topBand = 20;
+    const waveTop = topBand + 5;
     const waveHeight = Math.max(24, height - waveTop - 8);
     const centerY = waveTop + waveHeight / 2;
 
@@ -264,22 +266,22 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     const timeToX = (offsetSec: number) =>
       padX + Math.max(0, Math.min(1, offsetSec / segmentDuration)) * innerW;
 
-    // 1. Background bands for each contiguous piece
+    // 1. Background bands for each contiguous piece (extend outer edges cleanly to 0 and width)
     for (let i = 0; i < totalPieces; i++) {
       const pStart = i === 0 ? 0 : liveCuts[i - 1];
       const pEnd = i === totalPieces - 1 ? segmentDuration : liveCuts[i];
       const palette = PIECE_PALETTE[i % PIECE_PALETTE.length];
-      const x1 = timeToX(pStart);
-      const x2 = timeToX(pEnd);
+      const x1 = i === 0 ? 0 : timeToX(pStart);
+      const x2 = i === totalPieces - 1 ? width : timeToX(pEnd);
       const w = Math.max(2, x2 - x1);
 
       ctx.fillStyle = palette.fill;
       ctx.globalAlpha = i === activePiece ? 1.0 : 0.45;
-      ctx.fillRect(x1, topBand, w, height - topBand);
+      ctx.fillRect(x1, 0, w, height);
       ctx.globalAlpha = 1.0;
 
-      if (w >= 18) {
-        ctx.fillStyle = i === activePiece ? palette.hex : "rgba(148, 163, 184, 0.7)";
+      if (w >= 20) {
+        ctx.fillStyle = i === activePiece ? palette.hex : "rgba(148, 163, 184, 0.72)";
         ctx.font = "bold 10px ui-monospace, SFMono-Regular, monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -287,9 +289,14 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       }
     }
 
-    // 2. Waveform bars colored per piece region
+    // Subtle divider under top number strip
+    ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+    ctx.fillRect(0, topBand, width, 1);
+
+    // 2. Waveform bars colored strictly by exact bar center time vs liveCuts
     for (let i = 0; i < count; i++) {
-      const x = padX + i * (barW + gap);
+      const slotLeft = padX + i * slotW;
+      const x = slotLeft + gap * 0.5;
       const barTime = ((i + 0.5) / count) * segmentDuration;
       let owner = 0;
       while (owner < liveCuts.length && barTime > liveCuts[owner]) {
@@ -319,27 +326,26 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       const isActiveCut = cIdx === activeCutIndexRef.current || cIdx === dragCutIdxRef.current;
 
       ctx.fillStyle = isActiveCut ? "#ffffff" : "rgba(248, 250, 252, 0.85)";
-      ctx.fillRect(cx - 1.5, topBand, 3, height - topBand);
+      ctx.fillRect(cx - 1.5, 0, 3, height);
 
-      // Pill handle in center-top of cut line
+      // Pill handle cleanly seated inside topBand so it never covers waveform bars
       const handleW = 16;
-      const handleH = 16;
+      const handleH = 14;
       const hx = Math.max(3, Math.min(width - handleW - 3, cx - handleW / 2));
-      const hy = topBand + 2;
+      const hy = 3;
 
       ctx.fillStyle = isActiveCut ? "#38bdf8" : "#e2e8f0";
       ctx.beginPath();
       if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(hx, hy, handleW, handleH, 5);
+        ctx.roundRect(hx, hy, handleW, handleH, 4);
       } else {
         ctx.rect(hx, hy, handleW, handleH);
       }
       ctx.fill();
 
-      // Grip vertical bars inside handle
       ctx.fillStyle = "#0f172a";
-      ctx.fillRect(hx + 5, hy + 4, 2, 8);
-      ctx.fillRect(hx + 9, hy + 4, 2, 8);
+      ctx.fillRect(hx + 5, hy + 3, 2, 8);
+      ctx.fillRect(hx + 9, hy + 3, 2, 8);
     });
 
     // 4. Playhead line
@@ -417,7 +423,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     if (!rect || rect.width <= 0) {
       return { offset: 0, xPx: 0, padX: 12, innerW: 100 };
     }
-    const padX = 12;
+    const padX = 10;
     const innerW = Math.max(20, rect.width - padX * 2);
     const xPx = clientX - rect.left;
     const frac = Math.max(0, Math.min(1, (xPx - padX) / innerW));
@@ -981,8 +987,8 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                   </div>
                 </div>
 
-                <input
-                  type="text"
+                <textarea
+                  rows={2}
                   value={pieceText}
                   onFocus={() => setActivePieceIndex(idx)}
                   onChange={(e) => {
@@ -993,7 +999,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                   onClick={(e) => e.stopPropagation()}
                   dir={detectDirection(pieceText || cue.text)}
                   placeholder={`نص المقطع ${idx + 1}...`}
-                  className={`w-full text-xs sm:text-sm font-medium px-2.5 py-2 rounded-xl text-white placeholder-slate-500 focus:outline-hidden border ${
+                  className={`w-full text-xs sm:text-sm font-medium px-2.5 py-1.5 rounded-xl text-white placeholder-slate-500 resize-none leading-relaxed focus:outline-hidden border ${
                     isSkyTheme
                       ? "bg-[#101215] border-white/[0.08] focus:border-[#5EC6F2]"
                       : "bg-slate-900 border-slate-800 focus:border-sky-500"
