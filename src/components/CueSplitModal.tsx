@@ -235,6 +235,28 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   const activeRangeRef = useRef<{ minRel: number; maxRel: number } | null>(null);
   const seekLockRef = useRef<{ targetRel: number; preRel: number; startedAtMs: number; settled: boolean } | null>(null);
   const hwSyncRef = useRef<{ lastRawRel: number; lastChangeMs: number }>({ lastRawRel: 0, lastChangeMs: 0 });
+  const pieceCtrlRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const cutCtrlRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const syncControlRailPositions = useCallback(
+    (ranges: Array<{ startOffset: number; endOffset: number }>) => {
+      ranges.forEach((r, idx) => {
+        const el = pieceCtrlRefs.current[idx];
+        if (!el) return;
+        const mid = (r.startOffset + r.endOffset) / 2;
+        const pct = Math.max(2, Math.min(98, (mid / segmentDuration) * 100));
+        el.style.left = `${pct.toFixed(3)}%`;
+      });
+      for (let i = 0; i < ranges.length - 1; i++) {
+        const el = cutCtrlRefs.current[i];
+        if (!el) continue;
+        const cutMid = (ranges[i].endOffset + ranges[i + 1].startOffset) / 2;
+        const pct = Math.max(4, Math.min(96, (cutMid / segmentDuration) * 100));
+        el.style.left = `${pct.toFixed(3)}%`;
+      }
+    },
+    [segmentDuration]
+  );
 
   const drawWaveform = useCallback(() => {
     const canvas = canvasRef.current;
@@ -476,7 +498,8 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
   useEffect(() => {
     drawWaveform();
-  }, [pieces, activePieceIndex, activeCutIndex, peaks, drawWaveform]);
+    syncControlRailPositions(pieces);
+  }, [pieces, activePieceIndex, activeCutIndex, peaks, drawWaveform, syncControlRailPositions]);
 
   // 1:1 Hardware-locked playhead & instant boundary stop
   useEffect(() => {
@@ -702,6 +725,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     }
 
     drawWaveform();
+    syncControlRailPositions(preview);
   };
 
   const handleCanvasPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1039,11 +1063,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="p-3.5 sm:p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
-          {/* Zone 1: Waveform + Quick Per-Cut Play & Unlink Strip */}
+          {/* Zone 1: Integrated Micro Control Rail + Waveform */}
           <div className={`p-2.5 sm:p-3 rounded-2xl border space-y-2 ${surfaceCls}`}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-400">
-                اسحب الحواف أو الفاصل، واستمع مباشرة فوق كل مقطع
+                اسحب الحواف أو الفاصل، واضغط للاستماع
               </span>
               <div className="text-[11px] sm:text-xs font-mono tabular-nums text-slate-400 flex items-center gap-1 shrink-0" dir="ltr">
                 <span ref={playheadTextRef} className="text-white font-bold">
@@ -1054,55 +1078,74 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
               </div>
             </div>
 
-            {/* Aligned Per-Segment Quick Play + Boundary Unlink/Link Strip */}
-            <div className="flex items-center gap-1 w-full" dir="ltr">
-              {pieces.map((p, idx) => {
-                const palette = PIECE_PALETTE[idx % PIECE_PALETTE.length];
-                const dur = Math.max(0.2, p.endOffset - p.startOffset);
-                const isThisPlaying = playingMode === idx && isPlaying;
-                const hasNext = idx < pieces.length - 1;
-                const isLinked = hasNext && Math.abs(p.endOffset - pieces[idx + 1].startOffset) <= LINK_EPSILON;
-
-                return (
-                  <React.Fragment key={`top-ctrl-${p.id}`}>
-                    <div
-                      className="flex items-center justify-center min-w-[44px]"
-                      style={{ flexGrow: dur, flexBasis: 0 }}
-                    >
+            <div
+              className={`rounded-xl overflow-hidden border ${
+                isSkyTheme ? "bg-[#101215] border-white/[0.08]" : "bg-slate-950/90 border-slate-800"
+              }`}
+            >
+              {/* Sleek 26px live-synced micro control rail (aligned to padX=10px canvas width) */}
+              <div className="h-[26px] border-b border-white/[0.06] bg-white/[0.02] px-[10px]">
+                <div className="relative w-full h-full" dir="ltr">
+                  {pieces.map((p, idx) => {
+                    const palette = PIECE_PALETTE[idx % PIECE_PALETTE.length];
+                    const midPct = Math.max(
+                      2,
+                      Math.min(98, (((p.startOffset + p.endOffset) / 2) / segmentDuration) * 100)
+                    );
+                    const isThisPlaying = playingMode === idx && isPlaying;
+                    return (
                       <button
+                        key={`rail-play-${p.id}`}
+                        ref={(el) => {
+                          pieceCtrlRefs.current[idx] = el;
+                        }}
                         type="button"
                         onClick={() => playPiece(idx)}
-                        className={`h-7 px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer border ${
+                        style={{
+                          left: `${midPct.toFixed(3)}%`,
+                          ...(isThisPlaying
+                            ? { backgroundColor: palette.hex, borderColor: palette.hex }
+                            : { borderColor: `${palette.hex}66` })
+                        }}
+                        className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[20px] h-[20px] rounded-full flex items-center justify-center transition-colors cursor-pointer border z-10 ${
                           isThisPlaying
                             ? "text-slate-950"
-                            : "bg-white/[0.05] hover:bg-white/[0.11] text-slate-100"
+                            : "bg-slate-900/90 hover:bg-slate-800"
                         }`}
-                        style={
-                          isThisPlaying
-                            ? { backgroundColor: palette.hex, borderColor: palette.hex }
-                            : { borderColor: `${palette.hex}55` }
-                        }
                         title={isThisPlaying ? "إيقاف" : `استماع للمقطع ${idx + 1}`}
                       >
                         {isThisPlaying ? (
-                          <Square className="w-2.5 h-2.5 fill-current" />
+                          <Square className="w-2 h-2 fill-current" />
                         ) : (
-                          <Play className="w-2.5 h-2.5 fill-current" style={{ color: palette.hex }} />
+                          <Play
+                            className="w-2.5 h-2.5 fill-current translate-x-[0.5px]"
+                            style={{ color: palette.hex }}
+                          />
                         )}
-                        <span className="tabular-nums">{idx + 1}</span>
                       </button>
-                    </div>
+                    );
+                  })}
 
-                    {hasNext && (
+                  {pieces.slice(0, -1).map((p, idx) => {
+                    const nextP = pieces[idx + 1];
+                    const isLinked = Math.abs(p.endOffset - nextP.startOffset) <= LINK_EPSILON;
+                    const cutMidPct = Math.max(
+                      4,
+                      Math.min(96, (((p.endOffset + nextP.startOffset) / 2) / segmentDuration) * 100)
+                    );
+                    return (
                       <button
+                        key={`rail-link-${p.id}`}
+                        ref={(el) => {
+                          cutCtrlRefs.current[idx] = el;
+                        }}
                         type="button"
                         onClick={() => handleToggleBoundaryLink(idx)}
-                        className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 transition-colors cursor-pointer border ${
+                        style={{ left: `${cutMidPct.toFixed(3)}%` }}
+                        className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors cursor-pointer border z-20 ${
                           isLinked
-                            ? isSkyTheme
-                              ? "bg-white/[0.05] hover:bg-white/[0.12] border-white/[0.1] text-slate-300"
-                              : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300"
-                            : "bg-[#5EC6F2]/15 hover:bg-[#5EC6F2]/25 border-[#5EC6F2]/50 text-[#5EC6F2]"
+                            ? "bg-slate-900/95 hover:bg-slate-800 border-white/20 text-slate-300 hover:text-white"
+                            : "bg-[#5EC6F2]/20 hover:bg-[#5EC6F2]/35 border-[#5EC6F2]/70 text-[#5EC6F2]"
                         }`}
                         title={
                           isLinked
@@ -1110,28 +1153,30 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                             : "ربط الفاصلين معاً"
                         }
                       >
-                        {isLinked ? <Unlink2 className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                        {isLinked ? (
+                          <Unlink2 className="w-2.5 h-2.5" />
+                        ) : (
+                          <Link2 className="w-2.5 h-2.5" />
+                        )}
                       </button>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
+              </div>
 
-            <div
-              ref={containerRef}
-              dir="ltr"
-              onPointerDown={handleCanvasPointerDown}
-              onPointerMove={handleCanvasPointerMove}
-              onPointerUp={handleCanvasPointerUp}
-              onPointerCancel={handleCanvasPointerUp}
-              style={{ contain: "strict", touchAction: "none" }}
-              className={`relative w-full h-24 rounded-xl overflow-hidden border cursor-ew-resize select-none ${
-                isSkyTheme ? "bg-[#101215] border-white/[0.08]" : "bg-slate-950/90 border-slate-800"
-              }`}
-              title="اسحب الفاصل أو حافة البداية/النهاية، أو اضغط للاستماع"
-            >
-              <canvas ref={canvasRef} className="block w-full h-full pointer-events-none" />
+              <div
+                ref={containerRef}
+                dir="ltr"
+                onPointerDown={handleCanvasPointerDown}
+                onPointerMove={handleCanvasPointerMove}
+                onPointerUp={handleCanvasPointerUp}
+                onPointerCancel={handleCanvasPointerUp}
+                style={{ contain: "strict", touchAction: "none" }}
+                className="relative w-full h-[88px] cursor-ew-resize select-none"
+                title="اسحب الفاصل أو حافة البداية/النهاية، أو اضغط للاستماع"
+              >
+                <canvas ref={canvasRef} className="block w-full h-full pointer-events-none" />
+              </div>
             </div>
           </div>
 
