@@ -807,89 +807,69 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   };
 
   // Toggle Detach / Re-link between piece[cutIdx] and piece[cutIdx + 1]
+  // Always preserves left.endOffset; detaching only advances right.startOffset rightward
   const handleToggleBoundaryLink = (cutIdx: number) => {
     userTouchedCutRef.current = true;
-    setPieces((prev) => {
-      const left = prev[cutIdx];
-      const right = prev[cutIdx + 1];
-      if (!left || !right) return prev;
+    const left = pieces[cutIdx];
+    const right = pieces[cutIdx + 1];
+    if (!left || !right) return;
 
-      const isLinked = Math.abs(left.endOffset - right.startOffset) <= LINK_EPSILON;
-      const next = [...prev];
-
-      if (isLinked) {
-        // Detach cleanly with a fraction-of-a-second gap (~0.18s total if space permits)
-        const leftAvail = Math.max(0, left.endOffset - (left.startOffset + MIN_PIECE_SEC));
-        const rightAvail = Math.max(0, (right.endOffset - MIN_PIECE_SEC) - right.startOffset);
-        const pullLeft = Math.min(0.1, roundCenti(leftAvail));
-        const pushRight = Math.min(0.1, roundCenti(rightAvail));
-
-        if (pullLeft + pushRight < 0.06) {
-          setErrorMsg("المساحة ضيقة جداً لفصل الفاصل عند هذا الموضع.");
-          return prev;
-        }
-        next[cutIdx] = { ...left, endOffset: roundCenti(left.endOffset - pullLeft) };
-        next[cutIdx + 1] = { ...right, startOffset: roundCenti(right.startOffset + pushRight) };
-      } else {
-        // Re-link at midpoint
-        const mid = roundCenti((left.endOffset + right.startOffset) / 2);
-        next[cutIdx] = { ...left, endOffset: mid };
-        next[cutIdx + 1] = { ...right, startOffset: mid };
+    const isLinked = Math.abs(left.endOffset - right.startOffset) <= LINK_EPSILON;
+    if (isLinked) {
+      const rightAvail = Math.max(0, roundCenti(right.endOffset - MIN_PIECE_SEC - right.startOffset));
+      const pushRight = Math.min(0.12, rightAvail);
+      if (pushRight < 0.04) {
+        setErrorMsg("لا توجد مساحة كافية بعد الفاصل لفك الارتباط دون تقليص المقطع التالي.");
+        return;
       }
-      setErrorMsg(null);
-      return next;
-    });
+      setPieces((prev) =>
+        prev.map((p, idx) =>
+          idx === cutIdx + 1
+            ? { ...p, startOffset: roundCenti(p.startOffset + pushRight) }
+            : p
+        )
+      );
+    } else {
+      setPieces((prev) =>
+        prev.map((p, idx) =>
+          idx === cutIdx + 1 ? { ...p, startOffset: prev[cutIdx].endOffset } : p
+        )
+      );
+    }
+    setErrorMsg(null);
     setActiveCutIndex(cutIdx);
   };
 
-  // Add an extra piece by splitting the longest piece in half
+  // Add a new piece strictly using remaining unused space at the end (never splitting user-adjusted pieces)
   const handleAddPiece = () => {
-    let longestIdx = 0;
-    let longestDur = -1;
-    pieces.forEach((p, i) => {
-      const dur = p.endOffset - p.startOffset;
-      if (dur > longestDur) {
-        longestDur = dur;
-        longestIdx = i;
-      }
-    });
+    const last = pieces[pieces.length - 1];
+    if (!last) return;
 
-    if (longestDur < MIN_PIECE_SEC * 2) {
-      setErrorMsg("المدة المتبقية قصيرة جداً لإضافة مقطع آخر.");
+    const remaining = roundCenti(segmentDuration - last.endOffset);
+    if (remaining < MIN_PIECE_SEC) {
+      setActivePieceIndex(pieces.length - 1);
+      setErrorMsg("لا توجد مساحة متبقية في النهاية؛ قلّص نهاية المقطع الأخير أولاً لترك مساحة للمقطع الجديد.");
       return;
     }
 
-    const target = pieces[longestIdx];
-    const midCut = roundCenti((target.startOffset + target.endOffset) / 2);
     userTouchedCutRef.current = true;
-
-    const words = target.text.trim().split(/\s+/).filter(Boolean);
-    let leftText = target.text;
-    let rightText = "";
-    if (words.length >= 2) {
-      const splitAt = Math.ceil(words.length / 2);
-      leftText = words.slice(0, splitAt).join(" ");
-      rightText = words.slice(splitAt).join(" ");
-    }
-
+    const newIndex = pieces.length;
     setPieces((prev) => {
-      const next = [...prev];
-      next.splice(
-        longestIdx,
-        1,
-        { ...target, endOffset: midCut, text: leftText },
+      const tail = prev[prev.length - 1];
+      if (!tail) return prev;
+      return [
+        ...prev,
         {
           id: `part-${prev.length + 1}-${Date.now()}`,
-          startOffset: midCut,
-          endOffset: target.endOffset,
-          text: rightText
+          startOffset: tail.endOffset,
+          endOffset: roundCenti(segmentDuration),
+          text: ""
         }
-      );
-      return next;
+      ];
     });
 
-    setActiveCutIndex(longestIdx);
-    setActivePieceIndex(longestIdx + 1);
+    setActiveCutIndex(newIndex - 1);
+    setActivePieceIndex(newIndex);
     setErrorMsg(null);
   };
 
