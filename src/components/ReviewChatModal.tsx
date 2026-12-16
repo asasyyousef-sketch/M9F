@@ -42,6 +42,12 @@ import { motion, AnimatePresence } from "motion/react";
 import { Flashcard, Folder, SUPERTONIC3_VOICES } from "../types";
 import { speakClient } from "./Modals";
 import {
+  PlaybackClockState,
+  createPlaybackClockState,
+  beginPlaybackSeekHold,
+  stepMonotonicPlaybackClock
+} from "../utils/audioRecording";
+import {
   TempDarkSelection,
   ResolvedDarkTheme,
   TEMP_DARK_STYLE_PRESETS,
@@ -1566,9 +1572,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const [isContextDrawerOpen, setIsContextDrawerOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(10);
   const [isTrackingSegment, setIsTrackingSegment] = useState(false);
-  const [segmentProgress, setSegmentProgress] = useState(0);
 
   const segmentPlayStartedAtRef = useRef<number>(0);
+  const hasObservedSegmentPlayingRef = useRef<boolean>(false);
+  const segmentClockRef = useRef<PlaybackClockState>(createPlaybackClockState(0));
+  const segmentTrackFillRef = useRef<HTMLDivElement>(null);
   const segmentRafRef = useRef<number | null>(null);
   const mediaContextRef = useRef(mediaContext);
   mediaContextRef.current = mediaContext;
@@ -1702,15 +1710,21 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     }
   }, [isOpen]);
 
-  // Lightweight progress tracker for the active media sentence track bar
+  // Lightweight 60fps monotonic progress tracker for the active media sentence track bar
   useEffect(() => {
+    const resetTrackFill = () => {
+      if (segmentTrackFillRef.current) {
+        segmentTrackFillRef.current.style.width = "0%";
+      }
+    };
+
     if (!isOpen) {
       if (segmentRafRef.current !== null) {
         cancelAnimationFrame(segmentRafRef.current);
         segmentRafRef.current = null;
       }
       setIsTrackingSegment(false);
-      setSegmentProgress(0);
+      resetTrackFill();
       return;
     }
     if (!isTrackingSegment || !mediaContextRef.current) {
@@ -1718,6 +1732,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         cancelAnimationFrame(segmentRafRef.current);
         segmentRafRef.current = null;
       }
+      resetTrackFill();
       return;
     }
 
@@ -1725,27 +1740,48 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     const end = mediaContextRef.current.cueEndTime ?? 0;
     const segDuration = end > start ? end - start : 0;
 
-    const tick = () => {
-      const elapsedSincePlay = Date.now() - segmentPlayStartedAtRef.current;
+    const tick = (nowMs: number) => {
+      const elapsedSincePlay = nowMs - segmentPlayStartedAtRef.current;
       const snap = mediaContextRef.current?.getPlaybackSnapshot?.();
-      if (snap) {
-        if (snap.paused && elapsedSincePlay > 450) {
-          setIsTrackingSegment(false);
-          setSegmentProgress(0);
-          segmentRafRef.current = null;
-          return;
-        }
-        if (segDuration > 0 && !snap.seeking && snap.currentTime >= start - 0.15) {
-          const ratio = Math.max(0, Math.min(1, (snap.currentTime - start) / segDuration));
-          setSegmentProgress(ratio);
-          if (snap.currentTime >= end - 0.02 && snap.paused && elapsedSincePlay > 250) {
-            setIsTrackingSegment(false);
-            setSegmentProgress(0);
-            segmentRafRef.current = null;
-            return;
-          }
-        }
+      if (!snap || segDuration <= 0) {
+        resetTrackFill();
+        setIsTrackingSegment(false);
+        segmentRafRef.current = null;
+        return;
       }
+
+      if (!snap.paused) {
+        hasObservedSegmentPlayingRef.current = true;
+      }
+
+      if (
+        snap.paused &&
+        ((hasObservedSegmentPlayingRef.current && elapsedSincePlay > 150) || elapsedSincePlay > 2500)
+      ) {
+        resetTrackFill();
+        setIsTrackingSegment(false);
+        segmentRafRef.current = null;
+        return;
+      }
+
+      const effectiveCur = stepMonotonicPlaybackClock(
+        segmentClockRef.current,
+        {
+          currentTime: snap.currentTime,
+          paused: snap.paused,
+          seeking: Boolean(snap.seeking),
+          readyState: snap.readyState ?? 4,
+          playbackRate: snap.playbackRate ?? 1
+        },
+        nowMs
+      );
+
+      const clampedOffset = Math.max(0, Math.min(segDuration, effectiveCur - start));
+      const ratio = Math.max(0, Math.min(1, clampedOffset / segDuration));
+      if (segmentTrackFillRef.current) {
+        segmentTrackFillRef.current.style.width = `${(ratio * 100).toFixed(2)}%`;
+      }
+
       segmentRafRef.current = requestAnimationFrame(tick);
     };
 
@@ -1760,13 +1796,26 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
   useEffect(() => {
     setIsTrackingSegment(false);
-    setSegmentProgress(0);
+    if (segmentTrackFillRef.current) {
+      segmentTrackFillRef.current.style.width = "0%";
+    }
   }, [card.id]);
 
   const playActiveMediaSegmentWithTrack = () => {
     if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
-      segmentPlayStartedAtRef.current = Date.now();
-      setSegmentProgress(0);
+      const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const preSnap = mediaContextRef.current?.getPlaybackSnapshot?.();
+      segmentPlayStartedAtRef.current = nowMs;
+      hasObservedSegmentPlayingRef.current = false;
+      beginPlaybackSeekHold(
+        segmentClockRef.current,
+        mediaContext.cueStartTime,
+        nowMs,
+        preSnap?.currentTime
+      );
+      if (segmentTrackFillRef.current) {
+        segmentTrackFillRef.current.style.width = "0%";
+      }
       setIsTrackingSegment(true);
       mediaContext.onPlayMediaSegment(mediaContext.cueStartTime, mediaContext.cueEndTime);
     } else {
@@ -2886,12 +2935,15 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               <div
                 dir="ltr"
                 className={`absolute bottom-0 left-0 right-0 h-[2.5px] pointer-events-none ${
-                  isDarkChat ? "bg-white/[0.06]" : "bg-blue-100/80"
+                  isDarkChat ? "bg-white/[0.07]" : "bg-[#dbe8fe]/90"
                 }`}
               >
                 <div
-                  className="h-full bg-blue-500 transition-[width] duration-75"
-                  style={{ width: `${Math.round(segmentProgress * 1000) / 10}%` }}
+                  ref={segmentTrackFillRef}
+                  className={`h-full ${
+                    isDarkChat ? activeDarkTheme.buttonAccent.toggleActiveClass : "bg-[#004ac6]"
+                  }`}
+                  style={{ width: "0%" }}
                 />
               </div>
             )}
