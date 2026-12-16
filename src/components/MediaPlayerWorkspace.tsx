@@ -9627,6 +9627,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             duration: duration,
             cueStartTime: chatTargetCue.startTime,
             cueEndTime: chatTargetCue.endTime,
+            getPlaybackSnapshot: getShadowingPlaybackSnapshot,
             onPlayMediaSegment: (start, end) => {
               const targetEnd =
                 typeof end === "number" && Number.isFinite(end) && end > start

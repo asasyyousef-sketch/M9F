@@ -98,6 +98,13 @@ export interface ReviewChatModalMediaContext {
   cueStartTime?: number;
   cueEndTime?: number;
   onPlayMediaSegment?: (startTime: number, endTime?: number) => void;
+  getPlaybackSnapshot?: () => {
+    currentTime: number;
+    paused: boolean;
+    seeking?: boolean;
+    readyState?: number;
+    playbackRate?: number;
+  };
   onSeekMedia?: (time: number) => void;
 }
 
@@ -1558,7 +1565,13 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   } | null>(null);
   const [isContextDrawerOpen, setIsContextDrawerOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(10);
+  const [isTrackingSegment, setIsTrackingSegment] = useState(false);
+  const [segmentProgress, setSegmentProgress] = useState(0);
 
+  const segmentPlayStartedAtRef = useRef<number>(0);
+  const segmentRafRef = useRef<number | null>(null);
+  const mediaContextRef = useRef(mediaContext);
+  mediaContextRef.current = mediaContext;
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatScrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1688,6 +1701,78 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       }, 100);
     }
   }, [isOpen]);
+
+  // Lightweight progress tracker for the active media sentence track bar
+  useEffect(() => {
+    if (!isOpen) {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+      setIsTrackingSegment(false);
+      setSegmentProgress(0);
+      return;
+    }
+    if (!isTrackingSegment || !mediaContextRef.current) {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+      return;
+    }
+
+    const start = mediaContextRef.current.cueStartTime ?? 0;
+    const end = mediaContextRef.current.cueEndTime ?? 0;
+    const segDuration = end > start ? end - start : 0;
+
+    const tick = () => {
+      const elapsedSincePlay = Date.now() - segmentPlayStartedAtRef.current;
+      const snap = mediaContextRef.current?.getPlaybackSnapshot?.();
+      if (snap) {
+        if (snap.paused && elapsedSincePlay > 450) {
+          setIsTrackingSegment(false);
+          setSegmentProgress(0);
+          segmentRafRef.current = null;
+          return;
+        }
+        if (segDuration > 0 && !snap.seeking && snap.currentTime >= start - 0.15) {
+          const ratio = Math.max(0, Math.min(1, (snap.currentTime - start) / segDuration));
+          setSegmentProgress(ratio);
+          if (snap.currentTime >= end - 0.02 && snap.paused && elapsedSincePlay > 250) {
+            setIsTrackingSegment(false);
+            setSegmentProgress(0);
+            segmentRafRef.current = null;
+            return;
+          }
+        }
+      }
+      segmentRafRef.current = requestAnimationFrame(tick);
+    };
+
+    segmentRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+    };
+  }, [isOpen, isTrackingSegment, mediaContext?.cueStartTime, mediaContext?.cueEndTime]);
+
+  useEffect(() => {
+    setIsTrackingSegment(false);
+    setSegmentProgress(0);
+  }, [card.id]);
+
+  const playActiveMediaSegmentWithTrack = () => {
+    if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
+      segmentPlayStartedAtRef.current = Date.now();
+      setSegmentProgress(0);
+      setIsTrackingSegment(true);
+      mediaContext.onPlayMediaSegment(mediaContext.cueStartTime, mediaContext.cueEndTime);
+    } else {
+      handlePlayChatVoice(card.frontText, card.frontLang || "de");
+    }
+  };
 
   // Dedicated Chat Audio Player that respects selectedVoice from chat settings
   const handlePlayChatVoice = (text: string, customLang?: string) => {
@@ -2733,9 +2818,16 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         </div>
 
         {/* PINNED ACTIVE SENTENCE CARD */}
-        {card.frontText && (
+        {card.frontText && (() => {
+          const hasTrackBar = Boolean(
+            mediaContext &&
+            mediaContext.cueStartTime !== undefined &&
+            mediaContext.cueEndTime !== undefined &&
+            mediaContext.cueEndTime > mediaContext.cueStartTime
+          );
+          return (
           <div
-            className={`mx-3.5 sm:mx-5 mb-2 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shrink-0 select-text ${
+            className={`relative overflow-hidden mx-3.5 sm:mx-5 mb-2 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shrink-0 select-text ${
               isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-gradient-to-l from-[#f4f8ff] to-[#f9fbff] border-[#dbe8fe]"
             }`}
           >
@@ -2760,13 +2852,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
-                    mediaContext.onPlayMediaSegment(mediaContext.cueStartTime, mediaContext.cueEndTime);
-                  } else {
-                    handlePlayChatVoice(card.frontText, card.frontLang || "de");
-                  }
-                }}
+                onClick={playActiveMediaSegmentWithTrack}
                 title={mediaContext?.onPlayMediaSegment ? "تشغيل المقطع من المشهد" : "نطق الجملة"}
                 className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer ${
                   isDarkChat
@@ -2794,8 +2880,24 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </span>
               )}
             </div>
+
+            {/* Subtle zero-footprint bottom audio progress track */}
+            {hasTrackBar && (
+              <div
+                dir="ltr"
+                className={`absolute bottom-0 left-0 right-0 h-[2.5px] pointer-events-none ${
+                  isDarkChat ? "bg-white/[0.06]" : "bg-blue-100/80"
+                }`}
+              >
+                <div
+                  className="h-full bg-blue-500 transition-[width] duration-75"
+                  style={{ width: `${Math.round(segmentProgress * 1000) / 10}%` }}
+                />
+              </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* CONTEXT INSPECTOR DRAWER */}
         <AnimatePresence>
@@ -2894,7 +2996,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     {mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined && (
                       <button
                         type="button"
-                        onClick={() => mediaContext.onPlayMediaSegment!(mediaContext.cueStartTime!, mediaContext.cueEndTime)}
+                        onClick={playActiveMediaSegmentWithTrack}
                         className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer ${
                           isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] text-white"
                         }`}
