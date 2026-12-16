@@ -14,13 +14,14 @@ interface CleanCueEditorModalProps {
   mediaDuration?: number;
   activeTrackLabel: string;
   secondaryTrackLabel?: string;
+  secondaryCueText?: string;
   currentTime: number;
   initialSyncSecondary: boolean;
   isPlaying?: boolean;
   getPlaybackSnapshot?: () => MediaPlaybackSnapshot;
   onPlaySegment?: (startTime: number, endTime: number) => void;
   onStopSegment?: () => void;
-  onSave: (updatedCue: SubtitleCue, syncSecondary: boolean) => void;
+  onSave: (updatedCue: SubtitleCue, syncSecondary: boolean, updatedSecondaryText?: string) => void;
   onClose: () => void;
   onPreview?: (start: number, end: number) => void;
   playerTheme?: "classic" | "sky_studio" | "sky_minimal";
@@ -80,7 +81,9 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
   cue,
   mediaUrl,
   mediaDuration,
+  activeTrackLabel,
   secondaryTrackLabel,
+  secondaryCueText,
   initialSyncSecondary,
   isPlaying = false,
   getPlaybackSnapshot,
@@ -97,6 +100,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
   const maxMediaEnd = mediaDuration && mediaDuration > 0 ? mediaDuration : Number.POSITIVE_INFINITY;
 
   const [text, setText] = useState<string>(cue.text);
+  const [secondaryText, setSecondaryText] = useState<string>(secondaryCueText || "");
   const [startTime, setStartTime] = useState<number>(() => Math.max(0, roundCenti(cue.startTime)));
   const [endTime, setEndTime] = useState<number>(() =>
     Math.max(Math.max(0, roundCenti(cue.startTime)) + MIN_CUE_DUR, roundCenti(cue.endTime))
@@ -561,7 +565,8 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
         endTime: finalEnd,
         text: text.trim()
       },
-      syncSecondary
+      syncSecondary,
+      secondaryTrackLabel ? secondaryText.trim() : undefined
     );
   };
 
@@ -704,19 +709,64 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
             </div>
           </div>
 
-          {/* Zone 2: Clean Auto-Resizing Sentence Text */}
-          <div className={`px-3 py-2.5 rounded-2xl border ${surfaceCls}`}>
-            <AutoResizeTextarea
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (inputError) setInputError(null);
-              }}
-              dir={detectDirection(text || cue.text)}
-              placeholder="اكتب نص الجملة هنا..."
-              className="w-full bg-transparent text-[13px] sm:text-sm font-medium text-white placeholder-slate-500 leading-relaxed focus:outline-hidden px-1 py-0.5 rounded-md focus:bg-white/[0.03]"
-            />
-          </div>
+          {/* Zone 2: Clean Auto-Resizing Sentence Text(s) for Active & Secondary Tracks */}
+          {secondaryTrackLabel ? (
+            <div
+              className={`rounded-2xl border overflow-hidden divide-y ${
+                isSkyTheme
+                  ? "bg-[#181B20]/70 border-white/[0.07] divide-white/[0.06]"
+                  : "bg-slate-950/60 border-slate-800 divide-slate-800/80"
+              }`}
+            >
+              <div className="px-3 py-2.5 space-y-1">
+                <div
+                  className="text-[10.5px] font-bold truncate"
+                  style={{ color: themeBlue }}
+                >
+                  {activeTrackLabel}
+                </div>
+                <AutoResizeTextarea
+                  value={text}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    if (inputError) setInputError(null);
+                  }}
+                  dir={detectDirection(text || cue.text)}
+                  placeholder="اكتب نص الجملة هنا..."
+                  className="w-full bg-transparent text-[13px] sm:text-sm font-medium text-white placeholder-slate-500 leading-relaxed focus:outline-hidden px-1 py-0.5 rounded-md focus:bg-white/[0.03]"
+                />
+              </div>
+
+              <div className="px-3 py-2.5 space-y-1">
+                <div className="text-[10.5px] font-bold text-slate-400 truncate">
+                  {secondaryTrackLabel}
+                </div>
+                <AutoResizeTextarea
+                  value={secondaryText}
+                  onChange={(e) => {
+                    setSecondaryText(e.target.value);
+                    if (inputError) setInputError(null);
+                  }}
+                  dir={detectDirection(secondaryText || text)}
+                  placeholder="نص المسار الثاني..."
+                  className="w-full bg-transparent text-[13px] sm:text-sm font-medium text-slate-200 placeholder-slate-500 leading-relaxed focus:outline-hidden px-1 py-0.5 rounded-md focus:bg-white/[0.03]"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className={`px-3 py-2.5 rounded-2xl border ${surfaceCls}`}>
+              <AutoResizeTextarea
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  if (inputError) setInputError(null);
+                }}
+                dir={detectDirection(text || cue.text)}
+                placeholder="اكتب نص الجملة هنا..."
+                className="w-full bg-transparent text-[13px] sm:text-sm font-medium text-white placeholder-slate-500 leading-relaxed focus:outline-hidden px-1 py-0.5 rounded-md focus:bg-white/[0.03]"
+              />
+            </div>
+          )}
 
           {/* Error message */}
           {inputError && (

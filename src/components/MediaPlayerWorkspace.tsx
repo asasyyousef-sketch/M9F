@@ -3428,15 +3428,71 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     handleOpenEditCue(newCue);
   };
 
-  // Save edited cue with optional synchronization to secondary track
-  const handleSaveEditedCue = (cueToSave?: SubtitleCue, shouldSyncSecondary?: boolean) => {
+  const findMatchingSecondaryCue = (
+    primaryCue: SubtitleCue,
+    origTimes?: { id?: string; startTime: number; endTime: number }
+  ): SubtitleCue | undefined => {
+    if (!secondaryTrack || !activeTrack || secondaryTrack.id === activeTrack.id || secondaryTrack.cues.length === 0) {
+      return undefined;
+    }
+
+    const lookupStart = origTimes ? origTimes.startTime : primaryCue.startTime;
+    const lookupEnd = origTimes ? origTimes.endTime : primaryCue.endTime;
+
+    let matchingSecCue: SubtitleCue | undefined = secondaryCueMap.get(primaryCue.id);
+
+    if (!matchingSecCue) {
+      matchingSecCue = secondaryTrack.cues.find((sc) => sc.id === primaryCue.id);
+    }
+
+    if (!matchingSecCue) {
+      let bestMatchIdx = -1;
+      let maxOverlap = 0;
+      secondaryTrack.cues.forEach((sc, idx) => {
+        const overlapStart = Math.max(sc.startTime, lookupStart);
+        const overlapEnd = Math.min(sc.endTime, lookupEnd);
+        const overlap = Math.max(0, overlapEnd - overlapStart);
+        if (overlap > maxOverlap) {
+          maxOverlap = overlap;
+          bestMatchIdx = idx;
+        }
+      });
+      if (bestMatchIdx !== -1 && maxOverlap > 0.1) {
+        matchingSecCue = secondaryTrack.cues[bestMatchIdx];
+      }
+    }
+
+    if (!matchingSecCue) {
+      let bestMatchIdx = -1;
+      let minDiff = Infinity;
+      secondaryTrack.cues.forEach((sc, idx) => {
+        const diff = Math.abs(sc.startTime - lookupStart);
+        if (diff < minDiff && diff < 3.0) {
+          minDiff = diff;
+          bestMatchIdx = idx;
+        }
+      });
+      if (bestMatchIdx !== -1) {
+        matchingSecCue = secondaryTrack.cues[bestMatchIdx];
+      }
+    }
+
+    return matchingSecCue;
+  };
+
+  // Save edited cue with optional synchronization & text editing on secondary track
+  const handleSaveEditedCue = (
+    cueToSave?: SubtitleCue,
+    shouldSyncSecondary?: boolean,
+    updatedSecondaryText?: string
+  ) => {
     const targetCue = cueToSave || editingCue;
     if (!targetCue || !currentFile || !activeTrack) return;
 
     const doSync = shouldSyncSecondary !== undefined ? shouldSyncSecondary : syncWithSecondaryTrack;
     const cleanStartTime = Math.max(0, Math.round(targetCue.startTime * 10) / 10);
     const cleanEndTime = Math.max(cleanStartTime + 0.2, Math.round(targetCue.endTime * 10) / 10);
-    
+
     const cleanCue: SubtitleCue = {
       ...targetCue,
       startTime: cleanStartTime,
@@ -3450,8 +3506,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     saveSubtitleTrackToServer(currentFile.id, activeTrack.label, updatedCues, "manual", activeTrack.id);
 
-    // Synchronize to secondary subtitle track if requested and available
-    if (doSync && secondaryTrack && secondaryTrack.id !== activeTrack.id && secondaryTrack.cues.length > 0) {
+    if (secondaryTrack && secondaryTrack.id !== activeTrack.id) {
       const origTimes = originalCueTimesRef.current || {
         startTime: cleanStartTime,
         endTime: cleanEndTime,
@@ -3459,63 +3514,40 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         text: cleanCue.text
       };
 
-      // 1. First check secondaryCueMap for exact matching pair
-      let matchingSecCue: SubtitleCue | undefined = secondaryCueMap.get(cleanCue.id);
-
-      // 2. Direct ID match
-      if (!matchingSecCue) {
-        matchingSecCue = secondaryTrack.cues.find((sc) => sc.id === cleanCue.id);
-      }
-
-      // 3. Match by highest time overlap with original times
-      if (!matchingSecCue) {
-        let bestMatchIdx = -1;
-        let maxOverlap = 0;
-        secondaryTrack.cues.forEach((sc, idx) => {
-          const overlapStart = Math.max(sc.startTime, origTimes.startTime);
-          const overlapEnd = Math.min(sc.endTime, origTimes.endTime);
-          const overlap = Math.max(0, overlapEnd - overlapStart);
-          if (overlap > maxOverlap) {
-            maxOverlap = overlap;
-            bestMatchIdx = idx;
-          }
-        });
-        if (bestMatchIdx !== -1 && maxOverlap > 0.1) {
-          matchingSecCue = secondaryTrack.cues[bestMatchIdx];
-        }
-      }
-
-      // 4. Match by closest start time
-      if (!matchingSecCue) {
-        let bestMatchIdx = -1;
-        let minDiff = Infinity;
-        secondaryTrack.cues.forEach((sc, idx) => {
-          const diff = Math.abs(sc.startTime - origTimes.startTime);
-          if (diff < minDiff && diff < 3.0) {
-            minDiff = diff;
-            bestMatchIdx = idx;
-          }
-        });
-        if (bestMatchIdx !== -1) {
-          matchingSecCue = secondaryTrack.cues[bestMatchIdx];
-        }
-      }
+      const matchingSecCue = findMatchingSecondaryCue(cleanCue, origTimes);
+      const cleanSecText = updatedSecondaryText !== undefined ? updatedSecondaryText.trim() : undefined;
 
       if (matchingSecCue) {
-        const targetSecId = matchingSecCue.id;
-        const updatedSecCues = secondaryTrack.cues.map((sc) => {
-          if (sc.id === targetSecId) {
-            return {
-              ...sc,
-              startTime: cleanStartTime,
-              endTime: cleanEndTime
-            };
-          }
-          return sc;
-        }).sort((a, b) => a.startTime - b.startTime);
+        const textChanged = cleanSecText !== undefined && cleanSecText !== matchingSecCue.text;
+        if (doSync || textChanged) {
+          const targetSecId = matchingSecCue.id;
+          const updatedSecCues = secondaryTrack.cues
+            .map((sc) => {
+              if (sc.id === targetSecId) {
+                return {
+                  ...sc,
+                  ...(doSync ? { startTime: cleanStartTime, endTime: cleanEndTime } : {}),
+                  ...(cleanSecText !== undefined ? { text: cleanSecText } : {})
+                };
+              }
+              return sc;
+            })
+            .sort((a, b) => a.startTime - b.startTime);
 
+          saveSubtitleTrackToServer(currentFile.id, secondaryTrack.label, updatedSecCues, "manual", secondaryTrack.id);
+          if (doSync) {
+            triggerHud("تمت مزامنة الترجمة الثانية ✓", "⚡");
+          }
+        }
+      } else if (cleanSecText) {
+        const newSecCue: SubtitleCue = {
+          id: `${cleanCue.id}-sec-${Date.now()}`,
+          startTime: cleanStartTime,
+          endTime: cleanEndTime,
+          text: cleanSecText
+        };
+        const updatedSecCues = [...secondaryTrack.cues, newSecCue].sort((a, b) => a.startTime - b.startTime);
         saveSubtitleTrackToServer(currentFile.id, secondaryTrack.label, updatedSecCues, "manual", secondaryTrack.id);
-        triggerHud("تمت مزامنة الترجمة الثانية ✓", "⚡");
       }
     }
 
@@ -8480,15 +8512,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 mediaDuration={duration > 0 ? duration : undefined}
                 activeTrackLabel={activeTrack?.label || "الترجمة"}
                 secondaryTrackLabel={secondaryTrack && secondaryTrack.id !== activeTrackId ? secondaryTrack.label : undefined}
+                secondaryCueText={findMatchingSecondaryCue(editingCue)?.text}
                 currentTime={currentTime}
                 initialSyncSecondary={syncWithSecondaryTrack}
                 isPlaying={isPlaying}
                 getPlaybackSnapshot={getShadowingPlaybackSnapshot}
                 onPlaySegment={(start, end) => handlePlayShadowingSegment(start, end, 1.0)}
                 onStopSegment={handleStopShadowingSegment}
-                onSave={(cleanCue, shouldSync) => {
+                onSave={(cleanCue, shouldSync, updatedSecText) => {
                   handleStopShadowingSegment();
-                  handleSaveEditedCue(cleanCue, shouldSync);
+                  handleSaveEditedCue(cleanCue, shouldSync, updatedSecText);
                 }}
                 onClose={() => {
                   handleStopShadowingSegment();
