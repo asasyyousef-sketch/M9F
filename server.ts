@@ -12150,13 +12150,21 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
 - إجابة متوازنة وواضحة تركز على الفائدة اللغوية المباشرة مع مثال أو مثالين دون إطالة مفرطة أو حشو.`;
       }
 
+      const formatGenderLabel = (g?: string) => (g === "male" ? "ذكر" : g === "female" ? "أنثى" : "");
+      const formatSpeakerPrefix = (c: any) => {
+        const cname = typeof c?.characterName === "string" ? c.characterName.trim() : "";
+        if (!cname) return "";
+        const cgender = formatGenderLabel(c?.characterGender);
+        return cgender ? `${cname} (${cgender}): ` : `${cname}: `;
+      };
+
       // Format surrounding context (for background context ONLY)
       const prevContext = Array.isArray(previousCards) && previousCards.length > 0
-        ? previousCards.map((c: any, i: number) => `  - [${c.correctArticle ? c.correctArticle + ' ' : ''}${c.frontText}] (${c.backText})`).join('\n')
+        ? previousCards.map((c: any) => `  - ${formatSpeakerPrefix(c)}[${c.correctArticle ? c.correctArticle + ' ' : ''}${c.frontText}]${c.backText ? ` (${c.backText})` : ""}`).join('\n')
         : "  (لا توجد)";
 
       const nextContext = Array.isArray(nextCards) && nextCards.length > 0
-        ? nextCards.map((c: any, i: number) => `  - [${c.correctArticle ? c.correctArticle + ' ' : ''}${c.frontText}] (${c.backText})`).join('\n')
+        ? nextCards.map((c: any) => `  - ${formatSpeakerPrefix(c)}[${c.correctArticle ? c.correctArticle + ' ' : ''}${c.frontText}]${c.backText ? ` (${c.backText})` : ""}`).join('\n')
         : "  (لا توجد)";
 
       const wantsImages = req.body.includeImages !== false; // Enabled by default unless explicitly disabled
@@ -12236,6 +12244,10 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
           ? `${formatMediaSec(mediaInfo.cueStartTime)}${typeof mediaInfo?.cueEndTime === "number" ? ` - ${formatMediaSec(mediaInfo.cueEndTime)}` : ""}`
           : "غير محدد";
 
+      const targetSpeakerLabel = typeof card?.characterName === "string" && card.characterName.trim()
+        ? `${card.characterName.trim()}${card?.characterGender === "male" ? " (ذكر)" : card?.characterGender === "female" ? " (أنثى)" : ""}`
+        : "";
+
       // Format surrounding environment system prompt
       const systemInstruction = isChallengeMode ? `أنت "المصحح والمساعد اللغوي الذكي المتقدم" المتخصص في وضع تحدي التحدث والنطق التفاعلي (Interactive AI Spoken German Challenge Tutor).
 الطالب يتدرب حالياً على التحدث والنطق وصياغة الجمل باللغة الألمانية (${frontLang}) بناءً على سيناريوهات ومواقف واقعية.
@@ -12280,7 +12292,7 @@ ${structureDirective}
 - 🌐 **لغة الترجمة / الشرح**: "${backLang}"
 
 💬 **الجملة الحالية المستهدفة من النص المفرّغ (Current Transcript Sentence)**:
-- الجملة في النص: "${cardFront}"
+${targetSpeakerLabel ? `- المتحدث (الشخصية): ${targetSpeakerLabel}\n` : ""}- الجملة في النص: "${cardFront}"
 - الترجمة المرفقة (إن وجدت): "${cardBack || 'غير متوفرة'}"
 
 ⏮️ **الجمل السابقة في الحوار/المقطع (للاطلاع وفهم السياق المتصل للمشهد أو الحديث)**:

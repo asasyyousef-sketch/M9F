@@ -9565,7 +9565,18 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       {/* ======================================================== */}
       {/* MODAL: AI MEDIA SENTENCE & CONTEXT DIALOGUE CHAT MODAL  */}
       {/* ======================================================== */}
-      {isSentenceChatOpen && chatTargetCue && (
+      {isSentenceChatOpen && chatTargetCue && (() => {
+        const getCueCharMeta = (c: SubtitleCue) => {
+          if (isCharactersHiddenForCurrentFile) return {};
+          const matched = c.characterId ? characterByIdMap.get(c.characterId) : undefined;
+          const characterName = matched?.name || c.characterName;
+          const characterGender = matched?.gender;
+          return {
+            ...(characterName ? { characterName } : {}),
+            ...(characterGender ? { characterGender } : {})
+          };
+        };
+        return (
         <ReviewChatModal
           isOpen={isSentenceChatOpen}
           onClose={() => {
@@ -9580,21 +9591,24 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             frontText: chatTargetCue.text,
             backText: chatTargetCue.secondaryText || "",
             frontLang: activeTrack?.language || "de",
-            backLang: secondaryTrack?.language || "ar"
+            backLang: secondaryTrack?.language || "ar",
+            ...getCueCharMeta(chatTargetCue)
           }}
           previousCards={chatPreviousCues.map((c) => ({
             id: `media_cue_${currentFile?.id || 'temp'}_${c.id}`,
             frontText: c.text,
             backText: c.secondaryText || "",
             frontLang: activeTrack?.language || "de",
-            backLang: secondaryTrack?.language || "ar"
+            backLang: secondaryTrack?.language || "ar",
+            ...getCueCharMeta(c)
           }))}
           nextCards={chatNextCues.map((c) => ({
             id: `media_cue_${currentFile?.id || 'temp'}_${c.id}`,
             frontText: c.text,
             backText: c.secondaryText || "",
             frontLang: activeTrack?.language || "de",
-            backLang: secondaryTrack?.language || "ar"
+            backLang: secondaryTrack?.language || "ar",
+            ...getCueCharMeta(c)
           }))}
           folderInfo={{
             name: currentFile?.title || currentFile?.originalName || "ملف وسائط",
@@ -9629,7 +9643,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             speakClient(text, lang || activeTrack?.language || "de");
           }}
         />
-      )}
+        );
+      })()}
 
       {/* ======================================================== */}
       {/* MODAL: SHADOWING & PRONUNCIATION STUDIO (STANDARD PRACTICE) */}

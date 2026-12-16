@@ -84,6 +84,8 @@ export interface ReviewChatCardItem {
   frontLang?: string;
   backLang?: string;
   audioUrl?: string;
+  characterName?: string;
+  characterGender?: "male" | "female";
   [key: string]: any;
 }
 
@@ -1747,20 +1749,36 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   correctArticle: card.correctArticle,
                   pluralText: card.pluralText,
                   frontLang: card.frontLang,
-                  backLang: card.backLang
+                  backLang: card.backLang,
+                  ...((card as ReviewChatCardItem).characterName
+                    ? { characterName: (card as ReviewChatCardItem).characterName }
+                    : {}),
+                  ...((card as ReviewChatCardItem).characterGender
+                    ? { characterGender: (card as ReviewChatCardItem).characterGender }
+                    : {})
                 },
-                previousCards: (previousCards || []).slice(-5).map((c) => ({
-                  frontText: c.frontText,
-                  backText: c.backText,
-                  translationHint: c.translationHint,
-                  correctArticle: c.correctArticle
-                })),
-                nextCards: (nextCards || []).slice(0, 5).map((c) => ({
-                  frontText: c.frontText,
-                  backText: c.backText,
-                  translationHint: c.translationHint,
-                  correctArticle: c.correctArticle
-                })),
+                previousCards: (previousCards || []).slice(-5).map((c) => {
+                  const item = c as ReviewChatCardItem;
+                  return {
+                    frontText: c.frontText,
+                    backText: c.backText,
+                    translationHint: c.translationHint,
+                    correctArticle: c.correctArticle,
+                    ...(item.characterName ? { characterName: item.characterName } : {}),
+                    ...(item.characterGender ? { characterGender: item.characterGender } : {})
+                  };
+                }),
+                nextCards: (nextCards || []).slice(0, 5).map((c) => {
+                  const item = c as ReviewChatCardItem;
+                  return {
+                    frontText: c.frontText,
+                    backText: c.backText,
+                    translationHint: c.translationHint,
+                    correctArticle: c.correctArticle,
+                    ...(item.characterName ? { characterName: item.characterName } : {}),
+                    ...(item.characterGender ? { characterGender: item.characterGender } : {})
+                  };
+                }),
                 folderInfo: {
                   name: folderInfo?.name || (mediaContext ? mediaContext.mediaTitle : "مجموعة البطاقات"),
                   description: folderInfo?.description || (mediaContext ? `مقطع ${mediaContext.mediaType === 'audio' ? 'صوتي' : 'فيديو'}` : ""),
