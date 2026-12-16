@@ -1151,18 +1151,18 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                           left: `${cutMidPct.toFixed(3)}%`,
                           ...(isLinked
                             ? {
-                                backgroundColor: leftPal.hex,
-                                borderColor: leftPal.hex,
-                                color: "#090d16"
+                                backgroundColor: `${leftPal.hex}14`,
+                                borderColor: `${leftPal.hex}4d`,
+                                color: `${leftPal.hex}bf`
                               }
                             : {
-                                backgroundColor: `${leftPal.hex}10`,
-                                borderColor: `${leftPal.hex}44`,
-                                color: `${leftPal.hex}88`
+                                backgroundColor: "transparent",
+                                borderColor: `${leftPal.hex}24`,
+                                color: `${leftPal.hex}59`
                               })
                         }}
-                        className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors cursor-pointer border z-20 ${
-                          isLinked ? "opacity-100 shadow-xs" : "opacity-60 hover:opacity-90"
+                        className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[16px] h-[16px] rounded-full flex items-center justify-center transition-colors cursor-pointer border z-20 ${
+                          isLinked ? "opacity-75 hover:opacity-100" : "opacity-45 hover:opacity-75"
                         }`}
                         title={
                           isLinked
@@ -1171,9 +1171,9 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                         }
                       >
                         {isLinked ? (
-                          <Link2 className="w-2.5 h-2.5 stroke-[2.5]" />
+                          <Link2 className="w-2.5 h-2.5" />
                         ) : (
-                          <Unlink2 className="w-2.5 h-2.5" />
+                          <Unlink2 className="w-2 h-2" />
                         )}
                       </button>
                     );
