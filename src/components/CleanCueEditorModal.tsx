@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { Clock, Play, Square, Check, X, MapPin, AlertCircle } from "lucide-react";
+import { Clock, Play, Square, Check, X, AlertCircle } from "lucide-react";
 import { SubtitleCue } from "../types";
 import { MediaPlaybackSnapshot } from "../utils/audioRecording";
-import { formatSecondsToClock, parseTimeToSeconds } from "../utils/subtitleParser";
+import { formatSecondsToClock } from "../utils/subtitleParser";
 import {
   getMediaSegmentPeaks,
   generateSimulatedPeaks
@@ -81,7 +81,6 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
   mediaUrl,
   mediaDuration,
   secondaryTrackLabel,
-  currentTime,
   initialSyncSecondary,
   isPlaying = false,
   getPlaybackSnapshot,
@@ -94,6 +93,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
 }) => {
   const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
   const isSkyMinimal = playerTheme === "sky_minimal";
+  const themeBlue = isSkyTheme ? "#5EC6F2" : "#38bdf8";
   const maxMediaEnd = mediaDuration && mediaDuration > 0 ? mediaDuration : Number.POSITIVE_INFINITY;
 
   const [text, setText] = useState<string>(cue.text);
@@ -102,10 +102,10 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
     Math.max(Math.max(0, roundCenti(cue.startTime)) + MIN_CUE_DUR, roundCenti(cue.endTime))
   );
 
-  // Padded timeline window so user can visually pull start earlier or push end later
-  const [windowRange, setWindowRange] = useState<{ start: number; end: number }>(() => {
+  // Fixed timeline window locked on open so waveform space never shifts or rescales
+  const [windowRange] = useState<{ start: number; end: number }>(() => {
     const cueDur = Math.max(0.4, cue.endTime - cue.startTime);
-    const pad = Math.max(2.0, Math.min(3.5, cueDur * 0.55));
+    const pad = Math.max(2.5, Math.min(4.0, cueDur * 0.6));
     const ws = Math.max(0, roundCenti(cue.startTime - pad));
     const we = Math.min(maxMediaEnd, Math.max(ws + 1.2, roundCenti(cue.endTime + pad)));
     return { start: ws, end: we };
@@ -113,8 +113,6 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
 
   const windowDur = Math.max(0.5, windowRange.end - windowRange.start);
 
-  const [startInput, setStartInput] = useState<string>(() => formatSecondsToClock(cue.startTime));
-  const [endInput, setEndInput] = useState<string>(() => formatSecondsToClock(cue.endTime));
   const [syncSecondary, setSyncSecondary] = useState<boolean>(initialSyncSecondary);
   const [inputError, setInputError] = useState<string | null>(null);
   const [peaks, setPeaks] = useState<number[]>(() => generateSimulatedPeaks(cue.text, PEAK_COUNT));
@@ -176,32 +174,6 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
     []
   );
 
-  const expandWindowIfNeeded = useCallback(
-    (s: number, e: number) => {
-      setWindowRange((prev) => {
-        let nextStart = prev.start;
-        let nextEnd = prev.end;
-        const margin = 0.25;
-        const step = 2.5;
-        if (s <= prev.start + margin && prev.start > 0) {
-          nextStart = Math.max(0, roundCenti(s - step));
-        } else if (s < prev.start) {
-          nextStart = Math.max(0, roundCenti(s - 1.5));
-        }
-        if (e >= prev.end - margin && prev.end < maxMediaEnd) {
-          nextEnd = Math.min(maxMediaEnd, roundCenti(e + step));
-        } else if (e > prev.end) {
-          nextEnd = Math.min(maxMediaEnd, roundCenti(e + 1.5));
-        }
-        if (nextStart !== prev.start || nextEnd !== prev.end) {
-          return { start: nextStart, end: Math.max(nextStart + 1.0, nextEnd) };
-        }
-        return prev;
-      });
-    },
-    [maxMediaEnd]
-  );
-
   const drawWaveform = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -233,14 +205,14 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
     const timeToX = (absSec: number) =>
       padX + Math.max(0, Math.min(1, (absSec - win.start) / winDur)) * innerW;
 
-    // 1. Selected cue highlight band
+    // 1. Selected cue highlight band in theme blue
     const xStart = timeToX(live.start);
     const xEnd = timeToX(live.end);
     const bandW = Math.max(2, xEnd - xStart);
-    ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+    ctx.fillStyle = isSkyTheme ? "rgba(94, 198, 242, 0.16)" : "rgba(56, 189, 248, 0.16)";
     ctx.fillRect(xStart, 0, bandW, height);
 
-    // 2. Waveform bars (Sky inside active cue, dimmed outside so speech boundaries stand out)
+    // 2. Waveform bars (dominant theme blue inside active cue, dimmed outside)
     for (let i = 0; i < count; i++) {
       const slotLeft = padX + i * slotW;
       const x = slotLeft + gap * 0.5;
@@ -248,11 +220,11 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
       const isInside = barTime >= live.start && barTime <= live.end;
 
       if (isInside) {
-        ctx.fillStyle = "#38bdf8";
-        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = themeBlue;
+        ctx.globalAlpha = 0.96;
       } else {
         ctx.fillStyle = "rgba(100, 116, 139, 0.45)";
-        ctx.globalAlpha = 0.55;
+        ctx.globalAlpha = 0.5;
       }
 
       const peak = Math.max(0.1, Math.min(1, barList[i] ?? 0.14));
@@ -296,8 +268,8 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
       ctx.globalAlpha = 1.0;
     };
 
-    drawTrimBracket(xStart, "#34d399", "start", dragTargetRef.current === "start");
-    drawTrimBracket(xEnd, "#38bdf8", "end", dragTargetRef.current === "end");
+    drawTrimBracket(xStart, themeBlue, "start", dragTargetRef.current === "start");
+    drawTrimBracket(xEnd, themeBlue, "end", dragTargetRef.current === "end");
 
     // 4. Moving White Playhead Cursor (visible ONLY while playing or scrubbing)
     if (isPlayingRef.current || dragTargetRef.current === "scrub") {
@@ -312,7 +284,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
       ctx.fill();
       ctx.restore();
     }
-  }, []);
+  }, [isSkyTheme, themeBlue]);
 
   // HiDPI Canvas ResizeObserver
   useEffect(() => {
@@ -501,11 +473,15 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
     if (target === "start") {
       const maxS = roundCenti(preview.end - MIN_CUE_DUR);
       preview.start = roundCenti(Math.max(win.start, Math.min(maxS, absSec)));
-      setStartInput(formatSecondsToClock(preview.start));
+      if (playheadTextRef.current) {
+        playheadTextRef.current.textContent = formatSecondsToClock(preview.start);
+      }
     } else if (target === "end") {
       const minE = roundCenti(preview.start + MIN_CUE_DUR);
       preview.end = roundCenti(Math.min(win.end, Math.max(minE, absSec)));
-      setEndInput(formatSecondsToClock(preview.end));
+      if (playheadTextRef.current) {
+        playheadTextRef.current.textContent = formatSecondsToClock(preview.end);
+      }
     }
 
     drawWaveform();
@@ -534,10 +510,7 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
     if (finalPreview) {
       setStartTime(finalPreview.start);
       setEndTime(finalPreview.end);
-      setStartInput(formatSecondsToClock(finalPreview.start));
-      setEndInput(formatSecondsToClock(finalPreview.end));
       setInputError(null);
-      expandWindowIfNeeded(finalPreview.start, finalPreview.end);
     }
     drawWaveform();
   };
@@ -571,79 +544,9 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
     startAudioRange(startTime, endTime);
   };
 
-  const updateStartTime = (newSec: number) => {
-    const validStart = Math.max(0, roundCenti(newSec));
-    const validEnd = endTime <= validStart + MIN_CUE_DUR ? roundCenti(validStart + 0.5) : endTime;
-    setStartTime(validStart);
-    setEndTime(validEnd);
-    setStartInput(formatSecondsToClock(validStart));
-    setEndInput(formatSecondsToClock(validEnd));
-    setInputError(null);
-    expandWindowIfNeeded(validStart, validEnd);
-  };
-
-  const updateEndTime = (newSec: number) => {
-    const validEnd = Math.max(roundCenti(startTime + MIN_CUE_DUR), roundCenti(newSec));
-    setEndTime(validEnd);
-    setEndInput(formatSecondsToClock(validEnd));
-    setInputError(null);
-    expandWindowIfNeeded(startTime, validEnd);
-  };
-
-  const handleStartInputChange = (val: string) => {
-    setStartInput(val);
-    const parsed = parseTimeToSeconds(val);
-    if (parsed !== null && parsed >= 0) {
-      const nextEnd = endTime <= parsed + MIN_CUE_DUR ? roundCenti(parsed + 0.5) : endTime;
-      setStartTime(parsed);
-      if (nextEnd !== endTime) {
-        setEndTime(nextEnd);
-        setEndInput(formatSecondsToClock(nextEnd));
-      }
-      setInputError(null);
-      expandWindowIfNeeded(parsed, nextEnd);
-    }
-  };
-
-  const handleEndInputChange = (val: string) => {
-    setEndInput(val);
-    const parsed = parseTimeToSeconds(val);
-    if (parsed !== null && parsed >= 0) {
-      const nextEnd = Math.max(startTime + MIN_CUE_DUR, parsed);
-      setEndTime(nextEnd);
-      setInputError(null);
-      expandWindowIfNeeded(startTime, nextEnd);
-    }
-  };
-
-  const handleStartBlur = () => {
-    const parsed = parseTimeToSeconds(startInput);
-    if (parsed !== null && parsed >= 0) {
-      updateStartTime(parsed);
-    } else {
-      setStartInput(formatSecondsToClock(startTime));
-    }
-  };
-
-  const handleEndBlur = () => {
-    const parsed = parseTimeToSeconds(endInput);
-    if (parsed !== null && parsed >= 0) {
-      updateEndTime(parsed);
-    } else {
-      setEndInput(formatSecondsToClock(endTime));
-    }
-  };
-
   const handleSave = () => {
-    const parsedStart = parseTimeToSeconds(startInput);
-    const parsedEnd = parseTimeToSeconds(endInput);
-
-    const finalStart = parsedStart !== null && parsedStart >= 0 ? parsedStart : startTime;
-    let finalEnd = parsedEnd !== null && parsedEnd >= 0 ? parsedEnd : endTime;
-
-    if (finalEnd <= finalStart) {
-      finalEnd = finalStart + 0.5;
-    }
+    const finalStart = Math.max(0, startTime);
+    const finalEnd = endTime <= finalStart ? finalStart + 0.5 : endTime;
 
     if (!text.trim()) {
       setInputError("يرجى كتابة نص للجملة قبل الحفظ");
@@ -732,17 +635,20 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="p-3.5 sm:p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
-          {/* Zone 1: Visual Audio Waveform + Drag Start/End Handles */}
-          <div className={`p-2.5 sm:p-3 rounded-2xl border space-y-2.5 ${surfaceCls}`}>
+          {/* Zone 1: Visual Audio Waveform + Drag Start/End Handles (Dominant Theme Blue) */}
+          <div
+            className={`p-2.5 sm:p-3 rounded-2xl border space-y-2 ${surfaceCls}`}
+            style={{ borderColor: `${themeBlue}28` }}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-400">
-                اسحب حافتي البداية والنهاية لتحديد المقطع، واضغط للاستماع
+                اسحب الحافتين لتحديد المقطع، واضغط للاستماع
               </span>
               <div
-                className="text-[11px] sm:text-xs font-mono tabular-nums text-slate-400 flex items-center gap-1 shrink-0"
+                className="text-[11px] sm:text-xs font-mono tabular-nums flex items-center gap-1 shrink-0"
                 dir="ltr"
               >
-                <span ref={playheadTextRef} className="text-white font-bold">
+                <span ref={playheadTextRef} className="font-bold" style={{ color: themeBlue }}>
                   {formatSecondsToClock(startTime)}
                 </span>
               </div>
@@ -763,13 +669,13 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
                     style={{
                       left: `${playMidPct.toFixed(3)}%`,
                       ...(isPlaying
-                        ? { backgroundColor: "#38bdf8", borderColor: "#38bdf8" }
-                        : { borderColor: "rgba(56, 189, 248, 0.42)" })
+                        ? { backgroundColor: themeBlue, borderColor: themeBlue }
+                        : { borderColor: `${themeBlue}80`, color: themeBlue })
                     }}
                     className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[20px] h-[20px] rounded-full flex items-center justify-center transition-colors cursor-pointer border z-10 ${
                       isPlaying
                         ? "text-slate-950"
-                        : "bg-slate-900/90 hover:bg-slate-800 text-[#38bdf8]"
+                        : "bg-slate-900/90 hover:bg-slate-800"
                     }`}
                     title={isPlaying ? "إيقاف" : "استماع للمقطع"}
                   >
@@ -791,58 +697,9 @@ export const CleanCueEditorModal: React.FC<CleanCueEditorModalProps> = ({
                 onPointerCancel={handleCanvasPointerUp}
                 style={{ contain: "strict", touchAction: "none" }}
                 className="relative w-full h-[88px] cursor-ew-resize select-none"
-                title="اسحب مقبض البداية أو النهاية، أو اضغط في أي موضع للاستماع"
+                title="اسحب الحافتين، أو اضغط في أي موضع للاستماع"
               >
                 <canvas ref={canvasRef} className="block w-full h-full pointer-events-none" />
-              </div>
-            </div>
-
-            {/* Clean inline timing bar (Start · Duration · End) */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pt-0.5 text-xs">
-              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-[#34d399] shrink-0" />
-                <span className="text-[11px] text-slate-400 shrink-0">البداية</span>
-                <input
-                  type="text"
-                  value={startInput}
-                  onChange={(e) => handleStartInputChange(e.target.value)}
-                  onBlur={handleStartBlur}
-                  dir="ltr"
-                  className="w-[56px] sm:w-[66px] py-1 px-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.09] border border-white/[0.08] focus:border-[#34d399] text-[#34d399] text-center font-mono font-bold text-[11px] tabular-nums focus:outline-hidden transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => updateStartTime(currentTime)}
-                  className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-[#34d399] hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
-                  title={`ضبط البداية على موضع التشغيل (${formatSecondsToClock(currentTime)})`}
-                >
-                  <MapPin className="w-3 h-3" />
-                </button>
-              </div>
-
-              <span className="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">
-                {duration.toFixed(1)}ث
-              </span>
-
-              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => updateEndTime(currentTime)}
-                  className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-[#38bdf8] hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
-                  title={`ضبط النهاية على موضع التشغيل (${formatSecondsToClock(currentTime)})`}
-                >
-                  <MapPin className="w-3 h-3" />
-                </button>
-                <input
-                  type="text"
-                  value={endInput}
-                  onChange={(e) => handleEndInputChange(e.target.value)}
-                  onBlur={handleEndBlur}
-                  dir="ltr"
-                  className="w-[56px] sm:w-[66px] py-1 px-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.07] focus:bg-white/[0.09] border border-white/[0.08] focus:border-[#38bdf8] text-[#38bdf8] text-center font-mono font-bold text-[11px] tabular-nums focus:outline-hidden transition-colors"
-                />
-                <span className="text-[11px] text-slate-400 shrink-0">النهاية</span>
-                <span className="w-2 h-2 rounded-full bg-[#38bdf8] shrink-0" />
               </div>
             </div>
           </div>
