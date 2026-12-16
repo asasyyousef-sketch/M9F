@@ -349,9 +349,9 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       ctx.fillRect(hx + 10, hy + 3, 2, 8);
     });
 
-    // 4. Playhead Cursor (distinct warm amber cursor + small top marker so it never blends with white cut lines)
+    // 4. Playhead Cursor (clean sky-accent cursor matching modal theme)
     const playX = timeToX(playheadOffsetRef.current);
-    ctx.fillStyle = "#fbbf24";
+    ctx.fillStyle = isSkyTheme ? "#5EC6F2" : "#38bdf8";
     ctx.fillRect(playX - 1, topBand, 2, height - topBand);
     ctx.beginPath();
     ctx.moveTo(playX - 4, topBand);
@@ -359,7 +359,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     ctx.lineTo(playX, topBand + 5);
     ctx.closePath();
     ctx.fill();
-  }, [segmentDuration]);
+  }, [segmentDuration, isSkyTheme]);
 
   // HiDPI Canvas ResizeObserver
   useEffect(() => {
@@ -606,32 +606,6 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     onPlaySegment(absStart, absEnd);
   };
 
-  const playFullCue = () => {
-    if (playingMode === "full" && isPlaying) {
-      onStopSegment();
-      setPlayingMode("none");
-      return;
-    }
-    const nowMs = performance.now();
-    const preRel = getPlaybackSnapshot().currentTime - cue.startTime;
-    activeRangeRef.current = { minRel: 0, maxRel: segmentDuration };
-    seekLockRef.current = { targetRel: 0, preRel, startedAtMs: nowMs, settled: false };
-    clockRef.current = createPlaybackClockState(cue.startTime);
-    playheadOffsetRef.current = 0;
-    if (playheadTextRef.current) playheadTextRef.current.textContent = formatRelTime(0);
-    drawWaveform();
-    setPlayingMode("full");
-    onPlaySegment(cue.startTime, cue.endTime);
-  };
-
-  // Live 1-tap cut at current playhead position
-  const handleCutAtPlayhead = () => {
-    const target = clampCutAtIndex(activeCutIndex, playheadOffsetRef.current);
-    userTouchedCutRef.current = true;
-    setCuts((prev) => prev.map((c, i) => (i === activeCutIndex ? target : c)));
-    setErrorMsg(null);
-  };
-
   // Add an extra piece by splitting the longest piece in half
   const handleAddPiece = () => {
     let longestIdx = 0;
@@ -861,48 +835,14 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="p-3.5 sm:p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
-          {/* Zone 1: Waveform + Single-Line Toolbar */}
+          {/* Zone 1: Waveform */}
           <div className={`p-2.5 sm:p-3 rounded-2xl border space-y-2 ${surfaceCls}`}>
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={playFullCue}
-                  className={`h-8 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-                    isSkyTheme
-                      ? playingMode === "full" && isPlaying
-                        ? "bg-[#5EC6F2] text-[#0E171D]"
-                        : "bg-white/[0.08] hover:bg-white/[0.13] text-[#5EC6F2]"
-                      : playingMode === "full" && isPlaying
-                      ? "bg-sky-600 text-white"
-                      : "bg-slate-800 hover:bg-slate-700 text-sky-300"
-                  }`}
-                >
-                  {playingMode === "full" && isPlaying ? (
-                    <Square className="w-3 h-3 fill-current" />
-                  ) : (
-                    <Play className="w-3 h-3 fill-current" />
-                  )}
-                  <span>{playingMode === "full" && isPlaying ? "إيقاف" : "تشغيل الكل"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCutAtPlayhead}
-                  className={`h-8 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer border shrink-0 ${
-                    isSkyTheme
-                      ? "bg-amber-400/10 hover:bg-amber-400/20 text-amber-300 border-amber-400/25"
-                      : "bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/30"
-                  }`}
-                  title="نقل الفاصل إلى مكان المؤشر الأصفر الحالي"
-                >
-                  <Scissors className="w-3.5 h-3.5" />
-                  <span>قص عند المؤشر</span>
-                </button>
-              </div>
-
+              <span className="text-[11px] text-slate-400">
+                اسحب الفاصل لتحديد القص، أو اضغط للاستماع
+              </span>
               <div className="text-[11px] sm:text-xs font-mono tabular-nums text-slate-400 flex items-center gap-1 shrink-0" dir="ltr">
-                <span ref={playheadTextRef} className="text-amber-300 font-bold">
+                <span ref={playheadTextRef} className={isSkyTheme ? "text-[#5EC6F2] font-bold" : "text-sky-400 font-bold"}>
                   00:00.0
                 </span>
                 <span>/</span>
