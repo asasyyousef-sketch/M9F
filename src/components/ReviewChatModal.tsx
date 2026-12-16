@@ -27,6 +27,7 @@ import {
   AlertCircle,
   Settings,
   Play,
+  Square,
   Clock,
   Film,
   Music,
@@ -85,6 +86,7 @@ export interface ReviewChatCardItem {
   backLang?: string;
   audioUrl?: string;
   characterName?: string;
+  characterAvatarUrl?: string;
   characterGender?: "male" | "female";
   [key: string]: any;
 }
@@ -97,7 +99,16 @@ export interface ReviewChatModalMediaContext {
   duration?: number;
   cueStartTime?: number;
   cueEndTime?: number;
+  isPlayingMedia?: boolean;
   onPlayMediaSegment?: (startTime: number, endTime?: number) => void;
+  onStopMediaSegment?: () => void;
+  getPlaybackSnapshot?: () => {
+    currentTime: number;
+    paused: boolean;
+    seeking?: boolean;
+    readyState?: number;
+    playbackRate?: number;
+  };
   onSeekMedia?: (time: number) => void;
 }
 
@@ -1558,7 +1569,13 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   } | null>(null);
   const [isContextDrawerOpen, setIsContextDrawerOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(10);
+  const [isPlayingSegment, setIsPlayingSegment] = useState(false);
+  const [segmentProgress, setSegmentProgress] = useState(0);
 
+  const playSegmentStartedAtRef = useRef<number>(0);
+  const segmentRafRef = useRef<number | null>(null);
+  const mediaContextRef = useRef(mediaContext);
+  mediaContextRef.current = mediaContext;
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatScrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1688,6 +1705,86 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       }, 100);
     }
   }, [isOpen]);
+
+  // Track live playback state & progress bar for the active media cue segment
+  useEffect(() => {
+    if (!isOpen) {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+      setIsPlayingSegment(false);
+      setSegmentProgress(0);
+      return;
+    }
+    if (!isPlayingSegment || !mediaContextRef.current) {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+      return;
+    }
+
+    const start = mediaContextRef.current.cueStartTime ?? 0;
+    const end = mediaContextRef.current.cueEndTime ?? 0;
+    const segDuration = end > start ? end - start : 0;
+
+    const tick = () => {
+      const elapsedSincePlay = Date.now() - playSegmentStartedAtRef.current;
+      const snap = mediaContextRef.current?.getPlaybackSnapshot?.();
+      if (snap) {
+        if (snap.paused && elapsedSincePlay > 450) {
+          setIsPlayingSegment(false);
+          setSegmentProgress(0);
+          segmentRafRef.current = null;
+          return;
+        }
+        if (segDuration > 0 && !snap.seeking && snap.currentTime >= start - 0.15) {
+          const ratio = Math.max(0, Math.min(1, (snap.currentTime - start) / segDuration));
+          setSegmentProgress(ratio);
+          if (snap.currentTime >= end - 0.02 && snap.paused && elapsedSincePlay > 250) {
+            setIsPlayingSegment(false);
+            setSegmentProgress(0);
+            segmentRafRef.current = null;
+            return;
+          }
+        }
+      }
+      segmentRafRef.current = requestAnimationFrame(tick);
+    };
+
+    segmentRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (segmentRafRef.current !== null) {
+        cancelAnimationFrame(segmentRafRef.current);
+        segmentRafRef.current = null;
+      }
+    };
+  }, [isOpen, isPlayingSegment, mediaContext?.cueStartTime, mediaContext?.cueEndTime]);
+
+  // Reset segment state if card changes
+  useEffect(() => {
+    setIsPlayingSegment(false);
+    setSegmentProgress(0);
+  }, [card.id]);
+
+  // Toggle Play / Stop & Reset for media cue inside chat
+  const handleToggleMediaSegmentPlayback = () => {
+    if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
+      if (isPlayingSegment) {
+        mediaContext.onStopMediaSegment?.();
+        setIsPlayingSegment(false);
+        setSegmentProgress(0);
+      } else {
+        playSegmentStartedAtRef.current = Date.now();
+        setSegmentProgress(0);
+        setIsPlayingSegment(true);
+        mediaContext.onPlayMediaSegment(mediaContext.cueStartTime, mediaContext.cueEndTime);
+      }
+    } else {
+      handlePlayChatVoice(card.frontText, card.frontLang || "de");
+    }
+  };
 
   // Dedicated Chat Audio Player that respects selectedVoice from chat settings
   const handlePlayChatVoice = (text: string, customLang?: string) => {
@@ -2733,13 +2830,21 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         </div>
 
         {/* PINNED ACTIVE SENTENCE CARD */}
-        {card.frontText && (
+        {card.frontText && (() => {
+          const cardSpeaker = card as ReviewChatCardItem;
+          const hasSegmentDuration = Boolean(
+            mediaContext &&
+            mediaContext.cueStartTime !== undefined &&
+            mediaContext.cueEndTime !== undefined &&
+            mediaContext.cueEndTime > mediaContext.cueStartTime
+          );
+          return (
           <div
-            className={`mx-3.5 sm:mx-5 mb-2 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shrink-0 select-text ${
+            className={`relative overflow-hidden mx-3.5 sm:mx-5 mb-2 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 shrink-0 select-text ${
               isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-gradient-to-l from-[#f4f8ff] to-[#f9fbff] border-[#dbe8fe]"
-            }`}
+            } ${hasSegmentDuration ? "pb-3" : ""}`}
           >
-            {/* Right (RTL start): Pin + circular Play button */}
+            {/* Right (RTL start): Pin + circular Play/Stop button */}
             <div className="flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
@@ -2760,26 +2865,63 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
-                    mediaContext.onPlayMediaSegment(mediaContext.cueStartTime, mediaContext.cueEndTime);
-                  } else {
-                    handlePlayChatVoice(card.frontText, card.frontLang || "de");
-                  }
-                }}
-                title={mediaContext?.onPlayMediaSegment ? "تشغيل المقطع من المشهد" : "نطق الجملة"}
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer ${
-                  isDarkChat
+                onClick={handleToggleMediaSegmentPlayback}
+                title={
+                  mediaContext?.onPlayMediaSegment
+                    ? isPlayingSegment
+                      ? "إيقاف المقطع والرجوع للبداية"
+                      : "تشغيل المقطع من المشهد"
+                    : "نطق الجملة"
+                }
+                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer ${
+                  isPlayingSegment
+                    ? "bg-blue-600 hover:bg-blue-500 text-white ring-4 ring-blue-500/25 shadow-[0_0_12px_rgba(37,99,235,0.45)]"
+                    : isDarkChat
                     ? activeDarkTheme.buttonAccent.primaryBtnClass
                     : "bg-[#004ac6] hover:bg-[#003da6] text-white"
                 }`}
               >
-                <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+                {isPlayingSegment ? (
+                  <Square className="w-3 h-3 fill-current" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+                )}
               </button>
             </div>
 
-            {/* Left / Center: Active Sentence Text (Unified RTL right alignment) */}
+            {/* Left / Center: Character Speaker Badge + Active Sentence Text (Unified RTL right alignment) */}
             <div className="min-w-0 flex-1 flex flex-col justify-center text-right" title={card.frontText}>
+              {(cardSpeaker.characterName || cardSpeaker.characterAvatarUrl) && (
+                <div className="flex items-center gap-1.5 mb-1 min-w-0">
+                  {cardSpeaker.characterAvatarUrl && (
+                    <img
+                      src={cardSpeaker.characterAvatarUrl}
+                      alt={cardSpeaker.characterName || "الشخصية"}
+                      className="w-5 h-5 rounded-full object-cover border border-white/25 shrink-0"
+                    />
+                  )}
+                  {cardSpeaker.characterName && (
+                    <span
+                      className={`text-[11px] font-bold truncate ${
+                        isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"
+                      }`}
+                    >
+                      {cardSpeaker.characterName}
+                    </span>
+                  )}
+                  {cardSpeaker.characterGender && (
+                    <span
+                      className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                        cardSpeaker.characterGender === "male"
+                          ? "bg-sky-500/15 text-sky-400"
+                          : "bg-rose-500/15 text-rose-400"
+                      }`}
+                    >
+                      {cardSpeaker.characterGender === "male" ? "ذكر" : "أنثى"}
+                    </span>
+                  )}
+                </div>
+              )}
               <span
                 dir="rtl"
                 className={`text-[13.5px] sm:text-[14px] font-medium truncate text-right ${
@@ -2794,8 +2936,25 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </span>
               )}
             </div>
+
+            {/* Blue Progress Bar showing active sentence playback duration */}
+            {hasSegmentDuration && (
+              <div
+                className={`absolute bottom-0 left-0 right-0 h-1 pointer-events-none ${
+                  isDarkChat ? "bg-blue-500/15" : "bg-blue-200/70"
+                }`}
+              >
+                <div
+                  className={`h-full bg-gradient-to-r from-blue-600 via-blue-500 to-sky-400 transition-[width] duration-75 ${
+                    isPlayingSegment ? "shadow-[0_0_8px_rgba(59,130,246,0.75)]" : ""
+                  }`}
+                  style={{ width: `${Math.round(segmentProgress * 1000) / 10}%` }}
+                />
+              </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* CONTEXT INSPECTOR DRAWER */}
         <AnimatePresence>
@@ -2848,7 +3007,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   </span>
                   {previousCards && previousCards.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      {previousCards.slice(-5).map((c, i) => (
+                      {previousCards.slice(-5).map((c, i) => {
+                        const speakerItem = c as ReviewChatCardItem;
+                        return (
                         <div
                           key={c.id || i}
                           className={`border px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 ${
@@ -2856,6 +3017,22 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           }`}
                         >
                           <div className="flex flex-col min-w-0 flex-1 text-right">
+                            {(speakerItem.characterName || speakerItem.characterAvatarUrl) && (
+                              <div className="flex items-center gap-1 mb-0.5 min-w-0">
+                                {speakerItem.characterAvatarUrl && (
+                                  <img
+                                    src={speakerItem.characterAvatarUrl}
+                                    alt={speakerItem.characterName || "الشخصية"}
+                                    className="w-4 h-4 rounded-full object-cover border border-white/20 shrink-0"
+                                  />
+                                )}
+                                {speakerItem.characterName && (
+                                  <span className={`text-[10px] font-bold truncate ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>
+                                    {speakerItem.characterName}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             <span dir="rtl" className={`font-semibold truncate text-right ${isDarkChat ? "text-slate-100" : "text-slate-800"}`}>
                               <bdi dir="auto">{c.correctArticle ? `${c.correctArticle} ` : ""}{c.frontText}</bdi>
                             </span>
@@ -2874,7 +3051,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <span className={`text-[11px] ${isDarkChat ? "text-[#7D8590]" : "text-slate-400"}`}>لا توجد عناصر سابقة</span>
@@ -2882,25 +3060,59 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </div>
 
                 {/* Current Active Item */}
+                {(() => {
+                  const activeSpeaker = card as ReviewChatCardItem;
+                  return (
                 <div
                   className={`p-2.5 border rounded-xl ${
                     isDarkChat ? activeDarkTheme.buttonAccent.accentSoftCardClass : "bg-[#f1f6ff] border-[#c7dbfe]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className={`text-[11px] font-semibold ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>
-                      {isChallenge || mediaContext ? "الجملة الحالية:" : "البطاقة الحالية:"}
-                    </span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`text-[11px] font-semibold shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>
+                        {isChallenge || mediaContext ? "الجملة الحالية:" : "البطاقة الحالية:"}
+                      </span>
+                      {(activeSpeaker.characterName || activeSpeaker.characterAvatarUrl) && (
+                        <div className="flex items-center gap-1 min-w-0">
+                          {activeSpeaker.characterAvatarUrl && (
+                            <img
+                              src={activeSpeaker.characterAvatarUrl}
+                              alt={activeSpeaker.characterName || "الشخصية"}
+                              className="w-4.5 h-4.5 rounded-full object-cover border border-white/25 shrink-0"
+                            />
+                          )}
+                          {activeSpeaker.characterName && (
+                            <span className={`text-[11px] font-bold truncate ${isDarkChat ? "text-white" : "text-slate-800"}`}>
+                              {activeSpeaker.characterName}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                     {mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined && (
                       <button
                         type="button"
-                        onClick={() => mediaContext.onPlayMediaSegment!(mediaContext.cueStartTime!, mediaContext.cueEndTime)}
-                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer ${
-                          isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] text-white"
+                        onClick={handleToggleMediaSegmentPlayback}
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer shrink-0 ${
+                          isPlayingSegment
+                            ? "bg-blue-600 text-white"
+                            : isDarkChat
+                            ? activeDarkTheme.buttonAccent.primaryBtnClass
+                            : "bg-[#004ac6] text-white"
                         }`}
                       >
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        <span>تشغيل</span>
+                        {isPlayingSegment ? (
+                          <>
+                            <Square className="w-2.5 h-2.5 fill-current" />
+                            <span>إيقاف</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            <span>تشغيل</span>
+                          </>
+                        )}
                       </button>
                     )}
                   </div>
@@ -2914,6 +3126,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     <p className={`text-[11px] mt-1 ${isDarkChat ? "text-zinc-400" : "text-slate-500"}`}>ملاحظة: {card.translationHint}</p>
                   )}
                 </div>
+                  );
+                })()}
 
                 {/* Next 5 Items */}
                 <div>
@@ -2922,7 +3136,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   </span>
                   {nextCards && nextCards.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      {nextCards.slice(0, 5).map((c, i) => (
+                      {nextCards.slice(0, 5).map((c, i) => {
+                        const speakerItem = c as ReviewChatCardItem;
+                        return (
                         <div
                           key={c.id || i}
                           className={`border px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-2 ${
@@ -2930,6 +3146,22 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           }`}
                         >
                           <div className="flex flex-col min-w-0 flex-1 text-right">
+                            {(speakerItem.characterName || speakerItem.characterAvatarUrl) && (
+                              <div className="flex items-center gap-1 mb-0.5 min-w-0">
+                                {speakerItem.characterAvatarUrl && (
+                                  <img
+                                    src={speakerItem.characterAvatarUrl}
+                                    alt={speakerItem.characterName || "الشخصية"}
+                                    className="w-4 h-4 rounded-full object-cover border border-white/20 shrink-0"
+                                  />
+                                )}
+                                {speakerItem.characterName && (
+                                  <span className={`text-[10px] font-bold truncate ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`}>
+                                    {speakerItem.characterName}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             <span dir="rtl" className={`font-semibold truncate text-right ${isDarkChat ? "text-slate-100" : "text-slate-800"}`}>
                               <bdi dir="auto">{c.correctArticle ? `${c.correctArticle} ` : ""}{c.frontText}</bdi>
                             </span>
@@ -2948,7 +3180,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <span className={`text-[11px] ${isDarkChat ? activeDarkTheme.surface.dimText : "text-slate-400"}`}>لا توجد عناصر تالية</span>

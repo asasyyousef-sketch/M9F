@@ -679,6 +679,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (Date.now() - fullscreenExitCooldownRef.current < 800) {
       return;
     }
+    // Pause active media playback immediately upon entering any sentence chat
+    singleSentencePlaybackEndRef.current = null;
+    stopSingleSentenceMonitor();
+    smoothPause();
     const targetIdx = activeCues.findIndex((c) => c.id === targetCue.id);
     const getSecText = (c: SubtitleCue) => {
       if (!secondaryCues || secondaryCues.length === 0) return undefined;
@@ -4764,8 +4768,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   const handleStopShadowingSegment = useCallback(() => {
     singleSentencePlaybackEndRef.current = null;
+    stopSingleSentenceMonitor();
     smoothPause();
-  }, [smoothPause]);
+  }, [stopSingleSentenceMonitor, smoothPause]);
 
   const handleSelectShadowingCue = useCallback((newCue: SubtitleCue) => {
     const matchingSec = secondaryCueMap.get(newCue.id);
@@ -9570,9 +9575,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           if (isCharactersHiddenForCurrentFile) return {};
           const matched = c.characterId ? characterByIdMap.get(c.characterId) : undefined;
           const characterName = matched?.name || c.characterName;
+          const characterAvatarUrl = matched?.avatarUrl || c.characterAvatarUrl;
           const characterGender = matched?.gender;
           return {
             ...(characterName ? { characterName } : {}),
+            ...(characterAvatarUrl ? { characterAvatarUrl } : {}),
             ...(characterGender ? { characterGender } : {})
           };
         };
@@ -9580,9 +9587,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         <ReviewChatModal
           isOpen={isSentenceChatOpen}
           onClose={() => {
-            if (singleSentencePlaybackEndRef.current !== null) {
-              handleStopShadowingSegment();
-            }
+            handleStopShadowingSegment();
             setIsSentenceChatOpen(false);
             setChatTargetCue(null);
           }}
@@ -9622,6 +9627,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             duration: duration,
             cueStartTime: chatTargetCue.startTime,
             cueEndTime: chatTargetCue.endTime,
+            isPlayingMedia: isPlaying,
+            onStopMediaSegment: handleStopShadowingSegment,
+            getPlaybackSnapshot: getShadowingPlaybackSnapshot,
             onPlayMediaSegment: (start, end) => {
               const targetEnd =
                 typeof end === "number" && Number.isFinite(end) && end > start
