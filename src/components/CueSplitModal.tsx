@@ -7,15 +7,12 @@ import {
   Trash2,
   Check,
   X,
-  AlertCircle
+  AlertCircle,
+  Link2,
+  Unlink2
 } from "lucide-react";
 import { SubtitleCue } from "../types";
-import {
-  MediaPlaybackSnapshot,
-  PlaybackClockState,
-  createPlaybackClockState,
-  stepMonotonicPlaybackClock
-} from "../utils/audioRecording";
+import { MediaPlaybackSnapshot } from "../utils/audioRecording";
 import {
   getMediaSegmentPeaks,
   generateSimulatedPeaks
@@ -46,12 +43,21 @@ export interface CueSplitModalProps {
 const PIECE_PALETTE = [
   { hex: "#38bdf8", fill: "rgba(56, 189, 248, 0.14)", border: "border-sky-500/60", text: "text-sky-300", badge: "bg-sky-500" },
   { hex: "#34d399", fill: "rgba(52, 211, 153, 0.14)", border: "border-emerald-500/60", text: "text-emerald-300", badge: "bg-emerald-500" },
-  { hex: "#fbbf24", fill: "rgba(251, 191, 36, 0.14)", border: "border-amber-500/60", text: "text-amber-300", badge: "bg-amber-500" },
   { hex: "#a78bfa", fill: "rgba(167, 139, 250, 0.14)", border: "border-violet-500/60", text: "text-violet-300", badge: "bg-violet-500" },
-  { hex: "#fb7185", fill: "rgba(251, 113, 133, 0.14)", border: "border-rose-500/60", text: "text-rose-300", badge: "bg-rose-500" }
+  { hex: "#fb7185", fill: "rgba(251, 113, 133, 0.14)", border: "border-rose-500/60", text: "text-rose-300", badge: "bg-rose-500" },
+  { hex: "#22d3ee", fill: "rgba(34, 211, 238, 0.14)", border: "border-cyan-500/60", text: "text-cyan-300", badge: "bg-cyan-500" }
 ];
 
 const MIN_PIECE_SEC = 0.25;
+const LINK_EPSILON = 0.03;
+
+type DragTarget =
+  | { kind: "outer-start" }
+  | { kind: "outer-end" }
+  | { kind: "linked-cut"; index: number }
+  | { kind: "piece-end"; index: number }
+  | { kind: "piece-start"; index: number }
+  | { kind: "scrub" };
 
 function roundCenti(n: number): number {
   return Math.round(n * 100) / 100;
@@ -119,20 +125,27 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     [cue.text]
   );
 
-  // Contiguous cut-points in seconds relative to cue.startTime (N pieces = N-1 cuts)
-  const [cuts, setCuts] = useState<number[]>(() => [
-    roundCenti(segmentDuration / 2)
-  ]);
-
-  const [texts, setTexts] = useState<string[]>(() => {
+  // Pieces with free outer edges and linked-by-default internal cuts (can be detached anytime)
+  const [pieces, setPieces] = useState<SplitPieceDraft[]>(() => {
+    const midCut = roundCenti(segmentDuration / 2);
     const words = cue.text.trim().split(/\s+/).filter(Boolean);
-    if (words.length <= 1) {
-      return [cue.text.trim(), ""];
-    }
     const splitAt = pickInitialWordSplitIndex(words);
+    const part1Text = words.length > 1 ? words.slice(0, splitAt).join(" ") : cue.text.trim();
+    const part2Text = words.length > 1 ? words.slice(splitAt).join(" ") : "";
+
     return [
-      words.slice(0, splitAt).join(" "),
-      words.slice(splitAt).join(" ")
+      {
+        id: `part-1-${Date.now()}`,
+        startOffset: 0,
+        endOffset: midCut,
+        text: part1Text
+      },
+      {
+        id: `part-2-${Date.now() + 1}`,
+        startOffset: midCut,
+        endOffset: roundCenti(segmentDuration),
+        text: part2Text
+      }
     ];
   });
 
@@ -168,7 +181,15 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
           if (minIdx >= 0 && minVal < avg * 0.55) {
             const candidate = roundCenti((minIdx / (realPeaks.length - 1)) * segmentDuration);
             if (candidate >= MIN_PIECE_SEC && candidate <= segmentDuration - MIN_PIECE_SEC) {
-              setCuts((prev) => (prev.length === 1 ? [candidate] : prev));
+              setPieces((prev) => {
+                if (prev.length !== 2) return prev;
+                if (prev[0].startOffset > candidate - MIN_PIECE_SEC) return prev;
+                if (prev[1].endOffset < candidate + MIN_PIECE_SEC) return prev;
+                return [
+                  { ...prev[0], endOffset: candidate },
+                  { ...prev[1], startOffset: candidate }
+                ];
+              });
             }
           }
         }
@@ -178,18 +199,6 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       cancelled = true;
     };
   }, [mediaUrl, cue.startTime, cue.endTime, segmentDuration]);
-
-  // Derived contiguous ranges for each piece
-  const pieceRanges = useMemo(() => {
-    const count = cuts.length + 1;
-    const result: Array<{ startOffset: number; endOffset: number }> = [];
-    for (let i = 0; i < count; i++) {
-      const startOffset = i === 0 ? 0 : cuts[i - 1];
-      const endOffset = i === count - 1 ? segmentDuration : cuts[i];
-      result.push({ startOffset, endOffset });
-    }
-    return result;
-  }, [cuts, segmentDuration]);
 
   // Cleanup playback on unmount
   useEffect(() => {
@@ -204,17 +213,16 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     }
   }, [isPlaying]);
 
-  // Canvas & PLL Playhead state (60fps smooth with zero React re-renders)
+  // Canvas & 1:1 Hardware-Locked Playhead Refs
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sizeRef = useRef<{ width: number; height: number; dpr: number }>({ width: 0, height: 0, dpr: 1 });
   const playheadOffsetRef = useRef<number>(0);
   const playheadTextRef = useRef<HTMLSpanElement | null>(null);
-  const clockRef = useRef<PlaybackClockState>(createPlaybackClockState(cue.startTime));
   const animRef = useRef<number | null>(null);
 
-  const cutsRef = useRef(cuts);
-  cutsRef.current = cuts;
+  const piecesRef = useRef(pieces);
+  piecesRef.current = pieces;
   const activePieceIndexRef = useRef(activePieceIndex);
   activePieceIndexRef.current = activePieceIndex;
   const activeCutIndexRef = useRef(activeCutIndex);
@@ -222,12 +230,11 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   const peaksRef = useRef(peaks);
   peaksRef.current = peaks;
 
-  // Dragging state: either dragging cut divider index or scrubbing playhead
-  const dragCutIdxRef = useRef<number | null>(null);
-  const dragCutPreviewRef = useRef<number | null>(null);
-  const isScrubbingCanvasRef = useRef<boolean>(false);
+  const dragTargetRef = useRef<DragTarget | null>(null);
+  const dragPreviewRef = useRef<Array<{ startOffset: number; endOffset: number }> | null>(null);
   const activeRangeRef = useRef<{ minRel: number; maxRel: number } | null>(null);
   const seekLockRef = useRef<{ targetRel: number; preRel: number; startedAtMs: number; settled: boolean } | null>(null);
+  const hwSyncRef = useRef<{ lastRawRel: number; lastChangeMs: number }>({ lastRawRel: 0, lastChangeMs: 0 });
 
   const drawWaveform = useCallback(() => {
     const canvas = canvasRef.current;
@@ -245,7 +252,6 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     const innerW = Math.max(20, width - padX * 2);
     const barList = peaksRef.current;
     const count = barList.length || 64;
-    // Exact slot division guarantees 1:1 alignment between bar centers and timeToX on every screen width
     const slotW = innerW / count;
     const gap = Math.min(2, slotW * 0.32);
     const barW = Math.max(1.2, slotW - gap);
@@ -255,25 +261,21 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     const waveHeight = Math.max(24, height - waveTop - 8);
     const centerY = waveTop + waveHeight / 2;
 
-    // Effective cuts (applying live drag preview without waiting for React state)
-    const liveCuts = [...cutsRef.current];
-    if (dragCutIdxRef.current !== null && dragCutPreviewRef.current !== null) {
-      liveCuts[dragCutIdxRef.current] = dragCutPreviewRef.current;
-    }
-
-    const totalPieces = liveCuts.length + 1;
+    const liveRanges =
+      dragPreviewRef.current ||
+      piecesRef.current.map((p) => ({ startOffset: p.startOffset, endOffset: p.endOffset }));
+    const totalPieces = liveRanges.length;
     const activePiece = Math.min(activePieceIndexRef.current, totalPieces - 1);
 
     const timeToX = (offsetSec: number) =>
       padX + Math.max(0, Math.min(1, offsetSec / segmentDuration)) * innerW;
 
-    // 1. Background bands for each contiguous piece (extend outer edges cleanly to 0 and width)
+    // 1. Colored bands for each piece region (gaps & trimmed outer regions stay dimmed)
     for (let i = 0; i < totalPieces; i++) {
-      const pStart = i === 0 ? 0 : liveCuts[i - 1];
-      const pEnd = i === totalPieces - 1 ? segmentDuration : liveCuts[i];
+      const r = liveRanges[i];
       const palette = PIECE_PALETTE[i % PIECE_PALETTE.length];
-      const x1 = i === 0 ? 0 : timeToX(pStart);
-      const x2 = i === totalPieces - 1 ? width : timeToX(pEnd);
+      const x1 = i === 0 && r.startOffset <= 0.02 ? 0 : timeToX(r.startOffset);
+      const x2 = i === totalPieces - 1 && r.endOffset >= segmentDuration - 0.02 ? width : timeToX(r.endOffset);
       const w = Math.max(2, x2 - x1);
 
       ctx.fillStyle = palette.fill;
@@ -281,7 +283,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       ctx.fillRect(x1, 0, w, height);
       ctx.globalAlpha = 1.0;
 
-      if (w >= 20) {
+      if (w >= 18) {
         ctx.fillStyle = i === activePiece ? palette.hex : "rgba(148, 163, 184, 0.72)";
         ctx.font = "bold 10px ui-monospace, SFMono-Regular, monospace";
         ctx.textAlign = "center";
@@ -290,22 +292,31 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       }
     }
 
-    // Subtle divider under top number strip
+    // Subtle divider under top strip
     ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
     ctx.fillRect(0, topBand, width, 1);
 
-    // 2. Waveform bars colored strictly by exact bar center time vs liveCuts
+    // 2. Waveform bars colored strictly by belonging piece range (outside ranges dimmed)
     for (let i = 0; i < count; i++) {
       const slotLeft = padX + i * slotW;
       const x = slotLeft + gap * 0.5;
       const barTime = ((i + 0.5) / count) * segmentDuration;
-      let owner = 0;
-      while (owner < liveCuts.length && barTime > liveCuts[owner]) {
-        owner++;
+      let owner = -1;
+      for (let pIdx = 0; pIdx < totalPieces; pIdx++) {
+        if (barTime >= liveRanges[pIdx].startOffset && barTime <= liveRanges[pIdx].endOffset) {
+          owner = pIdx;
+          break;
+        }
       }
-      const palette = PIECE_PALETTE[owner % PIECE_PALETTE.length];
-      ctx.fillStyle = palette.hex;
-      ctx.globalAlpha = owner === activePiece ? 0.95 : 0.48;
+
+      if (owner >= 0) {
+        const palette = PIECE_PALETTE[owner % PIECE_PALETTE.length];
+        ctx.fillStyle = palette.hex;
+        ctx.globalAlpha = owner === activePiece ? 0.95 : 0.52;
+      } else {
+        ctx.fillStyle = "rgba(100, 116, 139, 0.45)";
+        ctx.globalAlpha = 0.55;
+      }
 
       const peak = Math.max(0.1, Math.min(1, barList[i] ?? 0.14));
       const barH = Math.max(4, waveHeight * Math.min(0.92, peak * 0.88));
@@ -321,45 +332,118 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     }
     ctx.globalAlpha = 1.0;
 
-    // 3. Draggable Cut Divider Lines (crisp white line + top grip handle)
-    liveCuts.forEach((cutTime, cIdx) => {
-      const cx = timeToX(cutTime);
-      const isActiveCut = cIdx === activeCutIndexRef.current || cIdx === dragCutIdxRef.current;
+    // Helper for small directional boundary handles
+    const drawBoundaryHandle = (x: number, color: string, label: "start" | "end" | "linked", isHighlighted: boolean) => {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = isHighlighted ? 0.95 : 0.78;
+      ctx.fillRect(x - 1, 0, 2, height);
+      ctx.globalAlpha = 1.0;
 
-      ctx.fillStyle = isActiveCut ? "#ffffff" : "rgba(248, 250, 252, 0.85)";
-      ctx.fillRect(cx - 1.5, 0, 3, height);
-
-      // Pill handle cleanly seated inside topBand
-      const handleW = 18;
-      const handleH = 14;
-      const hx = Math.max(3, Math.min(width - handleW - 3, cx - handleW / 2));
+      const handleW = label === "linked" ? 18 : 13;
+      const handleH = 13;
+      const hx = Math.max(2, Math.min(width - handleW - 2, x - handleW / 2));
       const hy = 3;
 
-      ctx.fillStyle = isActiveCut ? "#38bdf8" : "#e2e8f0";
+      ctx.fillStyle = isHighlighted ? color : "#cbd5e1";
       ctx.beginPath();
       if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(hx, hy, handleW, handleH, 4);
+        ctx.roundRect(hx, hy, handleW, handleH, 3.5);
       } else {
         ctx.rect(hx, hy, handleW, handleH);
       }
       ctx.fill();
 
       ctx.fillStyle = "#0f172a";
-      ctx.fillRect(hx + 6, hy + 3, 2, 8);
-      ctx.fillRect(hx + 10, hy + 3, 2, 8);
-    });
+      if (label === "linked") {
+        ctx.fillRect(hx + 6, hy + 2.5, 2, 8);
+        ctx.fillRect(hx + 10, hy + 2.5, 2, 8);
+      } else {
+        ctx.font = "bold 9px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label === "start" ? "▸" : "◂", hx + handleW / 2, hy + handleH / 2 + 0.5);
+      }
+    };
 
-    // 4. Playhead Cursor (clean sky-accent cursor matching modal theme)
+    // 3a. Outer Start handle (subtle when at 0, crisp when trimmed inward)
+    const firstStart = liveRanges[0]?.startOffset ?? 0;
+    const outerStartX = timeToX(firstStart);
+    const isOuterStartActive = dragTargetRef.current?.kind === "outer-start";
+    if (firstStart > 0.03 || isOuterStartActive) {
+      drawBoundaryHandle(outerStartX, PIECE_PALETTE[0].hex, "start", true);
+    } else {
+      ctx.fillStyle = PIECE_PALETTE[0].hex;
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(outerStartX - 1, topBand, 2, height - topBand);
+      ctx.beginPath();
+      ctx.moveTo(outerStartX, 3);
+      ctx.lineTo(outerStartX + 7, 9);
+      ctx.lineTo(outerStartX, 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
+    }
+
+    // 3b. Outer End handle (subtle when at end, crisp when trimmed inward)
+    const lastIdx = totalPieces - 1;
+    const lastEnd = liveRanges[lastIdx]?.endOffset ?? segmentDuration;
+    const outerEndX = timeToX(lastEnd);
+    const lastPalette = PIECE_PALETTE[lastIdx % PIECE_PALETTE.length];
+    const isOuterEndActive = dragTargetRef.current?.kind === "outer-end";
+    if (lastEnd < segmentDuration - 0.03 || isOuterEndActive) {
+      drawBoundaryHandle(outerEndX, lastPalette.hex, "end", true);
+    } else {
+      ctx.fillStyle = lastPalette.hex;
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(outerEndX - 1, topBand, 2, height - topBand);
+      ctx.beginPath();
+      ctx.moveTo(outerEndX, 3);
+      ctx.lineTo(outerEndX - 7, 9);
+      ctx.lineTo(outerEndX, 15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
+    }
+
+    // 3c. Internal Cut Boundaries (1 linked handle OR 2 independent detached handles)
+    for (let i = 0; i < totalPieces - 1; i++) {
+      const endLeft = liveRanges[i].endOffset;
+      const startRight = liveRanges[i + 1].startOffset;
+      const isLinked = Math.abs(endLeft - startRight) <= LINK_EPSILON;
+      const leftPal = PIECE_PALETTE[i % PIECE_PALETTE.length];
+      const rightPal = PIECE_PALETTE[(i + 1) % PIECE_PALETTE.length];
+
+      if (isLinked) {
+        const cx = timeToX(endLeft);
+        const isActive =
+          i === activeCutIndexRef.current ||
+          (dragTargetRef.current?.kind === "linked-cut" && dragTargetRef.current.index === i);
+        drawBoundaryHandle(cx, isActive ? "#38bdf8" : "#cbd5e1", "linked", isActive);
+      } else {
+        const xEnd = timeToX(endLeft);
+        const xStart = timeToX(startRight);
+        const isDraggingEnd = dragTargetRef.current?.kind === "piece-end" && dragTargetRef.current.index === i;
+        const isDraggingStart = dragTargetRef.current?.kind === "piece-start" && dragTargetRef.current.index === i + 1;
+        drawBoundaryHandle(xEnd, leftPal.hex, "end", isDraggingEnd || i === activePiece);
+        drawBoundaryHandle(xStart, rightPal.hex, "start", isDraggingStart || i + 1 === activePiece);
+      }
+    }
+
+    // 4. Moving Playhead Cursor (crisp pure white #ffffff so it stands out immediately)
     const playX = timeToX(playheadOffsetRef.current);
-    ctx.fillStyle = isSkyTheme ? "#5EC6F2" : "#38bdf8";
-    ctx.fillRect(playX - 1, topBand, 2, height - topBand);
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(playX - 1.25, topBand, 2.5, height - topBand);
     ctx.beginPath();
-    ctx.moveTo(playX - 4, topBand);
-    ctx.lineTo(playX + 4, topBand);
-    ctx.lineTo(playX, topBand + 5);
+    ctx.moveTo(playX - 4.5, topBand);
+    ctx.lineTo(playX + 4.5, topBand);
+    ctx.lineTo(playX, topBand + 5.5);
     ctx.closePath();
     ctx.fill();
-  }, [segmentDuration, isSkyTheme]);
+    ctx.restore();
+  }, [segmentDuration]);
 
   // HiDPI Canvas ResizeObserver
   useEffect(() => {
@@ -392,16 +476,16 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
   useEffect(() => {
     drawWaveform();
-  }, [cuts, activePieceIndex, activeCutIndex, peaks, drawWaveform]);
+  }, [pieces, activePieceIndex, activeCutIndex, peaks, drawWaveform]);
 
-  // Tight 1:1 playhead loop synchronized with real audio & active range boundaries
+  // 1:1 Hardware-locked playhead & instant boundary stop
   useEffect(() => {
     if (!isPlaying) {
       if (animRef.current) cancelAnimationFrame(animRef.current);
       const snap = getPlaybackSnapshot();
       const rawRel = snap.currentTime - cue.startTime;
       const activeRange = activeRangeRef.current;
-      if (activeRange && rawRel >= activeRange.maxRel - 0.25) {
+      if (activeRange && rawRel >= activeRange.maxRel - 0.12) {
         playheadOffsetRef.current = activeRange.maxRel;
       } else if (Number.isFinite(rawRel) && rawRel >= 0 && rawRel <= segmentDuration) {
         playheadOffsetRef.current = rawRel;
@@ -413,15 +497,14 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       return;
     }
 
-    if (!seekLockRef.current) {
-      clockRef.current = createPlaybackClockState(getPlaybackSnapshot().currentTime);
-    }
-
     let lastTextMs = 0;
     const tick = (now: number) => {
       const snap = getPlaybackSnapshot();
       const rawRel = snap.currentTime - cue.startTime;
       const lock = seekLockRef.current;
+      const activeRange = activeRangeRef.current;
+      const minBound = activeRange ? activeRange.minRel : 0;
+      const maxBound = activeRange ? activeRange.maxRel : segmentDuration;
       let rel = playheadOffsetRef.current;
 
       if (lock && !lock.settled) {
@@ -429,32 +512,44 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
           !snap.seeking &&
           Math.abs(rawRel - lock.targetRel) <= 0.65 &&
           (Math.abs(rawRel - lock.preRel) > 0.03 || Math.abs(lock.targetRel - lock.preRel) <= 0.12);
-        const timedOut = now - lock.startedAtMs > 450;
+        const timedOut = !snap.seeking && now - lock.startedAtMs > 500;
+        const hardTimeout = now - lock.startedAtMs > 1200;
 
-        if (movedNearTarget || timedOut) {
+        if (movedNearTarget || timedOut || hardTimeout) {
           lock.settled = true;
-          const initialAbs =
-            !snap.seeking && Math.abs(rawRel - lock.targetRel) <= 0.8
-              ? snap.currentTime
-              : cue.startTime + lock.targetRel;
-          clockRef.current = createPlaybackClockState(initialAbs);
-          rel = Math.max(0, Math.min(segmentDuration, initialAbs - cue.startTime));
+          const base =
+            !snap.seeking && Math.abs(rawRel - lock.targetRel) <= 0.85 ? rawRel : lock.targetRel;
+          hwSyncRef.current = { lastRawRel: base, lastChangeMs: now };
+          rel = base;
         } else {
           rel = lock.targetRel;
         }
-      } else {
-        if (!snap.seeking && !snap.paused && Math.abs(snap.currentTime - clockRef.current.visualTime) > 0.15) {
-          clockRef.current = createPlaybackClockState(snap.currentTime);
+      } else if (!snap.seeking && !snap.paused) {
+        const rate = snap.playbackRate > 0 ? snap.playbackRate : 1;
+        if (Math.abs(rawRel - hwSyncRef.current.lastRawRel) > 0.003) {
+          hwSyncRef.current = { lastRawRel: rawRel, lastChangeMs: now };
+          rel = rawRel;
+        } else {
+          // Tiny <= 25ms frame smoothing ONLY — cursor can never sprint ahead of real sound
+          const microElapsed = Math.min(0.025, Math.max(0, (now - hwSyncRef.current.lastChangeMs) / 1000));
+          rel = hwSyncRef.current.lastRawRel + microElapsed * rate;
         }
-        const effectiveAbs = stepMonotonicPlaybackClock(clockRef.current, snap, now);
-        rel = effectiveAbs - cue.startTime;
+
+        // Instant synchronized stop right when audio reaches the active segment's end
+        if (rawRel >= maxBound - 0.012) {
+          playheadOffsetRef.current = maxBound;
+          if (playheadTextRef.current) {
+            playheadTextRef.current.textContent = formatRelTime(maxBound);
+          }
+          drawWaveform();
+          onStopSegment();
+          setPlayingMode("none");
+          animRef.current = null;
+          return;
+        }
       }
 
-      const activeRange = activeRangeRef.current;
-      const minBound = activeRange ? activeRange.minRel : 0;
-      const maxBound = activeRange ? activeRange.maxRel : segmentDuration;
       rel = Math.max(minBound, Math.min(maxBound, rel));
-
       playheadOffsetRef.current = rel;
       drawWaveform();
 
@@ -469,12 +564,12 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     return () => {
       if (animRef.current) cancelAnimationFrame(animRef.current);
     };
-  }, [isPlaying, cue.startTime, segmentDuration, getPlaybackSnapshot, drawWaveform]);
+  }, [isPlaying, cue.startTime, segmentDuration, getPlaybackSnapshot, onStopSegment, drawWaveform]);
 
   const offsetFromClientX = (clientX: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) {
-      return { offset: 0, xPx: 0, padX: 12, innerW: 100 };
+      return { offset: 0, xPx: 0, padX: 10, innerW: 100 };
     }
     const padX = 10;
     const innerW = Math.max(20, rect.width - padX * 2);
@@ -488,13 +583,6 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     };
   };
 
-  const clampCutAtIndex = (cIdx: number, candidate: number): number => {
-    const minBound = cIdx === 0 ? MIN_PIECE_SEC : cuts[cIdx - 1] + MIN_PIECE_SEC;
-    const maxBound =
-      cIdx === cuts.length - 1 ? segmentDuration - MIN_PIECE_SEC : cuts[cIdx + 1] - MIN_PIECE_SEC;
-    return roundCenti(Math.max(minBound, Math.min(maxBound, candidate)));
-  };
-
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -503,26 +591,68 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     } catch {}
 
     const { offset, xPx, padX, innerW } = offsetFromClientX(e.clientX);
+    const timeToX = (sec: number) => padX + (sec / segmentDuration) * innerW;
 
-    // Hit test all cut divider handles (generous 28px touch target)
-    let hitCutIdx: number | null = null;
-    let bestDist = 28;
-    cuts.forEach((cutTime, idx) => {
-      const cx = padX + (cutTime / segmentDuration) * innerW;
-      const dist = Math.abs(xPx - cx);
-      if (dist <= bestDist) {
-        bestDist = dist;
-        hitCutIdx = idx;
+    // Collect all draggable boundary candidates and pick closest hit
+    const candidates: Array<{ target: DragTarget; dist: number; priority: number }> = [];
+
+    // 1. Internal boundaries (linked or detached)
+    for (let i = 0; i < pieces.length - 1; i++) {
+      const endLeft = pieces[i].endOffset;
+      const startRight = pieces[i + 1].startOffset;
+      const isLinked = Math.abs(endLeft - startRight) <= LINK_EPSILON;
+      if (isLinked) {
+        const dist = Math.abs(xPx - timeToX(endLeft));
+        if (dist <= 24) {
+          candidates.push({ target: { kind: "linked-cut", index: i }, dist, priority: 1 });
+        }
+      } else {
+        const distEnd = Math.abs(xPx - timeToX(endLeft));
+        const distStart = Math.abs(xPx - timeToX(startRight));
+        if (distEnd <= 22) {
+          candidates.push({ target: { kind: "piece-end", index: i }, dist: distEnd, priority: 1 });
+        }
+        if (distStart <= 22) {
+          candidates.push({ target: { kind: "piece-start", index: i + 1 }, dist: distStart, priority: 1 });
+        }
       }
-    });
+    }
 
-    if (hitCutIdx !== null) {
-      dragCutIdxRef.current = hitCutIdx;
-      dragCutPreviewRef.current = cuts[hitCutIdx];
-      setActiveCutIndex(hitCutIdx);
+    // 2. Free outer start & outer end handles
+    const firstStart = pieces[0]?.startOffset ?? 0;
+    const outerStartDist = Math.abs(xPx - timeToX(firstStart));
+    const outerStartHit = firstStart <= 0.05 ? 18 : 22;
+    if (outerStartDist <= outerStartHit) {
+      candidates.push({ target: { kind: "outer-start" }, dist: outerStartDist, priority: 2 });
+    }
+
+    const lastEnd = pieces[pieces.length - 1]?.endOffset ?? segmentDuration;
+    const outerEndDist = Math.abs(xPx - timeToX(lastEnd));
+    const outerEndHit = lastEnd >= segmentDuration - 0.05 ? 18 : 22;
+    if (outerEndDist <= outerEndHit) {
+      candidates.push({ target: { kind: "outer-end" }, dist: outerEndDist, priority: 2 });
+    }
+
+    candidates.sort((a, b) => a.dist - b.dist || a.priority - b.priority);
+    const hit = candidates[0]?.target;
+
+    if (hit) {
+      dragTargetRef.current = hit;
+      dragPreviewRef.current = pieces.map((p) => ({ startOffset: p.startOffset, endOffset: p.endOffset }));
       userTouchedCutRef.current = true;
+      if (hit.kind === "linked-cut" || hit.kind === "piece-end") {
+        setActiveCutIndex(hit.index);
+      } else if (hit.kind === "piece-start") {
+        setActiveCutIndex(Math.max(0, hit.index - 1));
+        setActivePieceIndex(hit.index);
+      } else if (hit.kind === "outer-start") {
+        setActivePieceIndex(0);
+      } else if (hit.kind === "outer-end") {
+        setActivePieceIndex(pieces.length - 1);
+      }
+      drawWaveform();
     } else {
-      isScrubbingCanvasRef.current = true;
+      dragTargetRef.current = { kind: "scrub" };
       playheadOffsetRef.current = offset;
       if (playheadTextRef.current) playheadTextRef.current.textContent = formatRelTime(offset);
       drawWaveform();
@@ -530,88 +660,155 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const target = dragTargetRef.current;
+    if (!target) return;
+    e.preventDefault();
     const { offset } = offsetFromClientX(e.clientX);
 
-    if (dragCutIdxRef.current !== null) {
-      e.preventDefault();
-      const clamped = clampCutAtIndex(dragCutIdxRef.current, offset);
-      dragCutPreviewRef.current = clamped;
+    if (target.kind === "scrub") {
+      playheadOffsetRef.current = offset;
+      if (playheadTextRef.current) playheadTextRef.current.textContent = formatRelTime(offset);
       drawWaveform();
       return;
     }
 
-    if (isScrubbingCanvasRef.current) {
-      e.preventDefault();
-      playheadOffsetRef.current = offset;
-      if (playheadTextRef.current) playheadTextRef.current.textContent = formatRelTime(offset);
-      drawWaveform();
+    const preview = dragPreviewRef.current;
+    if (!preview) return;
+
+    if (target.kind === "outer-start") {
+      const maxS = roundCenti(preview[0].endOffset - MIN_PIECE_SEC);
+      preview[0].startOffset = roundCenti(Math.max(0, Math.min(maxS, offset)));
+    } else if (target.kind === "outer-end") {
+      const last = preview.length - 1;
+      const minE = roundCenti(preview[last].startOffset + MIN_PIECE_SEC);
+      preview[last].endOffset = roundCenti(Math.min(segmentDuration, Math.max(minE, offset)));
+    } else if (target.kind === "linked-cut") {
+      const i = target.index;
+      const minC = roundCenti(preview[i].startOffset + MIN_PIECE_SEC);
+      const maxC = roundCenti(preview[i + 1].endOffset - MIN_PIECE_SEC);
+      const clamped = roundCenti(Math.max(minC, Math.min(maxC, offset)));
+      preview[i].endOffset = clamped;
+      preview[i + 1].startOffset = clamped;
+    } else if (target.kind === "piece-end") {
+      const i = target.index;
+      const minE = roundCenti(preview[i].startOffset + MIN_PIECE_SEC);
+      const maxE = roundCenti(preview[i + 1].startOffset - 0.04);
+      preview[i].endOffset = roundCenti(Math.max(minE, Math.min(maxE, offset)));
+    } else if (target.kind === "piece-start") {
+      const i = target.index;
+      const minS = roundCenti(preview[i - 1].endOffset + 0.04);
+      const maxS = roundCenti(preview[i].endOffset - MIN_PIECE_SEC);
+      preview[i].startOffset = roundCenti(Math.max(minS, Math.min(maxS, offset)));
     }
+
+    drawWaveform();
   };
 
   const handleCanvasPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const target = dragTargetRef.current;
+    if (!target) return;
+    dragTargetRef.current = null;
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
     } catch {}
 
-    if (dragCutIdxRef.current !== null) {
-      const idx = dragCutIdxRef.current;
-      const finalVal = dragCutPreviewRef.current;
-      dragCutIdxRef.current = null;
-      dragCutPreviewRef.current = null;
-      if (finalVal !== null) {
-        setCuts((prev) => prev.map((c, i) => (i === idx ? finalVal : c)));
-        setErrorMsg(null);
-      }
-      drawWaveform();
-      return;
-    }
-
-    if (isScrubbingCanvasRef.current) {
-      isScrubbingCanvasRef.current = false;
+    if (target.kind === "scrub") {
       const { offset } = offsetFromClientX(e.clientX);
       const absTarget = cue.startTime + offset;
       const nowMs = performance.now();
       const preRel = getPlaybackSnapshot().currentTime - cue.startTime;
-      activeRangeRef.current = { minRel: 0, maxRel: segmentDuration };
+      const lastEnd = pieces[pieces.length - 1]?.endOffset ?? segmentDuration;
+      activeRangeRef.current = { minRel: 0, maxRel: Math.max(offset + 0.1, lastEnd) };
       seekLockRef.current = { targetRel: offset, preRel, startedAtMs: nowMs, settled: false };
-      clockRef.current = createPlaybackClockState(absTarget);
+      hwSyncRef.current = { lastRawRel: offset, lastChangeMs: nowMs };
       setPlayingMode("full");
-      onPlaySegment(absTarget, cue.endTime);
+      onPlaySegment(absTarget, cue.startTime + Math.max(offset + 0.1, lastEnd));
+      return;
     }
+
+    const finalPreview = dragPreviewRef.current;
+    dragPreviewRef.current = null;
+    if (finalPreview) {
+      setPieces((prev) =>
+        prev.map((p, idx) =>
+          finalPreview[idx]
+            ? { ...p, startOffset: finalPreview[idx].startOffset, endOffset: finalPreview[idx].endOffset }
+            : p
+        )
+      );
+      setErrorMsg(null);
+    }
+    drawWaveform();
   };
 
-  // Playback helpers
+  // Playback helper for any piece
   const playPiece = (idx: number) => {
-    const range = pieceRanges[idx];
-    if (!range) return;
+    const target = pieces[idx];
+    if (!target) return;
     setActivePieceIndex(idx);
     if (playingMode === idx && isPlaying) {
       onStopSegment();
       setPlayingMode("none");
       return;
     }
-    const absStart = cue.startTime + range.startOffset;
-    const absEnd = cue.startTime + range.endOffset;
+    const absStart = cue.startTime + target.startOffset;
+    const absEnd = cue.startTime + target.endOffset;
     const nowMs = performance.now();
     const preRel = getPlaybackSnapshot().currentTime - cue.startTime;
-    activeRangeRef.current = { minRel: range.startOffset, maxRel: range.endOffset };
-    seekLockRef.current = { targetRel: range.startOffset, preRel, startedAtMs: nowMs, settled: false };
-    clockRef.current = createPlaybackClockState(absStart);
-    playheadOffsetRef.current = range.startOffset;
-    if (playheadTextRef.current) playheadTextRef.current.textContent = formatRelTime(range.startOffset);
+    activeRangeRef.current = { minRel: target.startOffset, maxRel: target.endOffset };
+    seekLockRef.current = { targetRel: target.startOffset, preRel, startedAtMs: nowMs, settled: false };
+    hwSyncRef.current = { lastRawRel: target.startOffset, lastChangeMs: nowMs };
+    playheadOffsetRef.current = target.startOffset;
+    if (playheadTextRef.current) playheadTextRef.current.textContent = formatRelTime(target.startOffset);
     drawWaveform();
     setPlayingMode(idx);
     onPlaySegment(absStart, absEnd);
+  };
+
+  // Toggle Detach / Re-link between piece[cutIdx] and piece[cutIdx + 1]
+  const handleToggleBoundaryLink = (cutIdx: number) => {
+    userTouchedCutRef.current = true;
+    setPieces((prev) => {
+      const left = prev[cutIdx];
+      const right = prev[cutIdx + 1];
+      if (!left || !right) return prev;
+
+      const isLinked = Math.abs(left.endOffset - right.startOffset) <= LINK_EPSILON;
+      const next = [...prev];
+
+      if (isLinked) {
+        // Detach cleanly with a fraction-of-a-second gap (~0.18s total if space permits)
+        const leftAvail = Math.max(0, left.endOffset - (left.startOffset + MIN_PIECE_SEC));
+        const rightAvail = Math.max(0, (right.endOffset - MIN_PIECE_SEC) - right.startOffset);
+        const pullLeft = Math.min(0.1, roundCenti(leftAvail));
+        const pushRight = Math.min(0.1, roundCenti(rightAvail));
+
+        if (pullLeft + pushRight < 0.06) {
+          setErrorMsg("المساحة ضيقة جداً لفصل الفاصل عند هذا الموضع.");
+          return prev;
+        }
+        next[cutIdx] = { ...left, endOffset: roundCenti(left.endOffset - pullLeft) };
+        next[cutIdx + 1] = { ...right, startOffset: roundCenti(right.startOffset + pushRight) };
+      } else {
+        // Re-link at midpoint
+        const mid = roundCenti((left.endOffset + right.startOffset) / 2);
+        next[cutIdx] = { ...left, endOffset: mid };
+        next[cutIdx + 1] = { ...right, startOffset: mid };
+      }
+      setErrorMsg(null);
+      return next;
+    });
+    setActiveCutIndex(cutIdx);
   };
 
   // Add an extra piece by splitting the longest piece in half
   const handleAddPiece = () => {
     let longestIdx = 0;
     let longestDur = -1;
-    pieceRanges.forEach((r, i) => {
-      const dur = r.endOffset - r.startOffset;
+    pieces.forEach((p, i) => {
+      const dur = p.endOffset - p.startOffset;
       if (dur > longestDur) {
         longestDur = dur;
         longestIdx = i;
@@ -623,30 +820,32 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       return;
     }
 
-    const targetRange = pieceRanges[longestIdx];
-    const midCut = roundCenti((targetRange.startOffset + targetRange.endOffset) / 2);
+    const target = pieces[longestIdx];
+    const midCut = roundCenti((target.startOffset + target.endOffset) / 2);
     userTouchedCutRef.current = true;
 
-    setCuts((prev) => {
-      const next = [...prev];
-      next.splice(longestIdx, 0, midCut);
-      return next;
-    });
+    const words = target.text.trim().split(/\s+/).filter(Boolean);
+    let leftText = target.text;
+    let rightText = "";
+    if (words.length >= 2) {
+      const splitAt = Math.ceil(words.length / 2);
+      leftText = words.slice(0, splitAt).join(" ");
+      rightText = words.slice(splitAt).join(" ");
+    }
 
-    setTexts((prev) => {
+    setPieces((prev) => {
       const next = [...prev];
-      const words = (next[longestIdx] || "").trim().split(/\s+/).filter(Boolean);
-      if (words.length >= 2) {
-        const splitAt = Math.ceil(words.length / 2);
-        next.splice(
-          longestIdx,
-          1,
-          words.slice(0, splitAt).join(" "),
-          words.slice(splitAt).join(" ")
-        );
-      } else {
-        next.splice(longestIdx + 1, 0, "");
-      }
+      next.splice(
+        longestIdx,
+        1,
+        { ...target, endOffset: midCut, text: leftText },
+        {
+          id: `part-${prev.length + 1}-${Date.now()}`,
+          startOffset: midCut,
+          endOffset: target.endOffset,
+          text: rightText
+        }
+      );
       return next;
     });
 
@@ -656,22 +855,30 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   };
 
   const handleRemovePiece = (idx: number) => {
-    if (texts.length <= 2) return;
+    if (pieces.length <= 2) return;
     userTouchedCutRef.current = true;
-    const cutToRemove = idx === 0 ? 0 : idx - 1;
-    setCuts((prev) => prev.filter((_, i) => i !== cutToRemove));
-    setTexts((prev) => {
+    setPieces((prev) => {
       const next = [...prev];
-      const removedText = next[idx].trim();
+      const removed = next[idx];
       const mergeIntoIdx = idx === 0 ? 1 : idx - 1;
-      if (removedText) {
-        next[mergeIntoIdx] = [next[mergeIntoIdx].trim(), removedText].filter(Boolean).join(" ");
+      if (idx === 0) {
+        next[mergeIntoIdx] = {
+          ...next[mergeIntoIdx],
+          startOffset: removed.startOffset,
+          text: [removed.text.trim(), next[mergeIntoIdx].text.trim()].filter(Boolean).join(" ")
+        };
+      } else {
+        next[mergeIntoIdx] = {
+          ...next[mergeIntoIdx],
+          endOffset: removed.endOffset,
+          text: [next[mergeIntoIdx].text.trim(), removed.text.trim()].filter(Boolean).join(" ")
+        };
       }
       next.splice(idx, 1);
       return next;
     });
-    setActivePieceIndex((prev) => Math.max(0, Math.min(prev, texts.length - 2)));
-    setActiveCutIndex((prev) => Math.max(0, Math.min(prev, Math.max(0, cuts.length - 2))));
+    setActivePieceIndex((prev) => Math.max(0, Math.min(prev, pieces.length - 2)));
+    setActiveCutIndex((prev) => Math.max(0, Math.min(prev, Math.max(0, pieces.length - 3))));
     setErrorMsg(null);
   };
 
@@ -679,8 +886,8 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   const wordAssignmentRange = useMemo(() => {
     const ranges: Array<{ start: number; end: number }> = [];
     let cursor = 0;
-    for (let i = 0; i < texts.length; i++) {
-      const pWords = texts[i].trim().split(/\s+/).filter(Boolean);
+    for (let i = 0; i < pieces.length; i++) {
+      const pWords = pieces[i].text.trim().split(/\s+/).filter(Boolean);
       if (pWords.length === 0) {
         ranges.push({ start: cursor, end: cursor - 1 });
         continue;
@@ -691,38 +898,36 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       cursor = end + 1;
     }
     return ranges;
-  }, [texts, originalWords]);
+  }, [pieces, originalWords]);
 
   // 1-tap word cut: sets the split right AFTER wordIdx
   const handleTapWordCut = (wordIdx: number) => {
     if (originalWords.length <= 1) return;
-    const targetPiece = texts.length === 2 ? 0 : Math.min(activePieceIndex, texts.length - 2);
+    const targetPiece = pieces.length === 2 ? 0 : Math.min(activePieceIndex, pieces.length - 2);
     const prevEnd = targetPiece > 0 ? wordAssignmentRange[targetPiece - 1]?.end ?? -1 : -1;
     const startWord = Math.min(originalWords.length - 1, Math.max(0, prevEnd + 1));
 
-    // Preserve words owned by pieces after targetPiece + 1 (if any)
     const downstreamStart =
-      targetPiece + 2 < texts.length
+      targetPiece + 2 < pieces.length
         ? wordAssignmentRange[targetPiece + 2]?.start ?? originalWords.length
         : originalWords.length;
     const upperLimit =
       downstreamStart > startWord + 1 && wordIdx < downstreamStart
         ? downstreamStart - 1
-        : originalWords.length - (texts.length - targetPiece);
+        : originalWords.length - (pieces.length - targetPiece);
 
     const maxEndWord = Math.max(startWord, Math.min(originalWords.length - 1, upperLimit));
     const endWord = Math.max(startWord, Math.min(maxEndWord, wordIdx));
 
     const chosenText = originalWords.slice(startWord, endWord + 1).join(" ");
-    const nextEnd =
-      endWord < downstreamStart ? downstreamStart : originalWords.length;
+    const nextEnd = endWord < downstreamStart ? downstreamStart : originalWords.length;
     const nextText = originalWords.slice(endWord + 1, nextEnd).join(" ");
 
-    setTexts((prev) =>
-      prev.map((t, idx) => {
-        if (idx === targetPiece) return chosenText;
-        if (idx === targetPiece + 1) return nextText;
-        return t;
+    setPieces((prev) =>
+      prev.map((p, idx) => {
+        if (idx === targetPiece) return { ...p, text: chosenText };
+        if (idx === targetPiece + 1) return { ...p, text: nextText };
+        return p;
       })
     );
     setErrorMsg(null);
@@ -730,18 +935,18 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
   // Validate & Save split cues
   const handleSave = () => {
-    if (texts.length < 2) {
+    if (pieces.length < 2) {
       setErrorMsg("يجب تقسيم الجملة إلى مقطعين على الأقل.");
       return;
     }
 
-    for (let i = 0; i < texts.length; i++) {
-      if (!texts[i].trim()) {
+    for (let i = 0; i < pieces.length; i++) {
+      if (!pieces[i].text.trim()) {
         setErrorMsg(`يرجى التأكد من وجود نص في المقطع رقم (${i + 1}).`);
         setActivePieceIndex(i);
         return;
       }
-      const dur = pieceRanges[i].endOffset - pieceRanges[i].startOffset;
+      const dur = pieces[i].endOffset - pieces[i].startOffset;
       if (dur < 0.15) {
         setErrorMsg(`مدة المقطع رقم (${i + 1}) قصيرة جداً.`);
         setActivePieceIndex(i);
@@ -750,16 +955,15 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     }
 
     const baseStamp = Date.now();
-    const newCues: SubtitleCue[] = texts
-      .map((text, idx) => {
-        const range = pieceRanges[idx];
-        const absStart = Math.max(0, roundCenti(cue.startTime + range.startOffset));
-        const absEnd = Math.max(roundCenti(absStart + 0.2), roundCenti(cue.startTime + range.endOffset));
+    const newCues: SubtitleCue[] = pieces
+      .map((p, idx) => {
+        const absStart = Math.max(0, roundCenti(cue.startTime + p.startOffset));
+        const absEnd = Math.max(roundCenti(absStart + 0.2), roundCenti(cue.startTime + p.endOffset));
         return {
           id: `${cue.id}-split-${idx + 1}-${baseStamp}`,
           startTime: absStart,
           endTime: absEnd,
-          text: text.trim(),
+          text: p.text.trim(),
           ...(cue.characterId ? { characterId: cue.characterId } : {}),
           ...(cue.characterName ? { characterName: cue.characterName } : {}),
           ...(cue.characterAvatarUrl ? { characterAvatarUrl: cue.characterAvatarUrl } : {})
@@ -835,19 +1039,83 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
         {/* Scrollable Body */}
         <div className="p-3.5 sm:p-4 space-y-3 overflow-y-auto flex-1 min-h-0">
-          {/* Zone 1: Waveform */}
+          {/* Zone 1: Waveform + Quick Per-Cut Play & Unlink Strip */}
           <div className={`p-2.5 sm:p-3 rounded-2xl border space-y-2 ${surfaceCls}`}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-400">
-                اسحب الفاصل لتحديد القص، أو اضغط للاستماع
+                اسحب الحواف أو الفاصل، واستمع مباشرة فوق كل مقطع
               </span>
               <div className="text-[11px] sm:text-xs font-mono tabular-nums text-slate-400 flex items-center gap-1 shrink-0" dir="ltr">
-                <span ref={playheadTextRef} className={isSkyTheme ? "text-[#5EC6F2] font-bold" : "text-sky-400 font-bold"}>
+                <span ref={playheadTextRef} className="text-white font-bold">
                   00:00.0
                 </span>
                 <span>/</span>
                 <span>{formatRelTime(segmentDuration)}</span>
               </div>
+            </div>
+
+            {/* Aligned Per-Segment Quick Play + Boundary Unlink/Link Strip */}
+            <div className="flex items-center gap-1 w-full" dir="ltr">
+              {pieces.map((p, idx) => {
+                const palette = PIECE_PALETTE[idx % PIECE_PALETTE.length];
+                const dur = Math.max(0.2, p.endOffset - p.startOffset);
+                const isThisPlaying = playingMode === idx && isPlaying;
+                const hasNext = idx < pieces.length - 1;
+                const isLinked = hasNext && Math.abs(p.endOffset - pieces[idx + 1].startOffset) <= LINK_EPSILON;
+
+                return (
+                  <React.Fragment key={`top-ctrl-${p.id}`}>
+                    <div
+                      className="flex items-center justify-center min-w-[44px]"
+                      style={{ flexGrow: dur, flexBasis: 0 }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => playPiece(idx)}
+                        className={`h-7 px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer border ${
+                          isThisPlaying
+                            ? "text-slate-950"
+                            : "bg-white/[0.05] hover:bg-white/[0.11] text-slate-100"
+                        }`}
+                        style={
+                          isThisPlaying
+                            ? { backgroundColor: palette.hex, borderColor: palette.hex }
+                            : { borderColor: `${palette.hex}55` }
+                        }
+                        title={isThisPlaying ? "إيقاف" : `استماع للمقطع ${idx + 1}`}
+                      >
+                        {isThisPlaying ? (
+                          <Square className="w-2.5 h-2.5 fill-current" />
+                        ) : (
+                          <Play className="w-2.5 h-2.5 fill-current" style={{ color: palette.hex }} />
+                        )}
+                        <span className="tabular-nums">{idx + 1}</span>
+                      </button>
+                    </div>
+
+                    {hasNext && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleBoundaryLink(idx)}
+                        className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 transition-colors cursor-pointer border ${
+                          isLinked
+                            ? isSkyTheme
+                              ? "bg-white/[0.05] hover:bg-white/[0.12] border-white/[0.1] text-slate-300"
+                              : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300"
+                            : "bg-[#5EC6F2]/15 hover:bg-[#5EC6F2]/25 border-[#5EC6F2]/50 text-[#5EC6F2]"
+                        }`}
+                        title={
+                          isLinked
+                            ? "فك الفاصل لتحديد بداية ونهاية حرة بين المقطعين"
+                            : "ربط الفاصلين معاً"
+                        }
+                      >
+                        {isLinked ? <Unlink2 className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                      </button>
+                    )}
+                  </React.Fragment>
+                );
+              })}
             </div>
 
             <div
@@ -861,7 +1129,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
               className={`relative w-full h-24 rounded-xl overflow-hidden border cursor-ew-resize select-none ${
                 isSkyTheme ? "bg-[#101215] border-white/[0.08]" : "bg-slate-950/90 border-slate-800"
               }`}
-              title="اسحب الفاصل لتحديد نقطة القص، أو اضغط في أي مكان للاستماع"
+              title="اسحب الفاصل أو حافة البداية/النهاية، أو اضغط للاستماع"
             >
               <canvas ref={canvasRef} className="block w-full h-full pointer-events-none" />
             </div>
@@ -872,7 +1140,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
             <div className={`px-3 py-2.5 rounded-2xl border space-y-2 ${surfaceCls}`}>
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span>
-                  اضغط على آخر كلمة للمقطع {texts.length === 2 ? "الأول" : activePieceIndex + 1} لتحديد النص:
+                  اضغط على آخر كلمة للمقطع {pieces.length === 2 ? "الأول" : activePieceIndex + 1} لتحديد النص:
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 leading-relaxed" dir={detectDirection(cue.text)}>
@@ -887,7 +1155,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                   }
                   const ownerPalette = ownerIdx >= 0 ? PIECE_PALETTE[ownerIdx % PIECE_PALETTE.length] : null;
                   const isLastInPiece =
-                    ownerIdx >= 0 && wordAssignmentRange[ownerIdx]?.end === wIdx && ownerIdx < texts.length - 1;
+                    ownerIdx >= 0 && wordAssignmentRange[ownerIdx]?.end === wIdx && ownerIdx < pieces.length - 1;
 
                   return (
                     <React.Fragment key={`${word}-${wIdx}`}>
@@ -926,16 +1194,15 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
           {/* Zone 3: Clean Piece Cards */}
           <div className="space-y-2">
-            {texts.map((pieceText, idx) => {
+            {pieces.map((piece, idx) => {
               const palette = PIECE_PALETTE[idx % PIECE_PALETTE.length];
-              const range = pieceRanges[idx];
-              const dur = Math.max(0, roundCenti(range.endOffset - range.startOffset));
+              const dur = Math.max(0, roundCenti(piece.endOffset - piece.startOffset));
               const isActive = idx === activePieceIndex;
               const isThisPlaying = playingMode === idx && isPlaying;
 
               return (
                 <div
-                  key={`piece-${idx}`}
+                  key={piece.id}
                   onClick={() => setActivePieceIndex(idx)}
                   className={`p-2.5 rounded-2xl border transition-colors cursor-pointer space-y-1.5 ${
                     isSkyTheme
@@ -958,7 +1225,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                         {dur.toFixed(1)}ث
                       </span>
                       <span className="text-[10.5px] text-slate-500 font-mono tabular-nums truncate" dir="ltr">
-                        {formatRelTime(range.startOffset)} – {formatRelTime(range.endOffset)}
+                        {formatRelTime(piece.startOffset)} – {formatRelTime(piece.endOffset)}
                       </span>
                     </div>
 
@@ -985,7 +1252,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                         <span>{isThisPlaying ? "إيقاف" : "استماع"}</span>
                       </button>
 
-                      {texts.length > 2 && (
+                      {pieces.length > 2 && (
                         <button
                           type="button"
                           onClick={() => handleRemovePiece(idx)}
@@ -1000,15 +1267,15 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
                   <textarea
                     rows={2}
-                    value={pieceText}
+                    value={piece.text}
                     onFocus={() => setActivePieceIndex(idx)}
                     onChange={(e) => {
                       const val = e.target.value;
-                      setTexts((prev) => prev.map((t, i) => (i === idx ? val : t)));
+                      setPieces((prev) => prev.map((p, i) => (i === idx ? { ...p, text: val } : p)));
                       if (errorMsg) setErrorMsg(null);
                     }}
                     onClick={(e) => e.stopPropagation()}
-                    dir={detectDirection(pieceText || cue.text)}
+                    dir={detectDirection(piece.text || cue.text)}
                     placeholder={`نص المقطع ${idx + 1}...`}
                     className={`w-full text-xs sm:text-sm font-medium px-2.5 py-1.5 rounded-xl text-white placeholder-slate-500 resize-none leading-relaxed focus:outline-hidden border ${
                       isSkyTheme
@@ -1077,7 +1344,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
               }`}
             >
               <Scissors className="w-4 h-4" />
-              <span>حفظ التقطيع ({texts.length})</span>
+              <span>حفظ التقطيع ({pieces.length})</span>
             </button>
             <button
               type="button"

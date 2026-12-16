@@ -3866,7 +3866,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         segmentStopRafRef.current = null;
         return;
       }
-      if (!el.paused && !el.seeking && !isScrubbingRef.current && el.currentTime >= targetEnd) {
+      if (!el.paused && !el.seeking && !isScrubbingRef.current && el.currentTime >= targetEnd - 0.012) {
         singleSentencePlaybackEndRef.current = null;
         segmentStopRafRef.current = null;
         el.pause();
