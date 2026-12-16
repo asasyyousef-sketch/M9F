@@ -283,7 +283,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
         const el = cutCtrlRefs.current[i];
         if (!el) continue;
         const cutMid = (ranges[i].endOffset + ranges[i + 1].startOffset) / 2;
-        const pct = Math.max(4, Math.min(96, (cutMid / segmentDuration) * 100));
+        const pct = Math.max(2, Math.min(98, (cutMid / segmentDuration) * 100));
         el.style.left = `${pct.toFixed(3)}%`;
       }
     },
@@ -465,8 +465,8 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
         const xStart = timeToX(startRight);
         const isDraggingEnd = dragTargetRef.current?.kind === "piece-end" && dragTargetRef.current.index === i;
         const isDraggingStart = dragTargetRef.current?.kind === "piece-start" && dragTargetRef.current.index === i + 1;
-        drawTrimBracket(xEnd, leftPal.hex, "end", isDraggingEnd || i === activePiece);
-        drawTrimBracket(xStart, rightPal.hex, "start", isDraggingStart || i + 1 === activePiece);
+        drawTrimBracket(xEnd, leftPal.hex, "end", isDraggingEnd);
+        drawTrimBracket(xStart, rightPal.hex, "start", isDraggingStart);
       }
     }
 
@@ -1136,8 +1136,8 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                     const leftPal = PIECE_PALETTE[idx % PIECE_PALETTE.length];
                     const isLinked = Math.abs(p.endOffset - nextP.startOffset) <= LINK_EPSILON;
                     const cutMidPct = Math.max(
-                      4,
-                      Math.min(96, (((p.endOffset + nextP.startOffset) / 2) / segmentDuration) * 100)
+                      2,
+                      Math.min(98, (((p.endOffset + nextP.startOffset) / 2) / segmentDuration) * 100)
                     );
                     return (
                       <button
@@ -1151,27 +1151,29 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                           left: `${cutMidPct.toFixed(3)}%`,
                           ...(isLinked
                             ? {
-                                backgroundColor: `${leftPal.hex}1c`,
-                                borderColor: `${leftPal.hex}88`,
-                                color: leftPal.hex
-                              }
-                            : {
                                 backgroundColor: leftPal.hex,
                                 borderColor: leftPal.hex,
                                 color: "#090d16"
+                              }
+                            : {
+                                backgroundColor: `${leftPal.hex}10`,
+                                borderColor: `${leftPal.hex}44`,
+                                color: `${leftPal.hex}88`
                               })
                         }}
-                        className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full flex items-center justify-center hover:brightness-125 transition-all cursor-pointer border z-20 shadow-xs"
+                        className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors cursor-pointer border z-20 ${
+                          isLinked ? "opacity-100 shadow-xs" : "opacity-60 hover:opacity-90"
+                        }`}
                         title={
                           isLinked
-                            ? "فك الفاصل لتحديد بداية ونهاية حرة بين المقطعين"
-                            : "ربط الفاصلين معاً"
+                            ? "مرتبط: اضغط لفك الارتباط"
+                            : "مفكوك: اضغط لإعادة الربط"
                         }
                       >
                         {isLinked ? (
-                          <Unlink2 className="w-2.5 h-2.5" />
-                        ) : (
                           <Link2 className="w-2.5 h-2.5 stroke-[2.5]" />
+                        ) : (
+                          <Unlink2 className="w-2.5 h-2.5" />
                         )}
                       </button>
                     );
