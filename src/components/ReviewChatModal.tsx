@@ -27,6 +27,7 @@ import {
   AlertCircle,
   Settings,
   Play,
+  Square,
   Clock,
   Film,
   Music,
@@ -104,6 +105,7 @@ export interface ReviewChatModalMediaContext {
   cueStartTime?: number;
   cueEndTime?: number;
   onPlayMediaSegment?: (startTime: number, endTime?: number) => void;
+  onStopMediaSegment?: () => void;
   getPlaybackSnapshot?: () => {
     currentTime: number;
     paused: boolean;
@@ -1803,6 +1805,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
   const playActiveMediaSegmentWithTrack = () => {
     if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
+      if (isTrackingSegment) {
+        mediaContext.onStopMediaSegment?.();
+        if (segmentTrackFillRef.current) {
+          segmentTrackFillRef.current.style.width = "0%";
+        }
+        setIsTrackingSegment(false);
+        return;
+      }
       const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
       const preSnap = mediaContextRef.current?.getPlaybackSnapshot?.();
       segmentPlayStartedAtRef.current = nowMs;
@@ -2902,14 +2912,24 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               <button
                 type="button"
                 onClick={playActiveMediaSegmentWithTrack}
-                title={mediaContext?.onPlayMediaSegment ? "تشغيل المقطع من المشهد" : "نطق الجملة"}
+                title={
+                  isTrackingSegment && mediaContext?.onPlayMediaSegment
+                    ? "إيقاف المقطع"
+                    : mediaContext?.onPlayMediaSegment
+                      ? "تشغيل المقطع من المشهد"
+                      : "نطق الجملة"
+                }
                 className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer ${
                   isDarkChat
                     ? activeDarkTheme.buttonAccent.primaryBtnClass
                     : "bg-[#004ac6] hover:bg-[#003da6] text-white"
                 }`}
               >
-                <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+                {isTrackingSegment && mediaContext?.onPlayMediaSegment ? (
+                  <Square className="w-3 h-3 fill-current" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+                )}
               </button>
             </div>
 
@@ -2930,8 +2950,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               )}
             </div>
 
-            {/* Subtle zero-footprint bottom audio progress track */}
-            {hasTrackBar && (
+            {/* Subtle zero-footprint bottom audio progress track (only visible during playback) */}
+            {hasTrackBar && isTrackingSegment && (
               <div
                 dir="ltr"
                 className={`absolute bottom-0 left-0 right-0 h-[2.5px] pointer-events-none ${
@@ -3053,8 +3073,17 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                           isDarkChat ? activeDarkTheme.buttonAccent.primaryBtnClass : "bg-[#004ac6] text-white"
                         }`}
                       >
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        <span>تشغيل</span>
+                        {isTrackingSegment ? (
+                          <>
+                            <Square className="w-2.5 h-2.5 fill-current" />
+                            <span>إيقاف</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-2.5 h-2.5 fill-current" />
+                            <span>تشغيل</span>
+                          </>
+                        )}
                       </button>
                     )}
                   </div>

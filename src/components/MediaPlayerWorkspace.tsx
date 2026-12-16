@@ -9643,7 +9643,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 stopSingleSentenceMonitor();
               }
               smoothPlay();
-            }
+            },
+            onStopMediaSegment: handleStopShadowingSegment
           }}
           onPlayPronunciation={(text, lang) => {
             speakClient(text, lang || activeTrack?.language || "de");
