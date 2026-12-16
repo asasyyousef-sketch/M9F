@@ -679,6 +679,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (Date.now() - fullscreenExitCooldownRef.current < 800) {
       return;
     }
+    // Pause active media playback immediately upon entering any sentence chat
+    singleSentencePlaybackEndRef.current = null;
+    stopSingleSentenceMonitor();
+    smoothPause();
     const targetIdx = activeCues.findIndex((c) => c.id === targetCue.id);
     const getSecText = (c: SubtitleCue) => {
       if (!secondaryCues || secondaryCues.length === 0) return undefined;
@@ -4764,8 +4768,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   const handleStopShadowingSegment = useCallback(() => {
     singleSentencePlaybackEndRef.current = null;
+    stopSingleSentenceMonitor();
     smoothPause();
-  }, [smoothPause]);
+  }, [stopSingleSentenceMonitor, smoothPause]);
 
   const handleSelectShadowingCue = useCallback((newCue: SubtitleCue) => {
     const matchingSec = secondaryCueMap.get(newCue.id);
