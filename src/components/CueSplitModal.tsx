@@ -259,6 +259,8 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   activeCutIndexRef.current = activeCutIndex;
   const peaksRef = useRef(peaks);
   peaksRef.current = peaks;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
 
   const dragTargetRef = useRef<DragTarget | null>(null);
   const dragPreviewRef = useRef<Array<{ startOffset: number; endOffset: number }> | null>(null);
@@ -409,19 +411,18 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       ctx.globalAlpha = 1.0;
     };
 
-    const drawLinkedCut = (x: number, isHighlighted: boolean) => {
-      const lineColor = isHighlighted ? "#5EC6F2" : "#cbd5e1";
-      ctx.fillStyle = lineColor;
-      ctx.globalAlpha = isHighlighted ? 0.96 : 0.78;
+    const drawLinkedCut = (x: number, color: string, isHighlighted: boolean) => {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = isHighlighted ? 0.98 : 0.85;
       ctx.fillRect(x - 1, 0, 2, height);
       ctx.globalAlpha = 1.0;
 
-      // Clean slim vertical grip centered on the cut line
+      // Clean slim vertical grip centered on the cut line in the preceding piece's color
       const gw = 5;
       const gh = 22;
       const gx = Math.max(2, Math.min(width - gw - 2, x - gw / 2));
       const gy = height / 2 - gh / 2;
-      ctx.fillStyle = lineColor;
+      ctx.fillStyle = color;
       ctx.beginPath();
       if (typeof ctx.roundRect === "function") {
         ctx.roundRect(gx, gy, gw, gh, 2.5);
@@ -445,7 +446,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     const isOuterEndActive = dragTargetRef.current?.kind === "outer-end";
     drawTrimBracket(outerEndX, lastPalette.hex, "end", lastEnd < segmentDuration - 0.03 || isOuterEndActive);
 
-    // 3c. Internal Cut Boundaries (1 linked cut OR 2 independent trim brackets)
+    // 3c. Internal Cut Boundaries (1 linked cut in leftPal.hex OR 2 independent trim brackets)
     for (let i = 0; i < totalPieces - 1; i++) {
       const endLeft = liveRanges[i].endOffset;
       const startRight = liveRanges[i + 1].startOffset;
@@ -458,7 +459,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
         const isActive =
           i === activeCutIndexRef.current ||
           (dragTargetRef.current?.kind === "linked-cut" && dragTargetRef.current.index === i);
-        drawLinkedCut(cx, isActive);
+        drawLinkedCut(cx, leftPal.hex, isActive);
       } else {
         const xEnd = timeToX(endLeft);
         const xStart = timeToX(startRight);
@@ -469,17 +470,19 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       }
     }
 
-    // 4. Moving Playhead Cursor (crisp pure white #ffffff needle with small top cap)
-    const playX = timeToX(playheadOffsetRef.current);
-    ctx.save();
-    ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
-    ctx.shadowBlur = 4;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(playX - 1, 2, 2, height - 4);
-    ctx.beginPath();
-    ctx.arc(playX, 4, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    // 4. Moving Playhead Cursor (pure white #ffffff — hidden cleanly when playback is stopped)
+    if (isPlayingRef.current || dragTargetRef.current?.kind === "scrub") {
+      const playX = timeToX(playheadOffsetRef.current);
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(playX - 1, 2, 2, height - 4);
+      ctx.beginPath();
+      ctx.arc(playX, 4, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }, [segmentDuration]);
 
   // HiDPI Canvas ResizeObserver
@@ -575,6 +578,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
         // Instant synchronized stop right when audio reaches the active segment's end
         if (rawRel >= maxBound - 0.012) {
+          isPlayingRef.current = false;
           playheadOffsetRef.current = maxBound;
           if (playheadTextRef.current) {
             playheadTextRef.current.textContent = formatRelTime(maxBound);
@@ -1129,6 +1133,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
 
                   {pieces.slice(0, -1).map((p, idx) => {
                     const nextP = pieces[idx + 1];
+                    const leftPal = PIECE_PALETTE[idx % PIECE_PALETTE.length];
                     const isLinked = Math.abs(p.endOffset - nextP.startOffset) <= LINK_EPSILON;
                     const cutMidPct = Math.max(
                       4,
@@ -1142,12 +1147,21 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                         }}
                         type="button"
                         onClick={() => handleToggleBoundaryLink(idx)}
-                        style={{ left: `${cutMidPct.toFixed(3)}%` }}
-                        className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full flex items-center justify-center transition-colors cursor-pointer border z-20 ${
-                          isLinked
-                            ? "bg-slate-900/95 hover:bg-slate-800 border-white/20 text-slate-300 hover:text-white"
-                            : "bg-[#5EC6F2]/20 hover:bg-[#5EC6F2]/35 border-[#5EC6F2]/70 text-[#5EC6F2]"
-                        }`}
+                        style={{
+                          left: `${cutMidPct.toFixed(3)}%`,
+                          ...(isLinked
+                            ? {
+                                backgroundColor: `${leftPal.hex}1c`,
+                                borderColor: `${leftPal.hex}88`,
+                                color: leftPal.hex
+                              }
+                            : {
+                                backgroundColor: leftPal.hex,
+                                borderColor: leftPal.hex,
+                                color: "#090d16"
+                              })
+                        }}
+                        className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full flex items-center justify-center hover:brightness-125 transition-all cursor-pointer border z-20 shadow-xs"
                         title={
                           isLinked
                             ? "فك الفاصل لتحديد بداية ونهاية حرة بين المقطعين"
@@ -1157,7 +1171,7 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                         {isLinked ? (
                           <Unlink2 className="w-2.5 h-2.5" />
                         ) : (
-                          <Link2 className="w-2.5 h-2.5" />
+                          <Link2 className="w-2.5 h-2.5 stroke-[2.5]" />
                         )}
                       </button>
                     );
