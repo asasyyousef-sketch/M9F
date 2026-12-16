@@ -103,6 +103,41 @@ function pickInitialWordSplitIndex(words: string[]): number {
   );
 }
 
+const AutoResizeTextarea: React.FC<
+  React.TextareaHTMLAttributes<HTMLTextAreaElement>
+> = ({ value, className = "", ...props }) => {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  const fitHeight = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(26, el.scrollHeight)}px`;
+  }, []);
+
+  useEffect(() => {
+    fitHeight();
+  }, [value, fitHeight]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fitHeight);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitHeight]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      className={`overflow-hidden resize-none ${className}`}
+      {...props}
+    />
+  );
+};
+
 export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   cue,
   mediaUrl,
@@ -119,11 +154,6 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
   const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
   const isSkyMinimal = playerTheme === "sky_minimal";
   const segmentDuration = Math.max(0.2, cue.endTime - cue.startTime);
-
-  const originalWords = useMemo(
-    () => cue.text.trim().split(/\s+/).filter(Boolean),
-    [cue.text]
-  );
 
   // Pieces with free outer edges and linked-by-default internal cuts (can be detached anytime)
   const [pieces, setPieces] = useState<SplitPieceDraft[]>(() => {
@@ -278,9 +308,8 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     const gap = Math.min(2, slotW * 0.32);
     const barW = Math.max(1.2, slotW - gap);
     const radius = Math.min(barW / 2, 2);
-    const topBand = 20;
-    const waveTop = topBand + 5;
-    const waveHeight = Math.max(24, height - waveTop - 8);
+    const waveTop = 10;
+    const waveHeight = Math.max(28, height - waveTop - 10);
     const centerY = waveTop + waveHeight / 2;
 
     const liveRanges =
@@ -305,18 +334,14 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
       ctx.fillRect(x1, 0, w, height);
       ctx.globalAlpha = 1.0;
 
-      if (w >= 18) {
-        ctx.fillStyle = i === activePiece ? palette.hex : "rgba(148, 163, 184, 0.72)";
+      if (w >= 24) {
+        ctx.fillStyle = i === activePiece ? palette.hex : "rgba(148, 163, 184, 0.55)";
         ctx.font = "bold 10px ui-monospace, SFMono-Regular, monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(i + 1), x1 + w / 2, topBand / 2 + 1);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(String(i + 1), Math.min(x2 - 10, x1 + 6), 5);
       }
     }
-
-    // Subtle divider under top strip
-    ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
-    ctx.fillRect(0, topBand, width, 1);
 
     // 2. Waveform bars colored strictly by belonging piece range (outside ranges dimmed)
     for (let i = 0; i < count; i++) {
@@ -354,80 +379,73 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     }
     ctx.globalAlpha = 1.0;
 
-    // Helper for small directional boundary handles
-    const drawBoundaryHandle = (x: number, color: string, label: "start" | "end" | "linked", isHighlighted: boolean) => {
-      ctx.fillStyle = color;
-      ctx.globalAlpha = isHighlighted ? 0.95 : 0.78;
+    // Sleek architectural boundary handles (no clunky grey boxes)
+    const drawTrimBracket = (x: number, color: string, side: "start" | "end", isHighlighted: boolean) => {
+      const tick = 5.5;
+      const dir = side === "start" ? 1 : -1;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = isHighlighted ? 2.2 : 1.7;
+      ctx.globalAlpha = isHighlighted ? 0.98 : 0.72;
+      ctx.beginPath();
+      ctx.moveTo(x + dir * tick, 2.5);
+      ctx.lineTo(x, 2.5);
+      ctx.lineTo(x, height - 2.5);
+      ctx.lineTo(x + dir * tick, height - 2.5);
+      ctx.stroke();
+
+      // Slim vertical grip pill centered on the edge
+      if (isHighlighted) {
+        const gx = Math.max(1.5, Math.min(width - 5.5, x - 2));
+        const gy = height / 2 - 10;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") {
+          ctx.roundRect(gx, gy, 4, 20, 2);
+        } else {
+          ctx.rect(gx, gy, 4, 20);
+        }
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1.0;
+    };
+
+    const drawLinkedCut = (x: number, isHighlighted: boolean) => {
+      const lineColor = isHighlighted ? "#5EC6F2" : "#cbd5e1";
+      ctx.fillStyle = lineColor;
+      ctx.globalAlpha = isHighlighted ? 0.96 : 0.78;
       ctx.fillRect(x - 1, 0, 2, height);
       ctx.globalAlpha = 1.0;
 
-      const handleW = label === "linked" ? 18 : 13;
-      const handleH = 13;
-      const hx = Math.max(2, Math.min(width - handleW - 2, x - handleW / 2));
-      const hy = 3;
-
-      ctx.fillStyle = isHighlighted ? color : "#cbd5e1";
+      // Clean slim vertical grip centered on the cut line
+      const gw = 5;
+      const gh = 22;
+      const gx = Math.max(2, Math.min(width - gw - 2, x - gw / 2));
+      const gy = height / 2 - gh / 2;
+      ctx.fillStyle = lineColor;
       ctx.beginPath();
       if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(hx, hy, handleW, handleH, 3.5);
+        ctx.roundRect(gx, gy, gw, gh, 2.5);
       } else {
-        ctx.rect(hx, hy, handleW, handleH);
+        ctx.rect(gx, gy, gw, gh);
       }
       ctx.fill();
-
-      ctx.fillStyle = "#0f172a";
-      if (label === "linked") {
-        ctx.fillRect(hx + 6, hy + 2.5, 2, 8);
-        ctx.fillRect(hx + 10, hy + 2.5, 2, 8);
-      } else {
-        ctx.font = "bold 9px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(label === "start" ? "▸" : "◂", hx + handleW / 2, hy + handleH / 2 + 0.5);
-      }
     };
 
-    // 3a. Outer Start handle (subtle when at 0, crisp when trimmed inward)
+    // 3a. Outer Start handle
     const firstStart = liveRanges[0]?.startOffset ?? 0;
     const outerStartX = timeToX(firstStart);
     const isOuterStartActive = dragTargetRef.current?.kind === "outer-start";
-    if (firstStart > 0.03 || isOuterStartActive) {
-      drawBoundaryHandle(outerStartX, PIECE_PALETTE[0].hex, "start", true);
-    } else {
-      ctx.fillStyle = PIECE_PALETTE[0].hex;
-      ctx.globalAlpha = 0.55;
-      ctx.fillRect(outerStartX - 1, topBand, 2, height - topBand);
-      ctx.beginPath();
-      ctx.moveTo(outerStartX, 3);
-      ctx.lineTo(outerStartX + 7, 9);
-      ctx.lineTo(outerStartX, 15);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 1.0;
-    }
+    drawTrimBracket(outerStartX, PIECE_PALETTE[0].hex, "start", firstStart > 0.03 || isOuterStartActive);
 
-    // 3b. Outer End handle (subtle when at end, crisp when trimmed inward)
+    // 3b. Outer End handle
     const lastIdx = totalPieces - 1;
     const lastEnd = liveRanges[lastIdx]?.endOffset ?? segmentDuration;
     const outerEndX = timeToX(lastEnd);
     const lastPalette = PIECE_PALETTE[lastIdx % PIECE_PALETTE.length];
     const isOuterEndActive = dragTargetRef.current?.kind === "outer-end";
-    if (lastEnd < segmentDuration - 0.03 || isOuterEndActive) {
-      drawBoundaryHandle(outerEndX, lastPalette.hex, "end", true);
-    } else {
-      ctx.fillStyle = lastPalette.hex;
-      ctx.globalAlpha = 0.55;
-      ctx.fillRect(outerEndX - 1, topBand, 2, height - topBand);
-      ctx.beginPath();
-      ctx.moveTo(outerEndX, 3);
-      ctx.lineTo(outerEndX - 7, 9);
-      ctx.lineTo(outerEndX, 15);
-      ctx.closePath();
-      ctx.fill();
-      ctx.globalAlpha = 1.0;
-    }
+    drawTrimBracket(outerEndX, lastPalette.hex, "end", lastEnd < segmentDuration - 0.03 || isOuterEndActive);
 
-    // 3c. Internal Cut Boundaries (1 linked handle OR 2 independent detached handles)
+    // 3c. Internal Cut Boundaries (1 linked cut OR 2 independent trim brackets)
     for (let i = 0; i < totalPieces - 1; i++) {
       const endLeft = liveRanges[i].endOffset;
       const startRight = liveRanges[i + 1].startOffset;
@@ -440,29 +458,26 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
         const isActive =
           i === activeCutIndexRef.current ||
           (dragTargetRef.current?.kind === "linked-cut" && dragTargetRef.current.index === i);
-        drawBoundaryHandle(cx, isActive ? "#38bdf8" : "#cbd5e1", "linked", isActive);
+        drawLinkedCut(cx, isActive);
       } else {
         const xEnd = timeToX(endLeft);
         const xStart = timeToX(startRight);
         const isDraggingEnd = dragTargetRef.current?.kind === "piece-end" && dragTargetRef.current.index === i;
         const isDraggingStart = dragTargetRef.current?.kind === "piece-start" && dragTargetRef.current.index === i + 1;
-        drawBoundaryHandle(xEnd, leftPal.hex, "end", isDraggingEnd || i === activePiece);
-        drawBoundaryHandle(xStart, rightPal.hex, "start", isDraggingStart || i + 1 === activePiece);
+        drawTrimBracket(xEnd, leftPal.hex, "end", isDraggingEnd || i === activePiece);
+        drawTrimBracket(xStart, rightPal.hex, "start", isDraggingStart || i + 1 === activePiece);
       }
     }
 
-    // 4. Moving Playhead Cursor (crisp pure white #ffffff so it stands out immediately)
+    // 4. Moving Playhead Cursor (crisp pure white #ffffff needle with small top cap)
     const playX = timeToX(playheadOffsetRef.current);
     ctx.save();
     ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
     ctx.shadowBlur = 4;
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(playX - 1.25, topBand, 2.5, height - topBand);
+    ctx.fillRect(playX - 1, 2, 2, height - 4);
     ctx.beginPath();
-    ctx.moveTo(playX - 4.5, topBand);
-    ctx.lineTo(playX + 4.5, topBand);
-    ctx.lineTo(playX, topBand + 5.5);
-    ctx.closePath();
+    ctx.arc(playX, 4, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }, [segmentDuration]);
@@ -906,51 +921,57 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     setErrorMsg(null);
   };
 
-  // Word assignment range across originalWords for live visual highlighting
-  const wordAssignmentRange = useMemo(() => {
-    const ranges: Array<{ start: number; end: number }> = [];
-    let cursor = 0;
-    for (let i = 0; i < pieces.length; i++) {
-      const pWords = pieces[i].text.trim().split(/\s+/).filter(Boolean);
-      if (pWords.length === 0) {
-        ranges.push({ start: cursor, end: cursor - 1 });
-        continue;
+  // Live interactive word sequence always synced 1:1 with current pieces
+  const { liveWords, pieceWordBounds } = useMemo(() => {
+    const words: Array<{ word: string; pieceIdx: number; globalIdx: number }> = [];
+    const bounds: Array<{ start: number; end: number }> = [];
+    pieces.forEach((p, pIdx) => {
+      const pWords = p.text.trim().split(/\s+/).filter(Boolean);
+      const start = words.length;
+      pWords.forEach((word) => {
+        words.push({ word, pieceIdx: pIdx, globalIdx: words.length });
+      });
+      bounds.push({ start, end: words.length - 1 });
+    });
+    return { liveWords: words, pieceWordBounds: bounds };
+  }, [pieces]);
+
+  // 1-tap word cut: cleanly shifts the split boundary right AFTER tapped word
+  const handleTapWordCut = (globalIdx: number) => {
+    if (liveWords.length < 2 || pieces.length < 2) return;
+
+    let cutIdx = 0;
+    if (pieces.length > 2) {
+      const tappedOwner = liveWords[globalIdx]?.pieceIdx ?? 0;
+      const preferred = Math.min(activeCutIndex, pieces.length - 2);
+      const prefStart = pieceWordBounds[preferred]?.start ?? 0;
+      const prefEnd = pieceWordBounds[preferred + 1]?.end ?? liveWords.length - 1;
+      if (globalIdx >= prefStart && globalIdx <= prefEnd) {
+        cutIdx = preferred;
+      } else {
+        cutIdx = tappedOwner >= pieces.length - 1 ? pieces.length - 2 : tappedOwner;
       }
-      const start = cursor;
-      const end = Math.min(originalWords.length - 1, cursor + pWords.length - 1);
-      ranges.push({ start, end });
-      cursor = end + 1;
+      setActiveCutIndex(cutIdx);
     }
-    return ranges;
-  }, [pieces, originalWords]);
 
-  // 1-tap word cut: sets the split right AFTER wordIdx
-  const handleTapWordCut = (wordIdx: number) => {
-    if (originalWords.length <= 1) return;
-    const targetPiece = pieces.length === 2 ? 0 : Math.min(activePieceIndex, pieces.length - 2);
-    const prevEnd = targetPiece > 0 ? wordAssignmentRange[targetPiece - 1]?.end ?? -1 : -1;
-    const startWord = Math.min(originalWords.length - 1, Math.max(0, prevEnd + 1));
+    const minG = pieceWordBounds[cutIdx]?.start ?? 0;
+    const maxG = pieceWordBounds[cutIdx + 1]?.end ?? liveWords.length - 1;
+    if (maxG - minG < 1) return;
 
-    const downstreamStart =
-      targetPiece + 2 < pieces.length
-        ? wordAssignmentRange[targetPiece + 2]?.start ?? originalWords.length
-        : originalWords.length;
-    const upperLimit =
-      downstreamStart > startWord + 1 && wordIdx < downstreamStart
-        ? downstreamStart - 1
-        : originalWords.length - (pieces.length - targetPiece);
-
-    const maxEndWord = Math.max(startWord, Math.min(originalWords.length - 1, upperLimit));
-    const endWord = Math.max(startWord, Math.min(maxEndWord, wordIdx));
-
-    const chosenText = originalWords.slice(startWord, endWord + 1).join(" ");
-    const nextEnd = endWord < downstreamStart ? downstreamStart : originalWords.length;
-    const nextText = originalWords.slice(endWord + 1, nextEnd).join(" ");
+    const splitGlobal = Math.max(minG, Math.min(maxG - 1, globalIdx));
+    const leftText = liveWords
+      .slice(minG, splitGlobal + 1)
+      .map((w) => w.word)
+      .join(" ");
+    const rightText = liveWords
+      .slice(splitGlobal + 1, maxG + 1)
+      .map((w) => w.word)
+      .join(" ");
 
     setPieces((prev) =>
       prev.map((p, idx) => {
-        if (idx === targetPiece) return { ...p, text: chosenText };
-        if (idx === targetPiece + 1) return { ...p, text: nextText };
+        if (idx === cutIdx) return { ...p, text: leftText };
+        if (idx === cutIdx + 1) return { ...p, text: rightText };
         return p;
       })
     );
@@ -1180,54 +1201,42 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
             </div>
           </div>
 
-          {/* Zone 2: Fluid Word Strip (1-tap text split) */}
-          {originalWords.length > 1 && (
+          {/* Zone 2: Clean Inline Sentence Highlighter (1-tap word split, zero pill boxes) */}
+          {liveWords.length > 1 && (
             <div className={`px-3 py-2.5 rounded-2xl border space-y-2 ${surfaceCls}`}>
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
                 <span>
-                  اضغط على آخر كلمة للمقطع {pieces.length === 2 ? "الأول" : activePieceIndex + 1} لتحديد النص:
+                  اضغط على آخر كلمة للمقطع {pieces.length === 2 ? "الأول" : Math.min(activeCutIndex, pieces.length - 2) + 1} لتحديد موضع فصل النص
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 leading-relaxed" dir={detectDirection(cue.text)}>
-                {originalWords.map((word, wIdx) => {
-                  let ownerIdx = -1;
-                  for (let pIdx = 0; pIdx < wordAssignmentRange.length; pIdx++) {
-                    const r = wordAssignmentRange[pIdx];
-                    if (wIdx >= r.start && wIdx <= r.end) {
-                      ownerIdx = pIdx;
-                      break;
-                    }
-                  }
-                  const ownerPalette = ownerIdx >= 0 ? PIECE_PALETTE[ownerIdx % PIECE_PALETTE.length] : null;
-                  const isLastInPiece =
-                    ownerIdx >= 0 && wordAssignmentRange[ownerIdx]?.end === wIdx && ownerIdx < pieces.length - 1;
+              <div
+                className="flex flex-wrap items-center gap-x-1 gap-y-1.5 leading-relaxed"
+                dir={detectDirection(cue.text)}
+              >
+                {liveWords.map((item, wIdx) => {
+                  const palette = PIECE_PALETTE[item.pieceIdx % PIECE_PALETTE.length];
+                  const nextItem = liveWords[wIdx + 1];
+                  const isBoundaryHere = nextItem !== undefined && nextItem.pieceIdx !== item.pieceIdx;
 
                   return (
-                    <React.Fragment key={`${word}-${wIdx}`}>
+                    <React.Fragment key={`${item.word}-${wIdx}`}>
                       <button
                         type="button"
-                        onClick={() => handleTapWordCut(wIdx)}
-                        className="px-2 py-0.5 rounded-lg text-xs sm:text-[13px] font-medium text-slate-100 hover:brightness-125 transition-all cursor-pointer border"
-                        style={
-                          ownerPalette
-                            ? {
-                                backgroundColor: ownerPalette.fill,
-                                borderColor: `${ownerPalette.hex}55`
-                              }
-                            : {
-                                backgroundColor: "rgba(255,255,255,0.04)",
-                                borderColor: "rgba(255,255,255,0.08)"
-                              }
-                        }
+                        onClick={() => handleTapWordCut(item.globalIdx)}
+                        style={{
+                          backgroundColor: `${palette.hex}16`,
+                          borderBottomColor: `${palette.hex}b3`
+                        }}
+                        className="px-1.5 py-[2px] rounded-t-md border-b-2 text-[13px] sm:text-sm font-medium text-slate-100 hover:brightness-125 active:scale-[0.98] transition-all cursor-pointer"
                       >
-                        {word}
+                        {item.word}
                       </button>
-                      {isLastInPiece && (
+                      {isBoundaryHere && (
                         <span
-                          className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white/10 text-slate-200 select-none shrink-0"
+                          className="inline-flex items-center justify-center mx-0.5 text-slate-300 select-none shrink-0"
                           title="موضع فصل النص"
                         >
-                          <Scissors className="w-3 h-3" />
+                          <Scissors className="w-3.5 h-3.5" />
                         </span>
                       )}
                     </React.Fragment>
@@ -1237,105 +1246,103 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
             </div>
           )}
 
-          {/* Zone 3: Clean Piece Cards */}
-          <div className="space-y-2">
-            {pieces.map((piece, idx) => {
-              const palette = PIECE_PALETTE[idx % PIECE_PALETTE.length];
-              const dur = Math.max(0, roundCenti(piece.endOffset - piece.startOffset));
-              const isActive = idx === activePieceIndex;
-              const isThisPlaying = playingMode === idx && isPlaying;
+          {/* Zone 3: Unified Clean Piece List (no nested cards, micro play circles, auto-fit text) */}
+          <div className="space-y-1.5">
+            <div
+              className={`rounded-2xl border overflow-hidden divide-y ${
+                isSkyTheme
+                  ? "bg-[#181B20]/70 border-white/[0.07] divide-white/[0.06]"
+                  : "bg-slate-950/60 border-slate-800 divide-slate-800/80"
+              }`}
+            >
+              {pieces.map((piece, idx) => {
+                const palette = PIECE_PALETTE[idx % PIECE_PALETTE.length];
+                const dur = Math.max(0, roundCenti(piece.endOffset - piece.startOffset));
+                const isActive = idx === activePieceIndex;
+                const isThisPlaying = playingMode === idx && isPlaying;
 
-              return (
-                <div
-                  key={piece.id}
-                  onClick={() => setActivePieceIndex(idx)}
-                  className={`p-2.5 rounded-2xl border transition-colors cursor-pointer space-y-1.5 ${
-                    isSkyTheme
-                      ? isActive
-                        ? `bg-[#181B20] ${palette.border}`
-                        : "bg-[#181B20]/60 border-white/[0.06] hover:border-white/[0.14]"
-                      : isActive
-                      ? `bg-slate-950/90 ${palette.border}`
-                      : "bg-slate-950/45 border-slate-800 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-5 h-5 rounded-md ${palette.badge} text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 tabular-nums`}
-                      >
-                        {idx + 1}
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-200 tabular-nums shrink-0">
-                        {dur.toFixed(1)}ث
-                      </span>
-                      <span className="text-[10.5px] text-slate-500 font-mono tabular-nums truncate" dir="ltr">
-                        {formatRelTime(piece.startOffset)} – {formatRelTime(piece.endOffset)}
-                      </span>
-                    </div>
+                return (
+                  <div
+                    key={piece.id}
+                    onClick={() => setActivePieceIndex(idx)}
+                    className={`px-3 py-2.5 transition-colors cursor-pointer space-y-1.5 ${
+                      isActive ? "bg-white/[0.035]" : "hover:bg-white/[0.015]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-4.5 h-4.5 rounded-full ${palette.badge} text-slate-950 font-black text-[10px] flex items-center justify-center shrink-0 tabular-nums`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="text-[11px] font-semibold text-slate-200 tabular-nums shrink-0">
+                          {dur.toFixed(1)}ث
+                        </span>
+                        <span className="text-[11px] text-slate-500 font-mono tabular-nums truncate" dir="ltr">
+                          {formatRelTime(piece.startOffset)} – {formatRelTime(piece.endOffset)}
+                        </span>
+                      </div>
 
-                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => playPiece(idx)}
-                        className={`h-7 px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
-                          isSkyTheme
-                            ? isThisPlaying
-                              ? "bg-[#5EC6F2] text-[#0E171D]"
-                              : "bg-white/[0.07] hover:bg-white/[0.12] text-[#5EC6F2]"
-                            : isThisPlaying
-                            ? "bg-sky-600 text-white"
-                            : "bg-slate-800 hover:bg-slate-700 text-sky-300"
-                        }`}
-                        title={isThisPlaying ? "إيقاف" : `استماع للمقطع ${idx + 1}`}
-                      >
-                        {isThisPlaying ? (
-                          <Square className="w-2.5 h-2.5 fill-current" />
-                        ) : (
-                          <Play className="w-2.5 h-2.5 fill-current" />
-                        )}
-                        <span>{isThisPlaying ? "إيقاف" : "استماع"}</span>
-                      </button>
-
-                      {pieces.length > 2 && (
+                      <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          onClick={() => handleRemovePiece(idx)}
-                          className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
-                          title="دمج / حذف"
+                          onClick={() => playPiece(idx)}
+                          style={
+                            isThisPlaying
+                              ? { backgroundColor: palette.hex, borderColor: palette.hex }
+                              : { borderColor: `${palette.hex}55` }
+                          }
+                          className={`w-6 h-6 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                            isThisPlaying ? "text-slate-950" : "bg-white/[0.04] hover:bg-white/[0.1]"
+                          }`}
+                          title={isThisPlaying ? "إيقاف" : `استماع للمقطع ${idx + 1}`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          {isThisPlaying ? (
+                            <Square className="w-2.5 h-2.5 fill-current" />
+                          ) : (
+                            <Play
+                              className="w-2.5 h-2.5 fill-current translate-x-[0.5px]"
+                              style={{ color: palette.hex }}
+                            />
+                          )}
                         </button>
-                      )}
-                    </div>
-                  </div>
 
-                  <textarea
-                    rows={2}
-                    value={piece.text}
-                    onFocus={() => setActivePieceIndex(idx)}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setPieces((prev) => prev.map((p, i) => (i === idx ? { ...p, text: val } : p)));
-                      if (errorMsg) setErrorMsg(null);
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                    dir={detectDirection(piece.text || cue.text)}
-                    placeholder={`نص المقطع ${idx + 1}...`}
-                    className={`w-full text-xs sm:text-sm font-medium px-2.5 py-1.5 rounded-xl text-white placeholder-slate-500 resize-none leading-relaxed focus:outline-hidden border ${
-                      isSkyTheme
-                        ? "bg-[#101215] border-white/[0.08] focus:border-[#5EC6F2]"
-                        : "bg-slate-900 border-slate-800 focus:border-sky-500"
-                    }`}
-                  />
-                </div>
-              );
-            })}
+                        {pieces.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePiece(idx)}
+                            className="w-6 h-6 flex items-center justify-center rounded-full text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                            title="دمج / حذف"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <AutoResizeTextarea
+                      value={piece.text}
+                      onFocus={() => setActivePieceIndex(idx)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPieces((prev) => prev.map((p, i) => (i === idx ? { ...p, text: val } : p)));
+                        if (errorMsg) setErrorMsg(null);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      dir={detectDirection(piece.text || cue.text)}
+                      placeholder={`نص المقطع ${idx + 1}...`}
+                      className="w-full bg-transparent text-[13px] sm:text-sm font-medium text-white placeholder-slate-500 leading-relaxed focus:outline-hidden px-1 py-0.5 rounded-md focus:bg-white/[0.04]"
+                    />
+                  </div>
+                );
+              })}
+            </div>
 
             <button
               type="button"
               onClick={handleAddPiece}
-              className="w-full py-1 text-[11px] font-bold text-slate-400 hover:text-sky-400 transition-colors flex items-center justify-center gap-1 cursor-pointer"
+              className="w-full py-1.5 text-[11px] font-bold text-slate-400 hover:text-sky-400 transition-colors flex items-center justify-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>إضافة فاصل تقسيم آخر</span>
