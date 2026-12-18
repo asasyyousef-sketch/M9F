@@ -14,8 +14,7 @@ import {
   Search,
   Eye,
   EyeOff,
-  ArrowRight,
-  MoreVertical
+  ArrowRight
 } from "lucide-react";
 import { MediaCharacter, MediaFile, MediaSubtitleTrack } from "../types";
 import { ALL_AVAILABLE_MODELS } from "./AICorrectorWorkspace";
@@ -44,6 +43,7 @@ export interface CharacterClassifierModalProps {
   clipCharacterIds?: string[];
   bookCharacterIds?: string[];
   playerTheme?: "classic" | "sky_studio" | "sky_minimal";
+  // Unified display & visibility props
   selectedStyle: CharacterDisplayStyleId;
   onSelectStyle: (styleId: CharacterDisplayStyleId) => void;
   charactersHidden: boolean;
@@ -182,8 +182,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
   const [isSavingChar, setIsSavingChar] = useState<boolean>(false);
   const [charFormError, setCharFormError] = useState<string | null>(null);
 
-  // Single merged options menu + delete/clear confirmation state
-  const [openMenuCharId, setOpenMenuCharId] = useState<string | null>(null);
+  // Delete & clear clip confirmations
   const [confirmDeleteCharId, setConfirmDeleteCharId] = useState<string | null>(null);
   const [deletingCharId, setDeletingCharId] = useState<string | null>(null);
   const [confirmClearClip, setConfirmClearClip] = useState<boolean>(false);
@@ -231,7 +230,6 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
       setActiveTab("classify");
       setClassifyError(null);
       setCharFormError(null);
-      setOpenMenuCharId(null);
       setConfirmDeleteCharId(null);
       setConfirmClearClip(false);
       setIsClearingClip(false);
@@ -240,16 +238,6 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
       setEditingChar(null);
     }
   }, [isOpen, characters.length]);
-
-  useEffect(() => {
-    if (!openMenuCharId) return;
-    const handleOutside = () => {
-      setOpenMenuCharId(null);
-      setConfirmDeleteCharId(null);
-    };
-    window.addEventListener("pointerdown", handleOutside);
-    return () => window.removeEventListener("pointerdown", handleOutside);
-  }, [openMenuCharId]);
 
   if (!isOpen || !currentFile) return null;
 
@@ -268,6 +256,12 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
     );
   };
 
+  const handleSelectAllFiltered = () => {
+    setClassifyError(null);
+    const allFilteredIds = [...contextChars, ...otherChars].map((c) => c.id);
+    setSelectedCharacterIds((prev) => Array.from(new Set([...prev, ...allFilteredIds])));
+  };
+
   const handleClearSelection = () => {
     setSelectedCharacterIds([]);
   };
@@ -280,14 +274,11 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
     setCharAvatarFilename("avatar.jpg");
     setCharAvatarPreview("");
     setCharFormError(null);
-    setOpenMenuCharId(null);
     setShowCharForm(true);
   };
 
   const openEditForm = (char: MediaCharacter, e: React.MouseEvent) => {
     e.stopPropagation();
-    setOpenMenuCharId(null);
-    setConfirmDeleteCharId(null);
     setEditingChar(char);
     setCharNameInput(char.name);
     setCharGenderInput(char.gender === "male" || char.gender === "female" ? char.gender : "");
@@ -398,7 +389,6 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
       }
       setSelectedCharacterIds((prev) => prev.filter((id) => id !== charId));
       setConfirmDeleteCharId(null);
-      setOpenMenuCharId(null);
     } catch (err: any) {
       setCharFormError(err?.message || "فشل حذف الشخصية");
     } finally {
@@ -503,19 +493,19 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
     );
   };
 
-  const renderSequentialCharacterList = (list: MediaCharacter[], isLastGroup: boolean) => (
-    <div className="flex flex-col gap-1.5">
-      {list.map((char, idx) => {
+  const renderCharacterGrid = (list: MediaCharacter[]) => (
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+      {list.map((char) => {
         const isSelected = selectedCharacterIds.includes(char.id);
-        const isMenuOpen = openMenuCharId === char.id;
         const isConfirmingDelete = confirmDeleteCharId === char.id;
-        const openUpward = isLastGroup && list.length > 2 && idx >= list.length - 2;
 
         return (
           <div
             key={char.id}
-            onClick={() => toggleCharacterSelection(char.id)}
-            className={`group relative rounded-xl px-2.5 py-2 border transition-colors cursor-pointer flex items-center gap-3 ${
+            onClick={() => {
+              if (!isConfirmingDelete) toggleCharacterSelection(char.id);
+            }}
+            className={`group relative rounded-xl px-2.5 py-2 border transition-colors cursor-pointer flex items-center gap-2.5 ${
               isSelected
                 ? isSkyTheme
                   ? "bg-[#5EC6F2]/14 border-[#5EC6F2] text-white"
@@ -528,7 +518,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
             <img
               src={char.avatarUrl}
               alt={char.name}
-              className={`w-10 h-10 rounded-full object-cover shrink-0 bg-slate-800 border ${
+              className={`w-9 h-9 rounded-full object-cover shrink-0 bg-slate-800 border ${
                 isSelected
                   ? isSkyTheme
                     ? "border-[#5EC6F2]"
@@ -538,102 +528,60 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
             />
 
             <div className="flex-1 min-w-0">
-              <p className="text-xs sm:text-[13px] font-semibold truncate" title={char.name}>
+              <p className="text-xs font-semibold truncate" title={char.name}>
                 {char.name}
               </p>
-            </div>
 
-            {isSelected && (
-              <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                  isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-sky-400 text-slate-950"
-                }`}
-              >
-                <Check className="w-3 h-3 stroke-[3]" />
-              </span>
-            )}
-
-            {/* Single Merged Options Button (Edit + Delete) */}
-            <div
-              className="relative shrink-0"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  if (isMenuOpen) {
-                    setOpenMenuCharId(null);
-                    setConfirmDeleteCharId(null);
-                  } else {
-                    setConfirmDeleteCharId(null);
-                    setOpenMenuCharId(char.id);
-                  }
-                }}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                  isMenuOpen
-                    ? isSkyTheme
-                      ? "bg-[#5EC6F2] text-[#0E171D]"
-                      : "bg-sky-500 text-slate-950"
-                    : "text-slate-400 hover:text-white hover:bg-white/[0.08]"
-                }`}
-                title="خيارات"
-              >
-                <MoreVertical className="w-3.5 h-3.5" />
-              </button>
-
-              {isMenuOpen && (
+              {isConfirmingDelete ? (
                 <div
-                  className={`absolute left-0 ${
-                    openUpward ? "bottom-full mb-1" : "top-full mt-1"
-                  } z-30 min-w-[120px] rounded-xl p-1 shadow-2xl border text-right animate-scaleUp ${
-                    isSkyTheme
-                      ? "bg-[#1B1E24] border-white/[0.1]"
-                      : "bg-slate-900 border-slate-700"
-                  }`}
+                  className="flex items-center gap-1 mt-1"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  {isConfirmingDelete ? (
-                    <div className="p-1 space-y-1">
-                      <button
-                        type="button"
-                        disabled={deletingCharId === char.id}
-                        onClick={() => handleConfirmDeleteCharacter(char.id)}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer flex items-center justify-center gap-1"
-                      >
-                        {deletingCharId === char.id && <Loader2 className="w-3 h-3 animate-spin" />}
-                        <span>تأكيد الحذف</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteCharId(null)}
-                        className="w-full px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 text-[11px] font-semibold cursor-pointer"
-                      >
-                        إلغاء
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={(e) => openEditForm(char, e)}
-                        className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-200 hover:text-white hover:bg-white/[0.07] flex items-center gap-2 cursor-pointer"
-                      >
-                        <Edit2 className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"}`} />
-                        <span>تعديل</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteCharId(char.id)}
-                        className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 flex items-center gap-2 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                        <span>حذف</span>
-                      </button>
-                    </>
-                  )}
+                  <button
+                    type="button"
+                    disabled={deletingCharId === char.id}
+                    onClick={() => handleConfirmDeleteCharacter(char.id)}
+                    className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    {deletingCharId === char.id ? "..." : "حذف"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteCharId(null)}
+                    className="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-[10px] font-bold cursor-pointer"
+                  >
+                    لا
+                  </button>
                 </div>
-              )}
+              ) : null}
             </div>
+
+            {!isConfirmingDelete && (
+              <div
+                className="flex items-center gap-0.5 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => openEditForm(char, e)}
+                  className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                  title="تعديل"
+                >
+                  <Edit2 className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setConfirmDeleteCharId(char.id);
+                  }}
+                  className="p-1 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                  title="حذف"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            )}
           </div>
         );
       })}
@@ -650,7 +598,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
       <div
         dir="rtl"
         onClick={(e) => e.stopPropagation()}
-        className={`rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] text-slate-100 animate-scaleUp ${
+        className={`rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] text-slate-100 animate-scaleUp ${
           isSkyTheme
             ? isSkyMinimal
               ? "bg-[#121316] border border-white/[0.08]"
@@ -658,7 +606,7 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
             : "bg-slate-900 border border-slate-700/80"
         }`}
       >
-        {/* Unified Header */}
+        {/* Unified Clean Header with 2 Tabs */}
         <div
           className={`px-4 py-3 flex items-center justify-between gap-3 shrink-0 border-b ${
             isSkyTheme
@@ -745,29 +693,31 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
         {/* Body */}
         {activeTab === "classify" ? (
           showCharForm ? (
-            /* Dedicated Sub-View for Adding / Editing Character */
+            /* Clean Dedicated Sub-View for Adding / Editing Character */
             <form
               onSubmit={handleSaveCharacter}
-              className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 custom-scrollbar"
+              className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar"
             >
-              <div className="flex items-center gap-2">
-                {characters.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={closeCharForm}
-                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                      isSkyTheme
-                        ? "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-300"
-                        : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300"
-                    }`}
-                    title="رجوع"
-                  >
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                )}
-                <h3 className="text-sm font-bold text-white">
-                  {editingChar ? `تعديل: ${editingChar.name}` : "إضافة شخصية جديدة"}
-                </h3>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  {characters.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={closeCharForm}
+                      className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                        isSkyTheme
+                          ? "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-300"
+                          : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300"
+                      }`}
+                      title="رجوع"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+                  <h3 className="text-sm font-bold text-white">
+                    {editingChar ? `تعديل: ${editingChar.name}` : "إضافة شخصية جديدة"}
+                  </h3>
+                </div>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center gap-4">
@@ -907,62 +857,70 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
               )}
             </form>
           ) : (
-            /* 2-Column Split Classification View: Left = Characters List | Right = Prompt + Compact Model */
+            /* Main Classification View */
             <>
-              <div
-                dir="ltr"
-                className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x md:divide-white/[0.07] overflow-y-auto md:overflow-hidden"
-              >
-                {/* LEFT COLUMN: Sequential Characters List */}
-                <div
-                  dir="rtl"
-                  className="md:col-span-6 flex flex-col min-h-0 p-3.5 sm:p-4 gap-2.5"
-                >
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div className="relative flex-1 min-w-0">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={charSearchQuery}
-                        onChange={(e) => setCharSearchQuery(e.target.value)}
-                        placeholder="بحث..."
-                        className={`w-full pr-8 pl-6 py-1.5 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
-                          isSkyTheme
-                            ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
-                            : "bg-slate-950 border-slate-700 focus:border-sky-500"
-                        }`}
-                      />
-                      {charSearchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setCharSearchQuery("")}
-                          className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-                          title="مسح البحث"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    {selectedCharacterIds.length > 0 && (
+              <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3 custom-scrollbar text-xs">
+                {/* Clean Search + Quick Selection + Add */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[170px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={charSearchQuery}
+                      onChange={(e) => setCharSearchQuery(e.target.value)}
+                      placeholder="بحث بالاسم..."
+                      className={`w-full pr-9 pl-7 py-2 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
+                        isSkyTheme
+                          ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                          : "bg-slate-950 border-slate-700 focus:border-sky-500"
+                      }`}
+                    />
+                    {charSearchQuery && (
                       <button
                         type="button"
-                        onClick={handleClearSelection}
-                        className={`px-2 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer border shrink-0 ${
-                          isSkyTheme
-                            ? "bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.08] text-slate-300"
-                            : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300"
-                        }`}
-                        title="إلغاء التحديد"
+                        onClick={() => setCharSearchQuery("")}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                        title="مسح البحث"
                       >
-                        مسح ({selectedCharacterIds.length})
+                        <X className="w-3.5 h-3.5" />
                       </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {filteredTotal > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleSelectAllFiltered}
+                          className={`px-2.5 py-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer border ${
+                            isSkyTheme
+                              ? "bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.08] text-slate-200"
+                              : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+                          }`}
+                        >
+                          تحديد الكل
+                        </button>
+                        {selectedCharacterIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleClearSelection}
+                            className={`px-2.5 py-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer border ${
+                              isSkyTheme
+                                ? "bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.07] text-slate-400 hover:text-white"
+                                : "bg-slate-800/70 hover:bg-slate-700 border-slate-700 text-slate-400 hover:text-white"
+                            }`}
+                          >
+                            إلغاء ({selectedCharacterIds.length})
+                          </button>
+                        )}
+                      </>
                     )}
 
                     <button
                       type="button"
                       onClick={openCreateForm}
-                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1 shrink-0 ${
+                      className={`px-3 py-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                         isSkyTheme
                           ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
                           : "bg-sky-500 hover:bg-sky-400 text-slate-950"
@@ -972,88 +930,54 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                       <span>إضافة</span>
                     </button>
                   </div>
-
-                  {/* Sequential Scrollable List */}
-                  <div className="flex-1 min-h-[210px] max-h-[340px] md:max-h-none overflow-y-auto custom-scrollbar pl-0.5 space-y-3">
-                    {characters.length === 0 ? (
-                      <div className="py-10 text-center text-slate-400 space-y-2">
-                        <Users className="w-8 h-8 text-slate-600 mx-auto" />
-                        <p className="text-xs font-semibold text-slate-300">لا توجد شخصيات محفوظة بعد</p>
-                      </div>
-                    ) : filteredTotal === 0 ? (
-                      <div className="py-8 text-center text-slate-400 text-xs">
-                        لا توجد شخصية مطابقة لـ «{charSearchQuery.trim()}»
-                      </div>
-                    ) : (
-                      <>
-                        {contextChars.length > 0 && (
-                          <div className="space-y-1.5">
-                            <span
-                              className={`block text-[11px] font-bold px-0.5 ${
-                                isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"
-                              }`}
-                            >
-                              شخصيات المقطع ({contextChars.length})
-                            </span>
-                            {renderSequentialCharacterList(contextChars, otherChars.length === 0)}
-                          </div>
-                        )}
-
-                        {otherChars.length > 0 && (
-                          <div className="space-y-1.5">
-                            {contextChars.length > 0 && (
-                              <span className="block text-[11px] font-semibold text-slate-400 px-0.5 pt-1">
-                                باقي المكتبة ({otherChars.length})
-                              </span>
-                            )}
-                            {renderSequentialCharacterList(otherChars, true)}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
                 </div>
 
-                {/* RIGHT COLUMN: Full-Height Prompt + Compact Model */}
-                <div
-                  dir="rtl"
-                  className="md:col-span-6 flex flex-col min-h-0 p-3.5 sm:p-4 gap-3"
-                >
-                  {/* Full Prompt Area (takes almost all height) */}
-                  <div className="flex-1 flex flex-col min-h-[180px] gap-1.5">
-                    <label className="text-xs font-bold text-slate-300">
-                      البرومت وتعليمات السياق
-                    </label>
-                    <textarea
-                      maxLength={800}
-                      value={customPrompt}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setCustomPrompt(val);
-                        try {
-                          if (val.trim()) localStorage.setItem("media_classify_custom_prompt", val);
-                          else localStorage.removeItem("media_classify_custom_prompt");
-                        } catch {}
-                      }}
-                      placeholder="اكتب وصفاً للسياق أو الشخصيات لمساعدة الذكاء الاصطناعي في التوزيع الدقيق..."
-                      className={`flex-1 w-full rounded-xl p-3 text-xs leading-relaxed text-white placeholder-slate-500 focus:outline-hidden border resize-none ${
-                        isSkyTheme
-                          ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
-                          : "bg-slate-950 border-slate-700 focus:border-sky-500"
-                      }`}
-                    />
+                {/* Clean Grouped Character Grid */}
+                {characters.length === 0 ? (
+                  <div className="py-8 text-center text-slate-400 space-y-2">
+                    <Users className="w-8 h-8 text-slate-600 mx-auto" />
+                    <p className="text-xs font-semibold text-slate-300">لا توجد شخصيات محفوظة بعد</p>
                   </div>
+                ) : filteredTotal === 0 ? (
+                  <div className="py-6 text-center text-slate-400 text-xs">
+                    لا توجد شخصية مطابقة لـ «{charSearchQuery.trim()}»
+                  </div>
+                ) : (
+                  <div className="space-y-3.5 max-h-[300px] overflow-y-auto custom-scrollbar pl-0.5">
+                    {contextChars.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between px-0.5">
+                          <span className={`text-[11px] font-bold ${isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"}`}>
+                            شخصيات المقطع ({contextChars.length})
+                          </span>
+                        </div>
+                        {renderCharacterGrid(contextChars)}
+                      </div>
+                    )}
 
-                  {/* Compact Model Picker (small bottom portion) */}
-                  <div className="shrink-0 flex items-center gap-2">
-                    <span className="text-[11px] font-semibold text-slate-400 shrink-0">
-                      الموديل:
-                    </span>
+                    {otherChars.length > 0 && (
+                      <div className="space-y-1.5">
+                        {contextChars.length > 0 && (
+                          <div className="px-0.5 pt-1">
+                            <span className="text-[11px] font-semibold text-slate-400">
+                              باقي المكتبة ({otherChars.length})
+                            </span>
+                          </div>
+                        )}
+                        {renderCharacterGrid(otherChars)}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Model & Context Hint */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
+                  <div className="sm:col-span-5">
                     <select
                       value={effectiveModel}
                       onChange={(e) => onSelectAiModel(e.target.value)}
                       aria-label="نموذج الذكاء الاصطناعي"
-                      className={`flex-1 px-2.5 py-1.5 rounded-xl text-xs text-white focus:outline-hidden border ${
+                      className={`w-full px-3 py-2 rounded-xl text-xs text-white focus:outline-hidden border ${
                         isSkyTheme
                           ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
                           : "bg-slate-950 border-slate-700 focus:border-sky-500"
@@ -1067,18 +991,40 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
                     </select>
                   </div>
 
-                  {classifyError && (
-                    <div className="shrink-0 rounded-xl px-3 py-2 bg-rose-500/15 border border-rose-500/40 text-rose-200 flex items-center gap-2 text-xs font-semibold">
-                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                      <span>{classifyError}</span>
-                    </div>
-                  )}
+                  <div className="sm:col-span-7">
+                    <input
+                      type="text"
+                      maxLength={800}
+                      value={customPrompt}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCustomPrompt(val);
+                        try {
+                          if (val.trim()) localStorage.setItem("media_classify_custom_prompt", val);
+                          else localStorage.removeItem("media_classify_custom_prompt");
+                        } catch {}
+                      }}
+                      placeholder="وصف إضافي للسياق (اختياري)..."
+                      className={`w-full rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-hidden border ${
+                        isSkyTheme
+                          ? "bg-[#101215] border-white/[0.1] focus:border-[#5EC6F2]"
+                          : "bg-slate-950 border-slate-700 focus:border-sky-500"
+                      }`}
+                    />
+                  </div>
                 </div>
+
+                {classifyError && (
+                  <div className="rounded-xl px-3 py-2 bg-rose-500/15 border border-rose-500/40 text-rose-200 flex items-center gap-2 text-xs font-semibold">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                    <span>{classifyError}</span>
+                  </div>
+                )}
               </div>
 
-              {/* Footer Action */}
+              {/* Clean Footer Action */}
               <div
-                className={`px-4 py-3 flex items-center gap-2 shrink-0 border-t ${
+                className={`p-3.5 sm:p-4 flex items-center gap-2 shrink-0 border-t ${
                   isSkyTheme
                     ? "bg-[#181B20]/70 border-white/[0.07]"
                     : "bg-slate-950 border-slate-800"
@@ -1114,134 +1060,161 @@ export const CharacterClassifierModal: React.FC<CharacterClassifierModalProps> =
             </>
           )
         ) : (
-          /* Tab 2: Display Styles + Clean Toggle Show/Hide Button + Clean Clear Classification Button */
+          /* Tab 2: Display Method, Visibility Toggle, and Clear Clip */
           <>
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5 custom-scrollbar">
               {/* 1. Display Styles */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {CHARACTER_DISPLAY_STYLES.map((styleMeta) => {
-                  const isSelected = !charactersHidden && selectedStyle === styleMeta.id;
-                  return (
-                    <button
-                      key={styleMeta.id}
-                      type="button"
-                      onClick={() => {
-                        if (charactersHidden) {
-                          onToggleCharactersHidden();
-                        }
-                        onSelectStyle(styleMeta.id);
-                      }}
-                      className={`text-right rounded-2xl p-3 border transition-colors cursor-pointer flex flex-col gap-2.5 ${
-                        isSelected
-                          ? isSkyTheme
-                            ? "bg-[#5EC6F2]/12 border-[#5EC6F2]"
-                            : "bg-sky-500/15 border-sky-400"
-                          : isSkyTheme
-                          ? "bg-white/[0.025] hover:bg-white/[0.06] border-white/[0.07]"
-                          : "bg-slate-950/70 hover:bg-slate-800/70 border-slate-800"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 w-full">
-                        <span className="text-xs font-bold text-white truncate">
-                          {styleMeta.title}
-                        </span>
-                        {isSelected && (
-                          <span
-                            className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                              isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-sky-400 text-slate-950"
-                            }`}
-                          >
-                            <Check className="w-3 h-3 stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        className={`w-full rounded-xl p-2.5 border ${
-                          isSkyTheme
-                            ? "bg-[#101215] border-white/[0.06]"
-                            : "bg-slate-900 border-slate-800"
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-300">شكل العرض:</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {CHARACTER_DISPLAY_STYLES.map((styleMeta) => {
+                    const isSelected = !charactersHidden && selectedStyle === styleMeta.id;
+                    return (
+                      <button
+                        key={styleMeta.id}
+                        type="button"
+                        onClick={() => {
+                          if (charactersHidden) {
+                            onToggleCharactersHidden();
+                          }
+                          onSelectStyle(styleMeta.id);
+                        }}
+                        className={`text-right rounded-2xl p-3 border transition-colors cursor-pointer flex flex-col gap-2.5 ${
+                          isSelected
+                            ? isSkyTheme
+                              ? "bg-[#5EC6F2]/12 border-[#5EC6F2]"
+                              : "bg-sky-500/15 border-sky-400"
+                            : isSkyTheme
+                            ? "bg-white/[0.025] hover:bg-white/[0.06] border-white/[0.07]"
+                            : "bg-slate-950/70 hover:bg-slate-800/70 border-slate-800"
                         }`}
                       >
-                        {renderMiniPreview(styleMeta.id)}
-                      </div>
+                        <div className="flex items-center justify-between gap-2 w-full">
+                          <span className="text-xs font-bold text-white truncate">
+                            {styleMeta.title}
+                          </span>
+                          {isSelected && (
+                            <span
+                              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                                isSkyTheme ? "bg-[#5EC6F2] text-[#0E171D]" : "bg-sky-400 text-slate-950"
+                              }`}
+                            >
+                              <Check className="w-3 h-3 stroke-[3]" />
+                            </span>
+                          )}
+                        </div>
 
-                      <p className="text-[11px] text-slate-400 leading-snug">
-                        {styleMeta.subtitle}
-                      </p>
-                    </button>
-                  );
-                })}
+                        <div
+                          className={`w-full rounded-xl p-2.5 border ${
+                            isSkyTheme
+                              ? "bg-[#101215] border-white/[0.06]"
+                              : "bg-slate-900 border-slate-800"
+                          }`}
+                        >
+                          {renderMiniPreview(styleMeta.id)}
+                        </div>
+
+                        <p className="text-[11px] text-slate-400 leading-snug">
+                          {styleMeta.subtitle}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* 2. Clean Two Direct Action Buttons: Show/Hide Characters + Clear Current Classification */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              {/* 2. Hide / Show Characters in Clip */}
+              <div
+                className={`rounded-xl p-3 border flex items-center justify-between gap-3 ${
+                  isSkyTheme
+                    ? "bg-white/[0.025] border-white/[0.07]"
+                    : "bg-slate-950/60 border-slate-800"
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                    {charactersHidden ? (
+                      <EyeOff className="w-4 h-4 text-slate-400 shrink-0" />
+                    ) : (
+                      <Eye className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"}`} />
+                    )}
+                    <span>إظهار الشخصيات في هذا المقطع</span>
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {charactersHidden ? "العرض متوقف حالياً بدون حذف التصنيف." : "تظهر صور وأسماء الشخصيات بجانب الجمل."}
+                  </p>
+                </div>
+
                 <button
                   type="button"
                   onClick={onToggleCharactersHidden}
-                  className={`py-2.5 px-3.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0 ${
                     charactersHidden
                       ? isSkyTheme
-                        ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] border-[#5EC6F2]"
-                        : "bg-sky-500 hover:bg-sky-400 text-slate-950 border-sky-400"
+                        ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                        : "bg-sky-500 hover:bg-sky-400 text-slate-950"
                       : isSkyTheme
-                      ? "bg-white/[0.04] hover:bg-white/[0.09] text-slate-200 border-white/[0.09]"
-                      : "bg-slate-800/80 hover:bg-slate-800 text-slate-200 border-slate-700"
+                      ? "bg-white/[0.07] hover:bg-white/[0.12] text-slate-200 border border-white/[0.08]"
+                      : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
                   }`}
                 >
-                  {charactersHidden ? (
-                    <>
-                      <Eye className="w-4 h-4" />
-                      <span>عرض الشخصيات</span>
-                    </>
-                  ) : (
-                    <>
-                      <EyeOff className="w-4 h-4" />
-                      <span>إخفاء الشخصيات</span>
-                    </>
-                  )}
+                  {charactersHidden ? "تشغيل" : "إطفاء"}
                 </button>
-
-                {confirmClearClip ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isClearingClip}
-                      onClick={handleConfirmClear}
-                      className="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
-                    >
-                      {isClearingClip && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>تأكيد الحذف</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isClearingClip}
-                      onClick={() => setConfirmClearClip(false)}
-                      className={`py-2.5 px-3 rounded-xl text-xs font-bold cursor-pointer border ${
-                        isSkyTheme
-                          ? "bg-white/[0.04] hover:bg-white/[0.09] text-slate-300 border-white/[0.09]"
-                          : "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700"
-                      }`}
-                    >
-                      إلغاء
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!hasClassifiedCharactersInClip}
-                    onClick={() => setConfirmClearClip(true)}
-                    className="py-2.5 px-3.5 rounded-xl border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 disabled:opacity-35 disabled:cursor-not-allowed"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    <span>حذف التصنيف الحالي</span>
-                  </button>
-                )}
               </div>
+
+              {/* 3. Clear Characters from Clip */}
+              {hasClassifiedCharactersInClip && (
+                <div
+                  className={`rounded-xl p-3 border flex items-center justify-between gap-3 flex-wrap ${
+                    isSkyTheme
+                      ? "bg-white/[0.02] border-white/[0.07]"
+                      : "bg-slate-950/60 border-slate-800"
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-slate-200">
+                      إلغاء تصنيف هذا المقطع
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      يزيل الشخصيات عن جمل المقطع فقط دون حذفها من المكتبة.
+                    </p>
+                  </div>
+
+                  {!confirmClearClip ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearClip(true)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 cursor-pointer shrink-0"
+                    >
+                      إلغاء من المقطع
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isClearingClip}
+                        onClick={handleConfirmClear}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                      >
+                        {isClearingClip && <Loader2 className="w-3 h-3 animate-spin" />}
+                        <span>تأكيد</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isClearingClip}
+                        onClick={() => setConfirmClearClip(false)}
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                      >
+                        تراجع
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div
-              className={`px-4 py-3 flex justify-end shrink-0 border-t ${
+              className={`p-3.5 sm:p-4 flex justify-end shrink-0 border-t ${
                 isSkyTheme
                   ? "bg-[#181B20]/70 border-white/[0.07]"
                   : "bg-slate-950 border-slate-800"

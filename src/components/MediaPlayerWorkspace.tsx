@@ -289,26 +289,6 @@ export function resolveMediaStreamUrl(file: MediaFile | null | undefined): strin
   if (!file) return "";
   const cleanUrl = (file.url || "").trim().replace(/\\/g, "/");
 
-  const withStreamVersion = (urlStr: string): string => {
-    if (!urlStr.startsWith("/api/media/stream/")) return urlStr;
-    const [rawPath, rawQuery] = urlStr.split("?");
-    const rawSuffix = rawPath.slice("/api/media/stream/".length);
-    let decodedSuffix = rawSuffix;
-    try {
-      decodedSuffix = decodeURIComponent(rawSuffix);
-    } catch {}
-    const safePath = `/api/media/stream/${decodedSuffix
-      .split("/")
-      .map((seg) => encodeURIComponent(seg))
-      .join("/")}`;
-    const params = new URLSearchParams(rawQuery || "");
-    if (!params.has("v") && file.size && file.size > 0) {
-      params.set("v", String(file.size));
-    }
-    const qs = params.toString();
-    return qs ? `${safePath}?${qs}` : safePath;
-  };
-
   // 1. Direct valid URLs (blob, /uploads/books/..., /uploads/media/..., http, data) take top priority
   if (cleanUrl && (
     cleanUrl.startsWith("blob:") ||
@@ -318,7 +298,7 @@ export function resolveMediaStreamUrl(file: MediaFile | null | undefined): strin
     cleanUrl.startsWith("data:") ||
     cleanUrl.startsWith("/api/media/stream/")
   )) {
-    return withStreamVersion(cleanUrl);
+    return cleanUrl;
   }
 
   // 2. If any custom URL is set, use it
@@ -329,7 +309,7 @@ export function resolveMediaStreamUrl(file: MediaFile | null | undefined): strin
   // 3. Fallback to stream route by filename, originalName or title
   const targetName = file.filename || file.originalName || file.title;
   if (targetName) {
-    return withStreamVersion(`/api/media/stream/${encodeURIComponent(targetName)}`);
+    return `/api/media/stream/${encodeURIComponent(targetName)}`;
   }
   return "";
 }
@@ -1233,51 +1213,39 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   // Helper setters that also persist to both localStorage and Server
   const handleSelectPrimaryTrack = (trackId: string | null) => {
-    activeTrackIdRef.current = trackId;
     setActiveTrackId(trackId);
-    let nextSecondary = secondaryTrackIdRef.current;
-    if (trackId && trackId === nextSecondary) {
+    let nextSecondary = secondaryTrackId;
+    if (trackId && trackId === secondaryTrackId) {
       nextSecondary = null;
-      secondaryTrackIdRef.current = null;
       setSecondaryTrackId(null);
     }
     if (trackId) {
-      showPrimarySubtitleRef.current = true;
-      showSubtitlesOverlayRef.current = true;
-      setShowPrimarySubtitle(true);
       setShowSubtitlesOverlay(true);
       triggerSubtitlePreview(3200);
       try {
-        localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
         localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
       } catch (e) {}
     }
     if (currentFile) {
       saveSubtitlePreferences(currentFile.id, trackId, nextSecondary);
-      saveSubtitlePreferencesToServer(currentFile.id, trackId, nextSecondary, showDualSubtitlesRef.current);
+      saveSubtitlePreferencesToServer(currentFile.id, trackId, nextSecondary, showDualSubtitles);
       setCurrentFile((prev) => prev ? { ...prev, primaryTrackId: trackId || undefined, secondaryTrackId: nextSecondary || undefined } : null);
       setFiles((prev) => prev.map((f) => f.id === currentFile.id ? { ...f, primaryTrackId: trackId || undefined, secondaryTrackId: nextSecondary || undefined } : f));
     }
   };
 
   const handleSelectSecondaryTrack = (trackId: string | null) => {
-    secondaryTrackIdRef.current = trackId;
     setSecondaryTrackId(trackId);
-    let nextPrimary = activeTrackIdRef.current;
-    if (trackId && trackId === nextPrimary) {
+    let nextPrimary = activeTrackId;
+    if (trackId && trackId === activeTrackId) {
       nextPrimary = null;
-      activeTrackIdRef.current = null;
       setActiveTrackId(null);
     }
     const shouldShowDual = Boolean(trackId);
-    showDualSubtitlesRef.current = shouldShowDual;
     if (trackId) {
-      showSubtitlesOverlayRef.current = true;
-      setShowSubtitlesOverlay(true);
       setShowDualSubtitles(true);
       triggerSubtitlePreview(3200);
       try {
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
         localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(true));
       } catch (e) {
         console.error(e);
@@ -1294,14 +1262,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const handleToggleDualSubtitles = () => {
     setShowDualSubtitles((prev) => {
       const next = !prev;
-      showDualSubtitlesRef.current = next;
       if (next) {
-        showSubtitlesOverlayRef.current = true;
-        setShowSubtitlesOverlay(true);
         triggerSubtitlePreview(3200);
-        try {
-          localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-        } catch (e) {}
       }
       try {
         localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(next));
@@ -1309,26 +1271,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         console.error(e);
       }
       if (currentFile) {
-        saveSubtitlePreferencesToServer(currentFile.id, activeTrackIdRef.current, secondaryTrackIdRef.current, next);
+        saveSubtitlePreferencesToServer(currentFile.id, activeTrackId, secondaryTrackId, next);
         setCurrentFile((cf) => cf ? { ...cf, showDualSubtitles: next } : null);
-        setFiles((fl) => fl.map((f) => f.id === currentFile.id ? { ...f, showDualSubtitles: next } : f));
       }
       return next;
     });
   };
 
   const handleSwapTracks = () => {
-    if (!activeTrackIdRef.current && !secondaryTrackIdRef.current) return;
-    const newPrimary = secondaryTrackIdRef.current;
-    const newSecondary = activeTrackIdRef.current;
-    activeTrackIdRef.current = newPrimary;
-    secondaryTrackIdRef.current = newSecondary;
+    if (!activeTrackId && !secondaryTrackId) return;
+    const newPrimary = secondaryTrackId;
+    const newSecondary = activeTrackId;
     setActiveTrackId(newPrimary);
     setSecondaryTrackId(newSecondary);
     triggerSubtitlePreview(3200);
     if (currentFile) {
       saveSubtitlePreferences(currentFile.id, newPrimary, newSecondary);
-      saveSubtitlePreferencesToServer(currentFile.id, newPrimary, newSecondary, showDualSubtitlesRef.current);
+      saveSubtitlePreferencesToServer(currentFile.id, newPrimary, newSecondary, showDualSubtitles);
       setCurrentFile((prev) => prev ? { ...prev, primaryTrackId: newPrimary || undefined, secondaryTrackId: newSecondary || undefined } : null);
       setFiles((prev) => prev.map((f) => f.id === currentFile.id ? { ...f, primaryTrackId: newPrimary || undefined, secondaryTrackId: newSecondary || undefined } : f));
       triggerHud("تم تبديل مسارات الترجمة (1 ⇄ 2)", "🔄");
@@ -1338,7 +1297,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const handleToggleSubtitlesOverlay = () => {
     setShowSubtitlesOverlay((prev) => {
       const next = !prev;
-      showSubtitlesOverlayRef.current = next;
       if (next) {
         triggerSubtitlePreview(3200);
         setShowPrimarySubtitle(true);
@@ -1562,25 +1520,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [mediaError, setMediaError] = useState<string | null>(null);
-  const [isRecoveringMedia, setIsRecoveringMedia] = useState<boolean>(false);
-  const [mediaReloadNonce, setMediaReloadNonce] = useState<number>(0);
-  const autoRecoveryTriedForFileRef = useRef<string | null>(null);
-  const lastLoadedMediaSrcRef = useRef<string>("");
-  const isPlayingRef = useRef<boolean>(isPlaying);
-  isPlayingRef.current = isPlaying;
-  const isLoopingRef = useRef<boolean>(isLooping);
-  isLoopingRef.current = isLooping;
-  const playbackRateRef = useRef<number>(playbackRate);
-  playbackRateRef.current = playbackRate;
-  const durationRef = useRef<number>(duration);
-  durationRef.current = duration;
-  const volumeRef = useRef<number>(volume);
-  volumeRef.current = volume;
-  const isMutedRef = useRef<boolean>(isMuted);
-  isMutedRef.current = isMuted;
-  const voiceClarifierRef = useRef<boolean>(voiceClarifier);
-  voiceClarifierRef.current = voiceClarifier;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const subtitleFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -2087,31 +2026,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         );
         setFiles(loadedFiles);
         if (updatedCurrent && !isBookTrack) {
-          const mergedSubs =
-            updatedCurrent.subtitles && updatedCurrent.subtitles.length > 0
-              ? updatedCurrent.subtitles
-              : activeCur.subtitles;
-          const preservedPrimary =
-            updatedCurrent.primaryTrackId && mergedSubs?.some((t) => t.id === updatedCurrent.primaryTrackId)
-              ? updatedCurrent.primaryTrackId
-              : activeCur.primaryTrackId && mergedSubs?.some((t) => t.id === activeCur.primaryTrackId)
-              ? activeCur.primaryTrackId
-              : undefined;
-          const preservedSecondary =
-            updatedCurrent.secondaryTrackId && mergedSubs?.some((t) => t.id === updatedCurrent.secondaryTrackId)
-              ? updatedCurrent.secondaryTrackId
-              : activeCur.secondaryTrackId && mergedSubs?.some((t) => t.id === activeCur.secondaryTrackId)
-              ? activeCur.secondaryTrackId
-              : undefined;
           setCurrentFile({
             ...updatedCurrent,
-            subtitles: mergedSubs,
-            primaryTrackId: preservedPrimary,
-            secondaryTrackId: preservedSecondary,
-            showDualSubtitles:
-              updatedCurrent.showDualSubtitles !== undefined
-                ? updatedCurrent.showDualSubtitles
-                : activeCur.showDualSubtitles
+            subtitles:
+              updatedCurrent.subtitles && updatedCurrent.subtitles.length > 0
+                ? updatedCurrent.subtitles
+                : activeCur.subtitles
           });
         } else if (!isBookTrack) {
           setCurrentFile(null);
@@ -2165,11 +2085,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     setActiveTrackId(null);
     setSecondaryTrackId(null);
 
-    setMediaError(null);
-    setIsRecoveringMedia(false);
-    setMediaReloadNonce(0);
-    autoRecoveryTriedForFileRef.current = null;
-    lastLoadedMediaSrcRef.current = "";
     setCurrentFile(file);
     setIsPlaying(autoPlay);
     if (file) {
@@ -2484,17 +2399,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     [files, fileFolderMap]
   );
 
-  // Set active and secondary subtitle tracks when currentFile or its track list changes (auto-healing stale IDs)
+  // Set active and secondary subtitle tracks when currentFile changes (restoring saved preferences)
   const currentFileId = currentFile?.id || null;
-  const currentFileSubtitleIdsKey = (currentFile?.subtitles || []).map((t) => t.id).join("|");
-  const currentFilePrimaryPref = currentFile?.primaryTrackId || null;
-  const currentFileSecondaryPref = currentFile?.secondaryTrackId || null;
-  const currentFileDualPref = currentFile?.showDualSubtitles;
+  const currentFileSubtitlesCount = currentFile?.subtitles?.length || 0;
 
   useEffect(() => {
     if (currentFile?.subtitles && currentFile.subtitles.length > 0) {
       const savedPrefs = getSavedSubtitlePreferences(currentFile.id);
-      const tracks = currentFile.subtitles;
 
       // Determine Primary Track:
       // 1. If activeTrackId is already set and exists in current file's tracks, KEEP IT!
@@ -2502,15 +2413,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       // 3. Check local saved preference
       // 4. Fallback: Prefer German/original or source!=ai or first track
       let chosenPrimaryId: string | null = null;
-      if (activeTrackIdRef.current && tracks.some((t) => t.id === activeTrackIdRef.current)) {
+      if (activeTrackIdRef.current && currentFile.subtitles.some((t) => t.id === activeTrackIdRef.current)) {
         chosenPrimaryId = activeTrackIdRef.current;
-      } else if (currentFile.primaryTrackId && tracks.some((t) => t.id === currentFile.primaryTrackId)) {
+      } else if (currentFile.primaryTrackId && currentFile.subtitles.some((t) => t.id === currentFile.primaryTrackId)) {
         chosenPrimaryId = currentFile.primaryTrackId;
-      } else if (savedPrefs.primaryId && tracks.some((t) => t.id === savedPrefs.primaryId)) {
+      } else if (savedPrefs.primaryId && currentFile.subtitles.some((t) => t.id === savedPrefs.primaryId)) {
         chosenPrimaryId = savedPrefs.primaryId;
       } else {
         // Find German, audio transcription, or uploaded original track first
-        const germanOrOriginal = tracks.find(
+        const germanOrOriginal = currentFile.subtitles.find(
           (t) =>
             t.source === "transcribe" ||
             t.label.includes("_TRN_") ||
@@ -2519,7 +2430,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             t.source === "uploaded" ||
             t.source === "manual"
         );
-        chosenPrimaryId = germanOrOriginal ? germanOrOriginal.id : tracks[0].id;
+        chosenPrimaryId = germanOrOriginal ? germanOrOriginal.id : currentFile.subtitles[0].id;
       }
       activeTrackIdRef.current = chosenPrimaryId;
       setActiveTrackId(chosenPrimaryId);
@@ -2533,23 +2444,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       if (
         secondaryTrackIdRef.current &&
         secondaryTrackIdRef.current !== chosenPrimaryId &&
-        tracks.some((t) => t.id === secondaryTrackIdRef.current)
+        currentFile.subtitles.some((t) => t.id === secondaryTrackIdRef.current)
       ) {
         chosenSecondaryId = secondaryTrackIdRef.current;
       } else if (
         currentFile.secondaryTrackId &&
         currentFile.secondaryTrackId !== chosenPrimaryId &&
-        tracks.some((t) => t.id === currentFile.secondaryTrackId)
+        currentFile.subtitles.some((t) => t.id === currentFile.secondaryTrackId)
       ) {
         chosenSecondaryId = currentFile.secondaryTrackId;
       } else if (
         savedPrefs.secondaryId &&
         savedPrefs.secondaryId !== chosenPrimaryId &&
-        tracks.some((t) => t.id === savedPrefs.secondaryId)
+        currentFile.subtitles.some((t) => t.id === savedPrefs.secondaryId)
       ) {
         chosenSecondaryId = savedPrefs.secondaryId;
-      } else if (tracks.length > 1) {
-        const arabicOrTranslated = tracks.find(
+      } else if (currentFile.subtitles.length > 1) {
+        const arabicOrTranslated = currentFile.subtitles.find(
           (t) =>
             t.id !== chosenPrimaryId &&
             (t.language === "ar" ||
@@ -2558,7 +2469,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               t.label.includes("🇸🇦") ||
               (t.source === "ai" && t.language !== "de" && !t.label.includes("_TRN_") && !t.label.includes("_de")))
         );
-        const otherTrack = arabicOrTranslated || tracks.find((t) => t.id !== chosenPrimaryId);
+        const otherTrack = arabicOrTranslated || currentFile.subtitles.find((t) => t.id !== chosenPrimaryId);
         chosenSecondaryId = otherTrack ? otherTrack.id : null;
       }
       secondaryTrackIdRef.current = chosenSecondaryId;
@@ -2571,26 +2482,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         showDualSubtitlesRef.current = true;
         setShowDualSubtitles(true);
       }
-
-      // Auto-heal missing/stale server primaryTrackId so the video never loses its track connection next time
-      const serverPrimaryMissingOrInvalid =
-        !currentFile.primaryTrackId || !tracks.some((t) => t.id === currentFile.primaryTrackId);
-      if (chosenPrimaryId && serverPrimaryMissingOrInvalid) {
-        saveSubtitlePreferences(currentFile.id, chosenPrimaryId, chosenSecondaryId);
-        saveSubtitlePreferencesToServer(
-          currentFile.id,
-          chosenPrimaryId,
-          chosenSecondaryId,
-          currentFile.showDualSubtitles !== undefined ? currentFile.showDualSubtitles : Boolean(chosenSecondaryId)
-        );
-      }
     } else {
       activeTrackIdRef.current = null;
       secondaryTrackIdRef.current = null;
       setActiveTrackId(null);
       setSecondaryTrackId(null);
     }
-  }, [currentFileId, currentFileSubtitleIdsKey, currentFilePrimaryPref, currentFileSecondaryPref, currentFileDualPref]);
+  }, [currentFileId, currentFileSubtitlesCount]);
 
   // Active Subtitle Track (Primary) and Cues
   const activeTrack = useMemo(() => {
@@ -3183,25 +3081,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       const data = await res.json();
       setSuccessMsg("تم توليد الترجمة الذكية بنجاح وربطها بالمقطع! ⚡");
       
-      // Update state and persist active track selection
+      // Update state
       if (data.file) {
         setCurrentFile(data.file);
         setFiles(prev => prev.map(f => f.id === data.file.id ? data.file : f));
       }
       if (data.track) {
-        activeTrackIdRef.current = data.track.id;
         setActiveTrackId(data.track.id);
-        showPrimarySubtitleRef.current = true;
-        showSubtitlesOverlayRef.current = true;
-        setShowPrimarySubtitle(true);
-        setShowSubtitlesOverlay(true);
-        try {
-          localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
-          localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-        } catch {}
-        const targetId = data.file?.id || currentFile.id;
-        saveSubtitlePreferences(targetId, data.track.id, secondaryTrackIdRef.current);
-        saveSubtitlePreferencesToServer(targetId, data.track.id, secondaryTrackIdRef.current, showDualSubtitlesRef.current);
       }
       setShowSubtitleUploadModal(false);
     } catch (err: any) {
@@ -3243,25 +3129,22 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     const trackLanguage = options?.language || (source === "transcribe" || label.includes("_TRN_") ? "de" : "de");
 
-    const isUpdatingExistingTrack = Boolean(trackId);
-    const deterministicTrackId = trackId || `sub-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const prevPrimaryBeforeSave =
-      (currentFileRef.current?.id === mediaId ? currentFileRef.current.primaryTrackId : undefined) ||
-      (activeTrackIdRef.current && activeTrackIdRef.current !== deterministicTrackId ? activeTrackIdRef.current : undefined);
+    let createdTrackId = trackId;
 
     setCurrentFile((prev) => {
       if (!prev || prev.id !== mediaId) return prev;
       const existingSubs = prev.subtitles ? [...prev.subtitles] : [];
       let updatedSubs: MediaSubtitleTrack[];
 
-      if (isUpdatingExistingTrack && existingSubs.some((t) => t.id === deterministicTrackId)) {
+      if (trackId && existingSubs.some((t) => t.id === trackId)) {
         updatedSubs = existingSubs.map((t) =>
-          t.id === deterministicTrackId ? { ...t, cues: cleanCues, label: label || t.label } : t
+          t.id === trackId ? { ...t, cues: cleanCues, label: label || t.label } : t
         );
       } else {
         const fallbackLabel = formatSubtitleTrackProtocol(source || "uploaded", trackLanguage);
+        createdTrackId = trackId || `sub-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
         const dummyTrack: MediaSubtitleTrack = {
-          id: deterministicTrackId,
+          id: createdTrackId,
           label: label || fallbackLabel,
           language: trackLanguage,
           cues: cleanCues,
@@ -3275,18 +3158,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       let updatedSecondary = prev.secondaryTrackId;
       let updatedDual = prev.showDualSubtitles;
 
-      if (!isUpdatingExistingTrack) {
+      if (!trackId && createdTrackId) {
         if (shouldBePrimary) {
-          const oldPrimary = prev.primaryTrackId || prevPrimaryBeforeSave;
-          updatedPrimary = deterministicTrackId;
-          if (oldPrimary && oldPrimary !== deterministicTrackId) {
+          const oldPrimary = prev.primaryTrackId || activeTrackIdRef.current;
+          updatedPrimary = createdTrackId;
+          // If there was an existing primary, preserve it as secondary so existing track is not lost
+          if (oldPrimary && oldPrimary !== createdTrackId) {
             updatedSecondary = oldPrimary;
             updatedDual = true;
           }
-        } else if (!prev.primaryTrackId) {
-          updatedPrimary = deterministicTrackId;
         } else {
-          updatedSecondary = deterministicTrackId;
+          updatedSecondary = createdTrackId;
           updatedDual = true;
         }
       }
@@ -3302,15 +3184,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       return updatedFile;
     });
 
-    if (!isUpdatingExistingTrack && shouldBePrimary) {
-      activeTrackIdRef.current = deterministicTrackId;
-      setActiveTrackId(deterministicTrackId);
-      showPrimarySubtitleRef.current = true;
-      showSubtitlesOverlayRef.current = true;
-      setShowPrimarySubtitle(true);
-      setShowSubtitlesOverlay(true);
-    }
-
     try {
       const isBookMedia = Boolean(
         currentFileRef.current?.bookContext || mediaId.startsWith("book-media-")
@@ -3322,7 +3195,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           label,
           cues: cleanCues,
           source,
-          trackId: deterministicTrackId,
+          trackId,
           language: trackLanguage,
           asPrimary: shouldBePrimary,
           isBookMedia
@@ -3337,7 +3210,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
       setSuccessMsg(`تم حفظ وتحديث الترجمة بنجاح! (${cleanCues.length} مقطع)`);
 
-      const actualTrackId = data.track?.id || deterministicTrackId;
+      const actualTrackId = data.track?.id || createdTrackId;
 
       if (data.file) {
         setCurrentFile((prev) => {
@@ -3347,8 +3220,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             ? actualTrackId || data.file.primaryTrackId
             : prev.primaryTrackId || data.file.primaryTrackId;
           const nextSecondary =
-            shouldBePrimary && prevPrimaryBeforeSave && prevPrimaryBeforeSave !== actualTrackId
-              ? prevPrimaryBeforeSave
+            shouldBePrimary && prev.primaryTrackId && prev.primaryTrackId !== actualTrackId
+              ? prev.primaryTrackId
               : prev.secondaryTrackId || data.file.secondaryTrackId;
           const nextDual =
             data.file.showDualSubtitles !== undefined ? data.file.showDualSubtitles : prev.showDualSubtitles;
@@ -3379,48 +3252,36 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   ...f,
                   subtitles: data.file.subtitles || f.subtitles,
                   primaryTrackId: data.file.primaryTrackId,
-                  secondaryTrackId: data.file.secondaryTrackId,
-                  showDualSubtitles: data.file.showDualSubtitles
+                  secondaryTrackId: data.file.secondaryTrackId
                 }
               : f
           )
         );
       }
 
-      if (actualTrackId && !isUpdatingExistingTrack) {
+      if (actualTrackId && !trackId) {
         if (shouldBePrimary) {
+          const oldPrimary = activeTrackIdRef.current;
           activeTrackIdRef.current = actualTrackId;
           setActiveTrackId(actualTrackId);
-          showPrimarySubtitleRef.current = true;
-          showSubtitlesOverlayRef.current = true;
-          setShowPrimarySubtitle(true);
-          setShowSubtitlesOverlay(true);
-          try {
-            localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
-            localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-          } catch {}
 
-          if (prevPrimaryBeforeSave && prevPrimaryBeforeSave !== actualTrackId) {
-            secondaryTrackIdRef.current = prevPrimaryBeforeSave;
-            setSecondaryTrackId(prevPrimaryBeforeSave);
-            showDualSubtitlesRef.current = true;
+          if (oldPrimary && oldPrimary !== actualTrackId) {
+            secondaryTrackIdRef.current = oldPrimary;
+            setSecondaryTrackId(oldPrimary);
             setShowDualSubtitles(true);
-            saveSubtitlePreferences(mediaId, actualTrackId, prevPrimaryBeforeSave);
-            saveSubtitlePreferencesToServer(mediaId, actualTrackId, prevPrimaryBeforeSave, true);
+            saveSubtitlePreferences(mediaId, actualTrackId, oldPrimary);
+            saveSubtitlePreferencesToServer(mediaId, actualTrackId, oldPrimary, true);
           } else {
             saveSubtitlePreferences(mediaId, actualTrackId, secondaryTrackIdRef.current);
-            saveSubtitlePreferencesToServer(mediaId, actualTrackId, secondaryTrackIdRef.current, showDualSubtitlesRef.current);
+            saveSubtitlePreferencesToServer(mediaId, actualTrackId, secondaryTrackIdRef.current, showDualSubtitles);
           }
         } else {
           if (!activeTrackIdRef.current) {
             activeTrackIdRef.current = actualTrackId;
             setActiveTrackId(actualTrackId);
-            saveSubtitlePreferences(mediaId, actualTrackId, secondaryTrackIdRef.current);
-            saveSubtitlePreferencesToServer(mediaId, actualTrackId, secondaryTrackIdRef.current, showDualSubtitlesRef.current);
           } else if (actualTrackId !== activeTrackIdRef.current) {
             secondaryTrackIdRef.current = actualTrackId;
             setSecondaryTrackId(actualTrackId);
-            showDualSubtitlesRef.current = true;
             setShowDualSubtitles(true);
             saveSubtitlePreferences(mediaId, activeTrackIdRef.current, actualTrackId);
             saveSubtitlePreferencesToServer(mediaId, activeTrackIdRef.current, actualTrackId, true);
@@ -3955,44 +3816,37 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   // ---------------------------------------------------------
   // High-Fidelity Studio Audio Engine & Playback Controls
   // ---------------------------------------------------------
-  const syncAudioGain = useCallback(
-    (targetVol: number, targetMute: boolean, clarifierActive: boolean, allowGraphInit: boolean = false) => {
-      const el = getMediaElement();
-      if (!el) return;
+  const syncAudioGain = useCallback((targetVol: number, targetMute: boolean, clarifierActive: boolean) => {
+    const el = getMediaElement();
+    if (!el) return;
 
-      const effectiveGain = targetMute ? 0 : targetVol; // Can be 0 to 3.0 (0% to 300%)
-      const existingGraph = audioGraphWeakMap.get(el);
+    const effectiveGain = targetMute ? 0 : targetVol; // Can be 0 to 3.0 (0% to 300%)
 
-      // On iPadOS/iOS Safari, creating MediaElementAudioSourceNode outside a user gesture leaves AudioContext suspended
-      // and can mute or stall video playback. Only initialize the Web Audio graph inside a user gesture or if already attached.
-      if ((effectiveGain > 1.0 || clarifierActive) && (allowGraphInit || (existingGraph && existingGraph.ctx.state !== "closed"))) {
-        const graph = getOrCreateAudioGraph(el);
-        if (graph && graph.ctx.state !== "closed") {
-          if (graph.ctx.state === "suspended" && allowGraphInit) {
-            graph.ctx.resume().catch(() => {});
-          }
-          if (graph.ctx.state === "running" || allowGraphInit) {
-            // When Web Audio Graph is active, native volume is set to 1.0, and GainNode handles 0.0 to 3.0x
-            el.volume = 1.0;
-            el.muted = false;
-
-            const now = graph.ctx.currentTime;
-            graph.gainNode.gain.cancelScheduledValues(now);
-            graph.gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, effectiveGain), now + 0.03);
-
-            // Speech clarifier EQ boost (+6.5dB at speech intelligibility center)
-            graph.speechFilter.gain.setValueAtTime(clarifierActive ? 6.5 : 0.0, now);
-            return;
-          }
+    // Only engage Web Audio Graph if super volume booster (>100%) or voice clarifier is active
+    if (effectiveGain > 1.0 || clarifierActive) {
+      const graph = getOrCreateAudioGraph(el);
+      if (graph && graph.ctx.state !== "closed") {
+        if (graph.ctx.state === "suspended") {
+          graph.ctx.resume().catch(() => {});
         }
-      }
+        // When Web Audio Graph is active, native volume is set to 1.0, and GainNode handles 0.0 to 3.0x
+        el.volume = 1.0;
+        el.muted = false;
 
-      // Direct native fallback - 100% stable on iPad Safari, zero WebAudio trap, hardware-accelerated
-      el.muted = targetMute;
-      el.volume = Math.min(1, Math.max(0, targetMute ? 0 : targetVol > 1 ? 1 : targetVol));
-    },
-    [currentFile]
-  );
+        const now = graph.ctx.currentTime;
+        graph.gainNode.gain.cancelScheduledValues(now);
+        graph.gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, effectiveGain), now + 0.03);
+
+        // Speech clarifier EQ boost (+6.5dB at speech intelligibility center)
+        graph.speechFilter.gain.setValueAtTime(clarifierActive ? 6.5 : 0.0, now);
+        return;
+      }
+    }
+
+    // Direct native fallback - 100% stable, zero CORS restriction, hardware-accelerated
+    el.muted = targetMute;
+    el.volume = Math.min(1, Math.max(0, targetMute ? 0 : targetVol > 1 ? 1 : targetVol));
+  }, [currentFile]);
 
   const stopSingleSentenceMonitor = useCallback(() => {
     if (segmentStopRafRef.current !== null) {
@@ -4014,14 +3868,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     const el = getMediaElement();
     if (!el) return;
 
-    setMediaError(null);
-    if (el.error || el.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
-      try {
-        el.load();
-      } catch {}
-    }
-
-    syncAudioGain(volume, isMuted, voiceClarifier, true);
+    syncAudioGain(volume, isMuted, voiceClarifier);
 
     const playPromise = el.play();
     if (playPromise !== undefined) {
@@ -4029,9 +3876,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         .then(() => setIsPlaying(true))
         .catch((err) => {
           console.warn("Playback interrupted or prevented:", err);
-          if (el.paused) {
-            setIsPlaying(false);
-          }
         });
     }
   }, [currentFile, isMuted, volume, voiceClarifier, syncAudioGain]);
@@ -4325,7 +4169,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     } catch (e) {
       console.error(e);
     }
-    syncAudioGain(volume, nextMute, voiceClarifier, true);
+    syncAudioGain(volume, nextMute, voiceClarifier);
     triggerHud(nextMute ? "كتم الصوت" : "إلغاء الكتم", "M");
   }, [isMuted, volume, voiceClarifier, syncAudioGain, triggerHud]);
 
@@ -4342,7 +4186,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       console.error(e);
     }
 
-    syncAudioGain(clampedVol, nextMute, voiceClarifier, true);
+    syncAudioGain(clampedVol, nextMute, voiceClarifier);
 
     if (clampedVol > 2.0) {
       triggerHud(`تضخيم فائق: ${Math.round(clampedVol * 100)}% 🚀`, "MAX");
@@ -4359,7 +4203,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     } catch (e) {
       console.error(e);
     }
-    syncAudioGain(volume, isMuted, next, true);
+    syncAudioGain(volume, isMuted, next);
     triggerHud(next ? "تفعيل توضيح مخارج الحروف 🎙️" : "تعطيل توضيح الكلام", "EQ");
   }, [voiceClarifier, volume, isMuted, syncAudioGain, triggerHud]);
 
@@ -4659,14 +4503,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (!currentFile || filteredFiles.length <= 1) return;
     const currentIndex = filteredFiles.findIndex((f) => f.id === currentFile.id);
     const nextIndex = (currentIndex + 1) % filteredFiles.length;
-    handleSelectFile(filteredFiles[nextIndex], true);
+    setCurrentFile(filteredFiles[nextIndex]);
+    setIsPlaying(true);
   };
 
   const handlePrevTrack = () => {
     if (!currentFile || filteredFiles.length <= 1) return;
     const currentIndex = filteredFiles.findIndex((f) => f.id === currentFile.id);
     const prevIndex = (currentIndex - 1 + filteredFiles.length) % filteredFiles.length;
-    handleSelectFile(filteredFiles[prevIndex], true);
+    setCurrentFile(filteredFiles[prevIndex]);
+    setIsPlaying(true);
   };
 
   // Format file size
@@ -4963,81 +4809,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     seekToCue(newCue);
   }, [secondaryCueMap, seekToCue]);
 
-  const resolvedCurrentMediaUrl = useMemo(() => {
-    const base = resolveMediaStreamUrl(currentFile);
-    if (!base || mediaReloadNonce <= 0) return base;
-    if (base.startsWith("blob:") || base.startsWith("data:")) return base;
-    const sep = base.includes("?") ? "&" : "?";
-    return `${base}${sep}retry=${mediaReloadNonce}`;
-  }, [currentFile, mediaReloadNonce]);
-
-  const recoverIncompatibleMediaSource = useCallback(async () => {
-    const target = currentFileRef.current;
-    if (!target) return false;
-    const isBook = Boolean(target.bookContext || target.id.startsWith("book-media-"));
-    setIsRecoveringMedia(true);
-    setMediaError(null);
-    try {
-      if (!isBook && target.type === "video") {
-        const res = await apiFetch(`/api/media/files/${encodeURIComponent(target.id)}/ensure-compatible`, {
-          method: "POST"
-        });
-        if (res.ok) {
-          const data = await res.json().catch(() => null);
-          if (data?.file) {
-            setCurrentFile((prev) => (prev && prev.id === data.file.id ? { ...prev, ...data.file } : prev));
-            setFiles((prev) => prev.map((f) => (f.id === data.file.id ? { ...f, ...data.file } : f)));
-          }
-        }
-      }
-    } catch (recErr) {
-      console.warn("Media compatibility recovery check failed:", recErr);
-    } finally {
-      setIsRecoveringMedia(false);
-      setMediaReloadNonce((n) => n + 1);
-    }
-    return true;
-  }, [apiFetch]);
-
-  // Keep playbackRate, loop, and passive native volume synced without tearing down media event listeners
+  // Sync media element events and buffer indicator
   useEffect(() => {
     const el = currentFile?.type === "video" ? videoRef.current : audioRef.current;
     if (!el) return;
+
     el.playbackRate = playbackRate;
     el.loop = isLooping;
-    syncAudioGain(volume, isMuted, voiceClarifier, false);
-  }, [currentFile?.id, currentFile?.type, playbackRate, isLooping, volume, isMuted, voiceClarifier, syncAudioGain]);
+    syncAudioGain(volume, isMuted, voiceClarifier);
 
-  // Ensure Safari/WebKit playsinline attributes & reload only when src changes on an already-mounted element
-  useEffect(() => {
-    const el = currentFile?.type === "video" ? videoRef.current : audioRef.current;
-    if (!el || !resolvedCurrentMediaUrl) return;
-    setMediaError(null);
-    try {
-      el.setAttribute("playsinline", "true");
-      el.setAttribute("webkit-playsinline", "true");
-      const prevSrc = lastLoadedMediaSrcRef.current;
-      lastLoadedMediaSrcRef.current = resolvedCurrentMediaUrl;
-      if (prevSrc && prevSrc !== resolvedCurrentMediaUrl) {
-        el.load();
-      }
-    } catch {}
-  }, [currentFile?.id, currentFile?.type, resolvedCurrentMediaUrl]);
-
-  // Sync media element events and buffer indicator (stable listener lifecycle; never restarts on isPlaying/duration changes)
-  useEffect(() => {
-    const el = currentFile?.type === "video" ? videoRef.current : audioRef.current;
-    if (!el) return;
-
-    el.playbackRate = playbackRateRef.current;
-    el.loop = isLoopingRef.current;
-    syncAudioGain(volumeRef.current, isMutedRef.current, voiceClarifierRef.current, false);
-
-    const onPlay = () => {
-      setIsPlaying(true);
-      setMediaError(null);
-      setIsRecoveringMedia(false);
-    };
+    const onPlay = () => setIsPlaying(true);
     const onPause = () => setIsPlaying(false);
     const onTimeUpdate = () => {
       if (isScrubbingRef.current || el.seeking) return;
@@ -5056,62 +4837,24 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       }
     };
     const onLoadedMetadata = () => {
-      setDuration(el.duration || 0);
-      setMediaError(null);
-      setIsRecoveringMedia(false);
-      syncAudioGain(volumeRef.current, isMutedRef.current, voiceClarifierRef.current, false);
-      if (isPlayingRef.current) {
-        const playPromise = el.play();
-        if (playPromise !== undefined) {
-          playPromise
-            .then(() => setIsPlaying(true))
-            .catch((err) => {
-              console.warn("Autoplay blocked by browser (e.g. iPad Safari); waiting for user tap:", err);
-              if (el.paused) {
-                setIsPlaying(false);
-              }
-            });
-        }
+      setDuration(el.duration);
+      syncAudioGain(volume, isMuted, voiceClarifier);
+      if (isPlaying) {
+        el.play().catch(console.error);
       }
-    };
-    const onLoadedData = () => {
-      setMediaError(null);
-      setIsRecoveringMedia(false);
     };
     const onCanPlay = () => {
-      setMediaError(null);
-      setIsRecoveringMedia(false);
-    };
-    const onError = () => {
-      const code = el.error?.code;
-      const activeTarget = currentFileRef.current;
-      console.warn("Media element error:", code, el.error?.message, el.currentSrc || el.src);
-      setIsPlaying(false);
-
-      if (
-        activeTarget &&
-        activeTarget.type === "video" &&
-        !activeTarget.bookContext &&
-        !activeTarget.id.startsWith("book-media-") &&
-        autoRecoveryTriedForFileRef.current !== activeTarget.id
-      ) {
-        autoRecoveryTriedForFileRef.current = activeTarget.id;
-        recoverIncompatibleMediaSource();
-        return;
-      }
-
-      setIsRecoveringMedia(false);
-      setMediaError("تعذر تشغيل ملف الفيديو على هذا المتصفح. اضغط لإعادة المحاولة.");
+      // Hardware decoders ready
     };
     const onProgress = () => {
-      const totalDur = durationRef.current || el.duration;
-      if (el && el.buffered.length > 0 && totalDur > 0 && Number.isFinite(totalDur)) {
+      if (el && el.buffered.length > 0 && (duration > 0 || el.duration > 0)) {
+        const totalDur = duration || el.duration;
         const bufferedEnd = el.buffered.end(el.buffered.length - 1);
         setBufferedPercent(Math.min(100, (bufferedEnd / totalDur) * 100));
       }
     };
     const onEnded = () => {
-      if (!isLoopingRef.current) {
+      if (!isLooping) {
         setIsPlaying(false);
       }
     };
@@ -5120,9 +4863,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     el.addEventListener("pause", onPause);
     el.addEventListener("timeupdate", onTimeUpdate);
     el.addEventListener("loadedmetadata", onLoadedMetadata);
-    el.addEventListener("loadeddata", onLoadedData);
     el.addEventListener("canplay", onCanPlay);
-    el.addEventListener("error", onError);
     el.addEventListener("progress", onProgress);
     el.addEventListener("ended", onEnded);
 
@@ -5132,13 +4873,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       el.removeEventListener("pause", onPause);
       el.removeEventListener("timeupdate", onTimeUpdate);
       el.removeEventListener("loadedmetadata", onLoadedMetadata);
-      el.removeEventListener("loadeddata", onLoadedData);
       el.removeEventListener("canplay", onCanPlay);
-      el.removeEventListener("error", onError);
       el.removeEventListener("progress", onProgress);
       el.removeEventListener("ended", onEnded);
     };
-  }, [currentFile?.id, currentFile?.type, resolvedCurrentMediaUrl, smoothPause, stopSingleSentenceMonitor, syncAudioGain, recoverIncompatibleMediaSource]);
+  }, [currentFile, playbackRate, isLooping, volume, isMuted, voiceClarifier, isPlaying, duration, smoothPause, stopSingleSentenceMonitor, syncAudioGain]);
 
   // Keyboard Shortcuts (↑/[ = Prev Sentence, ↓/] = Next Sentence, ←/→ = Seek ±5s, R = Replay Sentence Only, Space = Play/Pause)
   useEffect(() => {
@@ -6603,8 +6342,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       ? "flex-1 relative bg-black overflow-hidden flex items-center justify-center min-h-0 w-full h-full cursor-pointer select-none touch-none"
                       : isImmersiveMode
                       ? isSkyTheme
-                        ? `flex-1 relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center min-h-[190px] group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
-                        : "flex-1 relative rounded-lg bg-black overflow-hidden flex items-center justify-center min-h-[190px] group border border-slate-800/80 shadow-2xl cursor-pointer select-none touch-none"
+                        ? `flex-1 relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center min-h-0 group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
+                        : "flex-1 relative rounded-lg bg-black overflow-hidden flex items-center justify-center min-h-0 group border border-slate-800/80 shadow-2xl cursor-pointer select-none touch-none"
                       : currentFile.type === "audio"
                       ? isSkyTheme
                         ? `relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center aspect-video w-full max-h-[440px] group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
@@ -7327,69 +7066,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                   {/* MEDIA ELEMENT: VIDEO OR AUDIO */}
                   {currentFile.type === "video" ? (
-                    <>
-                      <video
-                        key={currentFile.id}
-                        ref={videoRef}
-                        src={resolvedCurrentMediaUrl}
-                        poster={currentFile.thumbnailUrl || undefined}
-                        className={
-                          isFullscreen || isImmersiveMode
-                            ? "absolute inset-0 w-full h-full object-contain pointer-events-none"
-                            : "w-full max-h-[500px] object-contain pointer-events-none"
-                        }
-                        preload="metadata"
-                        playsInline
-                        {...({ "webkit-playsinline": "true" } as any)}
-                      />
-
-                      {/* Auto-converting/recovering video compatibility notice */}
-                      {isRecoveringMedia && (
-                        <div className="absolute inset-0 z-30 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2.5 p-4 text-center">
-                          <Loader2 className="w-7 h-7 text-[#5EC6F2] animate-spin" />
-                          <p className="text-xs sm:text-sm font-bold text-slate-100">جاري تهيئة صيغة الفيديو للآيباد...</p>
-                        </div>
-                      )}
-
-                      {/* Synchronous Center Play Overlay (Crucial for iPadOS Safari gesture-required playback) */}
-                      {!isPlaying && !isScrubbing && !mediaError && !isRecoveringMedia && (
-                        <button
-                          type="button"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            togglePlay();
-                          }}
-                          aria-label="تشغيل الفيديو"
-                          className="absolute z-30 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-black/60 hover:bg-[#5EC6F2] text-white hover:text-[#0E171D] border border-white/25 backdrop-blur-md flex items-center justify-center shadow-2xl transition-all active:scale-95 cursor-pointer"
-                        >
-                          <Play className="w-7 h-7 fill-current translate-x-[2px]" />
-                        </button>
-                      )}
-
-                      {/* Media Load / Codec Error Recovery Overlay */}
-                      {mediaError && !isRecoveringMedia && (
-                        <div
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute inset-0 z-30 bg-black/80 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-4 text-center"
-                        >
-                          <AlertCircle className="w-8 h-8 text-rose-400" />
-                          <p className="text-xs sm:text-sm font-bold text-slate-100 max-w-xs">{mediaError}</p>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              setMediaError(null);
-                              await recoverIncompatibleMediaSource();
-                            }}
-                            className="px-4 py-2 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>إعادة المحاولة</span>
-                          </button>
-                        </div>
-                      )}
-                    </>
+                    <video
+                      ref={videoRef}
+                      src={resolveMediaStreamUrl(currentFile)}
+                      className={
+                        isFullscreen || isImmersiveMode
+                          ? "absolute inset-0 w-full h-full object-contain pointer-events-none"
+                          : "w-full max-h-[500px] object-contain pointer-events-none"
+                      }
+                      preload="metadata"
+                      playsInline
+                    />
                   ) : (
                     /* Audio Aesthetic Stage */
                     <div
@@ -7404,12 +7091,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       } pointer-events-none`}
                     >
                       <audio
-                        key={currentFile.id}
                         ref={audioRef}
-                        src={resolvedCurrentMediaUrl}
+                        src={resolveMediaStreamUrl(currentFile)}
                         preload="metadata"
                         playsInline
-                        {...({ "webkit-playsinline": "true" } as any)}
                       />
 
                       {currentAudioBgUrl && (
