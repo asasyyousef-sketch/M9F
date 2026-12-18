@@ -27,6 +27,8 @@ export interface SmoothWaveformTrackProps {
   onSeekMove?: (fraction: number) => void;
   onSeekEnd?: (fraction: number) => void;
   playerTheme?: "classic" | "sky_studio" | "sky_minimal";
+  hidePlayheadWhenPaused?: boolean;
+  playheadColor?: string;
 }
 
 export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothWaveformTrackProps>(
@@ -42,7 +44,9 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
       onSeekStart,
       onSeekMove,
       onSeekEnd,
-      playerTheme = "classic"
+      playerTheme = "classic",
+      hidePlayheadWhenPaused = false,
+      playheadColor
     },
     ref
   ) => {
@@ -102,7 +106,9 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
 
         const showPlayhead =
           !isRecordingRef.current &&
-          (isPlayingRef.current || isDraggingRef.current || frac > 0.001);
+          (hidePlayheadWhenPaused
+            ? isPlayingRef.current || isDraggingRef.current
+            : isPlayingRef.current || isDraggingRef.current || frac > 0.001);
 
         const isSky = accent === "sky";
 
@@ -176,11 +182,20 @@ export const SmoothWaveformTrack = forwardRef<SmoothWaveformTrackHandle, SmoothW
         // 3. Crisp 2px Laser Cursor Line (zero CSS blur overhead)
         if (showPlayhead && interactiveRef.current) {
           const clampedX = Math.max(1, Math.min(width - 1, cursorX));
-          ctx.fillStyle = passedColor;
-          ctx.fillRect(clampedX - 1, 0, 2, height);
+          if (playheadColor) {
+            ctx.save();
+            ctx.shadowColor = "rgba(0, 0, 0, 0.7)";
+            ctx.shadowBlur = 4;
+            ctx.fillStyle = playheadColor;
+            ctx.fillRect(clampedX - 1, 1, 2, height - 2);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = passedColor;
+            ctx.fillRect(clampedX - 1, 0, 2, height);
+          }
         }
       },
-      [accent, isSkyTheme]
+      [accent, isSkyTheme, hidePlayheadWhenPaused, playheadColor]
     );
 
     // ResizeObserver keeps canvas pixel-sharp across mobile orientation & resize

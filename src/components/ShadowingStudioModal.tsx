@@ -1,30 +1,17 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Mic,
-  MicOff,
+  Square,
   Play,
-  Pause,
-  RotateCcw,
-  Volume2,
+  Trash2,
   ChevronRight,
   ChevronLeft,
   X,
-  CheckCircle2,
   AlertCircle,
   Headphones,
-  Award,
-  Waves,
-  RefreshCw,
-  Repeat,
-  Sliders,
-  Scissors
+  Repeat
 } from "lucide-react";
-import { SubtitleCue, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
-import { fetchGradioAudioBlob, speakClient } from "./Modals";
-import {
-  ShadowingVoiceSettingsModal,
-  ShadowingVoiceProvider
-} from "./ShadowingVoiceSettingsModal";
+import { SubtitleCue } from "../types";
 import {
   requestMobileSafeMicrophoneStream,
   getMicrophoneErrorMessage,
@@ -49,8 +36,8 @@ export interface ShadowingStudioModalProps {
   allCues: SubtitleCue[];
   currentCueIndex: number;
   onSelectCue: (cue: SubtitleCue) => void;
-  primaryLanguage?: string; // e.g. "de", "en", "fr"
-  secondaryLanguage?: string; // e.g. "ar"
+  primaryLanguage?: string;
+  secondaryLanguage?: string;
   onPlayOriginalSegment: (startTime: number, endTime: number, speed?: number) => void;
   onStopOriginalSegment: () => void;
   isPlayingOriginal: boolean;
@@ -62,7 +49,6 @@ export interface ShadowingStudioModalProps {
   playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }
 
-// Format time to 00:01.4
 function formatTimeSeconds(seconds: number): string {
   if (isNaN(seconds) || seconds < 0) seconds = 0;
   const mins = Math.floor(seconds / 60);
@@ -71,42 +57,6 @@ function formatTimeSeconds(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${millis}`;
 }
 
-// Clean string for fuzzy comparison
-function cleanWord(str: string): string {
-  return str
-    .toLowerCase()
-    .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»،؟]/g, "")
-    .trim();
-}
-
-// Levenshtein distance for word-level match check
-function levenshteinDistance(a: string, b: string): number {
-  if (a.length === 0) return b.length;
-  if (b.length === 0) return a.length;
-  const matrix: number[][] = [];
-  for (let i = 0; i <= b.length; i++) {
-    matrix[i] = [i];
-  }
-  for (let j = 0; j <= a.length; j++) {
-    matrix[0][j] = j;
-  }
-  for (let i = 1; i <= b.length; i++) {
-    for (let j = 1; j <= a.length; j++) {
-      if (b.charAt(i - 1) === a.charAt(j - 1)) {
-        matrix[i][j] = matrix[i - 1][j - 1];
-      } else {
-        matrix[i][j] = Math.min(
-          matrix[i - 1][j - 1] + 1,
-          matrix[i][j - 1] + 1,
-          matrix[i - 1][j] + 1
-        );
-      }
-    }
-  }
-  return matrix[b.length][a.length];
-}
-
-// Real Audio Waveform Extraction from Blob (RMS + Peak envelope for detailed speech contrast)
 async function extractRealWaveform(blob: Blob, barsCount = 80): Promise<number[]> {
   try {
     const arrayBuffer = await blob.arrayBuffer();
@@ -152,7 +102,6 @@ async function extractRealWaveform(blob: Blob, barsCount = 80): Promise<number[]
   }
 }
 
-// Caches for instant detailed waveforms across cues and re-entries
 const mediaAudioBufferCache = new Map<string, AudioBuffer>();
 const mediaAudioBufferPromiseCache = new Map<string, Promise<AudioBuffer | null>>();
 const segmentPeaksCache = new Map<string, number[]>();
@@ -192,7 +141,6 @@ async function getOrDecodeMediaBuffer(mediaUrl: string): Promise<AudioBuffer | n
   return promise;
 }
 
-// Extract exact detailed peaks from Server ffmpeg endpoint first, with deduplicated client AudioBuffer fallback
 export async function getMediaSegmentPeaks(mediaUrl: string, startTime: number, endTime: number, barsCount = 80): Promise<number[]> {
   if (!mediaUrl) return [];
   const key = makeSegmentPeaksKey(mediaUrl, startTime, endTime, barsCount);
@@ -204,7 +152,6 @@ export async function getMediaSegmentPeaks(mediaUrl: string, startTime: number, 
 
   const promise = (async () => {
     try {
-      // 1. Fast Server Segment Extraction (~30ms for any file size, even large videos or mobile)
       if (!mediaUrl.startsWith("blob:") && !mediaUrl.startsWith("data:")) {
         try {
           const qs = new URLSearchParams({
@@ -224,7 +171,6 @@ export async function getMediaSegmentPeaks(mediaUrl: string, startTime: number, 
         } catch {}
       }
 
-      // 2. Client-side deduplicated AudioBuffer slice fallback
       const audioBuffer = await getOrDecodeMediaBuffer(mediaUrl);
       if (!audioBuffer) return [];
 
@@ -275,7 +221,6 @@ export async function getMediaSegmentPeaks(mediaUrl: string, startTime: number, 
   return promise;
 }
 
-// Natural speech-envelope simulated peaks (matches Repetition mode)
 export function generateSimulatedPeaks(text: string, count = 80): number[] {
   const peaks: number[] = [];
   let hash = 0;
@@ -284,14 +229,13 @@ export function generateSimulatedPeaks(text: string, count = 80): number[] {
     hash |= 0;
   }
   for (let i = 0; i < count; i++) {
-    const v = Math.abs(Math.sin((i * 0.18) + (hash % 10)) * 0.7 + Math.cos((i * 0.05) + hash) * 0.3);
+    const v = Math.abs(Math.sin(i * 0.18 + (hash % 10)) * 0.7 + Math.cos(i * 0.05 + hash) * 0.3);
     const envelope = Math.sin((i / (count - 1)) * Math.PI);
     peaks.push(Math.max(0.14, Math.min(0.95, (v * 0.8 + 0.2) * (0.3 + 0.7 * envelope))));
   }
   return peaks;
 }
 
-// Helper to determine text direction
 function detectDirection(text: string): "rtl" | "ltr" {
   if (!text) return "ltr";
   const arabicRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
@@ -305,8 +249,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   allCues,
   currentCueIndex,
   onSelectCue,
-  primaryLanguage = "de",
-  secondaryLanguage = "ar",
   onPlayOriginalSegment,
   onStopOriginalSegment,
   isPlayingOriginal,
@@ -314,49 +256,26 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   getCurrentTime,
   getPlaybackSnapshot,
   mediaUrl,
-  onSplitCue,
   playerTheme = "classic"
 }) => {
   const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
   const isSkyMinimal = playerTheme === "sky_minimal";
-  // Modes: "listen-repeat" (استمع ثم ردّد), "simultaneous" (محاكاة متزامنة), "loop" (تكرار تدريبي)
-  const [shadowingMode, setShadowingMode] = useState<"listen-repeat" | "simultaneous" | "loop">("listen-repeat");
+
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [isLoopingSegment, setIsLoopingSegment] = useState<boolean>(false);
-  const [showVoiceSettingsModal, setShowVoiceSettingsModal] = useState<boolean>(false);
 
-  // Voice selection states
-  const [voiceProvider, setVoiceProvider] = useState<ShadowingVoiceProvider>(() => {
-    return (localStorage.getItem("shadowing_voice_provider") as ShadowingVoiceProvider) || "google";
-  });
-  const [selectedVoiceId, setSelectedVoiceId] = useState<string>(() => {
-    return localStorage.getItem("shadowing_voice_id") || "google";
-  });
-  const [gradioUrl, setGradioUrl] = useState<string>(() => {
-    return (
-      localStorage.getItem("settings_gradio_tts_url") ||
-      localStorage.getItem("gradio_api_url") ||
-      "http://192.168.0.159:7860"
-    );
-  });
-
-  // Audio Recording States
+  // User recording states
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [isPlayingUserAudio, setIsPlayingUserAudio] = useState<boolean>(false);
   const [recordingSeconds, setRecordingSeconds] = useState<number>(0);
   const [userWaveform, setUserWaveform] = useState<number[]>([]);
-
-  // Speech Recognition & Scoring States
-  const [recognizedText, setRecognizedText] = useState<string>("");
-  const [similarityScore, setSimilarityScore] = useState<number | null>(null);
-  const [speechError, setSpeechError] = useState<string | null>(null);
+  const [micError, setMicError] = useState<string | null>(null);
 
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const userAudioElementRef = useRef<HTMLAudioElement | null>(null);
-  const recognitionRef = useRef<any>(null);
   const recordingTimerRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -368,6 +287,8 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   const originalTrackRef = useRef<SmoothWaveformTrackHandle | null>(null);
   const userTrackRef = useRef<SmoothWaveformTrackHandle | null>(null);
   const originalTimeTextRef = useRef<HTMLSpanElement | null>(null);
+  const recordedUrlRef = useRef<string | null>(null);
+
   const getCurrentTimeRef = useRef(getCurrentTime);
   getCurrentTimeRef.current = getCurrentTime;
   const getPlaybackSnapshotRef = useRef(getPlaybackSnapshot);
@@ -376,10 +297,14 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
   currentTimeRef.current = currentTime;
   const playbackSpeedRef = useRef(playbackSpeed);
   playbackSpeedRef.current = playbackSpeed;
+  const onStopOriginalSegmentRef = useRef(onStopOriginalSegment);
+  onStopOriginalSegmentRef.current = onStopOriginalSegment;
+  const onPlayOriginalSegmentRef = useRef(onPlayOriginalSegment);
+  onPlayOriginalSegmentRef.current = onPlayOriginalSegment;
   const originalClockRef = useRef<PlaybackClockState>(createPlaybackClockState(cue.startTime));
   const userClockRef = useRef<PlaybackClockState>(createPlaybackClockState(0));
+  const isDraggingOriginalRef = useRef<boolean>(false);
 
-  // High-fidelity original audio waveform (80 bars)
   const [originalWaveform, setOriginalWaveform] = useState<number[]>(() => {
     if (mediaUrl) {
       const cached = segmentPeaksCache.get(makeSegmentPeaksKey(mediaUrl, cue.startTime, cue.endTime, 80));
@@ -407,7 +332,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       }
     }
 
-    // Background-preload next cue waveform so switching sentences is instantaneous
     if (mediaUrl && allCues && currentCueIndex >= 0 && currentCueIndex + 1 < allCues.length) {
       const nextCue = allCues[currentCueIndex + 1];
       if (nextCue) {
@@ -420,28 +344,66 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     };
   }, [cue.id, cue.startTime, cue.endTime, cue.text, mediaUrl, currentCueIndex, allCues]);
 
-  // Reset state when cue changes
+  const revokeRecordedUrl = useCallback(() => {
+    if (recordedUrlRef.current) {
+      URL.revokeObjectURL(recordedUrlRef.current);
+      recordedUrlRef.current = null;
+    }
+  }, []);
+
+  const stopUserAudio = useCallback(() => {
+    if (userAudioElementRef.current) {
+      userAudioElementRef.current.pause();
+      userAudioElementRef.current.currentTime = 0;
+    }
+    setIsPlayingUserAudio(false);
+    userTrackRef.current?.setProgress(0);
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    setIsRecording(false);
+  }, []);
+
   useEffect(() => {
     stopRecording();
     stopUserAudio();
-    onStopOriginalSegment();
+    onStopOriginalSegmentRef.current();
+    revokeRecordedUrl();
     setRecordedAudioUrl(null);
-    setRecognizedText("");
-    setSimilarityScore(null);
-    setSpeechError(null);
+    setMicError(null);
     setIsLoopingSegment(false);
     setUserWaveform([]);
     userWaveformSamplesRef.current = [];
     originalClockRef.current = createPlaybackClockState(cue.startTime);
     userClockRef.current = createPlaybackClockState(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cue.id]);
 
-  // Clean up on unmount
   useEffect(() => {
     return () => {
       stopRecording();
       stopUserAudio();
-      onStopOriginalSegment();
+      onStopOriginalSegmentRef.current();
+      revokeRecordedUrl();
       if (loopTimerRef.current) {
         window.clearTimeout(loopTimerRef.current);
       }
@@ -450,9 +412,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         userAudioElementRef.current = null;
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keyboard Navigation between cues (ArrowLeft for previous, ArrowRight for next)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyNav = (e: KeyboardEvent) => {
@@ -473,8 +435,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     return () => window.removeEventListener("keydown", handleKeyNav);
   }, [isOpen, currentCueIndex, allCues, onSelectCue]);
 
-  const isDraggingOriginalRef = useRef<boolean>(false);
-
   const readOriginalSnapshot = useCallback((): MediaPlaybackSnapshot => {
     if (getPlaybackSnapshotRef.current) {
       return getPlaybackSnapshotRef.current();
@@ -489,47 +449,36 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     };
   }, []);
 
-  // Handle loop mode playback logic
   useEffect(() => {
     if (!isLoopingSegment) {
       if (loopTimerRef.current) window.clearTimeout(loopTimerRef.current);
       return;
     }
-    // If not currently playing, trigger play with 750ms pause between repeats
     if (!isPlayingOriginal && isLoopingSegment) {
       loopTimerRef.current = window.setTimeout(() => {
         if (isLoopingSegment) {
           const pre = readOriginalSnapshot().currentTime;
           beginPlaybackSeekHold(originalClockRef.current, cue.startTime, performance.now(), pre);
           originalTrackRef.current?.setProgress(0);
-          onPlayOriginalSegment(cue.startTime, cue.endTime, playbackSpeed);
+          onPlayOriginalSegmentRef.current(cue.startTime, cue.endTime, playbackSpeed);
         }
-      }, 750);
+      }, 700);
     }
     return () => {
       if (loopTimerRef.current) window.clearTimeout(loopTimerRef.current);
     };
   }, [isLoopingSegment, isPlayingOriginal, cue.startTime, cue.endTime, playbackSpeed, readOriginalSnapshot]);
 
-  // Audio Playback progress calculation for Original Segment
   const segmentDuration = Math.max(0.2, cue.endTime - cue.startTime);
 
-  // Smooth 60/120fps monotonic PLL playhead for original media segment (zero React re-renders)
   const originalAnimRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isPlayingOriginal) {
       if (originalAnimRef.current) cancelAnimationFrame(originalAnimRef.current);
-      const snap = readOriginalSnapshot();
-      const targetTime =
-        originalClockRef.current.pendingSeekTarget !== null
-          ? originalClockRef.current.pendingSeekTarget
-          : snap.currentTime;
-      const clampedOffset = Math.max(0, Math.min(segmentDuration, targetTime - cue.startTime));
-      const frac = Math.max(0, Math.min(1, clampedOffset / segmentDuration));
-      originalTrackRef.current?.setProgress(frac);
+      originalTrackRef.current?.setProgress(0);
       if (originalTimeTextRef.current && !isDraggingOriginalRef.current) {
-        originalTimeTextRef.current.textContent = formatTimeSeconds(clampedOffset);
+        originalTimeTextRef.current.textContent = formatTimeSeconds(0);
       }
       return;
     }
@@ -566,12 +515,12 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     };
   }, [isPlayingOriginal, cue.startTime, segmentDuration, readOriginalSnapshot]);
 
-  // Smooth 60/120fps monotonic PLL playhead for user audio (zero React re-renders)
   const userAnimRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isPlayingUserAudio) {
       if (userAnimRef.current) cancelAnimationFrame(userAnimRef.current);
+      userTrackRef.current?.setProgress(0);
       return;
     }
 
@@ -607,7 +556,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     };
   }, [isPlayingUserAudio]);
 
-  // Play Original Native Segment
   const handlePlayOriginal = () => {
     if (isPlayingOriginal) {
       onStopOriginalSegment();
@@ -620,7 +568,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     }
   };
 
-  // Preview time text during touch/mouse drag without spamming hardware media decoder seeks
   const previewOriginalSeek = (frac: number) => {
     isDraggingOriginalRef.current = true;
     const clampedOffset = frac * segmentDuration;
@@ -629,7 +576,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     }
   };
 
-  // Commit clean seek once pointer lifts (or tap ends) with seek-hold to prevent bounce-back
   const commitOriginalSeek = (frac: number) => {
     isDraggingOriginalRef.current = false;
     const clampedOffset = frac * segmentDuration;
@@ -643,145 +589,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     onPlayOriginalSegment(seekTarget, cue.endTime, playbackSpeed);
   };
 
-  // Commit clean seek within User Audio Waveform
-  const seekUserByFraction = (frac: number, autoPlayIfPaused: boolean) => {
-    const audio = userAudioElementRef.current;
-    if (!audio || !recordedAudioUrl || isRecording) return;
-    if (audio.duration && !isNaN(audio.duration)) {
-      const targetTime = frac * audio.duration;
-      const pre = audio.currentTime;
-      beginPlaybackSeekHold(userClockRef.current, targetTime, performance.now(), pre);
-      audio.currentTime = targetTime;
-      userTrackRef.current?.setProgress(frac);
-      if (autoPlayIfPaused && !isPlayingUserAudio) {
-        handlePlayUserAudio();
-      }
-    }
-  };
-
-  // Playback with TTS Fallback (if user wants clear studio voice)
-  const handlePlayTtsFallback = async () => {
-    const lang = primaryLanguage || "de";
-    try {
-      if (voiceProvider === "external") {
-        const cleanVoice = selectedVoiceId.replace(/^gradio[:_]/i, "").trim() || "ryan";
-        const effectiveGradioUrl = (
-          gradioUrl ||
-          localStorage.getItem("settings_gradio_tts_url") ||
-          localStorage.getItem("gradio_api_url") ||
-          "http://192.168.0.159:7860"
-        ).trim();
-
-        let blob = await fetchGradioAudioBlob(cue.text, cleanVoice, lang, effectiveGradioUrl, false);
-
-        if (!blob) {
-          try {
-            const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-            const apiBase = isLocalhost ? "http://localhost:3000/api/tts" : "/api/tts";
-            const fallbackRes = await fetch(
-              `${apiBase}?text=${encodeURIComponent(cue.text)}&lang=${encodeURIComponent(lang)}&voice=${encodeURIComponent(`gradio:${cleanVoice}`)}&gradioUrl=${encodeURIComponent(effectiveGradioUrl)}&_t=${Date.now()}`
-            );
-            if (fallbackRes.ok) {
-              const cType = fallbackRes.headers.get("content-type") || "";
-              if (cType.includes("audio")) {
-                blob = await fallbackRes.blob();
-              }
-            }
-          } catch (fbErr) {
-            console.warn("Direct GET /api/tts fallback in StudioModal failed:", fbErr);
-          }
-        }
-
-        if (blob && blob.size > 100) {
-          const audio = new Audio(URL.createObjectURL(blob));
-          audio.playbackRate = playbackSpeed;
-          audio.play();
-          return;
-        }
-      } else if (voiceProvider === "supertonic3" || isSupertonic3Voice(selectedVoiceId)) {
-        const voiceKey = isSupertonic3Voice(selectedVoiceId) ? selectedVoiceId : "supertonic3:M1";
-        const st3Param = buildSupertonic3QueryParams();
-        const url = `/api/tts?text=${encodeURIComponent(cue.text)}&lang=${lang}&voice=${encodeURIComponent(voiceKey)}${st3Param}`;
-        const res = await fetch(url);
-        if (res.ok) {
-          const blob = await res.blob();
-          const audio = new Audio(URL.createObjectURL(blob));
-          audio.playbackRate = playbackSpeed;
-          audio.play();
-          return;
-        }
-        return;
-      } else if (voiceProvider === "piper") {
-        const voiceParam = `&voice=${encodeURIComponent(selectedVoiceId)}`;
-        const url = `/api/tts?text=${encodeURIComponent(cue.text)}&lang=${lang}${voiceParam}`;
-        const res = await fetch(url);
-        if (res.ok) {
-          const blob = await res.blob();
-          const audio = new Audio(URL.createObjectURL(blob));
-          audio.playbackRate = playbackSpeed;
-          audio.play();
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn("TTS fetch error, using fallback speech:", e);
-    }
-    if (voiceProvider === "supertonic3" || isSupertonic3Voice(selectedVoiceId)) return;
-    speakClient(cue.text, lang);
-  };
-
-  // Calculate Speech Similarity & Word Analysis
-  const evaluatePronunciation = useCallback((spoken: string, target: string) => {
-    const sWords = spoken.split(/\s+/).map(cleanWord).filter(Boolean);
-    const tWords = target.split(/\s+/).map(cleanWord).filter(Boolean);
-
-    if (tWords.length === 0) return 0;
-    if (sWords.length === 0) return 0;
-
-    let matchCount = 0;
-    const matchedSIndices = new Set<number>();
-
-    for (const tw of tWords) {
-      let foundExact = false;
-      for (let i = 0; i < sWords.length; i++) {
-        if (!matchedSIndices.has(i) && sWords[i] === tw) {
-          matchedSIndices.add(i);
-          matchCount += 1.0;
-          foundExact = true;
-          break;
-        }
-      }
-      if (!foundExact) {
-        // Try fuzzy / close match
-        for (let i = 0; i < sWords.length; i++) {
-          if (!matchedSIndices.has(i)) {
-            const dist = levenshteinDistance(sWords[i], tw);
-            if (dist <= 1 || (tw.length > 5 && dist <= 2)) {
-              matchedSIndices.add(i);
-              matchCount += 0.75;
-              break;
-            }
-          }
-        }
-      }
-    }
-
-    const calculated = Math.round((matchCount / tWords.length) * 100);
-    return Math.min(100, Math.max(10, calculated));
-  }, []);
-
-  // Stop User Recorded Audio Playback
-  const stopUserAudio = () => {
-    if (userAudioElementRef.current) {
-      userAudioElementRef.current.pause();
-      userAudioElementRef.current.currentTime = 0;
-    }
-    setIsPlayingUserAudio(false);
-    userTrackRef.current?.setProgress(0);
-  };
-
-  // Play User's Recorded Voice
-  const handlePlayUserAudio = () => {
+  const handlePlayUserAudio = useCallback(() => {
     if (!recordedAudioUrl) return;
     if (isPlayingUserAudio) {
       stopUserAudio();
@@ -801,32 +609,43 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       userAudioElementRef.current.src = recordedAudioUrl;
     }
 
-    userAudioElementRef.current.play().then(() => {
-      setIsPlayingUserAudio(true);
-    }).catch(console.error);
+    userAudioElementRef.current
+      .play()
+      .then(() => {
+        setIsPlayingUserAudio(true);
+      })
+      .catch(console.error);
+  }, [recordedAudioUrl, isPlayingUserAudio, stopUserAudio]);
+
+  const seekUserByFraction = (frac: number, autoPlayIfPaused: boolean) => {
+    const audio = userAudioElementRef.current;
+    if (!audio || !recordedAudioUrl || isRecording) return;
+    if (audio.duration && !isNaN(audio.duration)) {
+      const targetTime = frac * audio.duration;
+      const pre = audio.currentTime;
+      beginPlaybackSeekHold(userClockRef.current, targetTime, performance.now(), pre);
+      audio.currentTime = targetTime;
+      userTrackRef.current?.setProgress(frac);
+      if (autoPlayIfPaused && !isPlayingUserAudio) {
+        handlePlayUserAudio();
+      }
+    }
   };
 
-  // Start Mic Recording & Web Speech Recognition (Mobile-Safe, Zero 60fps React Re-renders)
   const startRecording = async () => {
-    setSpeechError(null);
-    setRecognizedText("");
-    setSimilarityScore(null);
+    setMicError(null);
     stopUserAudio();
+    revokeRecordedUrl();
+    setRecordedAudioUrl(null);
     userWaveformSamplesRef.current = [];
     setUserWaveform([]);
     userTrackRef.current?.resetLiveBars();
     lastSampleTimeRef.current = performance.now();
 
     try {
-      // Request microphone FIRST inside user gesture before starting simultaneous playback
       const stream = await requestMobileSafeMicrophoneStream();
       micStreamRef.current = stream;
 
-      if (shadowingMode === "simultaneous") {
-        onPlayOriginalSegment(cue.startTime, cue.endTime, playbackSpeed);
-      }
-
-      // Audio Analyzer for silky 60fps direct-DOM visualizer (zero React setState in rAF!)
       try {
         const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
         if (AudioContextClass) {
@@ -865,7 +684,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                 const idx = userWaveformSamplesRef.current.length - 1;
                 liveDisplayBars[idx] = sampleVal;
               } else {
-                // Smooth sliding window while recording so movement stays effortless
                 liveDisplayBars.shift();
                 liveDisplayBars.push(sampleVal);
               }
@@ -880,7 +698,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         console.warn("AudioContext visualizer error:", e);
       }
 
-      // Cross-browser MediaRecorder (works on iOS Safari mp4/aac as well as Chrome Android webm)
       audioChunksRef.current = [];
       const { recorder: mediaRecorder, mimeType: recordedMimeType } = createCompatibleMediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
@@ -894,9 +711,9 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       mediaRecorder.onstop = async () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: recordedMimeType });
         const url = URL.createObjectURL(audioBlob);
+        recordedUrlRef.current = url;
         setRecordedAudioUrl(url);
 
-        // Decode the REAL AudioBuffer to get 100% genuine waveform from user's voice (80 bars)
         const realWaves = await extractRealWaveform(audioBlob, 80);
         if (realWaves && realWaves.length > 0) {
           setUserWaveform(realWaves);
@@ -911,90 +728,10 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
       recordingTimerRef.current = window.setInterval(() => {
         setRecordingSeconds((prev) => prev + 1);
       }, 1000);
-
-      // Web Speech Recognition (Optional overlay; never stops MediaRecorder on mobile conflicts)
-      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRecognition) {
-        const recognition = new SpeechRecognition();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        const langMap: Record<string, string> = {
-          de: "de-DE",
-          en: "en-US",
-          fr: "fr-FR",
-          es: "es-ES",
-          it: "it-IT",
-          ru: "ru-RU",
-          ar: "ar-SA",
-          tr: "tr-TR"
-        };
-        recognition.lang = langMap[primaryLanguage] || `${primaryLanguage}-${primaryLanguage.toUpperCase()}`;
-
-        recognition.onresult = (event: any) => {
-          let transcript = "";
-          for (let i = 0; i < event.results.length; i++) {
-            transcript += event.results[i][0].transcript;
-          }
-          setRecognizedText(transcript);
-          const score = evaluatePronunciation(transcript, cue.text);
-          setSimilarityScore(score);
-        };
-
-        recognition.onerror = (event: any) => {
-          console.warn("Speech recognition notice:", event.error);
-        };
-
-        try {
-          recognition.start();
-          recognitionRef.current = recognition;
-        } catch (e) {}
-      }
     } catch (err: any) {
       console.error("Microphone access error:", err);
-      setSpeechError(getMicrophoneErrorMessage(err));
+      setMicError(getMicrophoneErrorMessage(err));
       setIsRecording(false);
-    }
-  };
-
-  // Stop Recording
-  const stopRecording = () => {
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
-    }
-
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
-
-    if (audioContextRef.current) {
-      audioContextRef.current.close().catch(() => {});
-      audioContextRef.current = null;
-    }
-
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch (e) {}
-      recognitionRef.current = null;
-    }
-
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      mediaRecorderRef.current.stop();
-    }
-
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
-    }
-
-    setIsRecording(false);
-
-    // Final evaluation if recognizedText exists
-    if (recognizedText) {
-      const finalScore = evaluatePronunciation(recognizedText, cue.text);
-      setSimilarityScore(finalScore);
     }
   };
 
@@ -1017,34 +754,15 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
     return Array.from({ length: 80 }, () => 0.12);
   }, [isRecording, userWaveform]);
 
-  // Word-level Visualizer Tokens
-  const targetWords = cue.text.split(/\s+/).filter(Boolean);
-  const recognizedCleanWords = recognizedText.split(/\s+/).map(cleanWord).filter(Boolean);
-
-  const getWordMatchStatus = (word: string): "correct" | "close" | "missing" | "untested" => {
-    if (!recognizedText || similarityScore === null) return "untested";
-    const cleaned = cleanWord(word);
-    if (!cleaned) return "untested";
-
-    if (recognizedCleanWords.includes(cleaned)) {
-      return "correct";
-    }
-    const hasClose = recognizedCleanWords.some(
-      (rw) => levenshteinDistance(rw, cleaned) <= 1 || (cleaned.length > 5 && levenshteinDistance(rw, cleaned) <= 2)
-    );
-    if (hasClose) return "close";
-    return "missing";
-  };
-
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-black/90 sm:backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fadeIn"
+      className="fixed inset-0 z-[100] bg-black/85 sm:backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fadeIn"
       onClick={onClose}
     >
       <div
-        className={`my-auto rounded-3xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl text-slate-100 flex flex-col justify-between gap-3 sm:gap-4 animate-scaleUp text-right ${
+        className={`my-auto rounded-2xl max-w-2xl w-full p-4 sm:p-5 shadow-2xl text-slate-100 flex flex-col gap-3.5 animate-scaleUp text-right ${
           isSkyTheme
             ? isSkyMinimal
               ? "bg-[#121316] border border-white/[0.08]"
@@ -1054,67 +772,31 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         dir="rtl"
       >
-        {/* Modal Header */}
+        {/* Clean Header */}
         <div
-          className={`flex items-center justify-between pb-3 border-b shrink-0 ${
+          className={`flex items-center justify-between pb-3 border-b ${
             isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
           }`}
         >
           <div className="flex items-center gap-2.5">
             <div
-              className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+              className={`w-8 h-8 rounded-xl flex items-center justify-center border ${
                 isSkyTheme
-                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border border-[#5EC6F2]/25"
-                  : "bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-md shadow-purple-600/30"
+                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border-[#5EC6F2]/25"
+                  : "bg-sky-500/15 text-sky-400 border-sky-500/25"
               }`}
             >
               <Headphones className="w-4 h-4" />
             </div>
-            <h3 className="text-base font-bold text-white">
+            <h3 className="text-sm sm:text-base font-bold text-white">
               استوديو الشادوينج
             </h3>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {/* Split Long Sentence Button */}
-            {onSplitCue && (
-              <button
-                type="button"
-                onClick={() => onSplitCue(cue)}
-                className={`px-2.5 py-2 rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-bold ${
-                  isSkyTheme
-                    ? "bg-white/[0.05] hover:bg-[#5EC6F2]/15 text-[#5EC6F2] border-white/[0.08] hover:border-[#5EC6F2]/40"
-                    : "bg-slate-800/90 hover:bg-sky-500/20 text-sky-300 hover:text-sky-200 border-slate-700/80 hover:border-sky-500/50"
-                }`}
-                title="تقطيع هذه الجملة الطويلة إلى مقاطع صوتية ونصية"
-              >
-                <Scissors className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">تقطيع</span>
-              </button>
-            )}
-
-            {/* Voice Settings Icon Button */}
-            <button
-              type="button"
-              onClick={() => setShowVoiceSettingsModal(true)}
-              className={`p-2 rounded-xl border transition-colors cursor-pointer flex items-center justify-center ${
-                isSkyTheme
-                  ? showVoiceSettingsModal
-                    ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
-                    : "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-white border-white/[0.08]"
-                  : showVoiceSettingsModal
-                  ? "bg-indigo-600 text-white border-indigo-500 shadow-sm"
-                  : "bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700/80"
-              }`}
-              title="تخصيص وإعدادات الصوت والموديل"
-              aria-label="تخصيص وإعدادات الصوت والموديل"
-            >
-              <Sliders className="w-4 h-4" />
-            </button>
-
-            {/* Sentence Index & Navigation - Natural LTR timeline (Left: Previous, Right: Next) */}
+          <div className="flex items-center gap-2">
+            {/* Sentence Index & Navigation */}
             <div
-              className={`flex items-center rounded-xl p-1 border ${
+              className={`flex items-center rounded-xl p-0.5 border ${
                 isSkyTheme
                   ? "bg-white/[0.04] border-white/[0.08]"
                   : "bg-slate-800/90 border-slate-700/80"
@@ -1132,11 +814,11 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                 className={`p-1.5 rounded-lg text-slate-300 hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer ${
                   isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-700"
                 }`}
-                title="الجملة السابقة (←)"
+                title="الجملة السابقة"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <span className="text-xs font-mono font-bold px-2.5 text-slate-300 select-none">
+              <span className="text-xs font-mono font-bold px-2 text-slate-300 select-none">
                 {currentCueIndex + 1} / {allCues.length}
               </span>
               <button
@@ -1150,7 +832,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                 className={`p-1.5 rounded-lg text-slate-300 hover:text-white disabled:opacity-25 disabled:cursor-not-allowed transition-colors cursor-pointer ${
                   isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-700"
                 }`}
-                title="الجملة التالية (→)"
+                title="الجملة التالية"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -1169,75 +851,29 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           </div>
         </div>
 
-        {/* Target Sentence Card - Expands naturally with no scrollbar and no timestamp header */}
+        {/* Clean Sentence Display */}
         <div
-          className={`p-4 sm:p-5 rounded-2xl border flex flex-col justify-center gap-2.5 ${
+          className={`px-4 py-3.5 rounded-xl border flex flex-col gap-2 ${
             isSkyTheme
               ? isSkyMinimal
-                ? "bg-white/[0.03] border-white/[0.06]"
+                ? "bg-white/[0.025] border-white/[0.06]"
                 : "bg-[#181B20] border-white/[0.07]"
-              : "bg-slate-950/40 border-slate-800/80"
+              : "bg-slate-950/50 border-slate-800"
           }`}
         >
-          {/* Primary Sentence Text */}
-          <div
+          <p
             className="text-base sm:text-lg font-medium text-slate-100 leading-relaxed select-text"
             dir={detectDirection(cue.text)}
           >
-            <p className="flex flex-wrap gap-x-2 gap-y-1 items-baseline">
-              {targetWords.map((word, idx) => {
-                const status = getWordMatchStatus(word);
-                if (status === "correct") {
-                  return (
-                    <span
-                      key={idx}
-                      className="text-emerald-400 font-bold underline decoration-emerald-400/50 underline-offset-4"
-                    >
-                      {word}
-                    </span>
-                  );
-                }
-                if (status === "close") {
-                  return (
-                    <span
-                      key={idx}
-                      className="text-amber-300 font-semibold underline decoration-amber-400/50 underline-offset-4"
-                    >
-                      {word}
-                    </span>
-                  );
-                }
-                if (status === "missing") {
-                  return (
-                    <span
-                      key={idx}
-                      className="text-rose-400/90 line-through decoration-rose-400/50"
-                    >
-                      {word}
-                    </span>
-                  );
-                }
-                return (
-                  <span
-                    key={idx}
-                    className={`text-slate-100 transition-colors ${
-                      isSkyTheme ? "hover:text-[#5EC6F2]" : "hover:text-sky-300"
-                    }`}
-                  >
-                    {word}
-                  </span>
-                );
-              })}
-            </p>
-          </div>
+            {cue.text}
+          </p>
 
-          {/* Secondary Translation Subtitle */}
           {cue.secondaryText && (
             <p
-              className={`text-sm sm:text-base font-normal leading-relaxed pt-2 border-t select-text ${
+              className={`text-sm font-normal leading-relaxed pt-2 border-t select-text ${
                 isSkyTheme
                   ? "text-[#7DD3FC] border-white/[0.06]"
-                  : "text-purple-200/90 border-slate-800/70"
+                  : "text-sky-300/90 border-slate-800/80"
               }`}
               dir={detectDirection(cue.secondaryText)}
             >
@@ -1246,242 +882,212 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
           )}
         </div>
 
-        {/* Full-width Audio Sections (Repetition Mode Style) */}
-        <div className="space-y-4">
-          {/* Section 1: Original Audio Track */}
-          <div className="space-y-2">
-            {/* Toolbar */}
-            <div
-              className={`w-full flex items-center justify-between gap-2 pb-1.5 border-b flex-wrap ${
-                isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"
-              }`}
-              dir="ltr"
-            >
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handlePlayOriginal}
-                  className={`h-8 px-3 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer select-none ${
-                    isSkyTheme
-                      ? isPlayingOriginal
-                        ? "bg-[#5EC6F2] text-[#0E171D]"
-                        : "bg-white/[0.06] hover:bg-white/[0.11] text-[#5EC6F2] border border-white/[0.08]"
-                      : isPlayingOriginal
-                      ? "bg-sky-600 text-white shadow-sm shadow-sky-600/30"
-                      : "bg-slate-800 hover:bg-slate-700 text-sky-300 hover:text-white border border-slate-700"
-                  }`}
-                  title={isPlayingOriginal ? "إيقاف مؤقت" : "تشغيل المقطع"}
-                >
-                  {isPlayingOriginal ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-                  <span>{isPlayingOriginal ? "إيقاف" : "تشغيل"}</span>
-                </button>
+        {/* Track 1: Original Audio */}
+        <div
+          className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
+            isSkyTheme
+              ? "bg-white/[0.02] border-white/[0.07]"
+              : "bg-slate-950/35 border-slate-800/80"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2" dir="ltr">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePlayOriginal}
+                className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                  isSkyTheme
+                    ? isPlayingOriginal
+                      ? "bg-[#5EC6F2] text-[#0E171D]"
+                      : "bg-[#5EC6F2]/15 hover:bg-[#5EC6F2]/25 text-[#5EC6F2] border border-[#5EC6F2]/35"
+                    : isPlayingOriginal
+                    ? "bg-sky-500 text-slate-950"
+                    : "bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/35"
+                }`}
+                title={isPlayingOriginal ? "إيقاف" : "تشغيل"}
+              >
+                {isPlayingOriginal ? (
+                  <Square className="w-2.5 h-2.5 fill-current" />
+                ) : (
+                  <Play className="w-3 h-3 fill-current translate-x-[0.5px]" />
+                )}
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const pre = readOriginalSnapshot().currentTime;
-                    beginPlaybackSeekHold(originalClockRef.current, cue.startTime, performance.now(), pre);
-                    originalTrackRef.current?.setProgress(0);
-                    onPlayOriginalSegment(cue.startTime, cue.endTime, playbackSpeed);
-                  }}
-                  className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
-                    isSkyTheme
-                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-white border-white/[0.08]"
-                      : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700"
-                  }`}
-                  title="إعادة تشغيل من البداية"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const speeds = [0.5, 0.75, 1.0, 1.25];
+                  const nextIdx = (speeds.indexOf(playbackSpeed) + 1) % speeds.length;
+                  const newSpeed = speeds[nextIdx];
+                  setPlaybackSpeed(newSpeed);
+                  if (isPlayingOriginal) {
+                    onPlayOriginalSegment(cue.startTime, cue.endTime, newSpeed);
+                  }
+                }}
+                className={`h-7 px-2 rounded-lg border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                  isSkyTheme
+                    ? "bg-white/[0.04] hover:bg-white/[0.09] text-slate-300 border-white/[0.08]"
+                    : "bg-slate-800/90 hover:bg-slate-700 text-slate-300 border-slate-700"
+                }`}
+                title="تغيير السرعة"
+              >
+                {playbackSpeed}x
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const speeds = [0.5, 0.75, 1.0, 1.25];
-                    const nextIdx = (speeds.indexOf(playbackSpeed) + 1) % speeds.length;
-                    const newSpeed = speeds[nextIdx];
-                    setPlaybackSpeed(newSpeed);
-                    if (isPlayingOriginal) {
-                      onPlayOriginalSegment(cue.startTime, cue.endTime, newSpeed);
-                    }
-                  }}
-                  className={`h-8 px-2.5 rounded-lg border text-[11px] font-mono font-bold transition-colors cursor-pointer ${
-                    isSkyTheme
-                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] border-white/[0.08]"
-                      : "bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700"
-                  }`}
-                  title={`تغيير السرعة (الحالية: ${playbackSpeed}x)`}
-                >
-                  {playbackSpeed}x
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsLoopingSegment(!isLoopingSegment)}
-                  className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
-                    isSkyTheme
-                      ? isLoopingSegment
-                        ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
-                        : "bg-white/[0.05] hover:bg-white/[0.1] text-[#9AA3AF] hover:text-white border-white/[0.08]"
-                      : isLoopingSegment
-                      ? "bg-emerald-600 text-white border-emerald-400 shadow-sm"
-                      : "bg-slate-800 hover:bg-slate-700 text-slate-400 border-slate-700 hover:text-slate-200"
-                  }`}
-                  title={isLoopingSegment ? "إيقاف التكرار التلقائي" : "تفعيل التكرار التلقائي"}
-                >
-                  <Repeat className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handlePlayTtsFallback}
-                  className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
-                    isSkyTheme
-                      ? "bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-[#5EC6F2] border-white/[0.08]"
-                      : "bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-sky-300 border-slate-700"
-                  }`}
-                  title="نطق نقي عبر الذكاء الاصطناعي (TTS)"
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Time Readout */}
-              <div className="flex items-center gap-1.5 text-xs font-mono text-slate-400">
-                <span ref={originalTimeTextRef} className={isSkyTheme ? "text-[#5EC6F2] font-bold" : "text-sky-400 font-bold"}>
-                  {formatTimeSeconds(Math.max(0, Math.min(segmentDuration, ((getCurrentTime ? getCurrentTime() : currentTime) - cue.startTime))))}
-                </span>
-                <span>/</span>
-                <span>{formatTimeSeconds(segmentDuration)}</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsLoopingSegment(!isLoopingSegment)}
+                className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                  isSkyTheme
+                    ? isLoopingSegment
+                      ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
+                      : "bg-white/[0.04] hover:bg-white/[0.09] text-slate-400 hover:text-white border-white/[0.08]"
+                    : isLoopingSegment
+                    ? "bg-sky-500 text-slate-950 border-sky-400"
+                    : "bg-slate-800/90 hover:bg-slate-700 text-slate-400 hover:text-white border-slate-700"
+                }`}
+                title="تكرار تلقائي"
+              >
+                <Repeat className="w-3.5 h-3.5" />
+              </button>
             </div>
 
-            {/* Full-width Single-Canvas Waveform Track */}
-            <SmoothWaveformTrack
-              ref={originalTrackRef}
-              peaks={originalWaveform}
-              accent="sky"
-              isPlaying={isPlayingOriginal}
-              interactive={true}
-              playerTheme={playerTheme}
-              title="اسحب أو انقر لتحديد موضع التشغيل"
-              onSeekStart={previewOriginalSeek}
-              onSeekMove={previewOriginalSeek}
-              onSeekEnd={commitOriginalSeek}
-            />
+            <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+              <span
+                ref={originalTimeTextRef}
+                className={isSkyTheme ? "text-[#5EC6F2] font-bold" : "text-sky-400 font-bold"}
+              >
+                {formatTimeSeconds(0)}
+              </span>
+              <span>/</span>
+              <span>{formatTimeSeconds(segmentDuration)}</span>
+            </div>
           </div>
 
-          {/* Section 2: User Voice Track */}
-          <div className="space-y-2">
-            {/* Toolbar */}
-            <div
-              className={`w-full flex items-center justify-between gap-2 pb-1.5 border-b flex-wrap ${
-                isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"
-              }`}
-              dir="ltr"
-            >
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={isRecording ? stopRecording : startRecording}
-                  className={`h-8 px-3 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer select-none ${
-                    isRecording
-                      ? "bg-rose-600 hover:bg-rose-500 text-white shadow-sm shadow-rose-600/40 animate-pulse"
-                      : recordedAudioUrl
-                      ? isSkyTheme
-                        ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200 border border-white/[0.08]"
-                        : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
-                      : isSkyTheme
-                      ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
-                      : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/30"
-                  }`}
-                >
-                  {isRecording ? (
-                    <>
-                      <span className="w-2 h-2 rounded-full bg-white" />
-                      <MicOff className="w-3.5 h-3.5" />
-                      <span>إيقاف التسجيل ({recordingSeconds}ث)</span>
-                    </>
-                  ) : (
-                    <>
-                      <Mic className="w-3.5 h-3.5" />
-                      <span>{recordedAudioUrl ? "إعادة التسجيل" : "تسجيل صوتك"}</span>
-                    </>
-                  )}
-                </button>
+          <SmoothWaveformTrack
+            ref={originalTrackRef}
+            peaks={originalWaveform}
+            accent="sky"
+            isPlaying={isPlayingOriginal}
+            interactive={true}
+            hidePlayheadWhenPaused={true}
+            playheadColor="#ffffff"
+            playerTheme={playerTheme}
+            title="انقر أو اسحب للتشغيل من أي موضع"
+            onSeekStart={previewOriginalSeek}
+            onSeekMove={previewOriginalSeek}
+            onSeekEnd={commitOriginalSeek}
+          />
+        </div>
 
-                {recordedAudioUrl && !isRecording && (
+        {/* Track 2: User Recording */}
+        <div
+          className={`rounded-xl border p-3 flex flex-col gap-2.5 ${
+            isSkyTheme
+              ? "bg-white/[0.02] border-white/[0.07]"
+              : "bg-slate-950/35 border-slate-800/80"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2" dir="ltr">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={isRecording ? stopRecording : startRecording}
+                className={`h-7 px-3 rounded-full font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer select-none ${
+                  isRecording
+                    ? "bg-rose-600 hover:bg-rose-500 text-white"
+                    : recordedAudioUrl
+                    ? isSkyTheme
+                      ? "bg-white/[0.06] hover:bg-white/[0.11] text-slate-200 border border-white/[0.08]"
+                      : "bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                    : isSkyTheme
+                    ? "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                    : "bg-sky-500 hover:bg-sky-400 text-slate-950"
+                }`}
+              >
+                {isRecording ? (
+                  <>
+                    <Square className="w-2.5 h-2.5 fill-current" />
+                    <span>إيقاف ({recordingSeconds}ث)</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-3.5 h-3.5" />
+                    <span>{recordedAudioUrl ? "إعادة" : "تسجيل"}</span>
+                  </>
+                )}
+              </button>
+
+              {recordedAudioUrl && !isRecording && (
+                <>
                   <button
                     type="button"
                     onClick={handlePlayUserAudio}
-                    className={`h-8 px-3 rounded-lg font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer select-none ${
-                      isPlayingUserAudio
-                        ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/30"
-                        : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30"
+                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                      isSkyTheme
+                        ? isPlayingUserAudio
+                          ? "bg-[#5EC6F2] text-[#0E171D]"
+                          : "bg-[#5EC6F2]/15 hover:bg-[#5EC6F2]/25 text-[#5EC6F2] border border-[#5EC6F2]/35"
+                        : isPlayingUserAudio
+                        ? "bg-sky-500 text-slate-950"
+                        : "bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/35"
                     }`}
-                    title={isPlayingUserAudio ? "إيقاف مؤقت" : "استماع لتسجيلك"}
+                    title={isPlayingUserAudio ? "إيقاف" : "استماع"}
                   >
-                    {isPlayingUserAudio ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-emerald-300" />}
-                    <span>{isPlayingUserAudio ? "إيقاف" : "استمع لتسجيلك"}</span>
+                    {isPlayingUserAudio ? (
+                      <Square className="w-2.5 h-2.5 fill-current" />
+                    ) : (
+                      <Play className="w-3 h-3 fill-current translate-x-[0.5px]" />
+                    )}
                   </button>
-                )}
 
-                {recordedAudioUrl && !isRecording && (
                   <button
                     type="button"
                     onClick={() => {
                       stopUserAudio();
+                      revokeRecordedUrl();
                       setRecordedAudioUrl(null);
-                      setRecognizedText("");
-                      setSimilarityScore(null);
                       setUserWaveform([]);
                     }}
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                       isSkyTheme
-                        ? "bg-white/[0.05] hover:bg-white/[0.1] text-slate-400 hover:text-rose-300 border-white/[0.08]"
-                        : "bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 border-slate-700"
+                        ? "bg-white/[0.04] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border-white/[0.08]"
+                        : "bg-slate-800/90 hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border-slate-700"
                     }`}
                     title="حذف التسجيل"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
-                )}
-              </div>
-
-              {similarityScore !== null && (
-                <span className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold border ${
-                  similarityScore >= 80
-                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                    : similarityScore >= 50
-                    ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                    : "bg-rose-500/10 text-rose-400 border-rose-500/30"
-                }`}>
-                  دقة النطق: {similarityScore}%
-                </span>
+                </>
               )}
             </div>
 
-            {/* Full-width Single-Canvas User Waveform Track */}
-            <SmoothWaveformTrack
-              ref={userTrackRef}
-              peaks={displayUserWaveform}
-              accent="emerald"
-              isPlaying={isPlayingUserAudio}
-              isRecording={isRecording}
-              interactive={Boolean(recordedAudioUrl)}
-              playerTheme={playerTheme}
-              title={recordedAudioUrl ? "اسحب أو انقر لتحديد موضع التشغيل" : ""}
-              onSeekEnd={(frac) => seekUserByFraction(frac, true)}
-            />
+            <span className="text-[11px] font-medium text-slate-400 select-none">
+              صوتك
+            </span>
           </div>
+
+          <SmoothWaveformTrack
+            ref={userTrackRef}
+            peaks={displayUserWaveform}
+            accent="sky"
+            isPlaying={isPlayingUserAudio}
+            isRecording={isRecording}
+            interactive={Boolean(recordedAudioUrl)}
+            hidePlayheadWhenPaused={true}
+            playheadColor="#ffffff"
+            playerTheme={playerTheme}
+            title={recordedAudioUrl ? "انقر أو اسحب للاستماع من أي موضع" : ""}
+            onSeekEnd={(frac) => seekUserByFraction(frac, true)}
+          />
         </div>
 
-        {/* Pronunciation Assessment & Feedback Box */}
-        {speechError && (
+        {/* Microphone Access Error (shown only on failure) */}
+        {micError && (
           <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-              <span>{speechError}</span>
+              <span>{micError}</span>
             </div>
             {isHttpInsecureOrigin() && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1.5 border-t border-rose-500/20">
@@ -1494,7 +1100,7 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
                     const httpsUrl = getHttpsSwitchUrl();
                     if (httpsUrl) window.location.href = httpsUrl;
                   }}
-                  className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] transition-colors cursor-pointer"
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] font-bold text-[11px] transition-colors cursor-pointer"
                 >
                   فتح عبر HTTPS الآن
                 </button>
@@ -1502,101 +1108,6 @@ export const ShadowingStudioModal: React.FC<ShadowingStudioModalProps> = ({
             )}
           </div>
         )}
-
-        {similarityScore !== null && (
-          <div
-            className={`p-3 rounded-2xl border flex items-center justify-between text-xs ${
-              isSkyTheme
-                ? isSkyMinimal
-                  ? "bg-white/[0.03] border-white/[0.06]"
-                  : "bg-[#181B20] border-white/[0.07]"
-                : "bg-slate-800/60 border-slate-700/60"
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <div
-                className={`w-6 h-6 rounded-lg flex items-center justify-center font-bold text-xs ${
-                  similarityScore >= 80
-                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                    : similarityScore >= 50
-                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                    : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                }`}
-              >
-                <Award className="w-3.5 h-3.5" />
-              </div>
-              <span className="font-bold text-slate-300">دقة النطق:</span>
-              <span
-                className={`font-mono font-bold ${
-                  similarityScore >= 80
-                    ? "text-emerald-400"
-                    : similarityScore >= 50
-                    ? "text-amber-400"
-                    : "text-rose-400"
-                }`}
-              >
-                {similarityScore}%
-              </span>
-            </div>
-
-            {recognizedText && (
-              <span
-                className={`text-[11px] italic truncate max-w-[220px] ${
-                  isSkyTheme ? "text-[#7DD3FC]" : "text-purple-200/80"
-                }`}
-                dir={detectDirection(recognizedText)}
-                title={recognizedText}
-              >
-                "{recognizedText}"
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Modal Footer */}
-        <div
-          className={`flex items-center justify-end pt-3 border-t text-[11px] text-slate-400 ${
-            isSkyTheme ? "border-white/[0.07]" : "border-slate-800"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={onClose}
-            className={`px-4 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
-              isSkyTheme
-                ? "bg-white/[0.06] hover:bg-white/[0.12] text-[#E5E7EB] hover:text-white border border-white/[0.08]"
-                : "bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white"
-            }`}
-          >
-            إغلاق
-          </button>
-        </div>
-
-        {/* VOICE & TTS MODEL SETTINGS MODAL */}
-        <ShadowingVoiceSettingsModal
-          isOpen={showVoiceSettingsModal}
-          onClose={() => setShowVoiceSettingsModal(false)}
-          provider={voiceProvider}
-          selectedVoiceId={selectedVoiceId}
-          language={primaryLanguage || "de"}
-          playbackSpeed={playbackSpeed}
-          gradioUrl={gradioUrl}
-          currentSentenceText={cue.text || ""}
-          playerTheme={playerTheme}
-          onSaveSettings={(newSettings) => {
-            setVoiceProvider(newSettings.provider);
-            setSelectedVoiceId(newSettings.selectedVoiceId);
-            setPlaybackSpeed(newSettings.playbackSpeed);
-            setGradioUrl(newSettings.gradioUrl);
-
-            // Persist preferences
-            localStorage.setItem("shadowing_voice_provider", newSettings.provider);
-            localStorage.setItem("shadowing_voice_id", newSettings.selectedVoiceId);
-            localStorage.setItem("shadowing_playback_speed", newSettings.playbackSpeed.toString());
-            localStorage.setItem("settings_gradio_tts_url", newSettings.gradioUrl);
-            localStorage.setItem("gradio_api_url", newSettings.gradioUrl);
-          }}
-        />
       </div>
     </div>
   );
