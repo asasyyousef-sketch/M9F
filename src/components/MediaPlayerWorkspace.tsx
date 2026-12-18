@@ -75,8 +75,7 @@ import {
   Image as ImageIcon,
   Settings,
   MoreHorizontal,
-  Users,
-  LayoutGrid
+  Users
 } from "lucide-react";
 import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext, MediaCharacter } from "../types";
 import {
@@ -102,8 +101,7 @@ import {
   loadTempCharacterDisplayStyle,
   saveTempCharacterDisplayStyle,
   StageSpeakerBadge,
-  TranscriptCueRow,
-  CharacterStylePickerModal
+  TranscriptCueRow
 } from "./CharacterDisplayStyles";
 import { ALL_AVAILABLE_MODELS, AIModelOption } from "./AICorrectorWorkspace";
 import { MediaExplorerView } from "./MediaExplorerView";
@@ -960,7 +958,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [characterDisplayStyle, setCharacterDisplayStyle] = useState<CharacterDisplayStyleId>(() =>
     loadTempCharacterDisplayStyle()
   );
-  const [showCharacterStylePickerModal, setShowCharacterStylePickerModal] = useState<boolean>(false);
   const [hiddenCharactersMediaIds, setHiddenCharactersMediaIds] = useState<Record<string, boolean>>(() => {
     if (typeof window === "undefined") return {};
     try {
@@ -6229,20 +6226,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
                             >
                               <Users className="w-4 h-4 text-[#5EC6F2]" />
-                              <span>تصنيف الشخصيات بالذكاء</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setShowCharacterStylePickerModal(true);
-                                setShowTopOptionsMenu(false);
-                              }}
-                              className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
-                            >
-                              <LayoutGrid className="w-4 h-4 text-[#5EC6F2]" />
-                              <span>عرض وإطفاء الشخصيات</span>
+                              <span>الشخصيات والعرض</span>
                             </button>
                           </>
                         )}
@@ -6667,25 +6651,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                         : "hover:bg-slate-800 text-slate-200 hover:text-white"
                                     }`}
                                   >
-                                    <Users className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                                    <span>تصنيف الشخصيات بالذكاء</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setShowCharacterStylePickerModal(true);
-                                      setShowTopOptionsMenu(false);
-                                    }}
-                                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
-                                      isSkyTheme
-                                        ? "hover:bg-white/[0.06] text-slate-200 hover:text-white"
-                                        : "hover:bg-slate-800 text-slate-200 hover:text-white"
-                                    }`}
-                                  >
-                                    <LayoutGrid className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
-                                    <span>عرض وإطفاء الشخصيات</span>
+                                    <Users className={`w-4 h-4 ${isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"}`} />
+                                    <span>الشخصيات والعرض</span>
                                   </button>
                                 </>
                               )}
@@ -8016,37 +7983,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <Search className="w-3.5 h-3.5" />
                             </button>
 
-                            {/* AI Character Classifier Quick Button + 2-Style & Hide/Clear Picker */}
+                            {/* Unified Characters & Display Button */}
                             {activeCues.length > 0 && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => setShowCharacterClassifierModal(true)}
-                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                                    isSkyTheme
-                                      ? "text-[#5EC6F2] hover:bg-white/[0.06]"
-                                      : "text-purple-400 hover:text-purple-300 hover:bg-slate-700/70"
-                                  }`}
-                                  title="تصنيف الشخصيات بالذكاء الاصطناعي"
-                                >
-                                  <Users className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setShowCharacterStylePickerModal(true)}
-                                  className={`px-1.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[10.5px] font-bold ${
-                                    isCharactersHiddenForCurrentFile
-                                      ? "text-amber-300 bg-amber-500/15 hover:bg-amber-500/25"
-                                      : isSkyTheme
-                                      ? "text-[#5EC6F2] bg-[#5EC6F2]/10 hover:bg-[#5EC6F2]/20"
-                                      : "text-amber-300 bg-amber-500/10 hover:bg-amber-500/20"
-                                  }`}
-                                  title="مظهر وإطفاء عرض الشخصيات"
-                                >
-                                  <LayoutGrid className="w-3 h-3" />
-                                  <span>{isCharactersHiddenForCurrentFile ? "مطفأة" : "الشكل"}</span>
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                onClick={() => setShowCharacterClassifierModal(true)}
+                                className={`p-1.5 rounded-lg transition-colors cursor-pointer relative ${
+                                  isSkyTheme
+                                    ? "text-[#5EC6F2] hover:bg-white/[0.06]"
+                                    : "text-sky-400 hover:text-sky-300 hover:bg-slate-700/70"
+                                }`}
+                                title="الشخصيات والعرض"
+                              >
+                                <Users className="w-3.5 h-3.5" />
+                              </button>
                             )}
 
                             {/* Subtitles / Export quick button in Sky Studio */}
@@ -9939,7 +9889,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* MODAL: AI CHARACTER CLASSIFIER & SHARED CHARACTER LIBRARY */}
+      {/* MODAL: UNIFIED CHARACTERS (CLASSIFY + DISPLAY SETTINGS)  */}
       {/* ======================================================== */}
       <CharacterClassifierModal
         isOpen={showCharacterClassifierModal}
@@ -9952,10 +9902,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         onSelectAiModel={handleSelectAiModel}
         apiFetch={apiFetch}
         getSavedGeminiKey={getSavedGeminiKey}
-        onOpenStylePicker={() => setShowCharacterStylePickerModal(true)}
         clipCharacterIds={clipCharacterIds}
         bookCharacterIds={bookCharacterIds}
         playerTheme={playerTheme}
+        selectedStyle={characterDisplayStyle}
+        onSelectStyle={handleSelectCharacterDisplayStyle}
+        charactersHidden={isCharactersHiddenForCurrentFile}
+        onToggleCharactersHidden={handleToggleCharactersHiddenForCurrentFile}
+        hasClassifiedCharactersInClip={hasClassifiedCharactersInClip}
+        onClearCharactersFromClip={handleClearCharactersFromCurrentClip}
         onClassificationComplete={(data) => {
           setShowCharacterClassifierModal(false);
           if (currentFile?.id && hiddenCharactersMediaIds[currentFile.id]) {
@@ -10001,22 +9956,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           setSuccessMsg(data.message || "تم تصنيف الشخصيات في التفريغ بنجاح!");
           triggerHud("تم تصنيف الشخصيات ✓", "🎭");
         }}
-      />
-
-      {/* ======================================================== */}
-      {/* MODAL: CHARACTER DISPLAY (2 STYLES) + HIDE / CLEAR CLIP */}
-      {/* ======================================================== */}
-      <CharacterStylePickerModal
-        isOpen={showCharacterStylePickerModal}
-        onClose={() => setShowCharacterStylePickerModal(false)}
-        selectedStyle={characterDisplayStyle}
-        onSelectStyle={handleSelectCharacterDisplayStyle}
-        charactersHidden={isCharactersHiddenForCurrentFile}
-        onToggleCharactersHidden={handleToggleCharactersHiddenForCurrentFile}
-        hasClassifiedCharactersInClip={hasClassifiedCharactersInClip}
-        onClearCharactersFromClip={handleClearCharactersFromCurrentClip}
-        sampleCharacter={characters[0] || null}
-        playerTheme={playerTheme}
       />
 
       {/* ======================================================== */}
@@ -10110,7 +10049,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     </p>
                   ) : (
                     <div className="space-y-1.5">
-                      {sortedCuePickerCharacters.map(({ ch, inClip, inBook }) => {
+                      {sortedCuePickerCharacters.map(({ ch }) => {
                         const isAssigned = cueCharacterPickerCue.characterId === ch.id;
                         return (
                           <button
@@ -10118,12 +10057,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             type="button"
                             disabled={isUpdatingCueCharacter}
                             onClick={() => handleAssignCueCharacter(cueCharacterPickerCue, ch)}
-                            className={`w-full p-2 rounded-xl border transition-all flex items-center justify-between gap-2.5 cursor-pointer disabled:opacity-50 ${
+                            className={`w-full px-2.5 py-2 rounded-xl border transition-colors flex items-center justify-between gap-2.5 cursor-pointer disabled:opacity-50 ${
                               isAssigned
                                 ? isSkyTheme
                                   ? "bg-[#5EC6F2]/15 border-[#5EC6F2] text-white"
-                                  : "bg-indigo-600/25 border-indigo-400 text-white"
-                                : "bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.07] text-slate-200"
+                                  : "bg-sky-500/20 border-sky-400 text-white"
+                                : "bg-white/[0.025] hover:bg-white/[0.07] border-white/[0.07] text-slate-200"
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
@@ -10132,33 +10071,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 alt={ch.name}
                                 className="w-8 h-8 rounded-full object-cover border border-white/15 shrink-0"
                               />
-                              <span className="text-xs font-bold truncate">{ch.name}</span>
-                              {ch.gender && (
-                                <span
-                                  className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                                    ch.gender === "male"
-                                      ? "bg-sky-500/15 text-sky-300"
-                                      : "bg-rose-500/15 text-rose-300"
-                                  }`}
-                                >
-                                  {ch.gender === "male" ? "ذكر" : "أنثى"}
-                                </span>
-                              )}
-                              {(inClip || inBook) && (
-                                <span
-                                  className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                                    inClip
-                                      ? isSkyTheme
-                                        ? "bg-[#5EC6F2]/15 text-[#7DD3FC]"
-                                        : "bg-emerald-500/15 text-emerald-300"
-                                      : "bg-white/[0.07] text-slate-300"
-                                  }`}
-                                >
-                                  {inClip ? "المقطع" : "الكتاب"}
-                                </span>
-                              )}
+                              <span className="text-xs font-semibold truncate">{ch.name}</span>
                             </div>
-                            {isAssigned && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
+                            {isAssigned && (
+                              <Check className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"}`} />
+                            )}
                           </button>
                         );
                       })}
