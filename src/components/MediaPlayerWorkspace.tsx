@@ -765,8 +765,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
 
     const rect = event.currentTarget.getBoundingClientRect();
-    const menuWidth = 165;
-    const menuHeight = 215;
+    const menuWidth = 140;
+    const menuHeight = 230;
     const padding = 12;
 
     // Smart vertical calculation: if close to bottom of window, flip above
@@ -8373,10 +8373,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               )}
             </div>
 
-            {/* Smart Fixed Floating Options Menu (Borderless, Boundary-Aware, Never Clipped) */}
+            {/* Smart Fixed Floating Options Menu (Compact, Emoji-Free, Crisp 1-Word Labels) */}
             {cueOptionsMenuId && cueMenuAnchor && (
               <div
-                className={`fixed z-[95] min-w-[155px] backdrop-blur-md rounded-2xl p-1.5 shadow-2xl animate-scaleUp text-right shadow-black/80 ${
+                className={`fixed z-[95] min-w-[132px] backdrop-blur-md rounded-2xl p-1.5 shadow-2xl animate-scaleUp text-right shadow-black/80 ${
                   isSkyTheme
                     ? "bg-[#1B1E24]/98 border border-white/[0.09]"
                     : "bg-slate-900/98 border-0 ring-1 ring-white/10"
@@ -8388,7 +8388,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                {/* 1. Edit / تعديل */}
+                {/* 1. Edit */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -8398,7 +8398,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     setCueMenuAnchor(null);
                     handleOpenEditCue(targetCue);
                   }}
-                  className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                  className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
                       ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
                       : "hover:bg-slate-800 text-slate-200 hover:text-white"
@@ -8408,7 +8408,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <span>تعديل</span>
                 </button>
 
-                {/* 2. Copy Sentence / نسخ */}
+                {/* 2. Copy */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -8418,7 +8418,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     setCueMenuAnchor(null);
                     handleCopyCueText(targetCue);
                   }}
-                  className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                  className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
                       ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
                       : "hover:bg-slate-800 text-slate-200 hover:text-white"
@@ -8428,7 +8428,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <span>نسخ</span>
                 </button>
 
-                {/* 3. Split Long Sentence / تقطيع الجملة ✂️ */}
+                {/* 3. Split */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -8439,17 +8439,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     smoothPause();
                     setCueToSplit(targetCue);
                   }}
-                  className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                  className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
-                      ? "hover:bg-[#5EC6F2]/15 text-[#7DD3FC] hover:text-white"
+                      ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
                       : "hover:bg-sky-500/20 text-sky-300 hover:text-sky-200"
                   }`}
                 >
                   <Scissors className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-sky-400"}`} />
-                  <span>تقطيع الجملة ✂️</span>
+                  <span>تقطيع</span>
                 </button>
 
-                {/* 4. Shadowing / شادوينج ومحاكاة النطق 🎙️ */}
+                {/* 4. Shadowing */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -8459,17 +8459,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     setCueMenuAnchor(null);
                     handleOpenShadowing(targetCue);
                   }}
-                  className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                  className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
-                      ? "hover:bg-[#5EC6F2]/15 text-[#7DD3FC] hover:text-white"
+                      ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
                       : "hover:bg-purple-500/20 text-purple-300 hover:text-purple-200"
                   }`}
                 >
                   <Mic className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-purple-400"}`} />
-                  <span>شادوينج (Shadowing) 🎙️</span>
+                  <span>شادوينج</span>
                 </button>
 
-                {/* 5. AI Sentence Chat / سؤال الذكاء 🤖 */}
+                {/* 5. AI Chat */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -8479,17 +8479,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     setCueMenuAnchor(null);
                     handleOpenSentenceChat(targetCue);
                   }}
-                  className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                  className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
-                      ? "hover:bg-[#5EC6F2]/15 text-[#7DD3FC] hover:text-white"
+                      ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
                       : "hover:bg-emerald-500/20 text-emerald-300 hover:text-emerald-200"
                   }`}
                 >
                   <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
-                  <span>سؤال الذكاء 🤖</span>
+                  <span>الذكاء</span>
                 </button>
 
-                {/* 5.5 Assign / Change Speaker Character */}
+                {/* 6. Speaker Character */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -8499,17 +8499,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     setCueMenuAnchor(null);
                     setCueCharacterPickerCue(targetCue);
                   }}
-                  className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                  className={`w-full px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
                     isSkyTheme
                       ? "hover:bg-white/[0.07] text-slate-200 hover:text-white"
                       : "hover:bg-indigo-500/20 text-indigo-300 hover:text-indigo-200"
                   }`}
                 >
                   <Users className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                  <span>تعيين الشخصية</span>
+                  <span>الشخصية</span>
                 </button>
 
-                {/* 6. Delete with Confirmation / حذف */}
+                <div className="my-1 border-t border-white/[0.07]" />
+
+                {/* 7. Delete */}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -8519,7 +8521,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     setCueMenuAnchor(null);
                     setCueToDelete(targetCue);
                   }}
-                  className="w-full px-2.5 py-2 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0"
+                  className="w-full px-2.5 py-1.5 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0"
                 >
                   <Trash2 className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                   <span>حذف</span>
