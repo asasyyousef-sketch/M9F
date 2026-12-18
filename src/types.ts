@@ -1126,6 +1126,9 @@ export interface BookPageMedia {
   blob?: Blob;
   pageNumber?: number;
   subtitles?: MediaSubtitleTrack[];
+  primaryTrackId?: string;
+  secondaryTrackId?: string;
+  showDualSubtitles?: boolean;
 }
 
 export interface BookPage {

@@ -1690,26 +1690,32 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   // Scroll to bottom: instant on open (no animation), smooth on subsequent new messages (NOT when loading older messages)
   useEffect(() => {
     if (isOpen) {
+      const container = chatScrollContainerRef.current;
       if (isInitialOpenRef.current) {
         // Instant jump to bottom without animation
-        if (chatScrollContainerRef.current) {
-          chatScrollContainerRef.current.scrollTop = chatScrollContainerRef.current.scrollHeight;
+        if (container) {
+          container.scrollTop = container.scrollHeight;
         }
         isInitialOpenRef.current = false;
-      } else {
-        // Smooth scroll for subsequent user/AI messages
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      } else if (container) {
+        // Scroll the container directly to avoid outer viewport scroll jitter in iPad Safari
+        container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
       }
     }
   }, [messages, isOpen]);
 
-  // Focus input when modal opens
+  // Focus input when modal opens (desktop/hardware pointer only to avoid popping virtual keyboard on iPad)
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 100);
-    }
+    if (!isOpen) return;
+    const isCoarsePointer =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches;
+    if (isCoarsePointer) return;
+    const timer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 100);
+    return () => clearTimeout(timer);
   }, [isOpen]);
 
   // Lightweight 60fps monotonic progress tracker for the active media sentence track bar

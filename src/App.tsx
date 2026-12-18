@@ -185,6 +185,7 @@ function MainStudyApp() {
 
   const isDarkWorkspace =
     viewMode === "shadowing" ||
+    viewMode === "ai" ||
     ((viewMode === "corrector" || viewMode === "ask-ai") && isAssistantDarkTheme) ||
     (viewMode === "media" && isMediaPlayerDark);
 

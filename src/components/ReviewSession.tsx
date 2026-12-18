@@ -50,33 +50,36 @@ export const ddgImagesCache: { [query: string]: string[] } = {};
 export const brokenImagesSet = new Set<string>();
 
 const prefetchDdgImagesForCard = async (card: Flashcard) => {
-  // First check if auto_images_ is already stored locally or attached to card
+  // Only preload primary card images for offline use
+  if (card.frontImage && !brokenImagesSet.has(card.frontImage)) {
+    preloadImage(card.frontImage).catch(() => {});
+  }
+  if (card.backImage && !brokenImagesSet.has(card.backImage)) {
+    preloadImage(card.backImage).catch(() => {});
+  }
+
+  // Candidate links remain URLs only (do not download their binaries offline)
+  if (card.autoImageCandidates && Array.isArray(card.autoImageCandidates) && card.autoImageCandidates.length > 0) {
+    try {
+      if (!localStorage.getItem(`auto_images_${card.id}`)) {
+        localStorage.setItem(`auto_images_${card.id}`, JSON.stringify(card.autoImageCandidates));
+      }
+    } catch {}
+    return;
+  }
+
   try {
     const rawAuto = localStorage.getItem(`auto_images_${card.id}`);
     if (rawAuto) {
       const parsed = JSON.parse(rawAuto);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        parsed.forEach((url: string) => {
-          if (url) preloadImage(url).catch(() => {});
-        });
-        return; // Already cached locally
+        return;
       }
     }
-  } catch (e) {}
-
-  if (card.autoImageCandidates && Array.isArray(card.autoImageCandidates) && card.autoImageCandidates.length > 0) {
-    card.autoImageCandidates.forEach((url: string) => {
-      if (url) preloadImage(url).catch(() => {});
-    });
-    return; // Already cached on card
-  }
+  } catch {}
 
   const query = getCardSearchQuery(card);
-  if (!query) return;
-  
-  if (ddgImagesCache[query]) {
-    return;
-  }
+  if (!query || ddgImagesCache[query]) return;
 
   try {
     const res = await fetch(`/api/images?q=${encodeURIComponent(query)}&page=1&provider=duckduckgo`);
@@ -86,17 +89,17 @@ const prefetchDdgImagesForCard = async (card: Flashcard) => {
         const urls = data.hits.slice(0, 10)
           .map((h: any) => h.largeImageURL || h.webformatURL)
           .filter((url: string) => typeof url === "string" && url.startsWith("http") && !brokenImagesSet.has(url));
-        
-        ddgImagesCache[query] = urls;
 
-        // Preload each image in the background using the existing preloadImage helper
-        urls.forEach((url: string) => {
-          preloadImage(url).catch(() => {});
-        });
+        ddgImagesCache[query] = urls;
+        try {
+          if (urls.length > 0) {
+            localStorage.setItem(`auto_images_${card.id}`, JSON.stringify(urls));
+          }
+        } catch {}
       }
     }
   } catch (err) {
-    console.error("Failed to prefetch images for card:", query, err);
+    console.error("Failed to fetch candidate image links for card:", query, err);
   }
 };
 
@@ -721,10 +724,16 @@ const StudyCard: React.FC<StudyCardProps> = ({
     const targetField = localFlipped ? "backImage" : "frontImage";
     const posField = localFlipped ? "backImagePosition" : "frontImagePosition";
 
+    const existingCandidates = Array.isArray(localCard.autoImageCandidates)
+      ? localCard.autoImageCandidates
+      : extraImages;
+    const mergedCandidates = [selectedUrl, ...existingCandidates.filter((u: string) => u && u !== selectedUrl)];
+
     const updatedCard: Flashcard = {
       ...localCard,
       [targetField]: selectedUrl,
-      [posField]: "50% 50% 1.0"
+      [posField]: "50% 50% 1.0",
+      autoImageCandidates: mergedCandidates
     };
     setLocalCard(updatedCard);
 
@@ -734,22 +743,17 @@ const StudyCard: React.FC<StudyCardProps> = ({
     });
     setCurrentImageIndex(0);
 
+    // Cache the newly selected primary image offline
+    preloadImage(selectedUrl).catch(() => {});
+
     // 1. Notify parent ReviewSession & App.tsx to update React state, localStorage and persistDB
     if (onUpdateCard) {
       onUpdateCard(updatedCard);
     }
 
-    // 2. Cache candidate list locally
+    // 2. Save candidate links locally
     try {
-      const autoKey = `auto_images_${localCard.id}`;
-      const raw = localStorage.getItem(autoKey);
-      if (raw) {
-        const list = JSON.parse(raw);
-        if (Array.isArray(list)) {
-          const rest = list.filter((u: string) => u !== selectedUrl);
-          localStorage.setItem(autoKey, JSON.stringify([selectedUrl, ...rest]));
-        }
-      }
+      localStorage.setItem(`auto_images_${localCard.id}`, JSON.stringify(mergedCandidates));
     } catch (err) {}
 
     // 3. Update localStorage cached_cards
@@ -897,16 +901,23 @@ const StudyCard: React.FC<StudyCardProps> = ({
         }
       }
 
-      // Save candidate list to localStorage for offline access
+      // Save candidate links to localStorage & card metadata (URLs only)
       try {
         localStorage.setItem(`auto_images_${localCard.id}`, JSON.stringify(urlsToCache));
       } catch (e) {}
 
-      // Preload image binary into CacheStorage
-      for (const url of urlsToCache) {
-        if (url) {
-          await preloadImage(url).catch(() => {});
-        }
+      if (urlsToCache.length > 0 && (!localCard.autoImageCandidates || localCard.autoImageCandidates.length === 0)) {
+        const updatedCard = { ...localCard, autoImageCandidates: urlsToCache };
+        setLocalCard(updatedCard);
+        if (onUpdateCard) onUpdateCard(updatedCard);
+      }
+
+      // Cache ONLY primary images offline
+      if (localCard.frontImage) {
+        await preloadImage(localCard.frontImage).catch(() => {});
+      }
+      if (localCard.backImage) {
+        await preloadImage(localCard.backImage).catch(() => {});
       }
 
       setExtraImages(urlsToCache);
@@ -1012,25 +1023,32 @@ const StudyCard: React.FC<StudyCardProps> = ({
             ddgImagesCache[query] = newImageUrls;
           }
 
-          // If card had lost its broken frontImage and needed a working replacement, promote immediately & save
-          if (needsFrontPromotionRef.current && newImageUrls.length > 0) {
-            const { updatedCard, promotedUrl } = promoteCandidateListToCard(localCardRef.current, newImageUrls);
-            if (promotedUrl) {
-              needsFrontPromotionRef.current = false;
-              localCardRef.current = updatedCard;
-              setLocalCard(updatedCard);
-              if (onUpdateCard) onUpdateCard(updatedCard);
+          // Save candidate links inside the card object and localStorage (URLs only, no offline binary download)
+          if (newImageUrls.length > 0) {
+            const currentCard = localCardRef.current;
+            const existingLinks = Array.isArray(currentCard.autoImageCandidates) ? currentCard.autoImageCandidates : [];
+            const mergedLinks = Array.from(new Set([...existingLinks, ...newImageUrls]));
+            try {
+              localStorage.setItem(`auto_images_${currentCard.id}`, JSON.stringify(mergedLinks));
+            } catch {}
+
+            if (needsFrontPromotionRef.current) {
+              const { updatedCard, promotedUrl } = promoteCandidateListToCard(currentCard, newImageUrls);
+              if (promotedUrl) {
+                needsFrontPromotionRef.current = false;
+                const cardWithLinks = { ...updatedCard, autoImageCandidates: mergedLinks };
+                localCardRef.current = cardWithLinks;
+                setLocalCard(cardWithLinks);
+                preloadImage(promotedUrl).catch(() => {});
+                if (onUpdateCard) onUpdateCard(cardWithLinks);
+              }
+            } else if (mergedLinks.length !== existingLinks.length) {
+              const cardWithLinks = { ...currentCard, autoImageCandidates: mergedLinks };
+              localCardRef.current = cardWithLinks;
+              setLocalCard(cardWithLinks);
+              if (onUpdateCard) onUpdateCard(cardWithLinks);
             }
           }
-
-          // Preload and cache all new images in background asynchronously without blocking UI update
-          newImageUrls.forEach((url: string) => {
-            preloadImage(url).catch(() => {
-              brokenImagesSet.add(url);
-              markImageUrlBroken(url);
-              handleImageError(url);
-            });
-          });
 
           setExtraImages(prev => {
             const combined = [...prev];
@@ -2563,7 +2581,7 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
 
     const queue: { url: string; label: string; cardId: string }[] = [];
 
-    // 1. Primary card images
+    // 1. Primary card images only (alternative candidates remain as URL links)
     sessionCards.forEach((c) => {
       if (c.frontImage && c.frontImage.trim()) {
         queue.push({ url: c.frontImage, label: `الصورة الأساسية (وجه): ${c.frontText || "بدون عنوان"}`, cardId: c.id });
@@ -2572,88 +2590,6 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
         queue.push({ url: c.backImage, label: `الصورة الأساسية (ظهر): ${c.backText || "بدون عنوان"}`, cardId: c.id });
       }
     });
-
-    // 2. Candidate DDG images for each card in the review session
-    setSessionImageProgress({
-      current: 0,
-      total: sessionCards.length * 10,
-      currentItem: "جاري البحث عن الـ 10 صور التلقائية المقترحة لبطاقات الجلسة..."
-    });
-
-    for (let i = 0; i < sessionCards.length; i++) {
-      const card = sessionCards[i];
-      const queryTerm = getCardSearchQuery(card);
-
-      setSessionImageProgress({
-        current: i + 1,
-        total: sessionCards.length,
-        currentItem: `مرحلة 1/2 (جلب القوائم): تجهيز الـ 10 صور للبطاقة (${i + 1}/${sessionCards.length}): "${card.frontText || queryTerm || "بطاقة"}"...`
-      });
-
-      // 1. Check if candidate URLs are already stored on the card or in localStorage
-      let storedUrls: string[] = [];
-      try {
-        const raw = localStorage.getItem(`auto_images_${card.id}`);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) storedUrls = parsed;
-        }
-      } catch (e) {}
-
-      if (storedUrls.length === 0 && card.autoImageCandidates && Array.isArray(card.autoImageCandidates) && card.autoImageCandidates.length > 0) {
-        storedUrls = card.autoImageCandidates;
-      }
-
-      if (storedUrls.length > 0) {
-        try {
-          localStorage.setItem(`auto_images_${card.id}`, JSON.stringify(storedUrls));
-        } catch (e) {}
-
-        storedUrls.forEach((u: string, uIdx: number) => {
-          if (u && typeof u === "string" && !queue.some((q) => q.url === u)) {
-            queue.push({
-              url: u,
-              label: `صورة تلقائية #${uIdx + 1} لـ "${card.frontText || queryTerm || "بطاقة"}"`,
-              cardId: card.id
-            });
-          }
-        });
-        continue;
-      }
-
-      if (!queryTerm) continue;
-
-      try {
-        const apiBase = "/api/images";
-        const res = await fetch(`${apiBase}?q=${encodeURIComponent(queryTerm)}&page=1&provider=duckduckgo`);
-        if (res.ok) {
-          const data = await res.json();
-          const hits = (data.hits || []).slice(0, 10);
-          const urls = hits
-            .map((h: any) => h.largeImageURL || h.webformatURL || h.image || h.url)
-            .filter((u: string) => typeof u === "string" && u.startsWith("http"));
-
-          try {
-            localStorage.setItem(`auto_images_${card.id}`, JSON.stringify(urls));
-          } catch (e) {}
-
-          urls.forEach((u: string, uIdx: number) => {
-            if (!queue.some((q) => q.url === u)) {
-              queue.push({
-                url: u,
-                label: `صورة تلقائية #${uIdx + 1} لـ "${card.frontText || queryTerm}"`,
-                cardId: card.id
-              });
-            }
-          });
-        }
-      } catch (err) {
-        console.warn("Failed fetching DDG candidate images for session card:", queryTerm, err);
-      }
-
-      // Polite delay between DDG requests
-      await new Promise((r) => setTimeout(r, 120));
-    }
 
     if (queue.length === 0) {
       setIsDownloadingSessionImages(false);
@@ -2668,19 +2604,30 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
       currentPreview: queue[0].url
     });
 
-    for (let i = 0; i < queue.length; i++) {
-      const item = queue[i];
-      setSessionImageProgress({
-        current: i + 1,
-        total: queue.length,
-        currentItem: item.label,
-        currentPreview: item.url
-      });
+    const maxWorkers = Math.min(8, queue.length);
+    let nextQueueIdx = 0;
+    let completed = 0;
 
-      try {
-        await preloadImage(item.url);
-      } catch (err) {}
-    }
+    const runWorker = async () => {
+      while (true) {
+        const i = nextQueueIdx++;
+        if (i >= queue.length) break;
+        const item = queue[i];
+        try {
+          await preloadImage(item.url);
+        } catch {} finally {
+          completed++;
+          setSessionImageProgress({
+            current: completed,
+            total: queue.length,
+            currentItem: item.label,
+            currentPreview: item.url
+          });
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: maxWorkers }, () => runWorker()));
 
     setIsDownloadingSessionImages(false);
     setSessionImageSuccess(true);
@@ -8246,12 +8193,12 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                   <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto animate-bounce" />
                   <h4 className="font-black text-emerald-800 text-sm">تم التخزين بنجاح! 🖼️</h4>
                   <p className="text-xs text-emerald-700 font-bold">
-                    تم تنزيل وتخزين كافة صور بطاقات هذه الجلسة وتصبح جميع خيارات تقليب الصور متاحة بدون إنترنت!
+                    تم تنزيل وتخزين كافة الصور الأساسية لبطاقات هذه الجلسة لتعمل بدون إنترنت!
                   </p>
                 </div>
               ) : (
                 <p className="text-xs text-slate-500 font-bold leading-relaxed text-center">
-                  سيتم تنزيل الصور الأساسية للبطاقات بالإضافة إلى استخراج أول 10 صور نتائج متطابقة من محرك البحث لكل كلمة وتخزينها في ذاكرة الجهاز المحلية (Cache Storage)، حتى تعمل ميزة تقليب وتصفح الصور بالكامل أوفلاين.
+                  سيتم تنزيل وتخزين الصور الأساسية للبطاقات في ذاكرة الجهاز المحلية (Cache Storage) لتعمل بالكامل في وضع الأوفلاين.
                 </p>
               )}
             </div>

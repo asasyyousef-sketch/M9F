@@ -11,45 +11,23 @@ import {
   Check,
   X,
   Search,
-  List,
-  Grid,
   Subtitles,
   Sparkles,
   ChevronLeft,
   ChevronRight,
-  ArrowUp,
-  ArrowDown,
-  ArrowRight,
   RefreshCw,
   FolderInput,
   CheckSquare,
   Square,
-  SlidersHorizontal,
-  FileVideo,
-  FileAudio,
-  HardDrive,
-  DownloadCloud,
   Loader2,
-  ArrowUpDown,
-  Laptop,
-  Info,
-  Layers,
-  ChevronDown,
-  Maximize2,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Volume2,
-  Clock,
   Tv,
-  Mic,
   AlertTriangle,
-  FileText,
-  MoreVertical,
-  Plus
+  MoreHorizontal,
+  Plus,
+  Menu,
+  ArrowUpDown
 } from "lucide-react";
-import { MediaFile, MediaFolder, MediaSubtitleTrack, SubtitleCue } from "../types";
-import { exportCuesToSrt, exportCuesToVtt, exportCuesToPlainText } from "../utils/subtitleParser";
-import JSZip from "jszip";
+import { MediaFile, MediaFolder } from "../types";
 
 export interface MediaExplorerViewProps {
   files: MediaFile[];
@@ -87,21 +65,19 @@ export interface MediaExplorerViewProps {
   onBackToLibrary?: () => void;
 }
 
-// Global in-memory cache for generated video thumbnails and audio metadata
 const videoThumbnailCache: Record<string, string> = {};
-const mediaMetadataCache: Record<string, { duration: number; width?: number; height?: number }> = {};
 
-// Helper to resolve media stream URL for inspector and thumbnails
 export function resolveMediaFileUrl(file: MediaFile | null | undefined): string {
   if (!file) return "";
-  if (file.url && (
-    file.url.startsWith("blob:") ||
-    file.url.startsWith("/uploads/") ||
-    file.url.startsWith("http://") ||
-    file.url.startsWith("https://") ||
-    file.url.startsWith("data:") ||
-    file.url.startsWith("/api/media/stream/")
-  )) {
+  if (
+    file.url &&
+    (file.url.startsWith("blob:") ||
+      file.url.startsWith("/uploads/") ||
+      file.url.startsWith("http://") ||
+      file.url.startsWith("https://") ||
+      file.url.startsWith("data:") ||
+      file.url.startsWith("/api/media/stream/"))
+  ) {
     return file.url;
   }
   if (file.url && file.url.trim() !== "") {
@@ -129,7 +105,6 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
   onOpenCreateFolder,
   onOpenEditFolder,
   onDeleteFolder,
-  onMoveFile,
   onBulkMove,
   onBulkDelete,
   onDeleteFile,
@@ -141,107 +116,32 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
   onUploadClick,
   onUploadFolderClick,
   onOpenYouTubeDownload,
-  onOpenGradioModal,
   onOpenGradioModalForFile,
   onOpenSubtitleOptionsForFile,
   onRefreshFiles,
   onToggleSidebar,
   onBackToLibrary
 }) => {
-  // Navigation History
   const [navHistory, setNavHistory] = useState<(string | null)[]>([activeFolderId]);
   const [historyIndex, setHistoryIndex] = useState(0);
 
-  // Search & Filtering
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterType, setFilterType] = useState<"all" | "video" | "audio" | "with_sub" | "no_sub">("all");
-  const [sortField, setSortField] = useState<"name" | "date" | "size" | "type" | "subtitles" | "duration">("date");
+  const [filterType, setFilterType] = useState<"all" | "audio" | "video" | "with_sub">("all");
+  const [sortField, setSortField] = useState<"date" | "name" | "size">("date");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
 
-  // Unified Library-Style Dropdown menus states
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
-  const [isOptionsMenuOpen, setIsOptionsMenuOpen] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const addMenuRef = useRef<HTMLDivElement | null>(null);
-  const optionsMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
-        setIsAddMenuOpen(false);
-      }
-      if (optionsMenuRef.current && !optionsMenuRef.current.contains(e.target as Node)) {
-        setIsOptionsMenuOpen(false);
-      }
-    };
-    window.addEventListener("mousedown", handleClickOutside);
-    return () => window.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  // View Modes: "details" | "large_grid" | "medium_grid" | "list"
-  const [viewMode, setViewMode] = useState<"details" | "large_grid" | "medium_grid" | "list">(() => {
-    try {
-      return (localStorage.getItem("media_explorer_view_mode") as any) || "details";
-    } catch {
-      return "details";
-    }
-  });
-
-  const handleSetViewMode = (mode: "details" | "large_grid" | "medium_grid" | "list") => {
-    setViewMode(mode);
-    try {
-      localStorage.setItem("media_explorer_view_mode", mode);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  // Navigation Sidebar collapsed state (Double Sidebar fix)
-  const [isNavSidebarOpen, setIsNavSidebarOpen] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem("media_explorer_nav_sidebar");
-      return saved !== null ? JSON.parse(saved) : true;
-    } catch {
-      return true;
-    }
-  });
-
-  const handleToggleNavSidebar = () => {
-    setIsNavSidebarOpen((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("media_explorer_nav_sidebar", JSON.stringify(next));
-      } catch (e) {
-        console.error(e);
-      }
-      return next;
-    });
-  };
-
-  // Selection state
-  const [isSelectionMode, setIsSelectionMode] = useState<boolean>(false);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set());
   const [selectedFolderIds, setSelectedFolderIds] = useState<Set<string>>(new Set());
   const [lastSelectedFileId, setLastSelectedFileId] = useState<string | null>(null);
 
-  const handleToggleSelectionMode = () => {
-    setIsSelectionMode((prev) => {
-      const next = !prev;
-      if (!next) {
-        setSelectedFileIds(new Set());
-        setSelectedFolderIds(new Set());
-      }
-      return next;
-    });
-  };
+  const [thumbnailVersion, setThumbnailVersion] = useState(0);
 
-  // Explicitly inspected file or folder (Single click selection for preview pane)
-  const [inspectedFile, setInspectedFile] = useState<MediaFile | null>(null);
-  const [inspectedFolder, setInspectedFolder] = useState<MediaFolder | null>(null);
-
-  // Video Thumbnails state tracker to force re-render when a thumbnail finishes generating
-  const [thumbnailVersion, setThumbnailVersion] = useState<number>(0);
-
-  // Custom Delete Confirmation Modal State (Replacing window.confirm)
   const [deleteConfirmModal, setDeleteConfirmModal] = useState<{
     isOpen: boolean;
     type: "single_file" | "single_folder" | "bulk";
@@ -256,7 +156,6 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     type: "single_file"
   });
 
-  // Context Menu State
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -264,24 +163,35 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     folder?: MediaFolder;
   } | null>(null);
 
-  // Modals for Bulk Operations
   const [showBulkMoveModal, setShowBulkMoveModal] = useState(false);
   const [targetMoveFolderId, setTargetMoveFolderId] = useState<string | null>(null);
-  const [showBatchSubtitleModal, setShowBatchSubtitleModal] = useState(false);
-  const [isExportingSubtitles, setIsExportingSubtitles] = useState(false);
-  const [exportProgressText, setExportProgressText] = useState("");
 
-  // Drag & Drop States
   const [draggedFileIds, setDraggedFileIds] = useState<string[]>([]);
   const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
 
-  // Active folder object
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setIsAddMenuOpen(false);
+      }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setIsMoreMenuOpen(false);
+      }
+    };
+    const handleGlobalClick = () => setContextMenu(null);
+    window.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("click", handleGlobalClick);
+    return () => {
+      window.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("click", handleGlobalClick);
+    };
+  }, []);
+
   const activeFolder = useMemo(() => {
     if (!activeFolderId || activeFolderId === "uncategorized") return null;
     return folders.find((f) => f.id === activeFolderId) || null;
   }, [folders, activeFolderId]);
 
-  // Hierarchical breadcrumbs path from root to current folder
   const folderBreadcrumbs = useMemo(() => {
     if (!activeFolderId || activeFolderId === "uncategorized") return [];
     const path: MediaFolder[] = [];
@@ -300,7 +210,6 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     return path;
   }, [activeFolderId, folders]);
 
-  // Helper to format full folder path name for selectors
   const getFolderPathName = (folder: MediaFolder): string => {
     const parts: string[] = [folder.name];
     let curParentId = folder.parentId;
@@ -318,18 +227,15 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     return parts.join(" / ");
   };
 
-  // Navigate folder with history tracking
   const navigateToFolder = (folderId: string | null) => {
     if (folderId === activeFolderId) return;
-    const newHistory = navHistory.slice(0, historyIndex + 1);
-    newHistory.push(folderId);
-    setNavHistory(newHistory);
-    setHistoryIndex(newHistory.length - 1);
+    const nextHistory = navHistory.slice(0, historyIndex + 1);
+    nextHistory.push(folderId);
+    setNavHistory(nextHistory);
+    setHistoryIndex(nextHistory.length - 1);
     onSelectFolder(folderId);
     setSelectedFileIds(new Set());
     setSelectedFolderIds(new Set());
-    setInspectedFile(null);
-    setInspectedFolder(null);
   };
 
   const handleGoBack = () => {
@@ -339,46 +245,14 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
       onSelectFolder(navHistory[nextIndex]);
       setSelectedFileIds(new Set());
       setSelectedFolderIds(new Set());
-      setInspectedFile(null);
-      setInspectedFolder(null);
-    }
-  };
-
-  const handleGoForward = () => {
-    if (historyIndex < navHistory.length - 1) {
-      const nextIndex = historyIndex + 1;
-      setHistoryIndex(nextIndex);
-      onSelectFolder(navHistory[nextIndex]);
-      setSelectedFileIds(new Set());
-      setSelectedFolderIds(new Set());
-      setInspectedFile(null);
-      setInspectedFolder(null);
-    }
-  };
-
-  const handleGoUp = () => {
-    if (activeFolderId !== null) {
-      if (activeFolderId === "uncategorized") {
-        navigateToFolder(null);
-        return;
-      }
+    } else if (activeFolderId !== null) {
       const cur = folders.find((f) => f.id === activeFolderId);
       navigateToFolder(cur?.parentId || null);
     }
   };
 
-  // Close context menu on global click
-  useEffect(() => {
-    const handleGlobalClick = () => {
-      setContextMenu(null);
-    };
-    window.addEventListener("click", handleGlobalClick);
-    return () => window.removeEventListener("click", handleGlobalClick);
-  }, []);
-
-  // Generate Video Keyframe Thumbnail (client-side snapshot from video URL)
   const generateVideoThumbnail = (fileId: string, url: string) => {
-    if (videoThumbnailCache[fileId]) return;
+    if (videoThumbnailCache[fileId] || !url) return;
     const video = document.createElement("video");
     video.src = url;
     video.crossOrigin = "anonymous";
@@ -389,24 +263,16 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     const handleSeeked = () => {
       try {
         const canvas = document.createElement("canvas");
-        canvas.width = 320;
-        canvas.height = 180;
+        canvas.width = 240;
+        canvas.height = 135;
         const ctx = canvas.getContext("2d");
         if (ctx) {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
-          videoThumbnailCache[fileId] = dataUrl;
-          if (video.duration) {
-            mediaMetadataCache[fileId] = {
-              duration: video.duration,
-              width: video.videoWidth,
-              height: video.videoHeight
-            };
-          }
+          videoThumbnailCache[fileId] = canvas.toDataURL("image/jpeg", 0.7);
           setThumbnailVersion((v) => v + 1);
         }
-      } catch (err) {
-        console.warn("Failed to extract thumbnail for video", fileId, err);
+      } catch {
+        // Ignore CORS / unsupported frame errors
       } finally {
         video.remove();
       }
@@ -417,49 +283,39 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     video.load();
   };
 
-  // Preload video thumbnails when files change
   useEffect(() => {
     const videoFiles = files.filter((f) => f.type === "video");
-    videoFiles.slice(0, 15).forEach((vf) => {
+    videoFiles.slice(0, 12).forEach((vf) => {
       if (!videoThumbnailCache[vf.id]) {
         generateVideoThumbnail(vf.id, resolveMediaFileUrl(vf));
       }
     });
   }, [files]);
 
-  // Filter & Sort Media Files
   const filteredFiles = useMemo(() => {
     return files
       .filter((file) => {
-        // Natural File System Folder filtering:
-        // Root shows only root files (files not placed in any folder).
-        // Folders show only files placed inside that specific folder.
         if (!searchQuery.trim()) {
-          if (activeFolderId === null) {
-            if (fileFolderMap[file.id]) return false;
-          } else if (activeFolderId === "uncategorized") {
+          if (activeFolderId === null || activeFolderId === "uncategorized") {
             if (fileFolderMap[file.id]) return false;
           } else {
             if (fileFolderMap[file.id] !== activeFolderId) return false;
           }
-        } else {
-          if (activeFolderId !== null && activeFolderId !== "uncategorized") {
-            if (fileFolderMap[file.id] !== activeFolderId) return false;
-          }
+        } else if (activeFolderId !== null && activeFolderId !== "uncategorized") {
+          if (fileFolderMap[file.id] !== activeFolderId) return false;
         }
 
-        // Type filtering
         if (filterType === "video" && file.type !== "video") return false;
         if (filterType === "audio" && file.type !== "audio") return false;
         if (filterType === "with_sub" && (!file.subtitles || file.subtitles.length === 0)) return false;
-        if (filterType === "no_sub" && file.subtitles && file.subtitles.length > 0) return false;
 
-        // Search query
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim();
           const matchTitle = file.title.toLowerCase().includes(q);
           const matchName = file.originalName.toLowerCase().includes(q);
-          const matchSub = file.subtitles?.some((s) => s.label.toLowerCase().includes(q) || s.language?.toLowerCase().includes(q));
+          const matchSub = file.subtitles?.some(
+            (s) => s.label.toLowerCase().includes(q) || s.language?.toLowerCase().includes(q)
+          );
           return matchTitle || matchName || matchSub;
         }
 
@@ -469,24 +325,15 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
         let cmp = 0;
         if (sortField === "name") {
           cmp = a.title.localeCompare(b.title, "ar");
-        } else if (sortField === "date") {
-          cmp = new Date(a.uploadedAt).getTime() - new Date(b.uploadedAt).getTime();
         } else if (sortField === "size") {
           cmp = (a.size || 0) - (b.size || 0);
-        } else if (sortField === "type") {
-          cmp = a.type.localeCompare(b.type);
-        } else if (sortField === "subtitles") {
-          cmp = (a.subtitles?.length || 0) - (b.subtitles?.length || 0);
-        } else if (sortField === "duration") {
-          const durA = mediaMetadataCache[a.id]?.duration || 0;
-          const durB = mediaMetadataCache[b.id]?.duration || 0;
-          cmp = durA - durB;
+        } else {
+          cmp = new Date(a.uploadedAt).getTime() - new Date(b.uploadedAt).getTime();
         }
         return sortDirection === "asc" ? cmp : -cmp;
       });
   }, [files, fileFolderMap, activeFolderId, filterType, searchQuery, sortField, sortDirection, thumbnailVersion]);
 
-  // Displayed Folders (folders belonging to the current directory level or matching search)
   const displayedFolders = useMemo(() => {
     let list: MediaFolder[] = [];
     if (searchQuery.trim()) {
@@ -501,93 +348,33 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     }
 
     return list.sort((a, b) => {
-      let cmp = 0;
-      if (sortField === "name") {
-        cmp = a.name.localeCompare(b.name, "ar");
-      } else if (sortField === "date") {
-        cmp = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      } else {
-        cmp = a.name.localeCompare(b.name, "ar");
-      }
+      const cmp =
+        sortField === "date"
+          ? new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          : a.name.localeCompare(b.name, "ar");
       return sortDirection === "asc" ? cmp : -cmp;
     });
   }, [folders, activeFolderId, searchQuery, sortField, sortDirection]);
 
-  // Format File Size Helper
   const formatFileSize = (bytes: number) => {
     if (!bytes || isNaN(bytes)) return "0 B";
     const k = 1024;
     const sizes = ["B", "KB", "MB", "GB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + " " + sizes[i];
+    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
   };
 
-  // Format Duration Helper
-  const formatDuration = (seconds: number) => {
-    if (!seconds || isNaN(seconds) || seconds <= 0) return "--:--";
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    if (mins >= 60) {
-      const hrs = Math.floor(mins / 60);
-      const remMins = mins % 60;
-      return `${hrs}:${remMins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-    }
-    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  const handleToggleSelectionMode = () => {
+    setIsSelectionMode((prev) => {
+      const next = !prev;
+      if (!next) {
+        setSelectedFileIds(new Set());
+        setSelectedFolderIds(new Set());
+      }
+      return next;
+    });
   };
 
-  // Preview Pane Target File (either inspectedFile or currentFile or first in list)
-  const previewTargetFile = useMemo(() => {
-    if (inspectedFile && files.some((f) => f.id === inspectedFile.id)) {
-      return files.find((f) => f.id === inspectedFile.id) || inspectedFile;
-    }
-    if (selectedFileIds.size === 1) {
-      const singleId = Array.from(selectedFileIds)[0];
-      return files.find((f) => f.id === singleId) || null;
-    }
-    if (inspectedFolder || selectedFolderIds.size > 0) {
-      return null;
-    }
-    if (currentFile && filteredFiles.some((f) => f.id === currentFile.id)) return currentFile;
-    if (filteredFiles.length > 0) return filteredFiles[0];
-    return null;
-  }, [inspectedFile, selectedFileIds, inspectedFolder, selectedFolderIds, currentFile, files, filteredFiles]);
-
-
-
-  // Click handler for files (Opens directly on single click unless in selection mode)
-  const handleClickFile = (file: MediaFile, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isSelectionMode || e.ctrlKey || e.metaKey || e.shiftKey) {
-      if (!isSelectionMode) setIsSelectionMode(true);
-      setInspectedFile(file);
-      setInspectedFolder(null);
-      handleToggleSelectFile(file.id, e);
-    } else {
-      // Direct open / playback on single click
-      onSelectFile(file, true);
-    }
-  };
-
-  // Click handler for folders (Navigates directly on single click unless in selection mode)
-  const handleClickFolder = (folder: MediaFolder, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isSelectionMode || e.ctrlKey || e.metaKey || e.shiftKey) {
-      if (!isSelectionMode) setIsSelectionMode(true);
-      setInspectedFolder(folder);
-      setInspectedFile(null);
-      setSelectedFolderIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(folder.id)) next.delete(folder.id);
-        else next.add(folder.id);
-        return next;
-      });
-    } else {
-      // Direct navigation on single click
-      navigateToFolder(folder.id);
-    }
-  };
-
-  // Toggle multi-select checkbox
   const handleToggleSelectFile = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (e.shiftKey && lastSelectedFileId) {
@@ -625,7 +412,31 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     }
   };
 
-  // Drag and Drop handlers
+  const handleClickFile = (file: MediaFile, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isSelectionMode || e.ctrlKey || e.metaKey || e.shiftKey) {
+      if (!isSelectionMode) setIsSelectionMode(true);
+      handleToggleSelectFile(file.id, e);
+    } else {
+      onSelectFile(file, true);
+    }
+  };
+
+  const handleClickFolder = (folder: MediaFolder, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isSelectionMode || e.ctrlKey || e.metaKey || e.shiftKey) {
+      if (!isSelectionMode) setIsSelectionMode(true);
+      setSelectedFolderIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(folder.id)) next.delete(folder.id);
+        else next.add(folder.id);
+        return next;
+      });
+    } else {
+      navigateToFolder(folder.id);
+    }
+  };
+
   const handleFileDragStart = (e: React.DragEvent, fileId: string) => {
     const ids = selectedFileIds.has(fileId) ? Array.from(selectedFileIds) : [fileId];
     setDraggedFileIds(ids);
@@ -639,10 +450,6 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     setDragOverFolderId(folderId);
   };
 
-  const handleFolderDragLeave = () => {
-    setDragOverFolderId(null);
-  };
-
   const handleFolderDrop = (e: React.DragEvent, targetFolderId: string | null) => {
     e.preventDefault();
     setDragOverFolderId(null);
@@ -652,7 +459,19 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
     }
   };
 
-  // Trigger Custom Delete Confirmation Modal (Replacing window.confirm)
+  const openMenuAtElement = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    payload: { file?: MediaFile; folder?: MediaFolder }
+  ) => {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 216;
+    const menuHeight = payload.file ? 280 : 140;
+    const x = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
+    const y = Math.min(rect.bottom + 6, window.innerHeight - menuHeight - 12);
+    setContextMenu({ x, y, ...payload });
+  };
+
   const triggerDeleteSingleFile = (file: MediaFile, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setDeleteConfirmModal({
@@ -686,183 +505,88 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
   const handleConfirmDelete = () => {
     if (deleteConfirmModal.type === "single_file" && deleteConfirmModal.fileId) {
       onDeleteFile(deleteConfirmModal.fileId, undefined, true);
-    } else if (deleteConfirmModal.type === "single_folder" && deleteConfirmModal.folderId && deleteConfirmModal.folderName) {
+    } else if (
+      deleteConfirmModal.type === "single_folder" &&
+      deleteConfirmModal.folderId &&
+      deleteConfirmModal.folderName
+    ) {
       onDeleteFolder(deleteConfirmModal.folderId, deleteConfirmModal.folderName);
     } else if (deleteConfirmModal.type === "bulk") {
       onBulkDelete(deleteConfirmModal.bulkFileIds || [], deleteConfirmModal.bulkFolderIds || []);
       setSelectedFileIds(new Set());
       setSelectedFolderIds(new Set());
+      setIsSelectionMode(false);
     }
     setDeleteConfirmModal({ isOpen: false, type: "single_file" });
   };
 
-  // Batch Export Subtitles into ZIP or Consolidated File
-  const handleBatchExportSubtitles = async (format: "srt_zip" | "vtt_zip" | "txt_zip" | "consolidated_txt") => {
-    const targetFiles = selectedFileIds.size > 0
-      ? files.filter((f) => selectedFileIds.has(f.id))
-      : filteredFiles;
-
-    const filesWithSubs = targetFiles.filter((f) => f.subtitles && f.subtitles.length > 0);
-    if (filesWithSubs.length === 0) {
-      return;
-    }
-
-    setIsExportingSubtitles(true);
-    setExportProgressText("جاري تحضير ملفات الترجمة وتجميعها...");
-
-    try {
-      if (format === "consolidated_txt") {
-        let fullText = `=== تصدير ترجمات مكتبة الوسائط ===\n`;
-        fullText += `تاريخ التصدير: ${new Date().toLocaleString("ar-EG")}\n`;
-        fullText += `عدد الملفات: ${filesWithSubs.length}\n\n`;
-
-        filesWithSubs.forEach((file, idx) => {
-          fullText += `\n=========================================\n`;
-          fullText += `[${idx + 1}] ملف: ${file.title} (${file.type === "video" ? "فيديو" : "صوت"})\n`;
-          fullText += `=========================================\n`;
-
-          file.subtitles?.forEach((track) => {
-            fullText += `\n--- مسار الترجمة: ${track.label} (${track.language || "de"}) ---\n`;
-            fullText += exportCuesToPlainText(track.cues) + "\n";
-          });
-        });
-
-        const blob = new Blob([fullText], { type: "text/plain;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `مكتبة_الوسائط_تفريغ_شامل_${new Date().toISOString().slice(0, 10)}.txt`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      } else {
-        const zip = new JSZip();
-        const rootFolder = zip.folder("Subtitles_Export") || zip;
-
-        filesWithSubs.forEach((file) => {
-          const safeTitle = file.title.replace(/[\\/:*?"<>|]/g, "_").trim();
-          const fileFolder = rootFolder.folder(safeTitle) || rootFolder;
-
-          file.subtitles?.forEach((track) => {
-            const safeTrackName = track.label.replace(/[\\/:*?"<>|]/g, "_").trim();
-            let content = "";
-            let ext = "srt";
-
-            if (format === "srt_zip") {
-              content = exportCuesToSrt(track.cues);
-              ext = "srt";
-            } else if (format === "vtt_zip") {
-              content = exportCuesToVtt(track.cues);
-              ext = "vtt";
-            } else {
-              content = exportCuesToPlainText(track.cues);
-              ext = "txt";
-            }
-
-            fileFolder.file(`${safeTitle}_${safeTrackName}.${ext}`, content);
-          });
-        });
-
-        setExportProgressText("جاري إنشاء ملف ZIP المضغوط...");
-        const zipBlob = await zip.generateAsync({ type: "blob" });
-        const url = URL.createObjectURL(zipBlob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `ترجمات_الوسائط_${format.split("_")[0].toUpperCase()}_${new Date().toISOString().slice(0, 10)}.zip`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }
-      setShowBatchSubtitleModal(false);
-    } catch (err: any) {
-      console.error(err);
-    } finally {
-      setIsExportingSubtitles(false);
-      setExportProgressText("");
-    }
-  };
-
-  // Stats
-  const totalStorageBytes = useMemo(() => {
-    return files.reduce((acc, f) => acc + (f.size || 0), 0);
-  }, [files]);
-
-  const selectedTotalBytes = useMemo(() => {
-    return files
-      .filter((f) => selectedFileIds.has(f.id))
-      .reduce((acc, f) => acc + (f.size || 0), 0);
-  }, [files, selectedFileIds]);
+  const selectedTotalCount = selectedFileIds.size + selectedFolderIds.size;
+  const isAllSelected =
+    (filteredFiles.length > 0 || displayedFolders.length > 0) &&
+    selectedFileIds.size === filteredFiles.length &&
+    selectedFolderIds.size === displayedFolders.length;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#f8fafc] text-slate-900 overflow-hidden select-none font-sans" dir="rtl">
+    <div
+      className="flex-1 flex flex-col h-full min-h-0 bg-[#121316] text-slate-100 overflow-hidden select-none font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
+      dir="rtl"
+    >
       {/* ======================================================== */}
-      {/* 1. TOP BREADCRUMBS & SEARCH BAR (Clean & Unified like Library) */}
+      {/* 1. CLEAN SINGLE HEADER (Matches sky_minimal Top Bar)     */}
       {/* ======================================================== */}
-      <div className="bg-white border-b border-slate-200/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-xs shrink-0">
-        {/* Right side in RTL: Breadcrumbs */}
-        <div className="flex items-center gap-2 min-w-0 flex-1">
+      <header className="w-full max-w-4xl mx-auto px-3.5 sm:px-6 pt-3 pb-2 shrink-0 flex flex-wrap items-center justify-between gap-2.5">
+        {/* Right (RTL Start): Back + Title / Breadcrumb */}
+        <div className="flex items-center gap-2 min-w-0">
           {onToggleSidebar && (
             <button
+              type="button"
               onClick={onToggleSidebar}
-              className="lg:hidden p-1.5 hover:bg-slate-100 text-slate-600 rounded-xl transition-colors cursor-pointer"
-              title="القائمة الرئيسية"
+              className="md:hidden w-10 h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-[#D1D5DB] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              title="القائمة"
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <Menu className="w-4.5 h-4.5" />
             </button>
           )}
 
-          {/* Clean Breadcrumb Navigation */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 min-w-0 shadow-3xs overflow-x-auto no-scrollbar">
-            {onBackToLibrary && (
-              <>
-                <button
-                  onClick={onBackToLibrary}
-                  className="p-1 rounded-lg text-slate-600 hover:bg-white hover:text-[#0056f6] transition-colors cursor-pointer flex items-center gap-1 text-xs font-bold shrink-0"
-                  title="العودة للمكتبة التعليمية"
-                >
-                  <ArrowRight className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">المكتبة</span>
-                </button>
-                <ChevronLeft className="w-3 h-3 text-slate-300 shrink-0" />
-              </>
-            )}
-
-            {activeFolderId !== null && (
-              <button
-                onClick={handleGoBack}
-                disabled={historyIndex === 0}
-                className="p-1 rounded-lg hover:bg-white text-slate-500 hover:text-slate-900 disabled:opacity-30 transition-all cursor-pointer disabled:cursor-not-allowed"
-                title="الرجوع"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-
+          {(activeFolderId !== null || onBackToLibrary) && (
             <button
-              onClick={() => navigateToFolder(null)}
-              className="flex items-center gap-1.5 text-slate-700 hover:text-[#0056f6] transition-colors cursor-pointer shrink-0"
-              title="مكتبة الوسائط الرئيسية"
+              type="button"
+              onClick={() => {
+                if (activeFolderId !== null) handleGoBack();
+                else onBackToLibrary?.();
+              }}
+              className="w-10 h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] active:scale-95 text-[#5EC6F2] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              title={activeFolderId !== null ? "الرجوع للمجلد السابق" : "العودة للمكتبة"}
             >
-              <Film className="w-3.5 h-3.5 text-[#0056f6]" />
-              <span>مكتبة الوسائط</span>
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          )}
+
+          <nav className="flex items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => navigateToFolder(null)}
+              className={`text-sm sm:text-base font-bold transition-colors cursor-pointer shrink-0 ${
+                activeFolderId === null ? "text-white" : "text-[#9AA3AF] hover:text-white"
+              }`}
+            >
+              مكتبة الصوت
             </button>
 
             {folderBreadcrumbs.map((crumb, idx) => {
               const isLast = idx === folderBreadcrumbs.length - 1;
               return (
                 <React.Fragment key={crumb.id}>
-                  <ChevronLeft className="w-3 h-3 text-slate-300 shrink-0" />
+                  <ChevronLeft className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
                   {isLast ? (
-                    <span className="text-slate-900 font-black truncate max-w-[160px] sm:max-w-[200px]" title={crumb.name}>
+                    <span className="text-sm sm:text-base font-bold text-white truncate max-w-[160px] sm:max-w-[240px]">
                       {crumb.name}
                     </span>
                   ) : (
                     <button
+                      type="button"
                       onClick={() => navigateToFolder(crumb.id)}
-                      className="text-slate-600 hover:text-[#0056f6] transition-colors cursor-pointer truncate max-w-[120px]"
-                      title={crumb.name}
+                      className="text-sm font-medium text-[#9AA3AF] hover:text-white transition-colors cursor-pointer truncate max-w-[120px]"
                     >
                       {crumb.name}
                     </button>
@@ -870,722 +594,500 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
                 </React.Fragment>
               );
             })}
-
-            {activeFolderId === "uncategorized" && (
-              <>
-                <ChevronLeft className="w-3 h-3 text-slate-300 shrink-0" />
-                <span className="text-slate-900 font-black">غير مصنفة</span>
-              </>
-            )}
-          </div>
+          </nav>
         </div>
 
-        {/* Left side in RTL: Search Input */}
-        <div className="relative w-full sm:w-64">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="بحث في الوسائط والترجمات..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 focus:bg-white border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#0056f6] focus:ring-1 focus:ring-blue-400 transition-all placeholder:text-slate-400"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* ======================================================== */}
-      {/* 2. LIBRARY-STYLE ACTION & COMMAND BAR (Clean, 3-Buttons) */}
-      {/* ======================================================== */}
-      <div className="bg-white border-b border-slate-200/80 px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
-        {/* Right side in RTL: Item Count & Active Filter Indicator */}
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-          <span className="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-xl text-[11px] font-mono shadow-3xs">
-            {displayedFolders.length + filteredFiles.length} عنصر
-          </span>
-          {filterType !== "all" && (
-            <span className="text-[10px] bg-blue-50 text-[#0056f6] px-2 py-0.5 rounded-lg font-bold border border-blue-200/60">
-              تصفية: {filterType === "video" ? "فيديو" : filterType === "audio" ? "صوت" : filterType === "with_sub" ? "مترجم" : "بدون ترجمة"}
-            </span>
-          )}
-        </div>
-
-        {/* Left side in RTL: The 3 Core Tools (Like Library: Add, Options, Select) */}
-        <div className="flex items-center gap-1.5">
-          {/* Quick Refresh */}
-          <button
-            onClick={onRefreshFiles}
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200/70 transition-all cursor-pointer active:scale-95 shadow-3xs"
-            title="تحديث القائمة"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[#0056f6]" : ""}`} />
-          </button>
-
-          {/* 1. SELECTION MODE BUTTON & BATCH TOOLS */}
-          {isSelectionMode ? (
-            <div className="flex items-center gap-1 bg-slate-50 p-0.5 rounded-xl border border-slate-200/70 animate-fadeIn">
-              {/* Select All */}
+        {/* Left (RTL End): Search + Primary Add + More Menu */}
+        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <div className="relative flex-1 sm:flex-initial sm:w-56">
+            <Search className="w-4 h-4 text-[#6B7280] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="بحث..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-10 pl-8 pr-9 text-xs sm:text-sm bg-[#181B20] text-white placeholder:text-[#6B7280] border border-white/[0.06] rounded-xl focus:outline-hidden focus:border-[#5EC6F2]/60 transition-colors"
+            />
+            {searchQuery && (
               <button
-                onClick={handleSelectAll}
-                className="h-7 px-2 rounded-lg bg-white text-slate-700 border border-slate-200/60 shadow-3xs text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:bg-slate-100"
-                title="تحديد الكل"
-              >
-                {selectedFileIds.size === filteredFiles.length && selectedFolderIds.size === displayedFolders.length && (filteredFiles.length > 0 || displayedFolders.length > 0) ? (
-                  <CheckSquare className="w-3.5 h-3.5 text-[#0056f6]" />
-                ) : (
-                  <Square className="w-3.5 h-3.5 text-slate-400" />
-                )}
-                <span>الكل</span>
-              </button>
-
-              {/* Batch Move */}
-              {selectedFileIds.size > 0 && (
-                <button
-                  onClick={() => setShowBulkMoveModal(true)}
-                  className="h-7 px-2 rounded-lg bg-white text-amber-700 border border-slate-200/60 shadow-3xs text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:bg-amber-50"
-                  title="نقل العناصر المحددة"
-                >
-                  <FolderInput className="w-3.5 h-3.5 text-amber-600" />
-                  <span className="hidden sm:inline">نقل</span>
-                </button>
-              )}
-
-              {/* Batch Subtitle Export */}
-              {selectedFileIds.size > 0 && (
-                <button
-                  onClick={() => setShowBatchSubtitleModal(true)}
-                  className="h-7 px-2 rounded-lg bg-white text-indigo-700 border border-slate-200/60 shadow-3xs text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:bg-indigo-50"
-                  title="تصدير ترجمات العناصر المحددة"
-                >
-                  <DownloadCloud className="w-3.5 h-3.5 text-indigo-600" />
-                  <span className="hidden sm:inline">تصدير</span>
-                </button>
-              )}
-
-              {/* Batch Delete */}
-              <button
-                onClick={triggerBulkDelete}
-                disabled={selectedFileIds.size === 0 && selectedFolderIds.size === 0}
-                className="h-7 px-2 rounded-lg bg-white text-rose-600 border border-slate-200/60 shadow-3xs text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:bg-rose-50 disabled:opacity-40"
-                title="حذف العناصر المحددة"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                <span className="hidden sm:inline">حذف ({selectedFileIds.size + selectedFolderIds.size})</span>
-              </button>
-
-              {/* Cancel Selection */}
-              <button
-                onClick={handleToggleSelectionMode}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
-                title="إلغاء التحديد"
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="w-7 h-7 rounded-lg absolute left-1.5 top-1/2 -translate-y-1/2 text-[#9AA3AF] hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
-            </div>
-          ) : (
-            <button
-              onClick={handleToggleSelectionMode}
-              className="h-8 px-2.5 rounded-xl text-xs font-bold transition-all border border-slate-200/70 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-3xs"
-              title="تفعيل وضع التحديد"
-            >
-              <CheckSquare className="w-3.5 h-3.5 text-[#0056f6]" />
-              <span className="hidden sm:inline">تحديد</span>
-            </button>
-          )}
-
-          {/* 2. OPTIONS DROPDOWN MENU (خيارات) Like Library */}
-          <div className="relative" ref={optionsMenuRef}>
-            <button
-              onClick={() => {
-                setIsOptionsMenuOpen(!isOptionsMenuOpen);
-                setIsAddMenuOpen(false);
-              }}
-              className={`h-8 px-2.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-3xs ${
-                isOptionsMenuOpen
-                  ? "bg-blue-50 text-[#0056f6] border-blue-200"
-                  : "bg-white hover:bg-slate-50 text-slate-700 border-slate-200/70"
-              }`}
-              title="خيارات العرض والترتيب والتصفية"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#0056f6]" />
-              <span className="hidden sm:inline">خيارات</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
-            </button>
-
-            {isOptionsMenuOpen && (
-              <div
-                className="absolute left-0 mt-1.5 w-60 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs font-bold text-slate-700 animate-scaleUp"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* Section A: View Modes */}
-                <div className="px-3 py-1 text-[10px] text-slate-400 uppercase font-black tracking-wider">
-                  طريقة العرض
-                </div>
-                <button
-                  onClick={() => {
-                    handleSetViewMode("large_grid");
-                    setIsOptionsMenuOpen(false);
-                  }}
-                  className={`w-full px-3 py-2 text-right flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
-                    viewMode === "large_grid" ? "text-[#0056f6] bg-blue-50/50" : ""
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Grid className="w-3.5 h-3.5 text-blue-500" />
-                    <span>شبكة البطاقات</span>
-                  </span>
-                  {viewMode === "large_grid" && <Check className="w-3.5 h-3.5 text-[#0056f6]" />}
-                </button>
-                <button
-                  onClick={() => {
-                    handleSetViewMode("details");
-                    setIsOptionsMenuOpen(false);
-                  }}
-                  className={`w-full px-3 py-2 text-right flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
-                    viewMode === "details" ? "text-[#0056f6] bg-blue-50/50" : ""
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <List className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>جدول تفصيلي</span>
-                  </span>
-                  {viewMode === "details" && <Check className="w-3.5 h-3.5 text-[#0056f6]" />}
-                </button>
-                <button
-                  onClick={() => {
-                    handleSetViewMode("list");
-                    setIsOptionsMenuOpen(false);
-                  }}
-                  className={`w-full px-3 py-2 text-right flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
-                    viewMode === "list" ? "text-[#0056f6] bg-blue-50/50" : ""
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Layers className="w-3.5 h-3.5 text-emerald-500" />
-                    <span>قائمة مدمجة</span>
-                  </span>
-                  {viewMode === "list" && <Check className="w-3.5 h-3.5 text-[#0056f6]" />}
-                </button>
-
-                <div className="h-px bg-slate-100 my-1" />
-
-                {/* Section B: Filter */}
-                <div className="px-3 py-1 text-[10px] text-slate-400 uppercase font-black tracking-wider">
-                  تصفية الوسائط
-                </div>
-                {[
-                  { id: "all", label: "جميع الوسائط", icon: Film },
-                  { id: "video", label: "مقاطع الفيديو فقط", icon: FileVideo },
-                  { id: "audio", label: "التسجيلات الصوتية فقط", icon: Music },
-                  { id: "with_sub", label: "تحتوي على ترجمة", icon: Subtitles },
-                  { id: "no_sub", label: "بدون ترجمة", icon: Clock },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setFilterType(item.id as any);
-                      setIsOptionsMenuOpen(false);
-                    }}
-                    className={`w-full px-3 py-1.5 text-right flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
-                      filterType === item.id ? "text-[#0056f6] bg-blue-50/50 font-black" : ""
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    {filterType === item.id && <Check className="w-3.5 h-3.5 text-[#0056f6]" />}
-                  </button>
-                ))}
-
-                <div className="h-px bg-slate-100 my-1" />
-
-                {/* Section C: Sort */}
-                <div className="px-3 py-1 text-[10px] text-slate-400 uppercase font-black tracking-wider flex items-center justify-between">
-                  <span>الترتيب</span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
-                    }}
-                    className="text-[#0056f6] hover:underline cursor-pointer flex items-center gap-1 font-bold text-[10px]"
-                  >
-                    <ArrowUpDown className="w-3 h-3" />
-                    <span>{sortDirection === "asc" ? "تصاعدي (A-Z)" : "تنازلي (Z-A)"}</span>
-                  </button>
-                </div>
-                {[
-                  { id: "date", label: "تاريخ الإضافة" },
-                  { id: "name", label: "الاسم أبجدياً" },
-                  { id: "size", label: "حجم الملف" },
-                  { id: "duration", label: "المدة الزمنية" },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setSortField(item.id as any);
-                      setIsOptionsMenuOpen(false);
-                    }}
-                    className={`w-full px-3 py-1.5 text-right flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
-                      sortField === item.id ? "text-[#0056f6] bg-blue-50/50 font-black" : ""
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    {sortField === item.id && <Check className="w-3.5 h-3.5 text-[#0056f6]" />}
-                  </button>
-                ))}
-
-              </div>
             )}
           </div>
 
-          {/* 3. ADD DROPDOWN MENU (+ إضافة) Like Library */}
-          <div className="relative" ref={addMenuRef}>
+          {/* Add Button (+ إضافة) */}
+          <div className="relative shrink-0" ref={addMenuRef}>
             <button
+              type="button"
               onClick={() => {
-                setIsAddMenuOpen(!isAddMenuOpen);
-                setIsOptionsMenuOpen(false);
+                setIsAddMenuOpen((v) => !v);
+                setIsMoreMenuOpen(false);
               }}
-              className="h-8 px-3 rounded-xl text-xs font-bold transition-all bg-[#0056f6] hover:bg-[#0047d1] text-white flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-xs"
-              title="إضافة أو رفع وسائط ومجلدات"
+              className="h-10 px-3.5 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] active:scale-95 text-[#0E171D] text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+              title="إضافة صوتيات أو مجلد"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 stroke-[2.4]" />
               <span>إضافة</span>
-              <ChevronDown className="w-3 h-3 text-white/80" />
             </button>
 
             {isAddMenuOpen && (
               <div
-                className="absolute left-0 mt-1.5 w-52 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs font-bold text-slate-700 animate-scaleUp"
+                className="absolute left-0 top-full mt-1.5 z-50 min-w-[205px] bg-[#1B1E24] rounded-2xl p-1.5 shadow-2xl border border-white/[0.09] text-right animate-scaleUp"
                 onClick={(e) => e.stopPropagation()}
               >
-                {/* Option 1: New Folder */}
                 <button
-                  onClick={() => {
-                    setIsAddMenuOpen(false);
-                    onOpenCreateFolder();
-                  }}
-                  className="w-full px-3 py-2 text-right flex items-center gap-2.5 hover:bg-amber-50 hover:text-amber-800 cursor-pointer transition-colors"
-                >
-                  <FolderPlus className="w-4 h-4 text-amber-500" />
-                  <span>إنشاء مجلد جديد</span>
-                </button>
-
-                {/* Option 2: Upload Media Files */}
-                <button
+                  type="button"
                   onClick={() => {
                     setIsAddMenuOpen(false);
                     onUploadClick();
                   }}
                   disabled={uploading}
-                  className="w-full px-3 py-2 text-right flex items-center gap-2.5 hover:bg-blue-50 hover:text-blue-800 cursor-pointer transition-colors disabled:opacity-50"
+                  className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-40"
                 >
-                  <Film className="w-4 h-4 text-blue-500" />
-                  <span>رفع ملفات وسائط</span>
+                  <Music className="w-4 h-4 text-[#5EC6F2]" />
+                  <span>رفع ملفات</span>
                 </button>
 
-                {/* Option 3: Upload Folder */}
                 {onUploadFolderClick && (
                   <button
+                    type="button"
                     onClick={() => {
                       setIsAddMenuOpen(false);
                       onUploadFolderClick();
                     }}
                     disabled={uploading}
-                    className="w-full px-3 py-2 text-right flex items-center gap-2.5 hover:bg-blue-50 hover:text-blue-800 cursor-pointer transition-colors disabled:opacity-50"
+                    className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer disabled:opacity-40"
                   >
-                    <FolderInput className="w-4 h-4 text-blue-500" />
+                    <FolderInput className="w-4 h-4 text-[#5EC6F2]" />
                     <span>رفع مجلد كامل</span>
                   </button>
                 )}
 
-                {/* Option 4: YouTube Import */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddMenuOpen(false);
+                    onOpenCreateFolder();
+                  }}
+                  className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                >
+                  <FolderPlus className="w-4 h-4 text-[#5EC6F2]" />
+                  <span>إنشاء مجلد جديد</span>
+                </button>
+
                 {onOpenYouTubeDownload && (
-                  <button
-                    onClick={() => {
-                      setIsAddMenuOpen(false);
-                      onOpenYouTubeDownload();
-                    }}
-                    className="w-full px-3 py-2 text-right flex items-center gap-2.5 hover:bg-rose-50 hover:text-rose-800 cursor-pointer transition-colors"
-                  >
-                    <Tv className="w-4 h-4 text-rose-500" />
-                    <span>استيراد وتفريغ من يوتيوب</span>
-                  </button>
+                  <>
+                    <div className="my-1 border-t border-white/[0.07]" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddMenuOpen(false);
+                        onOpenYouTubeDownload();
+                      }}
+                      className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Tv className="w-4 h-4 text-[#5EC6F2]" />
+                      <span>استيراد من يوتيوب</span>
+                    </button>
+                  </>
                 )}
               </div>
             )}
           </div>
+
+          {/* Overflow Menu (⋯) */}
+          <div className="relative shrink-0" ref={moreMenuRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMoreMenuOpen((v) => !v);
+                setIsAddMenuOpen(false);
+              }}
+              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                isMoreMenuOpen
+                  ? "bg-[#5EC6F2] text-[#0E171D]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.06]"
+              }`}
+              title="خيارات"
+            >
+              <MoreHorizontal className="w-5 h-5" />
+            </button>
+
+            {isMoreMenuOpen && (
+              <div
+                className="absolute left-0 top-full mt-1.5 z-50 min-w-[210px] bg-[#1B1E24] rounded-2xl p-1.5 shadow-2xl border border-white/[0.09] text-right animate-scaleUp"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleToggleSelectionMode();
+                    setIsMoreMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <CheckSquare className="w-4 h-4 text-[#5EC6F2]" />
+                    <span>{isSelectionMode ? "إلغاء التحديد المتعدد" : "تحديد متعدد"}</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRefreshFiles();
+                    setIsMoreMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2.5 hover:bg-white/[0.06] text-white rounded-xl text-xs font-semibold transition-colors flex items-center gap-2.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-4 h-4 text-[#5EC6F2] ${loading ? "animate-spin" : ""}`} />
+                  <span>تحديث القائمة</span>
+                </button>
+
+                <div className="my-1 border-t border-white/[0.07]" />
+
+                <div className="px-3 py-1.5 flex items-center justify-between text-[11px] text-[#9AA3AF]">
+                  <span>الترتيب</span>
+                  <button
+                    type="button"
+                    onClick={() => setSortDirection((d) => (d === "asc" ? "desc" : "asc"))}
+                    className="text-[#5EC6F2] hover:underline flex items-center gap-1 cursor-pointer font-semibold"
+                  >
+                    <ArrowUpDown className="w-3 h-3" />
+                    <span>{sortDirection === "asc" ? "تصاعدي" : "تنازلي"}</span>
+                  </button>
+                </div>
+
+                {(
+                  [
+                    { id: "date", label: "الأحدث إضافة" },
+                    { id: "name", label: "الاسم" },
+                    { id: "size", label: "الحجم" }
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setSortField(item.id);
+                      setIsMoreMenuOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                      sortField === item.id
+                        ? "bg-[#5EC6F2]/12 text-[#5EC6F2]"
+                        : "text-[#D1D5DB] hover:bg-white/[0.06] hover:text-white"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {sortField === item.id && <Check className="w-3.5 h-3.5 text-[#5EC6F2]" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
+      </header>
+
+      {/* ======================================================== */}
+      {/* 2. QUIET FILTER STRIP / CONTEXTUAL SELECTION BAR         */}
+      {/* ======================================================== */}
+      <div className="w-full max-w-4xl mx-auto px-3.5 sm:px-6 pb-2 shrink-0">
+        {isSelectionMode ? (
+          <div className="flex items-center justify-between gap-2 bg-[#181B20] border border-white/[0.08] rounded-2xl px-3 py-2 animate-fadeIn">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSelectAll}
+                className="h-9 px-3 rounded-xl hover:bg-white/[0.06] text-xs font-semibold text-white flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                {isAllSelected ? (
+                  <CheckSquare className="w-4 h-4 text-[#5EC6F2]" />
+                ) : (
+                  <Square className="w-4 h-4 text-[#9AA3AF]" />
+                )}
+                <span>الكل</span>
+              </button>
+              <span className="text-xs text-[#9AA3AF] tabular-nums">{selectedTotalCount} محدد</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {selectedFileIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowBulkMoveModal(true)}
+                  className="h-9 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <FolderInput className="w-3.5 h-3.5 text-[#5EC6F2]" />
+                  <span>نقل</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={triggerBulkDelete}
+                disabled={selectedTotalCount === 0}
+                className="h-9 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 disabled:opacity-35 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>حذف</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleSelectionMode}
+                className="w-9 h-9 rounded-xl hover:bg-white/[0.06] text-[#9AA3AF] hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                title="إلغاء التحديد"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-5 border-b border-white/[0.06]">
+            {(
+              [
+                { id: "all", label: "الكل" },
+                { id: "audio", label: "صوت" },
+                { id: "video", label: "فيديو" },
+                { id: "with_sub", label: "مترجم" }
+              ] as const
+            ).map((tab) => {
+              const active = filterType === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterType(tab.id)}
+                  className={`relative py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    active ? "text-[#5EC6F2]" : "text-[#9AA3AF] hover:text-white"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {active && (
+                    <span className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#5EC6F2]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* ======================================================== */}
-      {/* 3. MAIN WORKSPACE: FILE VIEWPORT + INSPECTOR */}
+      {/* 3. CALM STREAMING AUDIO TRACKLIST & FOLDERS              */}
       {/* ======================================================== */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Main Files Viewport */}
-        <main
-          className="flex-1 flex flex-col min-w-0 bg-white overflow-y-auto p-3 sm:p-4"
-          onClick={() => {
+      <main
+        className="flex-1 min-h-0 overflow-y-auto"
+        onClick={() => {
+          if (isSelectionMode) {
             setSelectedFileIds(new Set());
             setSelectedFolderIds(new Set());
-            setInspectedFile(null);
-            setInspectedFolder(null);
-          }}
-        >
-          {/* Real-time Upload Progress Banner */}
+          }
+        }}
+      >
+        <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 pt-2 pb-10 space-y-6">
+          {/* Upload Progress Banner */}
           {uploading && (
-            <div className="mb-4 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white rounded-2xl p-3.5 shadow-lg border border-blue-400/30 animate-fadeIn shrink-0">
+            <div className="bg-[#181B20] border border-[#5EC6F2]/30 rounded-2xl p-3.5 animate-fadeIn">
               <div className="flex items-center justify-between gap-3 mb-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  </div>
+                  <Loader2 className="w-4 h-4 animate-spin text-[#5EC6F2] shrink-0" />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-black text-xs sm:text-sm">
-                        {uploadingFolderName ? `جاري رفع مجلد "${uploadingFolderName}"...` : "جاري رفع ملفات الوسائط..."}
-                      </span>
-                      <span className="bg-white/20 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                        {uploadProgress}%
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-blue-100 truncate mt-0.5">
-                      {uploadingFileName && `الملف: ${uploadingFileName} • `}
+                    <p className="text-xs font-bold text-white truncate">
                       {uploadingFolderName
-                        ? `المجلد المستهدف: 📁 ${uploadingFolderName}`
-                        : activeFolder
-                        ? `المجلد المستهدف: 📁 ${activeFolder.name}`
-                        : "المجلد المستهدف: 📁 المجلد الرئيسي (بدون تصنيف)"}
+                        ? `جاري رفع "${uploadingFolderName}"`
+                        : uploadingFileName
+                        ? `جاري رفع ${uploadingFileName}`
+                        : "جاري الرفع..."}
                     </p>
                   </div>
                 </div>
-                <div className="text-right shrink-0">
-                  <span className="text-sm font-black text-white/95">{uploadProgress}%</span>
-                </div>
+                <span className="text-xs font-mono font-bold text-[#5EC6F2] tabular-nums shrink-0">
+                  {uploadProgress}%
+                </span>
               </div>
-              {/* Animated Progress Bar */}
-              <div className="w-full h-2 bg-black/25 rounded-full overflow-hidden p-0.5">
+              <div className="w-full h-1 bg-[#262A33] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-emerald-400 to-teal-300 rounded-full transition-all duration-300 shadow-xs"
-                  style={{ width: `${Math.max(6, uploadProgress)}%` }}
+                  className="h-full bg-[#5EC6F2] rounded-full transition-all duration-300"
+                  style={{ width: `${Math.max(5, uploadProgress)}%` }}
                 />
               </div>
             </div>
           )}
 
           {loading ? (
-            <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-2">
-              <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-              <p className="text-xs font-bold">جاري تحميل المحتويات والوسائط...</p>
+            <div className="py-24 flex flex-col items-center justify-center text-[#9AA3AF] gap-3">
+              <Loader2 className="w-7 h-7 animate-spin text-[#5EC6F2]" />
+              <p className="text-xs font-medium">جاري التحميل...</p>
             </div>
-          ) : viewMode === "details" ? (
-            /* ======================================================== */
-            /* A. UNIFIED DETAILS VIEW (TABLE WITH FOLDERS & FILES)     */
-            /* ======================================================== */
-            <div className="border border-slate-200/90 rounded-xl overflow-hidden shadow-2xs">
-              <table className="w-full text-right border-collapse">
-                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-black text-slate-500 select-none">
-                  <tr>
-                    {isSelectionMode && (
-                      <th className="p-2.5 w-10 text-center">
-                        <input
-                          type="checkbox"
-                          checked={
-                            (filteredFiles.length > 0 || displayedFolders.length > 0) &&
-                            selectedFileIds.size === filteredFiles.length &&
-                            selectedFolderIds.size === displayedFolders.length
-                          }
-                          onChange={handleSelectAll}
-                          className="rounded-sm text-blue-600 focus:ring-blue-500 cursor-pointer"
-                          title="تحديد الكل"
-                        />
-                      </th>
-                    )}
-                    <th
-                      onClick={() => {
-                        setSortField("name");
-                        setSortDirection((p) => (sortField === "name" && p === "asc" ? "desc" : "asc"));
-                      }}
-                      className="p-2.5 cursor-pointer hover:bg-slate-100 transition-colors text-right"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>الاسم والعنصر</span>
-                        {sortField === "name" ? (
-                          sortDirection === "asc" ? (
-                            <ArrowUp className="w-3.5 h-3.5 text-blue-600" />
-                          ) : (
-                            <ArrowDown className="w-3.5 h-3.5 text-blue-600" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-300" />
-                        )}
-                      </div>
-                    </th>
-                    <th
-                      onClick={() => {
-                        setSortField("type");
-                        setSortDirection((p) => (sortField === "type" && p === "asc" ? "desc" : "asc"));
-                      }}
-                      className="p-2.5 w-28 cursor-pointer hover:bg-slate-100 transition-colors hidden sm:table-cell text-right"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>النوع</span>
-                        {sortField === "type" ? (
-                          sortDirection === "asc" ? (
-                            <ArrowUp className="w-3.5 h-3.5 text-blue-600" />
-                          ) : (
-                            <ArrowDown className="w-3.5 h-3.5 text-blue-600" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-300" />
-                        )}
-                      </div>
-                    </th>
-                    <th
-                      onClick={() => {
-                        setSortField("size");
-                        setSortDirection((p) => (sortField === "size" && p === "asc" ? "desc" : "asc"));
-                      }}
-                      className="p-2.5 w-28 cursor-pointer hover:bg-slate-100 transition-colors text-right"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>الحجم</span>
-                        {sortField === "size" ? (
-                          sortDirection === "asc" ? (
-                            <ArrowUp className="w-3.5 h-3.5 text-blue-600" />
-                          ) : (
-                            <ArrowDown className="w-3.5 h-3.5 text-blue-600" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-300" />
-                        )}
-                      </div>
-                    </th>
-                    <th
-                      onClick={() => {
-                        setSortField("date");
-                        setSortDirection((p) => (sortField === "date" && p === "asc" ? "desc" : "asc"));
-                      }}
-                      className="p-2.5 w-32 cursor-pointer hover:bg-slate-100 transition-colors hidden md:table-cell text-right"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>تاريخ الإضافة</span>
-                        {sortField === "date" ? (
-                          sortDirection === "asc" ? (
-                            <ArrowUp className="w-3.5 h-3.5 text-blue-600" />
-                          ) : (
-                            <ArrowDown className="w-3.5 h-3.5 text-blue-600" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-300" />
-                        )}
-                      </div>
-                    </th>
-                    <th
-                      onClick={() => {
-                        setSortField("subtitles");
-                        setSortDirection((p) => (sortField === "subtitles" && p === "asc" ? "desc" : "asc"));
-                      }}
-                      className="p-2.5 w-32 cursor-pointer hover:bg-slate-100 transition-colors hidden lg:table-cell text-right"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>الترجمات / المحتوى</span>
-                        {sortField === "subtitles" ? (
-                          sortDirection === "asc" ? (
-                            <ArrowUp className="w-3.5 h-3.5 text-blue-600" />
-                          ) : (
-                            <ArrowDown className="w-3.5 h-3.5 text-blue-600" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-300" />
-                        )}
-                      </div>
-                    </th>
-                    <th className="p-2.5 w-28 text-center">إجراءات</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {/* 1. Folders as Table Rows */}
-                  {displayedFolders.map((folder) => {
-                    const isSelected = selectedFolderIds.has(folder.id);
-                    const isInspected = inspectedFolder?.id === folder.id;
-                    const isDragOver = dragOverFolderId === folder.id;
-                    const folderFilesCount = files.filter((f) => fileFolderMap[f.id] === folder.id).length;
-                    const subfoldersCount = folders.filter((f) => f.parentId === folder.id).length;
+          ) : displayedFolders.length === 0 && filteredFiles.length === 0 ? (
+            <div className="py-24 flex flex-col items-center justify-center text-center gap-4">
+              <div className="w-16 h-16 rounded-full bg-[#1B2028] border border-[#5EC6F2]/25 flex items-center justify-center">
+                <div className="w-7 h-7 rounded-full bg-[#12151A] border border-white/10 flex items-center justify-center text-[#5EC6F2]">
+                  <Music className="w-3.5 h-3.5" />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-white">
+                  {searchQuery.trim() ? "لا توجد نتائج مطابقة" : "لا توجد مقاطع هنا"}
+                </p>
+                <p className="text-xs text-[#9AA3AF]">
+                  {searchQuery.trim()
+                    ? "جرّب كلمة بحث أخرى"
+                    : "أضف مقاطع صوتية أو مجلدات للبدء"}
+                </p>
+              </div>
+              {!searchQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={onUploadClick}
+                  className="h-10 px-5 rounded-full bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] text-xs font-bold flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>رفع ملفات</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Folders Section */}
+              {displayedFolders.length > 0 && (
+                <section className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {displayedFolders.map((folder) => {
+                      const isSelected = selectedFolderIds.has(folder.id);
+                      const isDragOver = dragOverFolderId === folder.id;
+                      const folderFilesCount = files.filter((f) => fileFolderMap[f.id] === folder.id).length;
+                      const subfoldersCount = folders.filter((f) => f.parentId === folder.id).length;
 
-                    return (
-                      <tr
-                        key={folder.id}
-                        onDragOver={(e) => handleFolderDragOver(e, folder.id)}
-                        onDragLeave={handleFolderDragLeave}
-                        onDrop={(e) => handleFolderDrop(e, folder.id)}
-                        onClick={(e) => handleClickFolder(folder, e)}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          setContextMenu({ x: e.clientX, y: e.clientY, folder });
-                        }}
-                        className={`transition-colors cursor-pointer group ${
-                          isDragOver
-                            ? "bg-amber-100/90"
-                            : isSelected
-                            ? "bg-amber-50/90 text-amber-950 font-semibold"
-                            : isInspected
-                            ? "bg-slate-100/90 font-medium"
-                            : "hover:bg-slate-50/80 bg-white"
-                        }`}
-                        title={`انقر لفتح مجلد ${folder.name}`}
-                      >
-                        {/* Checkbox (shown only in selection mode) */}
-                        {isSelectionMode && (
-                          <td className="p-2.5 text-center">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={(e) => {
-                                e.stopPropagation();
-                                setSelectedFolderIds((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(folder.id)) next.delete(folder.id);
-                                  else next.add(folder.id);
-                                  return next;
-                                });
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                              className="rounded-sm text-amber-600 focus:ring-amber-500 cursor-pointer"
-                            />
-                          </td>
-                        )}
-
-                        {/* Folder Name & Icon */}
-                        <td className="p-2.5 min-w-0">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div
-                              className="w-12 h-8 rounded-lg flex items-center justify-center shrink-0 shadow-2xs"
-                              style={{ backgroundColor: `${folder.color || "#f59e0b"}20`, color: folder.color || "#b45309" }}
-                            >
-                              <Folder className="w-5 h-5 fill-current" />
+                      return (
+                        <div
+                          key={folder.id}
+                          onDragOver={(e) => handleFolderDragOver(e, folder.id)}
+                          onDragLeave={() => setDragOverFolderId(null)}
+                          onDrop={(e) => handleFolderDrop(e, folder.id)}
+                          onClick={(e) => handleClickFolder(folder, e)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setContextMenu({ x: e.clientX, y: e.clientY, folder });
+                          }}
+                          className={`min-h-[58px] px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-colors group ${
+                            isDragOver
+                              ? "bg-[#5EC6F2]/18 ring-1 ring-[#5EC6F2]"
+                              : isSelected
+                              ? "bg-[#5EC6F2]/12"
+                              : "bg-[#16181D] hover:bg-[#1B1E24]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {isSelectionMode && (
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedFolderIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(folder.id)) next.delete(folder.id);
+                                    else next.add(folder.id);
+                                    return next;
+                                  });
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-4 h-4 accent-[#5EC6F2] cursor-pointer shrink-0"
+                              />
+                            )}
+                            <div className="w-10 h-10 rounded-full bg-white/[0.04] flex items-center justify-center shrink-0 text-[#5EC6F2]">
+                              <Folder className="w-4.5 h-4.5" />
                             </div>
                             <div className="min-w-0 flex-1">
-                              <p className="truncate font-bold text-slate-800 group-hover:text-amber-700 transition-colors" title={folder.name}>
-                                {folder.name}
+                              <p className="text-sm font-semibold text-white truncate">{folder.name}</p>
+                              <p className="text-xs text-[#9AA3AF] tabular-nums truncate">
+                                {folderFilesCount} ملف
+                                {subfoldersCount > 0 ? ` · ${subfoldersCount} مجلد` : ""}
                               </p>
-                              <span className="text-[10px] text-slate-400 font-medium">
-                                {folderFilesCount} ملف {subfoldersCount > 0 ? `• ${subfoldersCount} مجلد فرعي` : ""}
-                              </span>
                             </div>
                           </div>
-                        </td>
 
-                        {/* Type */}
-                        <td className="p-2.5 hidden sm:table-cell">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100/80 text-amber-800 border border-amber-200/60">
-                            مجلد ملفات
-                          </span>
-                        </td>
+                          <button
+                            type="button"
+                            onClick={(e) => openMenuAtElement(e, { folder })}
+                            className="w-10 h-10 rounded-xl text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                            title="خيارات المجلد"
+                          >
+                            <MoreHorizontal className="w-4.5 h-4.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
-                        {/* Size */}
-                        <td className="p-2.5 font-mono text-slate-400 text-[11px]">—</td>
-
-                        {/* Date */}
-                        <td className="p-2.5 text-slate-500 text-[11px] hidden md:table-cell">
-                          {folder.createdAt ? new Date(folder.createdAt).toLocaleDateString("ar-EG") : "—"}
-                        </td>
-
-                        {/* Subtitles / Items column */}
-                        <td className="p-2.5 hidden lg:table-cell">
-                          <span className="text-slate-400 text-[10px]">
-                            {folderFilesCount + subfoldersCount} عنصر
-                          </span>
-                        </td>
-
-                        {/* Action Buttons */}
-                        <td className="p-2.5 text-center">
-                          <div className="flex items-center justify-center gap-1 opacity-80 group-hover:opacity-100">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigateToFolder(folder.id);
-                              }}
-                              className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[11px] font-bold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
-                              title="فتح المجلد"
-                            >
-                              <Folder className="w-3 h-3 fill-current" />
-                              <span className="hidden sm:inline">فتح</span>
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setContextMenu({ x: rect.left, y: rect.bottom + 4, folder });
-                              }}
-                              className="p-1 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
-                              title="خيارات المجلد"
-                            >
-                              <MoreVertical className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-
-                  {/* 2. Media Files as Table Rows */}
+              {/* Audio & Media Tracks */}
+              {filteredFiles.length > 0 && (
+                <section className="space-y-1">
                   {filteredFiles.map((file) => {
                     const isSelected = selectedFileIds.has(file.id);
-                    const isInspected = previewTargetFile?.id === file.id;
                     const isPlaying = currentFile?.id === file.id;
-                    const hasSubtitles = file.subtitles && file.subtitles.length > 0;
-                    const assignedFolderId = fileFolderMap[file.id];
-                    const assignedFolder = folders.find((f) => f.id === assignedFolderId);
+                    const subCount = file.subtitles?.length || 0;
+                    const assignedFolder = searchQuery.trim()
+                      ? folders.find((f) => f.id === fileFolderMap[file.id])
+                      : null;
                     const videoThumb = videoThumbnailCache[file.id];
 
                     return (
-                      <tr
+                      <div
                         key={file.id}
-                        draggable
+                        draggable={!isSelectionMode}
                         onDragStart={(e) => handleFileDragStart(e, file.id)}
                         onClick={(e) => handleClickFile(file, e)}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           setContextMenu({ x: e.clientX, y: e.clientY, file });
                         }}
-                        className={`transition-colors cursor-pointer group ${
+                        className={`min-h-[62px] px-3 py-2 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-colors group ${
                           isSelected
-                            ? "bg-blue-50/80 text-blue-950 font-semibold"
-                            : isInspected
-                            ? "bg-slate-100/90 font-medium"
+                            ? "bg-[#5EC6F2]/14"
                             : isPlaying
-                            ? "bg-indigo-50/60 font-medium"
-                            : "hover:bg-slate-50/80 bg-white"
+                            ? "bg-[#5EC6F2]/[0.08]"
+                            : "hover:bg-white/[0.04]"
                         }`}
                       >
-                        {/* Checkbox (shown only in selection mode) */}
-                        {isSelectionMode && (
-                          <td className="p-2.5 text-center">
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          {isSelectionMode && (
                             <input
                               type="checkbox"
                               checked={isSelected}
                               onChange={(e) => handleToggleSelectFile(file.id, e as any)}
                               onClick={(e) => e.stopPropagation()}
-                              className="rounded-sm text-blue-600 focus:ring-blue-500 cursor-pointer"
+                              className="w-4 h-4 accent-[#5EC6F2] cursor-pointer shrink-0"
                             />
-                          </td>
-                        )}
+                          )}
 
-                        {/* File Title & Video Thumbnail / Icon */}
-                        <td className="p-2.5 min-w-0">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            {/* Real Thumbnail / Video Frame snapshot */}
+                          {/* Signature sky_minimal Audio Disc / Video Cover */}
+                          {file.type === "audio" && !file.thumbnailUrl ? (
                             <div
-                              className={`w-12 h-8 rounded-md flex items-center justify-center shrink-0 text-white shadow-2xs overflow-hidden relative border border-slate-200/60 ${
-                                file.type === "video" ? "bg-slate-900" : "bg-purple-600"
+                              className={`w-11 h-11 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                                isPlaying
+                                  ? "border-[#5EC6F2]/50 bg-[#5EC6F2]/12"
+                                  : "border-white/[0.08] bg-[#1B2028] group-hover:border-[#5EC6F2]/30"
                               }`}
                             >
+                              <div className="w-5.5 h-5.5 rounded-full bg-[#12151A] border border-white/10 flex items-center justify-center text-[#5EC6F2]">
+                                {isPlaying ? (
+                                  <Play className="w-2.5 h-2.5 fill-current translate-x-[0.5px]" />
+                                ) : (
+                                  <Music className="w-2.5 h-2.5" />
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="w-11 h-11 rounded-xl bg-[#181B20] border border-white/[0.07] flex items-center justify-center shrink-0 overflow-hidden relative">
                               {(file.type === "video" && videoThumb) || (file.type === "audio" && file.thumbnailUrl) ? (
                                 <img
                                   src={file.type === "video" ? videoThumb : file.thumbnailUrl}
@@ -1593,613 +1095,129 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
                                   className="w-full h-full object-cover"
                                   referrerPolicy="no-referrer"
                                 />
-                              ) : file.type === "video" ? (
-                                <Film className="w-4 h-4" />
                               ) : (
-                                <Music className="w-4 h-4" />
+                                <Film className="w-4.5 h-4.5 text-[#9AA3AF]" />
                               )}
-
-                              {/* Subtle Play Overlay */}
-                              <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                              <div className="absolute inset-0 bg-black/35 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                                 <Play className="w-3.5 h-3.5 fill-current text-white" />
                               </div>
                             </div>
-
-                            {editingId === file.id ? (
-                              <div className="flex items-center gap-1 flex-1" onClick={(e) => e.stopPropagation()}>
-                                <input
-                                  type="text"
-                                  value={editTitleText}
-                                  onChange={(e) => setEditTitleText(e.target.value)}
-                                  className="text-xs px-2 py-0.5 border border-blue-500 rounded bg-white w-full"
-                                  autoFocus
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") onSaveRename(file.id);
-                                  }}
-                                />
-                                <button onClick={() => onSaveRename(file.id)} className="p-1 text-emerald-600">
-                                  <Check className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="min-w-0 flex-1">
-                                <p
-                                  className="truncate font-bold text-slate-800 group-hover:text-blue-700 transition-colors"
-                                  title={file.title}
-                                >
-                                  {file.title}
-                                </p>
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                  {assignedFolder && (
-                                    <span
-                                      className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.2 rounded-md"
-                                      style={{ backgroundColor: `${assignedFolder.color}15`, color: assignedFolder.color || "#b45309" }}
-                                    >
-                                      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: assignedFolder.color || "#b45309" }} />
-                                      <span>{assignedFolder.name}</span>
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Media Type */}
-                        <td className="p-2.5 hidden sm:table-cell">
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                              file.type === "video" ? "bg-blue-100 text-blue-700" : "bg-purple-100 text-purple-700"
-                            }`}
-                          >
-                            {file.type === "video" ? "فيديو" : "صوت"}
-                          </span>
-                        </td>
-
-                        {/* Size */}
-                        <td className="p-2.5 font-mono text-slate-600 text-[11px]">{formatFileSize(file.size)}</td>
-
-                        {/* Date */}
-                        <td className="p-2.5 text-slate-500 text-[11px] hidden md:table-cell">
-                          {new Date(file.uploadedAt).toLocaleDateString("ar-EG")}
-                        </td>
-
-                        {/* Subtitles count */}
-                        <td className="p-2.5 hidden lg:table-cell">
-                          {hasSubtitles ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
-                              <Subtitles className="w-3 h-3" />
-                              <span>{file.subtitles?.length} مسار</span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 text-[10px]">بدون ترجمة</span>
                           )}
-                        </td>
 
-                        {/* Action Buttons */}
-                        <td className="p-2.5 text-center">
-                          <div className="flex items-center justify-center gap-1 opacity-80 group-hover:opacity-100">
-                            {/* Open in Full Studio Player */}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectFile(file, true);
-                              }}
-                              className="px-2.5 py-1 bg-[#0056f6] hover:bg-[#0047d1] text-white rounded-lg text-[11px] font-bold transition-all shadow-2xs flex items-center gap-1 cursor-pointer"
-                              title="تشغيل في المشغل"
+                          {/* Title & Clean Single-Line Metadata */}
+                          {editingId === file.id ? (
+                            <div
+                              className="flex items-center gap-1.5 flex-1 min-w-0"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <Play className="w-3 h-3 fill-current" />
-                              <span className="hidden sm:inline">تشغيل</span>
-                            </button>
+                              <input
+                                type="text"
+                                value={editTitleText}
+                                onChange={(e) => setEditTitleText(e.target.value)}
+                                className="text-sm px-3 py-1.5 bg-[#121316] border border-[#5EC6F2] rounded-xl text-white w-full focus:outline-hidden"
+                                autoFocus
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") onSaveRename(file.id);
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onSaveRename(file.id)}
+                                className="w-9 h-9 rounded-xl bg-[#5EC6F2] text-[#0E171D] flex items-center justify-center cursor-pointer shrink-0"
+                              >
+                                <Check className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`text-sm font-semibold truncate transition-colors ${
+                                  isPlaying ? "text-[#5EC6F2]" : "text-white"
+                                }`}
+                                title={file.title}
+                              >
+                                {file.title}
+                              </p>
+                              <p className="text-xs text-[#9AA3AF] tabular-nums truncate mt-0.5">
+                                {file.type === "video" ? "فيديو" : "صوت"}
+                                {" · "}
+                                {formatFileSize(file.size)}
+                                {subCount > 0 ? ` · ${subCount === 1 ? "ترجمة" : `${subCount} مسارات`}` : ""}
+                                {assignedFolder ? ` · ${assignedFolder.name}` : ""}
+                              </p>
+                            </div>
+                          )}
+                        </div>
 
-                            {/* More Options Menu */}
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setContextMenu({ x: rect.left, y: rect.bottom + 4, file });
-                              }}
-                              className="p-1 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                              title="خيارات العنصر"
-                            >
-                              <MoreVertical className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
+                        <button
+                          type="button"
+                          onClick={(e) => openMenuAtElement(e, { file })}
+                          className="w-10 h-10 rounded-xl text-[#9AA3AF] hover:text-white hover:bg-white/[0.06] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                          title="خيارات"
+                        >
+                          <MoreHorizontal className="w-4.5 h-4.5" />
+                        </button>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-          ) : viewMode === "large_grid" ? (
-            /* ======================================================== */
-            /* B. UNIFIED LARGE ICONS GRID (FOLDERS & FILES TOGETHER)   */
-            /* ======================================================== */
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-3.5">
-              {/* 1. Folders in Grid */}
-              {displayedFolders.map((folder) => {
-                const isSelected = selectedFolderIds.has(folder.id);
-                const isInspected = inspectedFolder?.id === folder.id;
-                const isDragOver = dragOverFolderId === folder.id;
-                const folderFilesCount = files.filter((f) => fileFolderMap[f.id] === folder.id).length;
-                const subfoldersCount = folders.filter((f) => f.parentId === folder.id).length;
-
-                return (
-                  <div
-                    key={folder.id}
-                    onDragOver={(e) => handleFolderDragOver(e, folder.id)}
-                    onDragLeave={handleFolderDragLeave}
-                    onDrop={(e) => handleFolderDrop(e, folder.id)}
-                    onClick={(e) => handleClickFolder(folder, e)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({ x: e.clientX, y: e.clientY, folder });
-                    }}
-                    className={`p-3 rounded-xl border transition-all flex flex-col justify-between cursor-pointer group relative overflow-hidden select-none ${
-                      isDragOver
-                        ? "bg-amber-100/90 border-amber-500 ring-2 ring-amber-400 scale-[1.02]"
-                        : isSelected
-                        ? "bg-amber-50/80 border-amber-400 shadow-md ring-2 ring-amber-500/30"
-                        : isInspected
-                        ? "bg-slate-100/90 border-slate-300 shadow-xs"
-                        : "bg-white border-slate-200/90 hover:border-amber-400 hover:shadow-xs"
-                    }`}
-                    title={`انقر لفتح مجلد ${folder.name}`}
-                  >
-                    {/* Top Header: Checkbox (shown only in selection mode) + Folder Badge + More */}
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-1.5">
-                        {isSelectionMode && (
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={(e) => {
-                              e.stopPropagation();
-                              setSelectedFolderIds((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(folder.id)) next.delete(folder.id);
-                                else next.add(folder.id);
-                                return next;
-                              });
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            className="rounded-sm text-amber-600 cursor-pointer"
-                          />
-                        )}
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 flex items-center gap-1 border border-amber-200/50">
-                          <Folder className="w-3 h-3 fill-current" />
-                          <span>مجلد</span>
-                        </span>
-                      </div>
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setContextMenu({ x: rect.left, y: rect.bottom + 4, folder });
-                        }}
-                        className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                        title="خيارات المجلد"
-                      >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {/* Big Folder Icon Banner */}
-                    <div
-                      className="w-full h-28 rounded-lg flex flex-col items-center justify-center mb-2.5 transition-all group-hover:scale-[1.02]"
-                      style={{ backgroundColor: `${folder.color || "#f59e0b"}15`, color: folder.color || "#b45309" }}
-                    >
-                      <Folder className="w-14 h-14 fill-current drop-shadow-xs" />
-                    </div>
-
-                    {/* Title & Metadata */}
-                    <div>
-                      <p className="text-xs font-bold text-slate-800 truncate group-hover:text-amber-700 transition-colors mb-1" title={folder.name}>
-                        {folder.name}
-                      </p>
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1.5 border-t border-slate-100">
-                        <span>{folderFilesCount} ملف {subfoldersCount > 0 ? `• ${subfoldersCount} فرعي` : ""}</span>
-                        <span>{folder.createdAt ? new Date(folder.createdAt).toLocaleDateString("ar-EG") : ""}</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* 2. Media Files in Grid */}
-              {filteredFiles.map((file) => {
-                const isSelected = selectedFileIds.has(file.id);
-                const isInspected = previewTargetFile?.id === file.id;
-                const isPlaying = currentFile?.id === file.id;
-                const hasSubtitles = file.subtitles && file.subtitles.length > 0;
-                const assignedFolderId = fileFolderMap[file.id];
-                const assignedFolder = folders.find((f) => f.id === assignedFolderId);
-                const videoThumb = videoThumbnailCache[file.id];
-
-                return (
-                  <div
-                    key={file.id}
-                    draggable
-                    onDragStart={(e) => handleFileDragStart(e, file.id)}
-                    onClick={(e) => handleClickFile(file, e)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({ x: e.clientX, y: e.clientY, file });
-                    }}
-                    className={`p-3 rounded-xl border transition-all flex flex-col justify-between cursor-pointer group relative overflow-hidden select-none ${
-                      isSelected
-                        ? "bg-blue-50/70 border-blue-400 shadow-md ring-2 ring-blue-500/30"
-                        : isInspected
-                        ? "bg-slate-100/90 border-slate-300 shadow-xs"
-                        : isPlaying
-                        ? "bg-indigo-50/50 border-indigo-400 shadow-xs"
-                        : "bg-white border-slate-200/70 hover:border-slate-300 hover:shadow-xs"
-                    }`}
-                  >
-                    {/* Top Header: Checkbox (shown only in selection mode) + Badges + More */}
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-1.5">
-                        {isSelectionMode && (
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={(e) => handleToggleSelectFile(file.id, e as any)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="rounded-sm text-blue-600 cursor-pointer"
-                          />
-                        )}
-
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                            file.type === "video" ? "bg-blue-100 text-blue-700" : "bg-purple-100 text-purple-700"
-                          }`}
-                        >
-                          {file.type === "video" ? "فيديو" : "صوت"}
-                        </span>
-                        {hasSubtitles && (
-                          <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200/70 rounded-md text-[9px] font-bold flex items-center gap-0.5">
-                            <Subtitles className="w-2.5 h-2.5" />
-                            <span>{file.subtitles?.length}</span>
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setContextMenu({ x: rect.left, y: rect.bottom + 4, file });
-                        }}
-                        className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                        title="خيارات الملف"
-                      >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    {/* Media Card Thumbnail Banner with Video Snapshot or Waveform */}
-                    <div className="w-full h-28 bg-slate-900 rounded-lg flex items-center justify-center mb-2.5 relative overflow-hidden group-hover:opacity-95 transition-all border border-slate-200/60">
-                      {(file.type === "video" && videoThumb) || (file.type === "audio" && file.thumbnailUrl) ? (
-                        <img
-                          src={file.type === "video" ? videoThumb : file.thumbnailUrl}
-                          alt={file.title}
-                          className="w-full h-full object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : file.type === "video" ? (
-                        <Film className="w-10 h-10 text-blue-400 group-hover:scale-110 transition-transform" />
-                      ) : (
-                        /* Audio Waveform Simulation */
-                        <div className="flex items-end justify-center gap-1 h-12 w-full px-6">
-                          {[40, 70, 30, 90, 60, 80, 50, 95, 45, 65, 85, 35].map((h, idx) => (
-                            <div
-                              key={idx}
-                              className="w-1.5 bg-purple-400/80 rounded-full"
-                              style={{ height: `${h}%` }}
-                            />
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="absolute inset-0 bg-black/25 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                        <div className="w-10 h-10 rounded-full bg-[#0056f6] text-white flex items-center justify-center shadow-lg transform group-hover:scale-105 transition-transform">
-                          <Play className="w-4 h-4 fill-current translate-x-0.5" />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Title & Metadata */}
-                    <div>
-                      {editingId === file.id ? (
-                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="text"
-                            value={editTitleText}
-                            onChange={(e) => setEditTitleText(e.target.value)}
-                            className="text-xs px-2 py-0.5 border border-blue-500 rounded bg-white w-full"
-                            autoFocus
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") onSaveRename(file.id);
-                            }}
-                          />
-                          <button onClick={() => onSaveRename(file.id)} className="p-1 text-emerald-600">
-                            <Check className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ) : (
-                        <p
-                          className="text-xs font-bold text-slate-800 line-clamp-2 group-hover:text-blue-700 transition-colors mb-1"
-                          title={file.title}
-                        >
-                          {file.title}
-                        </p>
-                      )}
-
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1.5 border-t border-slate-100">
-                        <span>{formatFileSize(file.size)}</span>
-                        {assignedFolder ? (
-                          <span
-                            className="font-bold truncate max-w-[100px]"
-                            style={{ color: assignedFolder.color || "#b45309" }}
-                          >
-                            📁 {assignedFolder.name}
-                          </span>
-                        ) : (
-                          <span>{new Date(file.uploadedAt).toLocaleDateString("ar-EG")}</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            /* ======================================================== */
-            /* C. UNIFIED COMPACT LIST VIEW (FOLDERS & FILES TOGETHER)  */
-            /* ======================================================== */
-            <div className="divide-y divide-slate-100 border border-slate-200/90 rounded-xl overflow-hidden bg-white">
-              {/* 1. Folders in List */}
-              {displayedFolders.map((folder) => {
-                const isSelected = selectedFolderIds.has(folder.id);
-                const isInspected = inspectedFolder?.id === folder.id;
-                const isDragOver = dragOverFolderId === folder.id;
-                const folderFilesCount = files.filter((f) => fileFolderMap[f.id] === folder.id).length;
-                const subfoldersCount = folders.filter((f) => f.parentId === folder.id).length;
-
-                return (
-                  <div
-                    key={folder.id}
-                    onDragOver={(e) => handleFolderDragOver(e, folder.id)}
-                    onDragLeave={handleFolderDragLeave}
-                    onDrop={(e) => handleFolderDrop(e, folder.id)}
-                    onClick={(e) => handleClickFolder(folder, e)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({ x: e.clientX, y: e.clientY, folder });
-                    }}
-                    className={`p-2 sm:px-3 flex items-center justify-between gap-2.5 transition-colors cursor-pointer group ${
-                      isDragOver
-                        ? "bg-amber-100/90"
-                        : isSelected
-                        ? "bg-amber-50 text-amber-900 font-semibold"
-                        : isInspected
-                        ? "bg-slate-100 text-slate-900 font-medium"
-                        : "hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      {isSelectionMode && (
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            setSelectedFolderIds((prev) => {
-                              const next = new Set(prev);
-                              if (next.has(folder.id)) next.delete(folder.id);
-                              else next.add(folder.id);
-                              return next;
-                            });
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                          className="rounded-sm text-amber-600 cursor-pointer"
-                        />
-                      )}
-                      <div
-                        className="w-7 h-7 rounded-md flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: `${folder.color || "#f59e0b"}20`, color: folder.color || "#b45309" }}
-                      >
-                        <Folder className="w-4 h-4 fill-current" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-slate-800 truncate group-hover:text-amber-700" title={folder.name}>
-                          {folder.name}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1 text-xs">
-                      <span className="text-[10px] text-slate-400 hidden sm:inline ml-1">
-                        {folderFilesCount} ملف {subfoldersCount > 0 ? `• ${subfoldersCount} مجلد` : ""}
-                      </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigateToFolder(folder.id);
-                        }}
-                        className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md text-[10px] font-bold cursor-pointer"
-                      >
-                        فتح
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setContextMenu({ x: rect.left, y: rect.bottom + 4, folder });
-                        }}
-                        className="p-1 text-slate-400 hover:text-slate-800 hover:bg-slate-200/60 rounded-md transition-colors cursor-pointer"
-                        title="خيارات المجلد"
-                      >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* 2. Media Files in List */}
-              {filteredFiles.map((file) => {
-                const isSelected = selectedFileIds.has(file.id);
-                const isInspected = previewTargetFile?.id === file.id;
-                const isPlaying = currentFile?.id === file.id;
-
-                return (
-                  <div
-                    key={file.id}
-                    draggable
-                    onDragStart={(e) => handleFileDragStart(e, file.id)}
-                    onClick={(e) => handleClickFile(file, e)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setContextMenu({ x: e.clientX, y: e.clientY, file });
-                    }}
-                    className={`p-2 sm:px-3 flex items-center justify-between gap-2.5 transition-colors cursor-pointer group ${
-                      isSelected
-                        ? "bg-blue-50 text-blue-900 font-semibold"
-                        : isInspected
-                        ? "bg-slate-100 text-slate-900 font-medium"
-                        : isPlaying
-                        ? "bg-indigo-50/70 font-semibold"
-                        : "hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      {isSelectionMode && (
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => handleToggleSelectFile(file.id, e as any)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="rounded-sm text-blue-600 cursor-pointer"
-                        />
-                      )}
-                      <div
-                        className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-white ${
-                          file.type === "video" ? "bg-blue-600" : "bg-purple-600"
-                        }`}
-                      >
-                        {file.type === "video" ? <Film className="w-3.5 h-3.5" /> : <Music className="w-3.5 h-3.5" />}
-                      </div>
-                      <p className="text-xs font-bold text-slate-800 truncate" title={file.title}>
-                        {file.title}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400 shrink-0">
-                      <span>{formatFileSize(file.size)}</span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectFile(file, true);
-                        }}
-                        className="px-2.5 py-1 bg-[#0056f6] hover:bg-[#0047d1] text-white rounded-md text-[10px] font-bold cursor-pointer flex items-center gap-1"
-                      >
-                        <Play className="w-2.5 h-2.5 fill-current" />
-                        <span>تشغيل</span>
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setContextMenu({ x: rect.left, y: rect.bottom + 4, file });
-                        }}
-                        className="p-1 text-slate-400 hover:text-slate-800 hover:bg-slate-200/60 rounded-md transition-colors cursor-pointer"
-                        title="خيارات الملف"
-                      >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </main>
-
-      </div>
-
-      {/* ======================================================== */}
-      {/* 4. CLEAN STATUS BAR (BOTTOM) */}
-      {/* ======================================================== */}
-      <footer className="bg-slate-50 border-t border-slate-200/80 px-4 py-1.5 text-[11px] font-bold text-slate-500 flex items-center justify-between shrink-0 select-none">
-        <div className="flex items-center gap-2">
-          <span>{displayedFolders.length + filteredFiles.length} عنصر</span>
-          <span>•</span>
-          <span className="font-mono text-slate-600">{formatFileSize(totalStorageBytes)}</span>
-          {(selectedFileIds.size > 0 || selectedFolderIds.size > 0) && (
-            <>
-              <span>•</span>
-              <span className="text-[#0056f6] font-bold">
-                {selectedFileIds.size + selectedFolderIds.size} عنصر محدد {selectedFileIds.size > 0 ? `(${formatFileSize(selectedTotalBytes)})` : ""}
-              </span>
+                </section>
+              )}
             </>
           )}
         </div>
-
-        <div className="flex items-center gap-2 text-slate-400 text-[10px]">
-          <span>{activeFolder ? `📁 ${activeFolder.name}` : "📁 المجلد الرئيسي"}</span>
-        </div>
-      </footer>
+      </main>
 
       {/* ======================================================== */}
-      {/* 5. RIGHT-CLICK CONTEXT MENU */}
+      {/* 4. ITEM CONTEXT / OVERFLOW MENU (Matches sky_minimal)    */}
       {/* ======================================================== */}
       {contextMenu && (
         <div
           style={{ top: contextMenu.y, left: contextMenu.x }}
-          className="fixed z-50 bg-white rounded-xl shadow-xl border border-slate-200 py-1 w-52 text-xs font-bold text-slate-700 animate-scaleUp"
+          className="fixed z-50 w-52 bg-[#1B1E24] rounded-2xl shadow-2xl border border-white/[0.09] p-1.5 text-xs font-semibold text-white animate-scaleUp text-right"
           onClick={(e) => e.stopPropagation()}
         >
           {contextMenu.file && (
             <>
               <button
+                type="button"
                 onClick={() => {
                   if (contextMenu.file) onSelectFile(contextMenu.file, true);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-blue-50 hover:text-[#0056f6] flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-white/[0.06] rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>تشغيل في المشغل</span>
+                <Play className="w-4 h-4 text-[#5EC6F2] fill-current" />
+                <span>تشغيل</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   if (contextMenu.file) onOpenGradioModalForFile(contextMenu.file);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-emerald-50 hover:text-emerald-700 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-white/[0.06] rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span>تفريغ بالذكاء الاصطناعي</span>
+                <Sparkles className="w-4 h-4 text-[#5EC6F2]" />
+                <span>تفريغ بالذكاء</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   if (contextMenu.file) onOpenSubtitleOptionsForFile(contextMenu.file);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-white/[0.06] rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Subtitles className="w-3.5 h-3.5 text-indigo-600" />
-                <span>إدارة مسارات الترجمة</span>
+                <Subtitles className="w-4 h-4 text-[#5EC6F2]" />
+                <span>الترجمات</span>
               </button>
 
-              <div className="h-px bg-slate-100 my-1" />
+              <div className="my-1 border-t border-white/[0.07]" />
 
               <button
+                type="button"
                 onClick={() => {
                   if (contextMenu.file) {
                     setSelectedFileIds(new Set([contextMenu.file.id]));
@@ -2207,43 +1225,45 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
                   }
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-amber-50 hover:text-amber-700 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-white/[0.06] rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <FolderInput className="w-3.5 h-3.5 text-amber-600" />
-                <span>نقل إلى مجلد...</span>
+                <FolderInput className="w-4 h-4 text-[#9AA3AF]" />
+                <span>نقل إلى مجلد</span>
               </button>
 
               <button
+                type="button"
                 onClick={(e) => {
                   if (contextMenu.file) onStartRename(contextMenu.file, e);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-white/[0.06] rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Edit2 className="w-3.5 h-3.5 text-slate-500" />
-                <span>إعادة تسمية (F2)</span>
+                <Edit2 className="w-4 h-4 text-[#9AA3AF]" />
+                <span>إعادة تسمية</span>
               </button>
 
               <a
                 href={`/api/media/download/${contextMenu.file.id}`}
                 onClick={() => setContextMenu(null)}
-                className="w-full px-3 py-1.5 text-right hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-white/[0.06] rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Download className="w-3.5 h-3.5 text-slate-500" />
-                <span>تحميل الملف</span>
+                <Download className="w-4 h-4 text-[#9AA3AF]" />
+                <span>تحميل</span>
               </a>
 
-              <div className="h-px bg-slate-100 my-1" />
+              <div className="my-1 border-t border-white/[0.07]" />
 
               <button
+                type="button"
                 onClick={(e) => {
                   if (contextMenu.file) triggerDeleteSingleFile(contextMenu.file, e);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-rose-50 text-rose-600 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-rose-500/15 text-rose-300 rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>حذف نهائي</span>
+                <Trash2 className="w-4 h-4 text-rose-400" />
+                <span>حذف</span>
               </button>
             </>
           )}
@@ -2251,37 +1271,40 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
           {contextMenu.folder && (
             <>
               <button
+                type="button"
                 onClick={() => {
                   if (contextMenu.folder) navigateToFolder(contextMenu.folder.id);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-white/[0.06] rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Folder className="w-3.5 h-3.5 text-amber-500" />
+                <Folder className="w-4 h-4 text-[#5EC6F2]" />
                 <span>فتح المجلد</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   if (contextMenu.folder) onOpenEditFolder(contextMenu.folder);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-white/[0.06] rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Edit2 className="w-3.5 h-3.5 text-slate-500" />
-                <span>تعديل الاسم واللون</span>
+                <Edit2 className="w-4 h-4 text-[#9AA3AF]" />
+                <span>تعديل الاسم</span>
               </button>
 
-              <div className="h-px bg-slate-100 my-1" />
+              <div className="my-1 border-t border-white/[0.07]" />
 
               <button
+                type="button"
                 onClick={(e) => {
                   if (contextMenu.folder) triggerDeleteSingleFolder(contextMenu.folder, e);
                   setContextMenu(null);
                 }}
-                className="w-full px-3 py-1.5 text-right hover:bg-rose-50 text-rose-600 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-right hover:bg-rose-500/15 text-rose-300 rounded-xl flex items-center gap-2.5 cursor-pointer transition-colors"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-4 h-4 text-rose-400" />
                 <span>حذف المجلد</span>
               </button>
             </>
@@ -2290,75 +1313,87 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* 6. MODAL: BULK MOVE TO FOLDER */}
+      {/* 5. BULK MOVE MODAL                                       */}
       {/* ======================================================== */}
       {showBulkMoveModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 animate-scaleUp">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowBulkMoveModal(false)}
+        >
+          <div
+            className="bg-[#16181D] rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-white/[0.09] text-white animate-scaleUp"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-[#5EC6F2]/12 text-[#5EC6F2] flex items-center justify-center">
                   <FolderInput className="w-4 h-4" />
                 </div>
-                <h3 className="font-black text-slate-900 text-sm">نقل الملفات إلى مجلد</h3>
+                <h3 className="font-bold text-white text-sm">نقل ({selectedFileIds.size}) ملف</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setShowBulkMoveModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"
+                className="w-8 h-8 rounded-xl hover:bg-white/[0.06] text-[#9AA3AF] hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="py-4 space-y-2 max-h-60 overflow-y-auto">
-              <p className="text-xs font-bold text-slate-600 mb-2">
-                اختر المجلد الهدف لنقل ({selectedFileIds.size}) ملف:
-              </p>
-
+            <div className="py-3 space-y-1 max-h-60 overflow-y-auto">
               <button
+                type="button"
                 onClick={() => setTargetMoveFolderId(null)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  targetMoveFolderId === null ? "bg-blue-50 text-blue-700 border border-blue-200" : "hover:bg-slate-50 text-slate-700 border border-slate-100"
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                  targetMoveFolderId === null
+                    ? "bg-[#5EC6F2]/15 text-[#5EC6F2]"
+                    : "hover:bg-white/[0.05] text-[#D1D5DB]"
                 }`}
               >
-                <span className="flex items-center gap-2">
-                  <Film className="w-4 h-4 text-indigo-600" />
-                  <span>المجلد الرئيسي (بدون تصنيف)</span>
+                <span className="flex items-center gap-2.5">
+                  <Music className="w-4 h-4 opacity-80" />
+                  <span>المجلد الرئيسي</span>
                 </span>
-                {targetMoveFolderId === null && <Check className="w-4 h-4 text-blue-600" />}
+                {targetMoveFolderId === null && <Check className="w-4 h-4 text-[#5EC6F2]" />}
               </button>
 
               {folders.map((folder) => (
                 <button
                   key={folder.id}
+                  type="button"
                   onClick={() => setTargetMoveFolderId(folder.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    targetMoveFolderId === folder.id ? "bg-amber-50 text-amber-900 border border-amber-300" : "hover:bg-slate-50 text-slate-700 border border-slate-100"
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    targetMoveFolderId === folder.id
+                      ? "bg-[#5EC6F2]/15 text-[#5EC6F2]"
+                      : "hover:bg-white/[0.05] text-[#D1D5DB]"
                   }`}
                 >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: folder.color || "#f59e0b" }} />
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Folder className="w-4 h-4 shrink-0 text-[#9AA3AF]" />
                     <span className="truncate">{getFolderPathName(folder)}</span>
                   </span>
-                  {targetMoveFolderId === folder.id && <Check className="w-4 h-4 text-amber-600 shrink-0" />}
+                  {targetMoveFolderId === folder.id && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
                 </button>
               ))}
             </div>
 
-            <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
+            <div className="flex items-center gap-2 pt-3 border-t border-white/[0.07]">
               <button
+                type="button"
                 onClick={() => {
                   onBulkMove(Array.from(selectedFileIds), targetMoveFolderId);
                   setShowBulkMoveModal(false);
                   setSelectedFileIds(new Set());
+                  setIsSelectionMode(false);
                 }}
-                className="flex-1 py-2 bg-[#0056f6] hover:bg-[#0047d1] text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+                className="flex-1 py-2.5 bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] rounded-xl text-xs font-bold cursor-pointer transition-colors"
               >
                 تأكيد النقل
               </button>
               <button
+                type="button"
                 onClick={() => setShowBulkMoveModal(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                className="px-4 py-2.5 bg-white/[0.06] hover:bg-white/[0.1] text-[#D1D5DB] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
               >
                 إلغاء
               </button>
@@ -2368,149 +1403,49 @@ export const MediaExplorerView: React.FC<MediaExplorerViewProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* 7. CUSTOM REFINED DELETE CONFIRMATION MODAL               */}
+      {/* 6. DELETE CONFIRMATION MODAL                             */}
       {/* ======================================================== */}
       {deleteConfirmModal.isOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 animate-scaleUp text-right">
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setDeleteConfirmModal({ isOpen: false, type: "single_file" })}
+        >
+          <div
+            className="bg-[#16181D] rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-white/[0.09] animate-scaleUp text-right text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
-                <Trash2 className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-full bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-black text-slate-900 text-sm">تأكيد الحذف النهائي</h3>
-                <p className="text-xs text-slate-500">
+                <h3 className="font-bold text-white text-sm">تأكيد الحذف</h3>
+                <p className="text-xs text-[#9AA3AF] mt-0.5">
                   {deleteConfirmModal.type === "single_file"
-                    ? "حذف ملف وسائط نهائياً من السيرفر"
+                    ? `حذف "${deleteConfirmModal.fileName}" نهائياً؟`
                     : deleteConfirmModal.type === "single_folder"
-                    ? "حذف مجلد التصنيف نهائياً"
-                    : `حذف جماعي (${(deleteConfirmModal.bulkFileIds?.length || 0) + (deleteConfirmModal.bulkFolderIds?.length || 0)}) عنصر`}
+                    ? `حذف مجلد "${deleteConfirmModal.folderName}" نهائياً؟`
+                    : `حذف ${deleteConfirmModal.bulkFileIds?.length || 0} ملف و ${deleteConfirmModal.bulkFolderIds?.length || 0} مجلد؟`}
                 </p>
               </div>
             </div>
 
-            <div className="bg-rose-50/70 border border-rose-100 rounded-xl p-3 my-3 text-xs text-rose-900 space-y-1">
-              <p className="font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>
-                  {deleteConfirmModal.type === "single_file"
-                    ? `هل أنت متأكد من حذف: "${deleteConfirmModal.fileName}"؟`
-                    : deleteConfirmModal.type === "single_folder"
-                    ? `هل أنت متأكد من حذف مجلد: "${deleteConfirmModal.folderName}"؟`
-                    : `سيتم حذف ${deleteConfirmModal.bulkFileIds?.length || 0} ملف و ${deleteConfirmModal.bulkFolderIds?.length || 0} مجلد نهائياً.`}
-                </span>
-              </p>
-              <p className="text-[11px] text-rose-700 pr-5">
-                لا يمكن التراجع عن هذه العملية بعد التأكيد.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+            <div className="flex items-center gap-2 pt-3 border-t border-white/[0.07]">
               <button
+                type="button"
                 onClick={handleConfirmDelete}
-                className="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer active:scale-95 transition-all"
+                className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-400 text-white rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-all"
               >
-                نعم، احذف الآن
+                حذف
               </button>
               <button
+                type="button"
                 onClick={() => setDeleteConfirmModal({ isOpen: false, type: "single_file" })}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                className="px-4 py-2.5 bg-white/[0.06] hover:bg-white/[0.1] text-[#D1D5DB] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
               >
                 إلغاء
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================== */}
-      {/* 8. MODAL: BATCH SUBTITLE EXPORTER (LIBRARY-INSPIRED)      */}
-      {/* ======================================================== */}
-      {showBatchSubtitleModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-scaleUp text-right">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
-                  <DownloadCloud className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-black text-slate-900 text-sm">تصدير الترجمات وتفريغ النصوص</h3>
-                  <p className="text-[11px] text-slate-400">تنزيل مسارات الترجمة كملفات ZIP أو ملف تفريغ شامل</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowBatchSubtitleModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {isExportingSubtitles ? (
-              <div className="py-8 flex flex-col items-center justify-center text-slate-600 gap-2">
-                <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-                <p className="text-xs font-bold">{exportProgressText}</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-xs font-bold text-slate-700">اختر صيغة التصدير المطلوبة:</p>
-
-                <button
-                  onClick={() => handleBatchExportSubtitles("srt_zip")}
-                  className="w-full p-3 rounded-2xl border border-slate-200 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/50 flex items-center justify-between transition-all cursor-pointer text-right group"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-black text-xs">
-                      SRT
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 group-hover:text-indigo-700">
-                        حزمة ملفات SRT (ZIP مضغوط)
-                      </p>
-                      <p className="text-[11px] text-slate-400">الصيغة المعيارية لتشغيل الترجمة مع أي مشغل وسائط</p>
-                    </div>
-                  </div>
-                  <Download className="w-4 h-4 text-slate-400 group-hover:text-indigo-600" />
-                </button>
-
-                <button
-                  onClick={() => handleBatchExportSubtitles("vtt_zip")}
-                  className="w-full p-3 rounded-2xl border border-slate-200 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/50 flex items-center justify-between transition-all cursor-pointer text-right group"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-black text-xs">
-                      VTT
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 group-hover:text-indigo-700">
-                        حزمة ملفات WebVTT (ZIP مضغوط)
-                      </p>
-                      <p className="text-[11px] text-slate-400">مناسب لمتصفحات الويب والتطبيقات الحديثة</p>
-                    </div>
-                  </div>
-                  <Download className="w-4 h-4 text-slate-400 group-hover:text-teal-600" />
-                </button>
-
-                <button
-                  onClick={() => handleBatchExportSubtitles("consolidated_txt")}
-                  className="w-full p-3 rounded-2xl border border-slate-200 hover:border-indigo-400 bg-slate-50 hover:bg-indigo-50/50 flex items-center justify-between transition-all cursor-pointer text-right group"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-slate-800 text-white flex items-center justify-center font-black text-xs">
-                      TXT
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 group-hover:text-indigo-700">
-                        ملف نصي شامل لكافة المقاطع (تفريغ واحد)
-                      </p>
-                      <p className="text-[11px] text-slate-400">يجمع نصوص كافة الدروس والترجمات في مستند نصي واحد للقراءة</p>
-                    </div>
-                  </div>
-                  <Download className="w-4 h-4 text-slate-400 group-hover:text-slate-800" />
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}

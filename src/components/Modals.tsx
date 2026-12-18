@@ -99,43 +99,17 @@ export const preloadImage = async (url: string): Promise<string> => {
     console.warn("Failed to retrieve image from Cache Storage:", err);
   }
 
-  // Fetch from network with short timeout, store in cache if valid image blob
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000); // 5s timeout
+  // Route external URLs directly through /api/proxy-image to eliminate wasted CORS timeouts/retries
+  const isExternalHttp = cleanUrl.startsWith("http") && !cleanUrl.startsWith(window.location.origin);
 
-    const response = await fetch(cleanUrl, { mode: "cors", signal: controller.signal });
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      const contentType = response.headers.get("content-type") || "";
-      const responseClone = response.clone();
-      const blob = await response.blob();
-
-      if (blob.size > 100 && (contentType.includes("image") || blob.type.includes("image"))) {
-        if ("caches" in window) {
-          try {
-            const cache = await caches.open(IMAGE_CACHE_NAME);
-            await cache.put(cleanUrl, responseClone);
-          } catch (cacheErr) {
-            console.warn("Failed to store image in Cache Storage:", cacheErr);
-          }
-        }
-
-        const objectURL = URL.createObjectURL(blob);
-        imageCache[cleanUrl] = objectURL;
-        return objectURL;
-      }
-    }
-  } catch (err) {
-    // CORS or direct network failure: try fetching via Server Proxy to bypass CORS and store image bytes
+  if (isExternalHttp) {
     try {
       const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
       const proxyBase = isLocalhost ? "http://localhost:3000/api/proxy-image" : "/api/proxy-image";
       const proxyUrl = `${proxyBase}?url=${encodeURIComponent(cleanUrl)}`;
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
 
       const proxyRes = await fetch(proxyUrl, { signal: controller.signal });
       clearTimeout(timeoutId);
@@ -160,14 +134,44 @@ export const preloadImage = async (url: string): Promise<string> => {
           return objectURL;
         }
       }
-    } catch (proxyErr) {
-      console.warn("Proxy image fetch failed:", proxyErr);
-    }
 
-    try {
-      const img = new Image();
-      img.src = cleanUrl;
-    } catch (e) {}
+      // Proxy reached our backend and failed upstream (403/404/502) or invalid content: return directly without noisy CORS fallback
+      return cleanUrl;
+    } catch (proxyErr) {
+      // Only fall back to direct fetch if our local proxy endpoint itself was unreachable
+    }
+  }
+
+  // Direct network fetch (for same-origin/data URLs or if proxy endpoint was unreachable)
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), isExternalHttp ? 2500 : 4500);
+
+    const response = await fetch(cleanUrl, { mode: isExternalHttp ? "cors" : "same-origin", signal: controller.signal });
+    clearTimeout(timeoutId);
+
+    if (response.ok) {
+      const contentType = response.headers.get("content-type") || "";
+      const responseClone = response.clone();
+      const blob = await response.blob();
+
+      if (blob.size > 100 && (contentType.includes("image") || blob.type.includes("image"))) {
+        if ("caches" in window) {
+          try {
+            const cache = await caches.open(IMAGE_CACHE_NAME);
+            await cache.put(cleanUrl, responseClone);
+          } catch (cacheErr) {
+            console.warn("Failed to store image in Cache Storage:", cacheErr);
+          }
+        }
+
+        const objectURL = URL.createObjectURL(blob);
+        imageCache[cleanUrl] = objectURL;
+        return objectURL;
+      }
+    }
+  } catch (err) {
+    // Silent fallback to original URL
   }
 
   // Fallback to original URL directly (no broken blob)

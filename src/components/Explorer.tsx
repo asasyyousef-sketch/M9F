@@ -212,7 +212,6 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
   // Image Download & Offline Cache States
   const [isImageModalOpen, setIsImageModalOpen] = React.useState(false);
   const [isDownloadingImages, setIsDownloadingImages] = React.useState(false);
-  const [includeAuto10Images, setIncludeAuto10Images] = React.useState(true);
   const [imageProgress, setImageProgress] = React.useState<{ current: number; total: number; currentItem: string; currentPreview?: string }>({
     current: 0,
     total: 0,
@@ -1059,113 +1058,21 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
     setIsDownloadingImages(true);
     setImageDownloadedSuccess(false);
 
-    // Build image queue
+    // Build primary image queue for offline caching
     const queue: { url: string; label: string; cardId: string }[] = [];
 
-    const secondaryStorageMode = localStorage.getItem("settings_secondary_images_storage") || "data_urls";
-    const primaryStorageMode = localStorage.getItem("settings_primary_image_storage") || "data_url";
-
-    if (primaryStorageMode === "data_url" && activeFolder?.coverImage) {
+    if (activeFolder?.coverImage) {
       queue.push({ url: activeFolder.coverImage, label: `غلاف المجلد: ${activeFolder.name}`, cardId: "folder-cover" });
     }
 
-    if (primaryStorageMode === "data_url") {
-      targetCards.forEach((card) => {
-        if (card.frontImage && card.frontImage.trim()) {
-          queue.push({ url: card.frontImage, label: `الصورة الأساسية (وجه): ${card.frontText || "بدون عنوان"}`, cardId: card.id });
-        }
-        if (card.backImage && card.backImage.trim()) {
-          queue.push({ url: card.backImage, label: `الصورة الأساسية (ظهر): ${card.backText || "بدون عنوان"}`, cardId: card.id });
-        }
-      });
-    }
-
-    // If auto 10 images option is enabled, fetch and cache up to 10 automatic image candidates for each card
-    if (includeAuto10Images) {
-      for (let idx = 0; idx < targetCards.length; idx++) {
-        const card = targetCards[idx];
-        const queryTerm = getCardSearchQuery(card);
-
-        setImageProgress({
-          current: idx + 1,
-          total: targetCards.length,
-          currentItem: `مرحلة 1/2 (جلب القوائم): تجهيز الـ 10 صور للبطاقة (${idx + 1}/${targetCards.length}): "${card.frontText || queryTerm || "بطاقة"}"...`
-        });
-
-        // 1. Check if candidate URLs are already stored on card or in localStorage
-        let storedUrls: string[] = [];
-        try {
-          const raw = localStorage.getItem(`auto_images_${card.id}`);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) storedUrls = parsed;
-          }
-        } catch (e) {}
-
-        if (storedUrls.length === 0 && card.autoImageCandidates && Array.isArray(card.autoImageCandidates) && card.autoImageCandidates.length > 0) {
-          storedUrls = card.autoImageCandidates;
-        }
-
-        if (storedUrls.length > 0) {
-          try {
-            localStorage.setItem(`auto_images_${card.id}`, JSON.stringify(storedUrls));
-          } catch (e) {}
-
-          if (secondaryStorageMode === "data_urls") {
-            storedUrls.forEach((imgUrl: string, imgIdx: number) => {
-              if (imgUrl && !queue.some(q => q.url === imgUrl)) {
-                queue.push({
-                  url: imgUrl,
-                  label: `صورة تلقائية #${imgIdx + 1} لـ "${card.frontText || queryTerm || "بطاقة"}"`,
-                  cardId: card.id
-                });
-              }
-            });
-          }
-          continue;
-        }
-
-        if (!queryTerm) continue;
-
-        try {
-          const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-          const apiBase = isLocalhost ? "http://localhost:3000/api/images" : "/api/images";
-          const res = await fetch(`${apiBase}?q=${encodeURIComponent(queryTerm)}&page=1&provider=duckduckgo`);
-          
-          if (res.ok) {
-            const data = await res.json();
-            const hits = (data.hits || []).slice(0, 10);
-            
-            const urls = hits
-              .map((h: any) => h.largeImageURL || h.webformatURL || h.image || h.url)
-              .filter((u: string) => typeof u === "string" && u.startsWith("http"));
-
-            // Save candidate images list for this card in localStorage for offline access
-            try {
-              localStorage.setItem(`auto_images_${card.id}`, JSON.stringify(urls));
-            } catch (e) {}
-
-            // Only push to download queue if memory cache mode is selected (data_urls)
-            if (secondaryStorageMode === "data_urls") {
-              urls.forEach((imgUrl: string, imgIdx: number) => {
-                if (imgUrl && !queue.some(q => q.url === imgUrl)) {
-                  queue.push({
-                    url: imgUrl,
-                    label: `صورة تلقائية #${imgIdx + 1} لـ "${card.frontText || queryTerm}"`,
-                    cardId: card.id
-                  });
-                }
-              });
-            }
-          }
-        } catch (err) {
-          console.warn("Failed to fetch auto 10 images for card:", queryTerm, err);
-        }
-
-        // Polite delay between search requests
-        await new Promise((r) => setTimeout(r, 120));
+    targetCards.forEach((card) => {
+      if (card.frontImage && card.frontImage.trim()) {
+        queue.push({ url: card.frontImage, label: `الصورة الأساسية (وجه): ${card.frontText || "بدون عنوان"}`, cardId: card.id });
       }
-    }
+      if (card.backImage && card.backImage.trim()) {
+        queue.push({ url: card.backImage, label: `الصورة الأساسية (ظهر): ${card.backText || "بدون عنوان"}`, cardId: card.id });
+      }
+    });
 
     if (queue.length === 0) {
       setIsDownloadingImages(false);
@@ -1173,36 +1080,38 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
       return;
     }
 
-    setImageProgress({ current: 0, total: queue.length, currentItem: "مرحلة 2/2: التنزيل والتخزين المحلي...", currentPreview: undefined });
+    setImageProgress({ current: 0, total: queue.length, currentItem: "جاري تنزيل وحفظ الصور الأساسية في الأوفلاين...", currentPreview: undefined });
 
-    const concurrency = 2;
+    const maxWorkers = Math.min(8, queue.length);
+    let nextQueueIdx = 0;
     let completed = 0;
 
-    for (let i = 0; i < queue.length; i += concurrency) {
-      const chunk = queue.slice(i, i + concurrency);
-      await Promise.all(
-        chunk.map(async (item) => {
-          try {
-            await preloadImage(item.url);
-          } catch (err) {
-            console.warn("Failed to download/cache image:", item.url, err);
-          } finally {
-            completed++;
-            setImageProgress({
-              current: completed,
-              total: queue.length,
-              currentItem: item.label,
-              currentPreview: item.url
-            });
-          }
-        })
-      );
-      await new Promise((r) => setTimeout(r, 40));
-    }
+    const runWorker = async () => {
+      while (true) {
+        const i = nextQueueIdx++;
+        if (i >= queue.length) break;
+        const item = queue[i];
+        try {
+          await preloadImage(item.url);
+        } catch (err) {
+          console.warn("Failed to download/cache image:", item.url, err);
+        } finally {
+          completed++;
+          setImageProgress({
+            current: completed,
+            total: queue.length,
+            currentItem: item.label,
+            currentPreview: item.url
+          });
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: maxWorkers }, () => runWorker()));
 
     setIsDownloadingImages(false);
     setImageDownloadedSuccess(true);
-  }, [activeFolderId, activeFolder, getFolderCardsRecursive, includeAuto10Images]);
+  }, [activeFolderId, activeFolder, getFolderCardsRecursive]);
 
   const handleDownloadSingleImageFile = React.useCallback(async (imageUrl: string, filename: string) => {
     try {
@@ -2261,27 +2170,12 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
                     onClick={() => {
                       setIsMoreMenuOpen(false);
                       setIsImageModalOpen(true);
-                      setIncludeAuto10Images(false);
                       setImageDownloadedSuccess(false);
                     }}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                   >
                     <ImageIcon className="w-4 h-4 text-slate-500" />
                     <span>تنزيل الصور</span>
-                  </button>
-
-                  {/* Dedicated Button: Download / Cache 10 Auto Images per card */}
-                  <button
-                    onClick={() => {
-                      setIsMoreMenuOpen(false);
-                      setIsImageModalOpen(true);
-                      setIncludeAuto10Images(true);
-                      setImageDownloadedSuccess(false);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:text-amber-700 hover:bg-amber-50 transition-colors cursor-pointer"
-                  >
-                    <Layers className="w-4 h-4 text-amber-600" />
-                    <span>تنزيل 10 صور مقترحة</span>
                   </button>
 
                   {isAdminUser && (
@@ -3617,57 +3511,22 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
                 </span>
               </div>
 
-              {/* Checkbox for 10 Auto Images Option */}
-              <label className="flex items-start gap-2.5 p-2.5 bg-white rounded-xl border border-emerald-100 cursor-pointer hover:bg-emerald-50/40 transition-all select-none">
-                <input
-                  type="checkbox"
-                  checked={includeAuto10Images}
-                  onChange={(e) => setIncludeAuto10Images(e.target.checked)}
-                  disabled={isDownloadingImages}
-                  className="mt-0.5 w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
-                />
-                <div className="space-y-0.5 text-right">
-                  <span className="text-xs font-black text-slate-800 block">
-                    تنزيل وتخزين الـ 10 صور التلقائية لكل بطاقة (اختياري) 🖼️
-                  </span>
-                  <p className="text-[10px] font-semibold text-slate-500 leading-normal">
-                    يجلب أول 10 صور نتائج مقترحة من محرك البحث تلقائياً بعد الصورة الأساسية لكل بطاقة، لتصبح جميع خيارات الصور متاحة أوفلاين.
-                  </p>
-                </div>
-              </label>
-
               {(() => {
                 const targetCards = getFolderCardsRecursive(activeFolderId);
                 let primaryImages = 0;
-                let cardsWithImages = 0;
                 if (activeFolder?.coverImage) primaryImages++;
 
                 targetCards.forEach((c) => {
-                  let hasImg = false;
-                  if (c.frontImage?.trim()) { primaryImages++; hasImg = true; }
-                  if (c.backImage?.trim()) { primaryImages++; hasImg = true; }
-                  if (hasImg) cardsWithImages++;
+                  if (c.frontImage?.trim()) primaryImages++;
+                  if (c.backImage?.trim()) primaryImages++;
                 });
-
-                const autoImagesEst = includeAuto10Images ? targetCards.length * 10 : 0;
-                const totalCombinedEst = primaryImages + autoImagesEst;
 
                 return (
                   <div className="flex justify-between items-center text-xs pt-1 border-t border-slate-200/50">
-                    <span className="font-bold text-slate-500">إجمالي الصور المتوقع تخزينها:</span>
-                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                      <span className="font-extrabold text-[#0056f6] bg-blue-50 px-2 py-0.5 rounded-md">
-                        {primaryImages} أساسية
-                      </span>
-                      {includeAuto10Images && (
-                        <span className="font-extrabold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md">
-                          +{autoImagesEst} تلقائية
-                        </span>
-                      )}
-                      <span className="font-black text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded-md">
-                        المجموع ~{totalCombinedEst} صورة
-                      </span>
-                    </div>
+                    <span className="font-bold text-slate-500">إجمالي الصور الأساسية المتوقع تخزينها:</span>
+                    <span className="font-black text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded-md">
+                      {primaryImages} صورة
+                    </span>
                   </div>
                 );
               })()}

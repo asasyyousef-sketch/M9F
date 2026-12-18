@@ -511,6 +511,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     thumbnailUrl: mediaInfo.thumbnailUrl,
     uploadedAt: mediaInfo.uploadedAt || new Date().toISOString(),
     subtitles: mediaInfo.subtitles || [],
+    primaryTrackId: mediaInfo.primaryTrackId,
+    secondaryTrackId: mediaInfo.secondaryTrackId,
+    showDualSubtitles: mediaInfo.showDualSubtitles,
     bookContext: mediaInfo.bookContext
   });
 
@@ -519,9 +522,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   );
   const initialPendingBookSourceRef = useRef<Partial<MediaFile> | null>(pendingBookMedia || null);
 
-  const [files, setFiles] = useState<MediaFile[]>(() =>
-    initialPendingBookFileRef.current ? [initialPendingBookFileRef.current] : []
-  );
+  const [files, setFiles] = useState<MediaFile[]>([]);
   const [loading, setLoading] = useState<boolean>(!initialPendingBookFileRef.current);
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
@@ -802,8 +803,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [landscapeRotationAngle, setLandscapeRotationAngle] = useState<number>(90);
   const [viewportDimensions, setViewportDimensions] = useState<{ width: number; height: number }>(() => {
     if (typeof window !== "undefined") {
-      const w = window.visualViewport?.width || window.innerWidth || 1280;
-      const h = window.visualViewport?.height || window.innerHeight || 720;
+      const w = window.innerWidth || 1280;
+      const h = window.innerHeight || 720;
       return { width: Math.round(w), height: Math.round(h) };
     }
     return { width: 1280, height: 720 };
@@ -811,11 +812,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const playerSectionRef = useRef<HTMLElement>(null);
   const fullscreenControlsTimeoutRef = useRef<number | null>(null);
 
-  // Track viewport dimensions and orientation continuously for mandatory landscape
+  // Track layout viewport dimensions and orientation for split view (ignoring software keyboard visualViewport resize)
   const updateViewportDimensions = useCallback(() => {
     if (typeof window !== "undefined") {
-      const w = window.visualViewport?.width || window.innerWidth || (playerSectionRef.current ? playerSectionRef.current.clientWidth : 1280);
-      const h = window.visualViewport?.height || window.innerHeight || (playerSectionRef.current ? playerSectionRef.current.clientHeight : 720);
+      const w = window.innerWidth || (playerSectionRef.current ? playerSectionRef.current.clientWidth : 1280);
+      const h = window.innerHeight || (playerSectionRef.current ? playerSectionRef.current.clientHeight : 720);
       setViewportDimensions({
         width: Math.round(w),
         height: Math.round(h)
@@ -828,17 +829,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     window.addEventListener("resize", updateViewportDimensions);
     window.addEventListener("orientationchange", updateViewportDimensions);
     document.addEventListener("fullscreenchange", updateViewportDimensions);
-    const vv = window.visualViewport;
-    if (vv) {
-      vv.addEventListener("resize", updateViewportDimensions);
-    }
     return () => {
       window.removeEventListener("resize", updateViewportDimensions);
       window.removeEventListener("orientationchange", updateViewportDimensions);
       document.removeEventListener("fullscreenchange", updateViewportDimensions);
-      if (vv) {
-        vv.removeEventListener("resize", updateViewportDimensions);
-      }
     };
   }, [updateViewportDimensions]);
 
@@ -1202,13 +1196,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     showDual?: boolean
   ) => {
     try {
+      const isBookMedia = Boolean(
+        currentFileRef.current?.bookContext || fileId.startsWith("book-media-")
+      );
       await apiFetch(`/api/media/${encodeURIComponent(fileId)}/subtitle-preferences`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           primaryTrackId: primaryId,
           secondaryTrackId: secondaryId,
-          showDualSubtitles: showDual !== undefined ? showDual : showDualSubtitles
+          showDualSubtitles: showDual !== undefined ? showDual : showDualSubtitles,
+          isBookMedia
         })
       });
     } catch (e) {
@@ -2029,21 +2027,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             (activeCur.url && f.url === activeCur.url) ||
             (activeCur.originalName && f.originalName === activeCur.originalName)
         );
-        if (updatedCurrent) {
-          const mergedCurrent: MediaFile = {
+        setFiles(loadedFiles);
+        if (updatedCurrent && !isBookTrack) {
+          setCurrentFile({
             ...updatedCurrent,
-            bookContext: activeCur.bookContext || updatedCurrent.bookContext,
             subtitles:
               updatedCurrent.subtitles && updatedCurrent.subtitles.length > 0
                 ? updatedCurrent.subtitles
                 : activeCur.subtitles
-          };
-          setFiles(loadedFiles);
-          setCurrentFile(mergedCurrent);
-        } else if (isBookTrack) {
-          setFiles([activeCur, ...loadedFiles.filter((f) => f.id !== activeCur.id)]);
-        } else {
-          setFiles(loadedFiles);
+          });
+        } else if (!isBookTrack) {
           setCurrentFile(null);
           setIsPlaying(false);
         }
@@ -2100,10 +2093,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (file) {
       setIsPlayerOpen(true);
       setIsImmersiveMode(true);
-      try {
-        localStorage.setItem("media_player_last_played_file_id", file.id);
-      } catch (e) {
-        console.error("Failed to save last played file:", e);
+      if (!file.bookContext && !file.id.startsWith("book-media-")) {
+        try {
+          localStorage.setItem("media_player_last_played_file_id", file.id);
+        } catch (e) {
+          console.error("Failed to save last played file:", e);
+        }
       }
     } else {
       setIsPlayerOpen(false);
@@ -2154,36 +2149,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     setIsImmersiveMode(false);
   };
 
-  // Play media track from Interactive Digital Books inside Studio Player
+  // Play media track from Interactive Digital Books inside Studio Player (isolated from Audio Library)
   const handlePlayBookMediaInStudio = (mediaInfo: Partial<MediaFile>) => {
     setIsReturningToBooks(false);
     if (mediaInfo.bookContext) {
       setActiveBookContext(mediaInfo.bookContext);
     }
-    // Switch immediately to Media Player tab
     setMediaWorkspaceTab("media");
-
-    const existing = files.find(
-      (f) =>
-        (mediaInfo.id && f.id === mediaInfo.id) ||
-        (mediaInfo.url && f.url === mediaInfo.url) ||
-        (mediaInfo.originalName && f.originalName === mediaInfo.originalName) ||
-        (mediaInfo.title && f.title === mediaInfo.title)
-    );
-
-    if (existing) {
-      const merged: MediaFile = {
-        ...existing,
-        thumbnailUrl: mediaInfo.thumbnailUrl || existing.thumbnailUrl,
-        bookContext: mediaInfo.bookContext || existing.bookContext,
-        subtitles: (mediaInfo.subtitles && mediaInfo.subtitles.length > 0) ? mediaInfo.subtitles : existing.subtitles
-      };
-      handleSelectFile(merged, true);
-    } else {
-      const syntheticFile = buildBookMediaFile(mediaInfo);
-      setFiles((prev) => [syntheticFile, ...prev.filter((f) => f.id !== syntheticFile.id)]);
-      handleSelectFile(syntheticFile, true);
-    }
+    const bookTrack = buildBookMediaFile(mediaInfo);
+    handleSelectFile(bookTrack, true);
   };
 
   // Auto-open book media when launched from standalone Books section in Sidebar
@@ -2791,6 +2765,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     try {
       const fileIdParam = encodeURIComponent(currentFile.id);
+      const isBookMedia = Boolean(currentFile.bookContext || currentFile.id.startsWith("book-media-"));
       const res = await fetch(`/api/media/${fileIdParam}/translate-subtitles`, {
         method: "POST",
         headers: {
@@ -2807,7 +2782,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           customApiKey: savedKey || undefined,
           geminiApiKey: savedKey || undefined,
           userApiKey: savedKey || undefined,
-          cues: (activeTrack.cues && activeTrack.cues.length > 0) ? activeTrack.cues : undefined
+          cues: (activeTrack.cues && activeTrack.cues.length > 0) ? activeTrack.cues : undefined,
+          isBookMedia
         })
       });
 
@@ -2820,14 +2796,33 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       setSuccessMsg(data.message || `تم إنشاء الترجمة العربية بنجاح وتفعيل الترجمة المزدوجة! 🇸🇦⚡`);
 
       if (data.file) {
-        setCurrentFile(data.file);
-        setFiles(prev => {
-          const exists = prev.some(f => f.id === data.file.id || f.id === currentFile.id);
-          if (exists) {
-            return prev.map(f => (f.id === data.file.id || f.id === currentFile.id) ? { ...f, ...data.file } : f);
-          }
-          return [data.file, ...prev];
-        });
+        setCurrentFile((prev) =>
+          prev && (prev.id === currentFile.id || prev.id === data.file.id)
+            ? {
+                ...prev,
+                ...data.file,
+                url: data.file.url || prev.url,
+                type: data.file.type || prev.type,
+                title: data.file.title || prev.title,
+                bookContext: prev.bookContext
+              }
+            : data.file
+        );
+        if (isBookMedia) {
+          syncBookMediaSubtitlesInCache(currentFile.id, data.file.subtitles || [], {
+            primaryTrackId: data.file.primaryTrackId ?? activeTrack?.id,
+            secondaryTrackId: data.file.secondaryTrackId ?? data.track?.id,
+            showDualSubtitles: data.file.showDualSubtitles ?? true
+          });
+        } else {
+          setFiles(prev => {
+            const exists = prev.some(f => f.id === data.file.id || f.id === currentFile.id);
+            if (exists) {
+              return prev.map(f => (f.id === data.file.id || f.id === currentFile.id) ? { ...f, ...data.file } : f);
+            }
+            return [data.file, ...prev];
+          });
+        }
       }
 
       // Automatically set the new translated track as secondary track for dual subtitles!
@@ -3193,6 +3188,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     });
 
     try {
+      const isBookMedia = Boolean(
+        currentFileRef.current?.bookContext || mediaId.startsWith("book-media-")
+      );
       const res = await apiFetch(`/api/media/${encodeURIComponent(mediaId)}/subtitles`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -3202,7 +3200,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           source,
           trackId,
           language: trackLanguage,
-          asPrimary: shouldBePrimary
+          asPrimary: shouldBePrimary,
+          isBookMedia
         })
       });
 
@@ -5631,9 +5630,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   }, [isFullscreen, showFullscreenControls, controlsBarHeight]);
 
   useEffect(() => {
-    const isDarkMedia = Boolean(isPlayerOpen && currentFile && isSkyTheme);
+    const isDarkMedia = Boolean(
+      (isPlayerOpen && currentFile && isSkyTheme) || (!isPlayerOpen && mediaWorkspaceTab === "media")
+    );
     window.dispatchEvent(new CustomEvent("media_player_dark_mode", { detail: isDarkMedia }));
-  }, [isPlayerOpen, currentFile, isSkyTheme]);
+  }, [isPlayerOpen, currentFile, isSkyTheme, mediaWorkspaceTab]);
 
   useEffect(() => {
     return () => {
@@ -5645,11 +5646,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     return null;
   }
 
+  const isMinimalExplorerSurface = !isPlayerOpen && mediaWorkspaceTab === "media";
+
   return (
     <div
       className={`flex-1 flex flex-col h-full min-h-0 overflow-hidden ${
-        isPlayerOpen && currentFile && isSkyTheme
-          ? isSkyMinimal
+        (isPlayerOpen && currentFile && isSkyTheme) || isMinimalExplorerSurface
+          ? isSkyMinimal || isMinimalExplorerSurface
             ? "bg-[#121316] text-slate-100 font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
             : "bg-[#101215] text-slate-100 font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif]"
           : "bg-slate-50 text-slate-800 font-sans"
@@ -5907,14 +5910,24 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         )}
         {/* Notifications */}
         {errorMsg && (
-          <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center justify-between text-xs font-semibold animate-fadeIn shadow-xs">
+          <div
+            className={`p-3.5 rounded-xl flex items-center justify-between text-xs font-semibold animate-fadeIn ${
+              isMinimalExplorerSurface || (isPlayerOpen && isSkyTheme)
+                ? "bg-rose-500/10 border border-rose-500/25 text-rose-200 mx-4 mt-3"
+                : "bg-rose-50 border border-rose-200 text-rose-800 shadow-xs"
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <AlertCircle className={`w-4 h-4 shrink-0 ${isMinimalExplorerSurface || (isPlayerOpen && isSkyTheme) ? "text-rose-400" : "text-rose-600"}`} />
               <span>{errorMsg}</span>
             </div>
             <button
               onClick={() => setErrorMsg(null)}
-              className="p-1 hover:bg-rose-100 rounded-lg text-rose-600 cursor-pointer"
+              className={`p-1 rounded-lg cursor-pointer ${
+                isMinimalExplorerSurface || (isPlayerOpen && isSkyTheme)
+                  ? "hover:bg-white/10 text-rose-300"
+                  : "hover:bg-rose-100 text-rose-600"
+              }`}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -5922,14 +5935,24 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         )}
 
         {successMsg && (
-          <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center justify-between text-xs font-semibold animate-fadeIn shadow-xs">
+          <div
+            className={`p-3.5 rounded-xl flex items-center justify-between text-xs font-semibold animate-fadeIn ${
+              isMinimalExplorerSurface || (isPlayerOpen && isSkyTheme)
+                ? "bg-[#5EC6F2]/10 border border-[#5EC6F2]/25 text-[#BEEAFD] mx-4 mt-3"
+                : "bg-emerald-50 border border-emerald-200 text-emerald-800 shadow-xs"
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+              <Check className={`w-4 h-4 shrink-0 ${isMinimalExplorerSurface || (isPlayerOpen && isSkyTheme) ? "text-[#5EC6F2]" : "text-emerald-600"}`} />
               <span>{successMsg}</span>
             </div>
             <button
               onClick={() => setSuccessMsg(null)}
-              className="p-1 hover:bg-emerald-100 rounded-lg text-emerald-600 cursor-pointer"
+              className={`p-1 rounded-lg cursor-pointer ${
+                isMinimalExplorerSurface || (isPlayerOpen && isSkyTheme)
+                  ? "hover:bg-white/10 text-[#5EC6F2]"
+                  : "hover:bg-emerald-100 text-emerald-600"
+              }`}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -8725,46 +8748,39 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           </section>
         ) : (
           /* ======================================================== */
-          /* WINDOWS FILE EXPLORER WORKSPACE (With Library Tools)     */
+          /* MEDIA & AUDIO LIBRARY WORKSPACE                          */
           /* ======================================================== */
-          <div className="w-full flex-1 flex flex-col min-h-[600px] -mt-1">
-            {/* Top Workspace Tab Bar (Media Explorer vs Interactive Books) */}
-            <div className="w-full bg-white border-b border-slate-200/90 px-4 sm:px-6 py-2 flex items-center justify-between z-10 shrink-0 select-none">
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl">
-                <button
-                  onClick={() => setMediaWorkspaceTab("media")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                    mediaWorkspaceTab === "media"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-900"
-                  }`}
-                >
-                  <Film className="w-3.5 h-3.5 text-blue-600" />
-                  <span>مستعرض الوسائط</span>
-                </button>
-                <button
-                  onClick={() => setMediaWorkspaceTab("books")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-                    mediaWorkspaceTab === "books"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-900"
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-amber-600" />
-                  <span>الكتب الرقمية التفاعلية</span>
-                </button>
-              </div>
+          <div className="w-full flex-1 flex flex-col min-h-0">
+            {mediaWorkspaceTab === "books" && (
+              <div className="w-full bg-white border-b border-slate-200/90 px-4 sm:px-6 py-2 flex items-center justify-between z-10 shrink-0 select-none">
+                <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl">
+                  <button
+                    onClick={() => setMediaWorkspaceTab("media")}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer text-slate-500 hover:text-slate-900"
+                  >
+                    <Film className="w-3.5 h-3.5 text-blue-600" />
+                    <span>مكتبة الصوت والوسائط</span>
+                  </button>
+                  <button
+                    onClick={() => setMediaWorkspaceTab("books")}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer bg-white text-slate-900 shadow-xs"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-amber-600" />
+                    <span>الكتب الرقمية التفاعلية</span>
+                  </button>
+                </div>
 
-              {onBackToLibrary && (
-                <button
-                  onClick={onBackToLibrary}
-                  className="px-3 py-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
-                >
-                  <span>العودة للمكتبة</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+                {onBackToLibrary && (
+                  <button
+                    onClick={onBackToLibrary}
+                    className="px-3 py-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>العودة للمكتبة</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
 
             {mediaWorkspaceTab === "books" ? (
               <BookReaderWorkspace
@@ -8778,7 +8794,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               />
             ) : (
               <MediaExplorerView
-                files={files}
+                files={files.filter((f) => !f.bookContext && !f.id.startsWith("book-media-"))}
                 folders={folders}
                 fileFolderMap={fileFolderMap}
                 activeFolderId={activeFolderId}
@@ -8840,28 +8856,34 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       {/* MODAL: CREATE / EDIT FOLDER */}
       {/* ======================================================== */}
       {showFolderModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 animate-scaleUp">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowFolderModal(false)}
+        >
+          <div
+            className="bg-[#16181D] rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-white/[0.09] text-white animate-scaleUp"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-[#5EC6F2]/12 text-[#5EC6F2] flex items-center justify-center">
                   <FolderPlus className="w-4 h-4" />
                 </div>
-                <h3 className="font-black text-slate-900 text-sm">
-                  {folderModalMode === "create" ? "إنشاء مجلد جديد" : "تعديل المجلد"}
+                <h3 className="font-bold text-white text-sm">
+                  {folderModalMode === "create" ? "مجلد جديد" : "تعديل المجلد"}
                 </h3>
               </div>
               <button
                 onClick={() => setShowFolderModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+                className="w-8 h-8 rounded-xl hover:bg-white/[0.06] text-[#9AA3AF] hover:text-white flex items-center justify-center cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="py-4 space-y-3">
+            <div className="pt-4 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-[#9AA3AF] mb-1.5">
                   اسم المجلد
                 </label>
                 <input
@@ -8872,22 +8894,22 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleSaveFolder();
                   }}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#0056f6] focus:ring-1 focus:ring-blue-500"
+                  className="w-full text-sm px-3.5 py-2.5 bg-[#121316] border border-white/[0.1] rounded-xl text-white placeholder:text-[#6B7280] focus:outline-hidden focus:border-[#5EC6F2]"
                   autoFocus
                 />
               </div>
 
-              <div className="flex items-center gap-2 pt-2">
+              <div className="flex items-center gap-2 pt-1">
                 <button
                   onClick={handleSaveFolder}
                   disabled={!folderNameInput.trim()}
-                  className="flex-1 py-2 bg-[#0056f6] hover:bg-[#0047d1] text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+                  className="flex-1 py-2.5 bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] rounded-xl text-xs font-bold transition-all disabled:opacity-40 cursor-pointer"
                 >
-                  {folderModalMode === "create" ? "إنشاء المجلد" : "حفظ التعديل"}
+                  {folderModalMode === "create" ? "إنشاء" : "حفظ"}
                 </button>
                 <button
                   onClick={() => setShowFolderModal(false)}
-                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                  className="px-4 py-2.5 bg-white/[0.06] hover:bg-white/[0.1] text-[#D1D5DB] rounded-xl text-xs font-semibold transition-all cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -8901,23 +8923,29 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       {/* MODAL: MOVE FILE TO FOLDER */}
       {/* ======================================================== */}
       {movingFile && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 animate-scaleUp">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setMovingFile(null)}
+        >
+          <div
+            className="bg-[#16181D] rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-white/[0.09] text-white animate-scaleUp"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/[0.07]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-full bg-[#5EC6F2]/12 text-[#5EC6F2] flex items-center justify-center shrink-0">
                   <FolderInput className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-black text-slate-900 text-xs truncate">
+                  <h3 className="font-bold text-white text-xs truncate">
                     نقل: {movingFile.title}
                   </h3>
-                  <p className="text-[10px] text-slate-500">اختر المجلد المراد نقل الملف إليه</p>
+                  <p className="text-[11px] text-[#9AA3AF]">اختر المجلد المراد النقل إليه</p>
                 </div>
               </div>
               <button
                 onClick={() => setMovingFile(null)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 shrink-0"
+                className="w-8 h-8 rounded-xl hover:bg-white/[0.06] text-[#9AA3AF] hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -8926,17 +8954,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             <div className="py-3 space-y-1 max-h-60 overflow-y-auto">
               <button
                 onClick={() => handleMoveFileToFolder(movingFile.id, null)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   !fileFolderMap[movingFile.id]
-                    ? "bg-amber-50 text-amber-900 border border-amber-200/60"
-                    : "hover:bg-slate-50 text-slate-700"
+                    ? "bg-[#5EC6F2]/15 text-[#5EC6F2]"
+                    : "hover:bg-white/[0.05] text-[#D1D5DB]"
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-slate-400" />
-                  <span>بدون مجلد (غير مصنف)</span>
+                <div className="flex items-center gap-2.5">
+                  <Music className="w-4 h-4 opacity-80" />
+                  <span>المجلد الرئيسي</span>
                 </div>
-                {!fileFolderMap[movingFile.id] && <Check className="w-4 h-4 text-amber-600" />}
+                {!fileFolderMap[movingFile.id] && <Check className="w-4 h-4 text-[#5EC6F2]" />}
               </button>
 
               {folders.map((folder) => {
@@ -8945,38 +8973,35 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <button
                     key={folder.id}
                     onClick={() => handleMoveFileToFolder(movingFile.id, folder.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                       isSelected
-                        ? "bg-amber-100/70 text-amber-900 border border-amber-200"
-                        : "hover:bg-slate-50 text-slate-700"
+                        ? "bg-[#5EC6F2]/15 text-[#5EC6F2]"
+                        : "hover:bg-white/[0.05] text-[#D1D5DB]"
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-3 h-3 rounded-full shrink-0"
-                        style={{ backgroundColor: folder.color || "#f59e0b" }}
-                      />
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Folder className="w-4 h-4 shrink-0 text-[#9AA3AF]" />
                       <span className="truncate">{getFolderPathName(folder)}</span>
                     </div>
-                    {isSelected && <Check className="w-4 h-4 text-amber-600" />}
+                    {isSelected && <Check className="w-4 h-4 text-[#5EC6F2] shrink-0" />}
                   </button>
                 );
               })}
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3 border-t border-white/[0.07] flex items-center justify-between">
               <button
                 onClick={() => {
                   setMovingFile(null);
                   handleOpenCreateFolderModal();
                 }}
-                className="text-xs text-[#0056f6] font-bold hover:underline cursor-pointer"
+                className="text-xs text-[#5EC6F2] font-semibold hover:underline cursor-pointer"
               >
-                + إنشاء مجلد جديد
+                + مجلد جديد
               </button>
               <button
                 onClick={() => setMovingFile(null)}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                className="px-4 py-2 bg-white/[0.06] hover:bg-white/[0.1] text-[#D1D5DB] rounded-xl text-xs font-semibold transition-all cursor-pointer"
               >
                 إغلاق
               </button>

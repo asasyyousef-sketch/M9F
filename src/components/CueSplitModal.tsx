@@ -844,15 +844,19 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     setActiveCutIndex(cutIdx);
   };
 
-  // Add a new piece strictly using remaining unused space at the end (never splitting user-adjusted pieces)
+  // Add a new piece: use unused space at end if available, else split last piece's time,
+  // and immediately split sentence words so the new piece & its scissors appear right away.
   const handleAddPiece = () => {
     const last = pieces[pieces.length - 1];
     if (!last) return;
 
     const remaining = roundCenti(segmentDuration - last.endOffset);
-    if (remaining < MIN_PIECE_SEC) {
+    const tailDur = roundCenti(last.endOffset - last.startOffset);
+    const useRemainingSpace = remaining >= MIN_PIECE_SEC;
+
+    if (!useRemainingSpace && tailDur < MIN_PIECE_SEC * 2) {
       setActivePieceIndex(pieces.length - 1);
-      setErrorMsg("لا توجد مساحة متبقية في النهاية؛ قلّص نهاية المقطع الأخير أولاً لترك مساحة للمقطع الجديد.");
+      setErrorMsg("لا توجد مساحة كافية لتقسيم المقطع الأخير؛ وسّعه أو قلّص نهاية المقطع أولاً.");
       return;
     }
 
@@ -861,13 +865,60 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     setPieces((prev) => {
       const tail = prev[prev.length - 1];
       if (!tail) return prev;
+
+      const rem = roundCenti(segmentDuration - tail.endOffset);
+      const canUseRem = rem >= MIN_PIECE_SEC;
+      const tDur = roundCenti(tail.endOffset - tail.startOffset);
+      if (!canUseRem && tDur < MIN_PIECE_SEC * 2) return prev;
+
+      const newStart = canUseRem ? tail.endOffset : roundCenti((tail.startOffset + tail.endOffset) / 2);
+      const newEnd = canUseRem ? roundCenti(segmentDuration) : tail.endOffset;
+      const updatedTailEnd = canUseRem ? tail.endOffset : newStart;
+
+      // Split text words so the newly added piece immediately receives words & shows its scissors
+      const wordLists = prev.map((p) => p.text.trim().split(/\s+/).filter(Boolean));
+      const tailWords = wordLists[wordLists.length - 1];
+      let newPieceWords: string[] = [];
+
+      if (tailWords.length >= 2) {
+        const splitAt = pickInitialWordSplitIndex(tailWords);
+        wordLists[wordLists.length - 1] = tailWords.slice(0, splitAt);
+        newPieceWords = tailWords.slice(splitAt);
+      } else {
+        let donorIdx = -1;
+        for (let i = wordLists.length - 2; i >= 0; i--) {
+          if (wordLists[i].length >= 2) {
+            donorIdx = i;
+            break;
+          }
+        }
+        if (donorIdx >= 0) {
+          for (let j = donorIdx; j < wordLists.length - 1; j++) {
+            const moved = wordLists[j].pop();
+            if (moved !== undefined) {
+              wordLists[j + 1].unshift(moved);
+            }
+          }
+          const movedToNew = wordLists[wordLists.length - 1].pop();
+          if (movedToNew !== undefined) {
+            newPieceWords = [movedToNew];
+          }
+        }
+      }
+
+      const nextPieces = prev.map((p, idx) => ({
+        ...p,
+        ...(idx === prev.length - 1 ? { endOffset: updatedTailEnd } : {}),
+        text: wordLists[idx].join(" ")
+      }));
+
       return [
-        ...prev,
+        ...nextPieces,
         {
           id: `part-${prev.length + 1}-${Date.now()}`,
-          startOffset: tail.endOffset,
-          endOffset: roundCenti(segmentDuration),
-          text: ""
+          startOffset: newStart,
+          endOffset: newEnd,
+          text: newPieceWords.join(" ")
         }
       ];
     });
@@ -920,44 +971,94 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
     return { liveWords: words, pieceWordBounds: bounds };
   }, [pieces]);
 
-  // 1-tap word cut: cleanly shifts the split boundary right AFTER tapped word
+  // Focus-aware 1-tap word control: tapping any word adjusts the currently focused piece (activePieceIndex)
   const handleTapWordCut = (globalIdx: number) => {
-    if (liveWords.length < 2 || pieces.length < 2) return;
+    const N = pieces.length;
+    const W = liveWords.length;
+    if (W < 2 || N < 2) return;
 
-    let cutIdx = 0;
-    if (pieces.length > 2) {
-      const tappedOwner = liveWords[globalIdx]?.pieceIdx ?? 0;
-      const preferred = Math.min(activeCutIndex, pieces.length - 2);
-      const prefStart = pieceWordBounds[preferred]?.start ?? 0;
-      const prefEnd = pieceWordBounds[preferred + 1]?.end ?? liveWords.length - 1;
-      if (globalIdx >= prefStart && globalIdx <= prefEnd) {
-        cutIdx = preferred;
-      } else {
-        cutIdx = tappedOwner >= pieces.length - 1 ? pieces.length - 2 : tappedOwner;
+    const P = Math.max(0, Math.min(N - 1, activePieceIndex));
+    const minPerPiece = W >= N ? 1 : 0;
+
+    // Build contiguous boundary cuts: piece i owns [cuts[i] .. cuts[i+1] - 1]
+    const cuts: number[] = [0];
+    for (let i = 1; i < N; i++) {
+      cuts.push(pieceWordBounds[i]?.start ?? W);
+    }
+    cuts.push(W);
+
+    const clamp = (val: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, val));
+
+    if (P === 0) {
+      // Focused on first piece: tapped word becomes the END of piece 0
+      const maxCut1 = W - (N - 1) * minPerPiece;
+      cuts[1] = clamp(globalIdx + 1, minPerPiece, maxCut1);
+      for (let k = 2; k < N; k++) {
+        if (cuts[k] < cuts[k - 1] + minPerPiece) {
+          cuts[k] = cuts[k - 1] + minPerPiece;
+        }
       }
-      setActiveCutIndex(cutIdx);
+      setActiveCutIndex(0);
+    } else if (P === N - 1) {
+      // Focused on last piece: tapped word becomes the START of last piece
+      const minCutP = P * minPerPiece;
+      const maxCutP = W - minPerPiece;
+      cuts[P] = clamp(globalIdx, minCutP, maxCutP);
+      for (let k = P - 1; k >= 1; k--) {
+        if (cuts[k] > cuts[k + 1] - minPerPiece) {
+          cuts[k] = cuts[k + 1] - minPerPiece;
+        }
+      }
+      setActiveCutIndex(Math.max(0, N - 2));
+    } else {
+      // Focused on a middle piece: tap before -> expand start; tap after/inside -> set end
+      const curStart = cuts[P];
+      const curEnd = cuts[P + 1] - 1;
+      const isEmpty = curEnd < curStart;
+
+      if (isEmpty) {
+        if (globalIdx < curStart) {
+          cuts[P] = clamp(globalIdx, P * minPerPiece, W - (N - P) * minPerPiece);
+          for (let k = P - 1; k >= 1; k--) {
+            if (cuts[k] > cuts[k + 1] - minPerPiece) cuts[k] = cuts[k + 1] - minPerPiece;
+          }
+          setActiveCutIndex(Math.max(0, P - 1));
+        } else {
+          cuts[P + 1] = clamp(globalIdx + 1, curStart + minPerPiece, W - (N - 1 - P) * minPerPiece);
+          for (let k = P + 2; k < N; k++) {
+            if (cuts[k] < cuts[k - 1] + minPerPiece) cuts[k] = cuts[k - 1] + minPerPiece;
+          }
+          setActiveCutIndex(Math.min(N - 2, P));
+        }
+      } else if (globalIdx < curStart) {
+        cuts[P] = clamp(globalIdx, P * minPerPiece, curEnd);
+        for (let k = P - 1; k >= 1; k--) {
+          if (cuts[k] > cuts[k + 1] - minPerPiece) {
+            cuts[k] = cuts[k + 1] - minPerPiece;
+          }
+        }
+        setActiveCutIndex(Math.max(0, P - 1));
+      } else {
+        const minEndCut = curStart + minPerPiece;
+        const maxEndCut = W - (N - 1 - P) * minPerPiece;
+        cuts[P + 1] = clamp(globalIdx + 1, minEndCut, maxEndCut);
+        for (let k = P + 2; k < N; k++) {
+          if (cuts[k] < cuts[k - 1] + minPerPiece) {
+            cuts[k] = cuts[k - 1] + minPerPiece;
+          }
+        }
+        setActiveCutIndex(Math.min(N - 2, P));
+      }
     }
 
-    const minG = pieceWordBounds[cutIdx]?.start ?? 0;
-    const maxG = pieceWordBounds[cutIdx + 1]?.end ?? liveWords.length - 1;
-    if (maxG - minG < 1) return;
-
-    const splitGlobal = Math.max(minG, Math.min(maxG - 1, globalIdx));
-    const leftText = liveWords
-      .slice(minG, splitGlobal + 1)
-      .map((w) => w.word)
-      .join(" ");
-    const rightText = liveWords
-      .slice(splitGlobal + 1, maxG + 1)
-      .map((w) => w.word)
-      .join(" ");
-
     setPieces((prev) =>
-      prev.map((p, idx) => {
-        if (idx === cutIdx) return { ...p, text: leftText };
-        if (idx === cutIdx + 1) return { ...p, text: rightText };
-        return p;
-      })
+      prev.map((p, idx) => ({
+        ...p,
+        text: liveWords
+          .slice(cuts[idx], cuts[idx + 1])
+          .map((w) => w.word)
+          .join(" ")
+      }))
     );
     setErrorMsg(null);
   };
@@ -1198,49 +1299,73 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
           </div>
 
           {/* Zone 2: Clean Inline Sentence Highlighter (1-tap word split, zero pill boxes) */}
-          {liveWords.length > 1 && (
-            <div className={`px-3 py-2.5 rounded-2xl border space-y-2 ${surfaceCls}`}>
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                <span>
-                  اضغط على آخر كلمة للمقطع {pieces.length === 2 ? "الأول" : Math.min(activeCutIndex, pieces.length - 2) + 1} لتحديد موضع فصل النص
-                </span>
-              </div>
-              <div
-                className="flex flex-wrap items-center gap-x-1 gap-y-1.5 leading-relaxed"
-                dir={detectDirection(cue.text)}
-              >
-                {liveWords.map((item, wIdx) => {
-                  const palette = PIECE_PALETTE[item.pieceIdx % PIECE_PALETTE.length];
-                  const nextItem = liveWords[wIdx + 1];
-                  const isBoundaryHere = nextItem !== undefined && nextItem.pieceIdx !== item.pieceIdx;
+          {liveWords.length > 1 && (() => {
+            const safeActivePiece = Math.max(0, Math.min(pieces.length - 1, activePieceIndex));
+            const activePal = PIECE_PALETTE[safeActivePiece % PIECE_PALETTE.length];
+            const focusHint =
+              safeActivePiece === 0
+                ? "اضغط على آخر كلمة لهذا المقطع"
+                : safeActivePiece === pieces.length - 1
+                ? "اضغط على أول كلمة لهذا المقطع"
+                : "اضغط قبل المقطع لتوسيع بدايته أو داخله/بعده لتحديد نهايته";
 
-                  return (
-                    <React.Fragment key={`${item.word}-${wIdx}`}>
-                      <button
-                        type="button"
-                        onClick={() => handleTapWordCut(item.globalIdx)}
-                        style={{
-                          backgroundColor: `${palette.hex}16`,
-                          borderBottomColor: `${palette.hex}b3`
-                        }}
-                        className="px-1.5 py-[2px] rounded-t-md border-b-2 text-[13px] sm:text-sm font-medium text-slate-100 hover:brightness-125 active:scale-[0.98] transition-all cursor-pointer"
-                      >
-                        {item.word}
-                      </button>
-                      {isBoundaryHere && (
-                        <span
-                          className="inline-flex items-center justify-center mx-0.5 text-slate-300 select-none shrink-0"
-                          title="موضع فصل النص"
+            return (
+              <div className={`px-3 py-2.5 rounded-2xl border space-y-2 select-none ${surfaceCls}`}>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`w-4 h-4 rounded-full ${activePal.badge} text-slate-950 font-black text-[9.5px] inline-flex items-center justify-center shrink-0 tabular-nums`}
+                    >
+                      {safeActivePiece + 1}
+                    </span>
+                    <span className="truncate">{focusHint}</span>
+                  </span>
+                </div>
+                <div
+                  className="flex flex-wrap items-center gap-x-1 gap-y-1.5 leading-relaxed select-none"
+                  dir={detectDirection(cue.text)}
+                >
+                  {liveWords.map((item, wIdx) => {
+                    const palette = PIECE_PALETTE[item.pieceIdx % PIECE_PALETTE.length];
+                    const isFocusedWord = item.pieceIdx === safeActivePiece;
+                    const nextItem = liveWords[wIdx + 1];
+                    const isBoundaryHere = nextItem !== undefined && nextItem.pieceIdx !== item.pieceIdx;
+
+                    return (
+                      <React.Fragment key={`${item.word}-${wIdx}`}>
+                        <button
+                          type="button"
+                          onClick={() => handleTapWordCut(item.globalIdx)}
+                          style={{
+                            backgroundColor: isFocusedWord ? `${palette.hex}36` : `${palette.hex}16`,
+                            borderBottomColor: isFocusedWord ? palette.hex : `${palette.hex}99`
+                          }}
+                          className={`px-1.5 py-[2px] rounded-t-md border-b-2 text-[13px] sm:text-sm font-medium hover:brightness-125 active:scale-[0.98] transition-all cursor-pointer select-none ${
+                            isFocusedWord ? "text-white" : "text-slate-200"
+                          }`}
                         >
-                          <Scissors className="w-3.5 h-3.5" />
-                        </span>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
+                          {item.word}
+                        </button>
+                        {isBoundaryHere && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveCutIndex(item.pieceIdx);
+                              setActivePieceIndex(item.pieceIdx);
+                            }}
+                            className="inline-flex items-center justify-center mx-0.5 text-slate-200 hover:text-white select-none shrink-0 cursor-pointer"
+                            title={`موضع فصل المقطع ${item.pieceIdx + 1}`}
+                          >
+                            <Scissors className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Zone 3: Unified Clean Piece List (no nested cards, micro play circles, auto-fit text) */}
           <div className="space-y-1.5">
@@ -1261,8 +1386,16 @@ export const CueSplitModal: React.FC<CueSplitModalProps> = ({
                   <div
                     key={piece.id}
                     onClick={() => setActivePieceIndex(idx)}
+                    style={
+                      isActive
+                        ? {
+                            backgroundColor: `${palette.hex}14`,
+                            boxShadow: `inset -3px 0 0 ${palette.hex}`
+                          }
+                        : undefined
+                    }
                     className={`px-3 py-2.5 transition-colors cursor-pointer space-y-1.5 ${
-                      isActive ? "bg-white/[0.035]" : "hover:bg-white/[0.015]"
+                      isActive ? "" : "hover:bg-white/[0.015]"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">

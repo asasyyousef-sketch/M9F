@@ -727,6 +727,9 @@ export const BookReaderWorkspace: React.FC<BookReaderWorkspaceProps> = ({
         size: 1024 * 1024 * 2,
         uploadedAt: new Date().toISOString(),
         subtitles: media.subtitles || [],
+        primaryTrackId: media.primaryTrackId,
+        secondaryTrackId: media.secondaryTrackId,
+        showDualSubtitles: media.showDualSubtitles,
         bookContext: {
           bookId: selectedBook.id,
           bookTitle: selectedBook.title,
