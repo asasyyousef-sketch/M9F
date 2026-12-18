@@ -1520,6 +1520,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const isPlayingRef = useRef<boolean>(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const isLoopingRef = useRef<boolean>(isLooping);
+  isLoopingRef.current = isLooping;
+  const playbackRateRef = useRef<number>(playbackRate);
+  playbackRateRef.current = playbackRate;
+  const durationRef = useRef<number>(duration);
+  durationRef.current = duration;
+  const volumeRef = useRef<number>(volume);
+  volumeRef.current = volume;
+  const isMutedRef = useRef<boolean>(isMuted);
+  isMutedRef.current = isMuted;
+  const voiceClarifierRef = useRef<boolean>(voiceClarifier);
+  voiceClarifierRef.current = voiceClarifier;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const subtitleFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -2085,6 +2100,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     setActiveTrackId(null);
     setSecondaryTrackId(null);
 
+    setMediaError(null);
     setCurrentFile(file);
     setIsPlaying(autoPlay);
     if (file) {
@@ -3816,37 +3832,44 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   // ---------------------------------------------------------
   // High-Fidelity Studio Audio Engine & Playback Controls
   // ---------------------------------------------------------
-  const syncAudioGain = useCallback((targetVol: number, targetMute: boolean, clarifierActive: boolean) => {
-    const el = getMediaElement();
-    if (!el) return;
+  const syncAudioGain = useCallback(
+    (targetVol: number, targetMute: boolean, clarifierActive: boolean, allowGraphInit: boolean = false) => {
+      const el = getMediaElement();
+      if (!el) return;
 
-    const effectiveGain = targetMute ? 0 : targetVol; // Can be 0 to 3.0 (0% to 300%)
+      const effectiveGain = targetMute ? 0 : targetVol; // Can be 0 to 3.0 (0% to 300%)
+      const existingGraph = audioGraphWeakMap.get(el);
 
-    // Only engage Web Audio Graph if super volume booster (>100%) or voice clarifier is active
-    if (effectiveGain > 1.0 || clarifierActive) {
-      const graph = getOrCreateAudioGraph(el);
-      if (graph && graph.ctx.state !== "closed") {
-        if (graph.ctx.state === "suspended") {
-          graph.ctx.resume().catch(() => {});
+      // On iPadOS/iOS Safari, creating MediaElementAudioSourceNode outside a user gesture leaves AudioContext suspended
+      // and can mute or stall video playback. Only initialize the Web Audio graph inside a user gesture or if already attached.
+      if ((effectiveGain > 1.0 || clarifierActive) && (allowGraphInit || (existingGraph && existingGraph.ctx.state !== "closed"))) {
+        const graph = getOrCreateAudioGraph(el);
+        if (graph && graph.ctx.state !== "closed") {
+          if (graph.ctx.state === "suspended" && allowGraphInit) {
+            graph.ctx.resume().catch(() => {});
+          }
+          if (graph.ctx.state === "running" || allowGraphInit) {
+            // When Web Audio Graph is active, native volume is set to 1.0, and GainNode handles 0.0 to 3.0x
+            el.volume = 1.0;
+            el.muted = false;
+
+            const now = graph.ctx.currentTime;
+            graph.gainNode.gain.cancelScheduledValues(now);
+            graph.gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, effectiveGain), now + 0.03);
+
+            // Speech clarifier EQ boost (+6.5dB at speech intelligibility center)
+            graph.speechFilter.gain.setValueAtTime(clarifierActive ? 6.5 : 0.0, now);
+            return;
+          }
         }
-        // When Web Audio Graph is active, native volume is set to 1.0, and GainNode handles 0.0 to 3.0x
-        el.volume = 1.0;
-        el.muted = false;
-
-        const now = graph.ctx.currentTime;
-        graph.gainNode.gain.cancelScheduledValues(now);
-        graph.gainNode.gain.linearRampToValueAtTime(Math.max(0.0001, effectiveGain), now + 0.03);
-
-        // Speech clarifier EQ boost (+6.5dB at speech intelligibility center)
-        graph.speechFilter.gain.setValueAtTime(clarifierActive ? 6.5 : 0.0, now);
-        return;
       }
-    }
 
-    // Direct native fallback - 100% stable, zero CORS restriction, hardware-accelerated
-    el.muted = targetMute;
-    el.volume = Math.min(1, Math.max(0, targetMute ? 0 : targetVol > 1 ? 1 : targetVol));
-  }, [currentFile]);
+      // Direct native fallback - 100% stable on iPad Safari, zero WebAudio trap, hardware-accelerated
+      el.muted = targetMute;
+      el.volume = Math.min(1, Math.max(0, targetMute ? 0 : targetVol > 1 ? 1 : targetVol));
+    },
+    [currentFile]
+  );
 
   const stopSingleSentenceMonitor = useCallback(() => {
     if (segmentStopRafRef.current !== null) {
@@ -3868,7 +3891,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     const el = getMediaElement();
     if (!el) return;
 
-    syncAudioGain(volume, isMuted, voiceClarifier);
+    setMediaError(null);
+    if (el.error || el.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) {
+      try {
+        el.load();
+      } catch {}
+    }
+
+    syncAudioGain(volume, isMuted, voiceClarifier, true);
 
     const playPromise = el.play();
     if (playPromise !== undefined) {
@@ -3876,6 +3906,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         .then(() => setIsPlaying(true))
         .catch((err) => {
           console.warn("Playback interrupted or prevented:", err);
+          if (el.paused) {
+            setIsPlaying(false);
+          }
         });
     }
   }, [currentFile, isMuted, volume, voiceClarifier, syncAudioGain]);
@@ -4169,7 +4202,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     } catch (e) {
       console.error(e);
     }
-    syncAudioGain(volume, nextMute, voiceClarifier);
+    syncAudioGain(volume, nextMute, voiceClarifier, true);
     triggerHud(nextMute ? "كتم الصوت" : "إلغاء الكتم", "M");
   }, [isMuted, volume, voiceClarifier, syncAudioGain, triggerHud]);
 
@@ -4186,7 +4219,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       console.error(e);
     }
 
-    syncAudioGain(clampedVol, nextMute, voiceClarifier);
+    syncAudioGain(clampedVol, nextMute, voiceClarifier, true);
 
     if (clampedVol > 2.0) {
       triggerHud(`تضخيم فائق: ${Math.round(clampedVol * 100)}% 🚀`, "MAX");
@@ -4203,7 +4236,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     } catch (e) {
       console.error(e);
     }
-    syncAudioGain(volume, isMuted, next);
+    syncAudioGain(volume, isMuted, next, true);
     triggerHud(next ? "تفعيل توضيح مخارج الحروف 🎙️" : "تعطيل توضيح الكلام", "EQ");
   }, [voiceClarifier, volume, isMuted, syncAudioGain, triggerHud]);
 
@@ -4809,16 +4842,42 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     seekToCue(newCue);
   }, [secondaryCueMap, seekToCue]);
 
-  // Sync media element events and buffer indicator
+  const resolvedCurrentMediaUrl = useMemo(() => resolveMediaStreamUrl(currentFile), [currentFile]);
+
+  // Keep playbackRate, loop, and passive native volume synced without tearing down media event listeners
+  useEffect(() => {
+    const el = currentFile?.type === "video" ? videoRef.current : audioRef.current;
+    if (!el) return;
+    el.playbackRate = playbackRate;
+    el.loop = isLooping;
+    syncAudioGain(volume, isMuted, voiceClarifier, false);
+  }, [currentFile?.id, currentFile?.type, playbackRate, isLooping, volume, isMuted, voiceClarifier, syncAudioGain]);
+
+  // Force clean Safari/WebKit reload & webkit-playsinline attributes whenever source changes
+  useEffect(() => {
+    const el = currentFile?.type === "video" ? videoRef.current : audioRef.current;
+    if (!el || !resolvedCurrentMediaUrl) return;
+    setMediaError(null);
+    try {
+      el.setAttribute("playsinline", "true");
+      el.setAttribute("webkit-playsinline", "true");
+      el.load();
+    } catch {}
+  }, [currentFile?.id, currentFile?.type, resolvedCurrentMediaUrl]);
+
+  // Sync media element events and buffer indicator (stable listener lifecycle; never restarts on isPlaying/duration changes)
   useEffect(() => {
     const el = currentFile?.type === "video" ? videoRef.current : audioRef.current;
     if (!el) return;
 
-    el.playbackRate = playbackRate;
-    el.loop = isLooping;
-    syncAudioGain(volume, isMuted, voiceClarifier);
+    el.playbackRate = playbackRateRef.current;
+    el.loop = isLoopingRef.current;
+    syncAudioGain(volumeRef.current, isMutedRef.current, voiceClarifierRef.current, false);
 
-    const onPlay = () => setIsPlaying(true);
+    const onPlay = () => {
+      setIsPlaying(true);
+      setMediaError(null);
+    };
     const onPause = () => setIsPlaying(false);
     const onTimeUpdate = () => {
       if (isScrubbingRef.current || el.seeking) return;
@@ -4837,24 +4896,44 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       }
     };
     const onLoadedMetadata = () => {
-      setDuration(el.duration);
-      syncAudioGain(volume, isMuted, voiceClarifier);
-      if (isPlaying) {
-        el.play().catch(console.error);
+      setDuration(el.duration || 0);
+      setMediaError(null);
+      syncAudioGain(volumeRef.current, isMutedRef.current, voiceClarifierRef.current, false);
+      if (isPlayingRef.current) {
+        const playPromise = el.play();
+        if (playPromise !== undefined) {
+          playPromise
+            .then(() => setIsPlaying(true))
+            .catch((err) => {
+              console.warn("Autoplay blocked by browser (e.g. iPad Safari); waiting for user tap:", err);
+              if (el.paused) {
+                setIsPlaying(false);
+              }
+            });
+        }
       }
     };
+    const onLoadedData = () => {
+      setMediaError(null);
+    };
     const onCanPlay = () => {
-      // Hardware decoders ready
+      setMediaError(null);
+    };
+    const onError = () => {
+      const code = el.error?.code;
+      console.warn("Media element error:", code, el.error?.message, el.currentSrc || el.src);
+      setIsPlaying(false);
+      setMediaError("تعذر تشغيل ملف الفيديو على هذا المتصفح. اضغط لإعادة المحاولة.");
     };
     const onProgress = () => {
-      if (el && el.buffered.length > 0 && (duration > 0 || el.duration > 0)) {
-        const totalDur = duration || el.duration;
+      const totalDur = durationRef.current || el.duration;
+      if (el && el.buffered.length > 0 && totalDur > 0 && Number.isFinite(totalDur)) {
         const bufferedEnd = el.buffered.end(el.buffered.length - 1);
         setBufferedPercent(Math.min(100, (bufferedEnd / totalDur) * 100));
       }
     };
     const onEnded = () => {
-      if (!isLooping) {
+      if (!isLoopingRef.current) {
         setIsPlaying(false);
       }
     };
@@ -4863,7 +4942,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     el.addEventListener("pause", onPause);
     el.addEventListener("timeupdate", onTimeUpdate);
     el.addEventListener("loadedmetadata", onLoadedMetadata);
+    el.addEventListener("loadeddata", onLoadedData);
     el.addEventListener("canplay", onCanPlay);
+    el.addEventListener("error", onError);
     el.addEventListener("progress", onProgress);
     el.addEventListener("ended", onEnded);
 
@@ -4873,11 +4954,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       el.removeEventListener("pause", onPause);
       el.removeEventListener("timeupdate", onTimeUpdate);
       el.removeEventListener("loadedmetadata", onLoadedMetadata);
+      el.removeEventListener("loadeddata", onLoadedData);
       el.removeEventListener("canplay", onCanPlay);
+      el.removeEventListener("error", onError);
       el.removeEventListener("progress", onProgress);
       el.removeEventListener("ended", onEnded);
     };
-  }, [currentFile, playbackRate, isLooping, volume, isMuted, voiceClarifier, isPlaying, duration, smoothPause, stopSingleSentenceMonitor, syncAudioGain]);
+  }, [currentFile?.id, currentFile?.type, resolvedCurrentMediaUrl, smoothPause, stopSingleSentenceMonitor, syncAudioGain]);
 
   // Keyboard Shortcuts (↑/[ = Prev Sentence, ↓/] = Next Sentence, ←/→ = Seek ±5s, R = Replay Sentence Only, Space = Play/Pause)
   useEffect(() => {
@@ -6342,8 +6425,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       ? "flex-1 relative bg-black overflow-hidden flex items-center justify-center min-h-0 w-full h-full cursor-pointer select-none touch-none"
                       : isImmersiveMode
                       ? isSkyTheme
-                        ? `flex-1 relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center min-h-0 group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
-                        : "flex-1 relative rounded-lg bg-black overflow-hidden flex items-center justify-center min-h-0 group border border-slate-800/80 shadow-2xl cursor-pointer select-none touch-none"
+                        ? `flex-1 relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center min-h-[190px] group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
+                        : "flex-1 relative rounded-lg bg-black overflow-hidden flex items-center justify-center min-h-[190px] group border border-slate-800/80 shadow-2xl cursor-pointer select-none touch-none"
                       : currentFile.type === "audio"
                       ? isSkyTheme
                         ? `relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center aspect-video w-full max-h-[440px] group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
@@ -7066,17 +7149,64 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                   {/* MEDIA ELEMENT: VIDEO OR AUDIO */}
                   {currentFile.type === "video" ? (
-                    <video
-                      ref={videoRef}
-                      src={resolveMediaStreamUrl(currentFile)}
-                      className={
-                        isFullscreen || isImmersiveMode
-                          ? "absolute inset-0 w-full h-full object-contain pointer-events-none"
-                          : "w-full max-h-[500px] object-contain pointer-events-none"
-                      }
-                      preload="metadata"
-                      playsInline
-                    />
+                    <>
+                      <video
+                        key={currentFile.id}
+                        ref={videoRef}
+                        src={resolvedCurrentMediaUrl}
+                        poster={currentFile.thumbnailUrl || undefined}
+                        className={
+                          isFullscreen || isImmersiveMode
+                            ? "absolute inset-0 w-full h-full object-contain pointer-events-none"
+                            : "w-full max-h-[500px] object-contain pointer-events-none"
+                        }
+                        preload="auto"
+                        playsInline
+                      />
+
+                      {/* Synchronous Center Play Overlay (Crucial for iPadOS Safari gesture-required playback) */}
+                      {!isPlaying && !isScrubbing && !mediaError && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            togglePlay();
+                          }}
+                          aria-label="تشغيل الفيديو"
+                          className="absolute z-30 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-black/60 hover:bg-[#5EC6F2] text-white hover:text-[#0E171D] border border-white/25 backdrop-blur-md flex items-center justify-center shadow-2xl transition-all active:scale-95 cursor-pointer"
+                        >
+                          <Play className="w-7 h-7 fill-current translate-x-[2px]" />
+                        </button>
+                      )}
+
+                      {/* Media Load / Codec Error Recovery Overlay */}
+                      {mediaError && (
+                        <div
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute inset-0 z-30 bg-black/80 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-4 text-center"
+                        >
+                          <AlertCircle className="w-8 h-8 text-rose-400" />
+                          <p className="text-xs sm:text-sm font-bold text-slate-100 max-w-xs">{mediaError}</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMediaError(null);
+                              const el = videoRef.current;
+                              if (el) {
+                                el.load();
+                              }
+                              smoothPlay();
+                            }}
+                            className="px-4 py-2 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            <span>إعادة المحاولة</span>
+                          </button>
+                        </div>
+                      )}
+                    </>
                   ) : (
                     /* Audio Aesthetic Stage */
                     <div
@@ -7091,9 +7221,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       } pointer-events-none`}
                     >
                       <audio
+                        key={currentFile.id}
                         ref={audioRef}
-                        src={resolveMediaStreamUrl(currentFile)}
-                        preload="metadata"
+                        src={resolvedCurrentMediaUrl}
+                        preload="auto"
                         playsInline
                       />
 

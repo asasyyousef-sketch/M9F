@@ -1380,6 +1380,8 @@ async function startServer() {
         fs.mkdirSync(MEDIA_DIR, { recursive: true });
       }
 
+      const rawDownloadPath = path.join(MEDIA_DIR, `raw_${Date.now()}_${targetFilename}`);
+
       // 1. Download video directly onto our server disk
       let localFileSize = 0;
       if (videoUrl && (videoUrl.startsWith("http://") || videoUrl.startsWith("https://"))) {
@@ -1394,38 +1396,120 @@ async function startServer() {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             }
           });
-          clearTimeout(timeoutId);
 
           if (!dlRes.ok) {
             throw new Error(`تعذر جلب ملف الفيديو من السيرفر الخارجي (رمز ${dlRes.status} ${dlRes.statusText})`);
           }
 
           if (dlRes.body) {
-            const fileStream = fs.createWriteStream(targetFilePath);
+            const fileStream = fs.createWriteStream(rawDownloadPath);
             const { Readable } = await import("stream");
+            const { pipeline: streamPipeline } = await import("stream/promises");
             const nodeStream = Readable.fromWeb(dlRes.body as any);
-            nodeStream.pipe(fileStream);
+            await streamPipeline(nodeStream, fileStream);
+          }
 
-            await new Promise<void>((resolve, reject) => {
-              fileStream.on("finish", () => resolve());
-              fileStream.on("error", (err) => reject(err));
-            });
+          if (!fs.existsSync(rawDownloadPath) || fs.statSync(rawDownloadPath).size === 0) {
+            throw new Error("تم تنزيل ملف فارغ من السيرفر الخارجي");
+          }
 
-            if (fs.existsSync(targetFilePath)) {
-              const stat = fs.statSync(targetFilePath);
-              localFileSize = stat.size;
-              console.log(`[Media Download] Successfully stored video on server: ${targetFilename} (${localFileSize} bytes)`);
+          // Normalize container & codecs so iPadOS / iOS Safari (AVFoundation) can decode & play reliably
+          try {
+            const { stdout: probeStdout } = await execFileAsync(
+              "ffprobe",
+              [
+                "-v", "error",
+                "-show_entries", "format=format_name:stream=index,codec_type,codec_name,pix_fmt,profile",
+                "-of", "json",
+                rawDownloadPath
+              ],
+              { maxBuffer: 1024 * 1024 }
+            );
+            const probeData = JSON.parse(probeStdout || "{}");
+            const formatName: string = String(probeData?.format?.format_name || "").toLowerCase();
+            const streams: any[] = Array.isArray(probeData?.streams) ? probeData.streams : [];
+            const vStream = streams.find((s) => s.codec_type === "video");
+            const aStream = streams.find((s) => s.codec_type === "audio");
+
+            if (isAudioOnly) {
+              const isMp3 = formatName.includes("mp3") && aStream?.codec_name === "mp3";
+              if (isMp3) {
+                fs.renameSync(rawDownloadPath, targetFilePath);
+              } else {
+                await execFileAsync(
+                  "ffmpeg",
+                  ["-y", "-i", rawDownloadPath, "-vn", "-c:a", "libmp3lame", "-q:a", "2", targetFilePath],
+                  { timeout: 10 * 60 * 1000, maxBuffer: 2 * 1024 * 1024 }
+                );
+              }
+            } else {
+              const isMp4Container = formatName.includes("mp4") || formatName.includes("mov");
+              const isH264Yuv420 =
+                vStream?.codec_name === "h264" &&
+                (!vStream?.pix_fmt || vStream.pix_fmt === "yuv420p" || vStream.pix_fmt === "yuvj420p");
+              const isSafariAudio =
+                !aStream || aStream.codec_name === "aac" || aStream.codec_name === "mp3";
+
+              if (isMp4Container && isH264Yuv420 && isSafariAudio) {
+                // Fast stream-copy remux placing moov atom at front for instant Safari load
+                await execFileAsync(
+                  "ffmpeg",
+                  ["-y", "-i", rawDownloadPath, "-c", "copy", "-movflags", "+faststart", targetFilePath],
+                  { timeout: 5 * 60 * 1000, maxBuffer: 2 * 1024 * 1024 }
+                );
+              } else {
+                console.log(
+                  `[Media Download] Transcoding incompatible YouTube stream (format=${formatName}, v=${vStream?.codec_name}/${vStream?.pix_fmt}, a=${aStream?.codec_name}) to iPad Safari H.264/AAC...`
+                );
+                await execFileAsync(
+                  "ffmpeg",
+                  [
+                    "-y",
+                    "-i", rawDownloadPath,
+                    "-c:v", "libx264",
+                    "-profile:v", "main",
+                    "-level:v", "4.0",
+                    "-pix_fmt", "yuv420p",
+                    "-preset", "veryfast",
+                    "-crf", "22",
+                    "-c:a", "aac",
+                    "-b:a", "128k",
+                    "-ac", "2",
+                    "-movflags", "+faststart",
+                    targetFilePath
+                  ],
+                  { timeout: 15 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 }
+                );
+              }
+            }
+          } catch (transcodeErr: any) {
+            console.warn("[Media Download] ffprobe/ffmpeg normalization fallback:", transcodeErr?.message || transcodeErr);
+            if (!fs.existsSync(targetFilePath) && fs.existsSync(rawDownloadPath)) {
+              fs.renameSync(rawDownloadPath, targetFilePath);
+            }
+          } finally {
+            if (fs.existsSync(rawDownloadPath)) {
+              try { fs.unlinkSync(rawDownloadPath); } catch {}
             }
           }
-        } catch (dlErr: any) {
-          clearTimeout(timeoutId);
-          console.error("[Media Download] Error downloading video to local storage:", dlErr);
+
           if (fs.existsSync(targetFilePath)) {
-            try { fs.unlinkSync(targetFilePath); } catch (e) {}
+            const stat = fs.statSync(targetFilePath);
+            localFileSize = stat.size;
+            console.log(`[Media Download] Successfully stored video on server: ${targetFilename} (${localFileSize} bytes)`);
+          }
+        } catch (dlErr: any) {
+          console.error("[Media Download] Error downloading video to local storage:", dlErr);
+          for (const cleanupPath of [rawDownloadPath, targetFilePath]) {
+            if (fs.existsSync(cleanupPath)) {
+              try { fs.unlinkSync(cleanupPath); } catch {}
+            }
           }
           return res.status(500).json({
             error: `فشل تنزيل ملف الفيديو إلى سيرفر الموقع: ${dlErr.message || "خطأ في الاتصال"}. تأكد من بقاء سيرفر التفريغ يعمل أثناء عملية التنزيل.`
           });
+        } finally {
+          clearTimeout(timeoutId);
         }
       } else {
         return res.status(400).json({ error: "رابط تحميل ملف الفيديو غير متوفر لتنزيله محلياً" });
@@ -1516,9 +1600,19 @@ async function startServer() {
     }
   });
 
-  // 5. Stream media file with HTTP Range support for instant seeking & scrubbing (Supports GET & HEAD for iPad Safari)
+  // 5. Stream media file with HTTP Range support for instant seeking & scrubbing (Supports GET, HEAD & OPTIONS for iPad Safari)
   app.all("/api/media/stream/:filename(*)", async (req, res) => {
     try {
+      // Always set CORS headers for media streaming
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Range, Content-Type, Accept");
+      res.setHeader("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length");
+
+      if (req.method === "OPTIONS") {
+        return res.sendStatus(204);
+      }
+
       if (req.method !== "GET" && req.method !== "HEAD") {
         return res.sendStatus(405);
       }
@@ -1530,11 +1624,6 @@ async function startServer() {
 
       const filename = path.basename(rawParam);
       let filePath = path.join(MEDIA_DIR, filename);
-
-      // Always set CORS headers for media streaming
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Range, Content-Type, Accept");
 
       // If file not found directly in MEDIA_DIR, check inside BOOKS_DIR
       if (!fs.existsSync(filePath)) {
@@ -1659,37 +1748,72 @@ async function startServer() {
           "Content-Length": fileSize,
           "Content-Type": contentType,
           "Accept-Ranges": "bytes",
+          "Vary": "Range",
           "Cache-Control": "public, max-age=86400, no-transform",
-          "Access-Control-Allow-Origin": "*"
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length"
         };
         res.writeHead(200, head);
         return res.end();
       }
 
-      if (range) {
-        const parts = range.replace(/bytes=/, "").split("-");
-        const start = parseInt(parts[0], 10);
-        
-        // Use 4MB initial chunk for start=0 (instant load on iPad/mobile), and 8MB for scrubbing
-        const CHUNK_SIZE = start === 0 ? 1024 * 1024 * 4 : 1024 * 1024 * 8;
-        const requestedEnd = parts[1] ? parseInt(parts[1], 10) : NaN;
-        const end = !isNaN(requestedEnd) ? Math.min(requestedEnd, fileSize - 1) : Math.min(start + CHUNK_SIZE, fileSize - 1);
-        
+      if (range && fileSize > 0) {
+        const rawRange = range.replace(/bytes=/i, "").split(",")[0].trim();
+        const parts = rawRange.split("-");
+        const hasStart = parts[0] !== "";
+        const hasEnd = parts[1] !== undefined && parts[1] !== "";
+
+        let start: number;
+        let end: number;
+
+        if (!hasStart && hasEnd) {
+          // Suffix byte-range (e.g. bytes=-500) used frequently by Safari AVFoundation
+          const suffixLen = parseInt(parts[1], 10);
+          if (isNaN(suffixLen) || suffixLen <= 0) {
+            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+            return res.end();
+          }
+          start = Math.max(0, fileSize - suffixLen);
+          end = fileSize - 1;
+        } else {
+          start = parseInt(parts[0], 10);
+          const CHUNK_SIZE = start === 0 ? 1024 * 1024 * 4 : 1024 * 1024 * 8;
+          const requestedEnd = hasEnd ? parseInt(parts[1], 10) : NaN;
+          if (hasEnd && isNaN(requestedEnd)) {
+            res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+            return res.end();
+          }
+          end = !isNaN(requestedEnd)
+            ? Math.min(requestedEnd, fileSize - 1)
+            : Math.min(start + CHUNK_SIZE - 1, fileSize - 1);
+        }
+
+        if (isNaN(start) || start < 0 || start >= fileSize || end < start) {
+          res.writeHead(416, { "Content-Range": `bytes */${fileSize}` });
+          return res.end();
+        }
+
         const chunksize = end - start + 1;
         const fileStream = fs.createReadStream(filePath, { start, end });
-        
+
         const head = {
           "Content-Range": `bytes ${start}-${end}/${fileSize}`,
           "Accept-Ranges": "bytes",
           "Content-Length": chunksize,
           "Content-Type": contentType,
-          "Cache-Control": "public, max-age=31536000, immutable",
-          "Access-Control-Allow-Origin": "*"
+          "Vary": "Range",
+          "Cache-Control": "public, max-age=86400, no-transform",
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length"
         };
-        
+
         res.writeHead(206, head);
+        fileStream.on("error", (streamErr) => {
+          console.warn("[Media Stream] Read stream error:", streamErr?.message || streamErr);
+          if (!res.writableEnded) res.end();
+        });
         fileStream.pipe(res);
-        
+
         req.on("close", () => {
           fileStream.destroy();
         });
@@ -1698,11 +1822,17 @@ async function startServer() {
           "Content-Length": fileSize,
           "Content-Type": contentType,
           "Accept-Ranges": "bytes",
+          "Vary": "Range",
           "Cache-Control": "public, max-age=86400, no-transform",
-          "Access-Control-Allow-Origin": "*"
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length"
         };
         res.writeHead(200, head);
         const fullStream = fs.createReadStream(filePath);
+        fullStream.on("error", (streamErr) => {
+          console.warn("[Media Stream] Full read stream error:", streamErr?.message || streamErr);
+          if (!res.writableEnded) res.end();
+        });
         fullStream.pipe(res);
         req.on("close", () => {
           fullStream.destroy();
@@ -1717,18 +1847,27 @@ async function startServer() {
   });
 
   // 5.1 Stream remote or Gradio media URL with full HTTP Range support, CORS, and chunking
-  app.get("/api/media/stream-proxy", async (req, res) => {
+  app.all("/api/media/stream-proxy", async (req, res) => {
     try {
-      const targetUrl = req.query.url as string;
-      if (!targetUrl || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
-        return res.status(400).send("Invalid target URL");
-      }
-
       // Universal CORS headers so the browser video player never gets blocked
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
       res.setHeader("Access-Control-Allow-Headers", "Range, Content-Type, Accept");
+      res.setHeader("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length");
       res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Vary", "Range");
+
+      if (req.method === "OPTIONS") {
+        return res.sendStatus(204);
+      }
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        return res.sendStatus(405);
+      }
+
+      const targetUrl = req.query.url as string;
+      if (!targetUrl || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
+        return res.status(400).send("Invalid target URL");
+      }
 
       const range = req.headers.range;
       const headers: Record<string, string> = {};
