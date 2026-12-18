@@ -696,10 +696,6 @@ async function startServer() {
     }
   }
 
-  const VIDEO_FILE_EXTENSIONS = new Set([".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".flv", ".wmv", ".3gp", ".ogv"]);
-  const safariCompatibleVideoCache = new Map<string, { sig: string; playablePath: string }>();
-  const safariCompatInFlight = new Map<string, Promise<string>>();
-
   function hasMoovBeforeMdat(filePath: string): boolean {
     let fd: number | null = null;
     try {
@@ -746,7 +742,62 @@ async function startServer() {
     }
   }
 
-  async function normalizeVideoFileToMp4(srcPath: string, destPath: string): Promise<boolean> {
+  async function transcodeNewYouTubeToH264Background(targetFilePath: string): Promise<void> {
+    const tmpTranscode = `${targetFilePath}.compat_${Date.now()}.mp4`;
+    try {
+      if (!fs.existsSync(targetFilePath)) return;
+      console.log(`[Media Background Compat] Converting new non-H.264 YouTube download to Safari H.264/AAC: ${path.basename(targetFilePath)}`);
+      await execFileAsync(
+        "ffmpeg",
+        [
+          "-y",
+          "-i", targetFilePath,
+          "-map", "0:v:0?",
+          "-map", "0:a:0?",
+          "-vf", "scale=-2:'min(720,ih)'",
+          "-c:v", "libx264",
+          "-profile:v", "high",
+          "-level:v", "4.1",
+          "-pix_fmt", "yuv420p",
+          "-preset", "ultrafast",
+          "-crf", "23",
+          "-threads", "2",
+          "-c:a", "aac",
+          "-b:a", "128k",
+          "-ac", "2",
+          "-movflags", "+faststart",
+          tmpTranscode
+        ],
+        { timeout: 15 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 }
+      );
+      if (fs.existsSync(targetFilePath) && fs.existsSync(tmpTranscode) && fs.statSync(tmpTranscode).size > 0) {
+        fs.renameSync(tmpTranscode, targetFilePath);
+        try {
+          const newStat = fs.statSync(targetFilePath);
+          const base = path.basename(targetFilePath);
+          const list = loadMediaMeta();
+          let metaDirty = false;
+          for (const item of list) {
+            if (item.filename === base || path.basename(item.filename) === base) {
+              item.size = newStat.size;
+              item.mimeType = "video/mp4";
+              metaDirty = true;
+            }
+          }
+          if (metaDirty) saveMediaMeta(list);
+        } catch {}
+        console.log(`[Media Background Compat] Finished Safari H.264/AAC conversion: ${path.basename(targetFilePath)}`);
+      }
+    } catch (err: any) {
+      console.warn("[Media Background Compat] Background conversion warning:", err?.message || err);
+    } finally {
+      if (fs.existsSync(tmpTranscode)) {
+        try { fs.unlinkSync(tmpTranscode); } catch {}
+      }
+    }
+  }
+
+  async function prepareNewYouTubeVideoFast(rawDownloadPath: string, targetFilePath: string): Promise<void> {
     try {
       const { stdout: probeStdout } = await execFileAsync(
         "ffprobe",
@@ -754,7 +805,7 @@ async function startServer() {
           "-v", "error",
           "-show_entries", "format=format_name:stream=index,codec_type,codec_name,codec_tag_string,pix_fmt,profile",
           "-of", "json",
-          srcPath
+          rawDownloadPath
         ],
         { maxBuffer: 1024 * 1024 }
       );
@@ -765,10 +816,8 @@ async function startServer() {
       const aStream = streams.find((s) => s.codec_type === "audio");
 
       if (!vStream) {
-        if (srcPath !== destPath && !fs.existsSync(destPath)) {
-          fs.copyFileSync(srcPath, destPath);
-        }
-        return false;
+        fs.renameSync(rawDownloadPath, targetFilePath);
+        return;
       }
 
       const isMp4Container = formatName.includes("mp4") || formatName.includes("mov");
@@ -784,134 +833,42 @@ async function startServer() {
         !aStream || aStream.codec_name === "aac" || aStream.codec_name === "mp3";
 
       if (isMp4Container && isH264Safari && isSafariAudio) {
-        if (srcPath === destPath && hasMoovBeforeMdat(srcPath)) {
-          return false; // Already Safari-compatible H.264/AAC MP4 with moov at front
+        if (hasMoovBeforeMdat(rawDownloadPath)) {
+          fs.renameSync(rawDownloadPath, targetFilePath);
+          return;
         }
-        // Fast stream-copy remux placing moov atom at front for instant iPad Safari load
-        const tmpRemux = `${destPath}.remux_${Date.now()}.mp4`;
+        // Instant stream-copy remux placing moov atom at front (<1s, zero CPU re-encoding)
+        const tmpRemux = `${targetFilePath}.remux_${Date.now()}.mp4`;
         try {
           await execFileAsync(
             "ffmpeg",
-            ["-y", "-i", srcPath, "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart", tmpRemux],
-            { timeout: 5 * 60 * 1000, maxBuffer: 2 * 1024 * 1024 }
+            ["-y", "-i", rawDownloadPath, "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy", "-movflags", "+faststart", tmpRemux],
+            { timeout: 2 * 60 * 1000, maxBuffer: 2 * 1024 * 1024 }
           );
           if (fs.existsSync(tmpRemux) && fs.statSync(tmpRemux).size > 0) {
-            fs.renameSync(tmpRemux, destPath);
-            return true;
+            fs.renameSync(tmpRemux, targetFilePath);
+            return;
           }
         } catch (remuxErr) {
           if (fs.existsSync(tmpRemux)) {
             try { fs.unlinkSync(tmpRemux); } catch {}
           }
-          throw remuxErr;
+          console.warn("[Media Download] faststart remux fallback:", remuxErr);
         }
       }
 
-      console.log(
-        `[Media Compat] Transcoding incompatible stream (format=${formatName}, v=${vStream?.codec_name}/${pixFmt}/${profileStr}/${tagStr}, a=${aStream?.codec_name}) to iPad Safari H.264/AAC...`
-      );
-      const tmpTranscode = `${destPath}.compat_${Date.now()}.mp4`;
-      try {
-        await execFileAsync(
-          "ffmpeg",
-          [
-            "-y",
-            "-i", srcPath,
-            "-map", "0:v:0?",
-            "-map", "0:a:0?",
-            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-            "-c:v", "libx264",
-            "-profile:v", "high",
-            "-level:v", "4.1",
-            "-pix_fmt", "yuv420p",
-            "-preset", "veryfast",
-            "-crf", "22",
-            "-c:a", "aac",
-            "-b:a", "128k",
-            "-ac", "2",
-            "-movflags", "+faststart",
-            tmpTranscode
-          ],
-          { timeout: 15 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 }
-        );
-        if (fs.existsSync(tmpTranscode) && fs.statSync(tmpTranscode).size > 0) {
-          fs.renameSync(tmpTranscode, destPath);
-          return true;
-        }
-      } catch (transErr) {
-        if (fs.existsSync(tmpTranscode)) {
-          try { fs.unlinkSync(tmpTranscode); } catch {}
-        }
-        throw transErr;
+      // Save immediately so download never blocks; if non-H.264, convert in background for iPad Safari
+      fs.renameSync(rawDownloadPath, targetFilePath);
+      if (!(isMp4Container && isH264Safari && isSafariAudio)) {
+        void transcodeNewYouTubeToH264Background(targetFilePath);
       }
+      return;
     } catch (err: any) {
-      console.warn("[Media Compat] Video compatibility check/transcode warning:", err?.message || err);
-    }
-    return false;
-  }
-
-  async function ensureSafariCompatibleVideo(filePath: string): Promise<string> {
-    const ext = path.extname(filePath).toLowerCase();
-    if (!VIDEO_FILE_EXTENSIONS.has(ext) || !fs.existsSync(filePath)) {
-      return filePath;
-    }
-
-    const isMp4Named = ext === ".mp4" || ext === ".m4v" || ext === ".mov";
-    const targetPlayablePath = isMp4Named ? filePath : `${filePath}.safari.mp4`;
-
-    if (!isMp4Named && fs.existsSync(targetPlayablePath) && fs.statSync(targetPlayablePath).size > 0) {
-      return targetPlayablePath;
-    }
-
-    const stat = fs.statSync(filePath);
-    const sig = `${stat.size}:${Math.floor(stat.mtimeMs)}`;
-    const cached = safariCompatibleVideoCache.get(filePath);
-    if (cached && cached.sig === sig && fs.existsSync(cached.playablePath)) {
-      return cached.playablePath;
-    }
-
-    const existingPromise = safariCompatInFlight.get(filePath);
-    if (existingPromise) {
-      return existingPromise;
-    }
-
-    const jobPromise = (async () => {
-      try {
-        const didConvert = await normalizeVideoFileToMp4(filePath, targetPlayablePath);
-        const finalPath = fs.existsSync(targetPlayablePath) && fs.statSync(targetPlayablePath).size > 0
-          ? targetPlayablePath
-          : filePath;
-
-        if (didConvert && finalPath === filePath) {
-          try {
-            const newStat = fs.statSync(filePath);
-            const base = path.basename(filePath);
-            const list = loadMediaMeta();
-            let metaDirty = false;
-            for (const item of list) {
-              if (item.filename === base || path.basename(item.filename) === base) {
-                item.size = newStat.size;
-                item.mimeType = "video/mp4";
-                metaDirty = true;
-              }
-            }
-            if (metaDirty) saveMediaMeta(list);
-          } catch {}
-        }
-
-        const updatedStat = fs.statSync(filePath);
-        safariCompatibleVideoCache.set(filePath, {
-          sig: `${updatedStat.size}:${Math.floor(updatedStat.mtimeMs)}`,
-          playablePath: finalPath
-        });
-        return finalPath;
-      } finally {
-        safariCompatInFlight.delete(filePath);
+      console.warn("[Media Download] ffprobe fast-check fallback:", err?.message || err);
+      if (!fs.existsSync(targetFilePath) && fs.existsSync(rawDownloadPath)) {
+        fs.renameSync(rawDownloadPath, targetFilePath);
       }
-    })();
-
-    safariCompatInFlight.set(filePath, jobPromise);
-    return jobPromise;
+    }
   }
 
   const mediaStorage = multer.diskStorage({
@@ -939,6 +896,7 @@ async function startServer() {
   app.use("/uploads/media", express.static(MEDIA_DIR, {
     setHeaders: (res) => {
       res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Access-Control-Allow-Origin", "*");
     }
   }));
   app.use("/uploads/media_covers", express.static(MEDIA_COVERS_DIR, {
@@ -1658,10 +1616,7 @@ async function startServer() {
                 );
               }
             } else {
-              await normalizeVideoFileToMp4(rawDownloadPath, targetFilePath);
-              if (!fs.existsSync(targetFilePath) && fs.existsSync(rawDownloadPath)) {
-                fs.renameSync(rawDownloadPath, targetFilePath);
-              }
+              await prepareNewYouTubeVideoFast(rawDownloadPath, targetFilePath);
             }
           } catch (transcodeErr: any) {
             console.warn("[Media Download] ffprobe/ffmpeg normalization fallback:", transcodeErr?.message || transcodeErr);
@@ -1896,12 +1851,6 @@ async function startServer() {
           return res.redirect(found.url);
         }
         return res.status(404).send("File not found");
-      }
-
-      // Ensure legacy & new video files are Safari-compatible H.264/AAC MP4 with faststart
-      const origExt = path.extname(filePath).toLowerCase();
-      if (VIDEO_FILE_EXTENSIONS.has(origExt)) {
-        filePath = await ensureSafariCompatibleVideo(filePath);
       }
 
       res.sendFile(
