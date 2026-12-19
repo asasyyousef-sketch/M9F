@@ -89,6 +89,11 @@ import {
   exportCuesToVtt,
   exportCuesToPlainText
 } from "../utils/subtitleParser";
+import {
+  computeNextSubtitleVisibility,
+  normalizeSubtitleVisibility,
+  SubtitleVisibilityAction
+} from "../utils/subtitleVisibility";
 import { GradioTranscriberModal } from "./GradioTranscriberModal";
 import { SubtitleStyleModal, SubtitleStylePanel } from "./SubtitleStyleModal";
 import { SubtitleOptionsModal, SubtitleOptionsPanel } from "./SubtitleOptionsModal";
@@ -1221,17 +1226,26 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       secondaryTrackIdRef.current = null;
       setSecondaryTrackId(null);
     }
-    if (trackId) {
-      showPrimarySubtitleRef.current = true;
-      showSubtitlesOverlayRef.current = true;
-      setShowPrimarySubtitle(true);
-      setShowSubtitlesOverlay(true);
-      triggerSubtitlePreview(3200);
-      try {
-        localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-      } catch (e) {}
-    }
+    const vis = normalizeSubtitleVisibility(
+      Boolean(trackId),
+      Boolean(nextSecondary) && showDualSubtitlesRef.current,
+      Boolean(trackId),
+      Boolean(nextSecondary)
+    );
+    showPrimarySubtitleRef.current = vis.primaryOn;
+    showDualSubtitlesRef.current = vis.secondaryOn;
+    showSubtitlesOverlayRef.current = vis.overlayOn;
+    isSub1ActiveRef.current = vis.primaryOn;
+    isSub2ActiveRef.current = vis.secondaryOn;
+    setShowPrimarySubtitle(vis.primaryOn);
+    setShowDualSubtitles(vis.secondaryOn);
+    setShowSubtitlesOverlay(vis.overlayOn);
+    if (vis.primaryOn) triggerSubtitlePreview(3200);
+    try {
+      localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(vis.primaryOn));
+      localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(vis.secondaryOn));
+      localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(vis.overlayOn));
+    } catch (e) {}
     if (currentFile) {
       saveSubtitlePreferences(currentFile.id, trackId, nextSecondary);
       saveSubtitlePreferencesToServer(currentFile.id, trackId, nextSecondary, Boolean(nextSecondary));
@@ -1250,22 +1264,26 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       setActiveTrackId(null);
     }
     const shouldShowDual = Boolean(trackId);
-    if (trackId) {
-      showDualSubtitlesRef.current = true;
-      showSubtitlesOverlayRef.current = true;
-      setShowDualSubtitles(true);
-      setShowSubtitlesOverlay(true);
-      triggerSubtitlePreview(3200);
-      try {
-        localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(true));
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-      } catch (e) {
-        console.error(e);
-      }
-    } else {
-      showDualSubtitlesRef.current = false;
-      setShowDualSubtitles(false);
-    }
+    const vis = normalizeSubtitleVisibility(
+      Boolean(nextPrimary) && showPrimarySubtitleRef.current,
+      shouldShowDual,
+      Boolean(nextPrimary),
+      Boolean(trackId)
+    );
+    showPrimarySubtitleRef.current = vis.primaryOn;
+    showDualSubtitlesRef.current = vis.secondaryOn;
+    showSubtitlesOverlayRef.current = vis.overlayOn;
+    isSub1ActiveRef.current = vis.primaryOn;
+    isSub2ActiveRef.current = vis.secondaryOn;
+    setShowPrimarySubtitle(vis.primaryOn);
+    setShowDualSubtitles(vis.secondaryOn);
+    setShowSubtitlesOverlay(vis.overlayOn);
+    if (vis.secondaryOn) triggerSubtitlePreview(3200);
+    try {
+      localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(vis.primaryOn));
+      localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(vis.secondaryOn));
+      localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(vis.overlayOn));
+    } catch (e) {}
     if (currentFile) {
       saveSubtitlePreferences(currentFile.id, nextPrimary, trackId);
       saveSubtitlePreferencesToServer(currentFile.id, nextPrimary, trackId, shouldShowDual);
@@ -1276,24 +1294,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   // Display-only toggle for secondary subtitle visibility (does NOT alter bound tracks or server state)
   const handleToggleDualSubtitles = () => {
-    setShowDualSubtitles((prev) => {
-      const next = !prev;
-      showDualSubtitlesRef.current = next;
-      if (next) {
-        showSubtitlesOverlayRef.current = true;
-        setShowSubtitlesOverlay(true);
-        triggerSubtitlePreview(3200);
-      } else if (!showPrimarySubtitleRef.current) {
-        showSubtitlesOverlayRef.current = false;
-        setShowSubtitlesOverlay(false);
-      }
-      try {
-        localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(next));
-      } catch (e) {
-        console.error(e);
-      }
-      return next;
-    });
+    const res = runSubtitleVisibilityAction("toggle_secondary");
+    if (res.secondaryOn) triggerSubtitlePreview(3200);
   };
 
   const handleSwapTracks = () => {
@@ -1304,10 +1306,29 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     secondaryTrackIdRef.current = newSecondary;
     setActiveTrackId(newPrimary);
     setSecondaryTrackId(newSecondary);
-    triggerSubtitlePreview(3200);
+    const vis = normalizeSubtitleVisibility(
+      Boolean(newPrimary) && showDualSubtitlesRef.current,
+      Boolean(newSecondary) && showPrimarySubtitleRef.current,
+      Boolean(newPrimary),
+      Boolean(newSecondary)
+    );
+    showPrimarySubtitleRef.current = vis.primaryOn;
+    showDualSubtitlesRef.current = vis.secondaryOn;
+    showSubtitlesOverlayRef.current = vis.overlayOn;
+    isSub1ActiveRef.current = vis.primaryOn;
+    isSub2ActiveRef.current = vis.secondaryOn;
+    setShowPrimarySubtitle(vis.primaryOn);
+    setShowDualSubtitles(vis.secondaryOn);
+    setShowSubtitlesOverlay(vis.overlayOn);
+    try {
+      localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(vis.primaryOn));
+      localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(vis.secondaryOn));
+      localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(vis.overlayOn));
+    } catch (e) {}
+    if (vis.overlayOn) triggerSubtitlePreview(3200);
     if (currentFile) {
       saveSubtitlePreferences(currentFile.id, newPrimary, newSecondary);
-      saveSubtitlePreferencesToServer(currentFile.id, newPrimary, newSecondary, showDualSubtitles);
+      saveSubtitlePreferencesToServer(currentFile.id, newPrimary, newSecondary, vis.secondaryOn);
       setCurrentFile((prev) => prev ? { ...prev, primaryTrackId: newPrimary || undefined, secondaryTrackId: newSecondary || undefined } : null);
       setFiles((prev) => prev.map((f) => f.id === currentFile.id ? { ...f, primaryTrackId: newPrimary || undefined, secondaryTrackId: newSecondary || undefined } : f));
       triggerHud("تم تبديل مسارات الترجمة (1 ⇄ 2)", "🔄");
@@ -1315,29 +1336,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   };
 
   const handleToggleSubtitlesOverlay = () => {
-    setShowSubtitlesOverlay((prev) => {
-      const next = !prev;
-      if (next) {
-        triggerSubtitlePreview(3200);
-        setShowPrimarySubtitle(true);
-        showPrimarySubtitleRef.current = true;
-        try {
-          localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
-        } catch (e) {}
-      } else {
-        setShowPrimarySubtitle(false);
-        showPrimarySubtitleRef.current = false;
-        try {
-          localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(false));
-        } catch (e) {}
-      }
-      try {
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(next));
-      } catch (e) {
-        console.error(e);
-      }
-      return next;
-    });
+    const res = runSubtitleVisibilityAction("toggle_overlay");
+    if (res.overlayOn) triggerSubtitlePreview(3200);
   };
   const [bufferedPercent, setBufferedPercent] = useState<number>(0);
   const [isScrubbing, setIsScrubbing] = useState<boolean>(false);
@@ -1603,6 +1603,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const activeTrackIdRef = useRef(activeTrackId);
   const secondaryTrackIdRef = useRef(secondaryTrackId);
   const currentFileRef = useRef(currentFile);
+  const isSub1ActiveRef = useRef(false);
+  const isSub2ActiveRef = useRef(false);
+  const lastInitializedFileIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     showSubtitlesOverlayRef.current = showSubtitlesOverlay;
@@ -1623,6 +1626,82 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   useEffect(() => {
     secondaryTrackIdRef.current = secondaryTrackId;
   }, [secondaryTrackId]);
+
+  // Atomic helper: updates ALL visibility refs synchronously first, then React state & local display flags.
+  // Never writes track IDs or modifies server preferences.
+  const commitSubtitleVisibility = useCallback(
+    (
+      rawPrimary: boolean,
+      rawSecondary: boolean,
+      overrideBindings?: { hasPrimary: boolean; hasSecondary: boolean }
+    ) => {
+      const subs = currentFileRef.current?.subtitles || [];
+      const hasPrimary =
+        overrideBindings !== undefined
+          ? overrideBindings.hasPrimary
+          : Boolean(activeTrackIdRef.current && subs.some((t) => t.id === activeTrackIdRef.current));
+      const hasSecondary =
+        overrideBindings !== undefined
+          ? overrideBindings.hasSecondary
+          : Boolean(
+              secondaryTrackIdRef.current &&
+                secondaryTrackIdRef.current !== activeTrackIdRef.current &&
+                subs.some((t) => t.id === secondaryTrackIdRef.current)
+            );
+
+      const next = normalizeSubtitleVisibility(rawPrimary, rawSecondary, hasPrimary, hasSecondary);
+
+      showPrimarySubtitleRef.current = next.primaryOn;
+      showDualSubtitlesRef.current = next.secondaryOn;
+      showSubtitlesOverlayRef.current = next.overlayOn;
+      isSub1ActiveRef.current = next.primaryOn;
+      isSub2ActiveRef.current = next.secondaryOn;
+
+      setShowPrimarySubtitle(next.primaryOn);
+      setShowDualSubtitles(next.secondaryOn);
+      setShowSubtitlesOverlay(next.overlayOn);
+
+      try {
+        localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(next.primaryOn));
+        localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(next.secondaryOn));
+        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(next.overlayOn));
+      } catch (e) {
+        console.error(e);
+      }
+
+      return { ...next, hasPrimary, hasSecondary };
+    },
+    []
+  );
+
+  // Single entry point for ALL display-only subtitle actions (swipe UP/DOWN, Circles 1/2, overlay toggle, 'c' key).
+  const runSubtitleVisibilityAction = useCallback(
+    (action: SubtitleVisibilityAction) => {
+      const subs = currentFileRef.current?.subtitles || [];
+      const hasPrimary = Boolean(activeTrackIdRef.current && subs.some((t) => t.id === activeTrackIdRef.current));
+      const hasSecondary = Boolean(
+        secondaryTrackIdRef.current &&
+          secondaryTrackIdRef.current !== activeTrackIdRef.current &&
+          subs.some((t) => t.id === secondaryTrackIdRef.current)
+      );
+      const currentOverlay = showSubtitlesOverlayRef.current;
+      const currentPrimaryOn = currentOverlay && showPrimarySubtitleRef.current && hasPrimary;
+      const currentSecondaryOn = currentOverlay && showDualSubtitlesRef.current && hasSecondary;
+
+      const next = computeNextSubtitleVisibility(
+        {
+          primaryOn: currentPrimaryOn,
+          secondaryOn: currentSecondaryOn,
+          hasPrimary,
+          hasSecondary
+        },
+        action
+      );
+
+      return commitSubtitleVisibility(next.primaryOn, next.secondaryOn, { hasPrimary, hasSecondary });
+    },
+    [commitSubtitleVisibility]
+  );
 
   useEffect(() => {
     currentFileRef.current = currentFile;
@@ -2517,20 +2596,34 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       secondaryTrackIdRef.current = chosenSecondaryId;
       setSecondaryTrackId(chosenSecondaryId);
 
-      if (currentFile.showDualSubtitles !== undefined) {
-        showDualSubtitlesRef.current = currentFile.showDualSubtitles;
-        setShowDualSubtitles(currentFile.showDualSubtitles);
-      } else if (chosenSecondaryId) {
-        showDualSubtitlesRef.current = true;
-        setShowDualSubtitles(true);
+      const isNewFile = lastInitializedFileIdRef.current !== currentFile.id;
+      lastInitializedFileIdRef.current = currentFile.id;
+      if (isNewFile) {
+        const desiredDual =
+          currentFile.showDualSubtitles !== undefined
+            ? Boolean(currentFile.showDualSubtitles)
+            : Boolean(chosenSecondaryId);
+        commitSubtitleVisibility(
+          Boolean(chosenPrimaryId),
+          Boolean(chosenSecondaryId && desiredDual),
+          { hasPrimary: Boolean(chosenPrimaryId), hasSecondary: Boolean(chosenSecondaryId) }
+        );
+      } else {
+        commitSubtitleVisibility(
+          showPrimarySubtitleRef.current,
+          showDualSubtitlesRef.current,
+          { hasPrimary: Boolean(chosenPrimaryId), hasSecondary: Boolean(chosenSecondaryId) }
+        );
       }
     } else {
+      lastInitializedFileIdRef.current = currentFile?.id || null;
       activeTrackIdRef.current = null;
       secondaryTrackIdRef.current = null;
       setActiveTrackId(null);
       setSecondaryTrackId(null);
+      commitSubtitleVisibility(false, false, { hasPrimary: false, hasSecondary: false });
     }
-  }, [currentFileId, currentFileSubtitlesCount]);
+  }, [currentFileId, currentFileSubtitlesCount, commitSubtitleVisibility]);
 
   // Active Subtitle Track (Primary) and Cues
   const activeTrack = useMemo(() => {
@@ -2868,9 +2961,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       if (data.track && currentFile) {
         const primaryId = activeTrack?.id || currentFile.subtitles?.[0]?.id || null;
         const secondaryId = data.track.id;
+        activeTrackIdRef.current = primaryId;
+        secondaryTrackIdRef.current = secondaryId;
         if (primaryId) setActiveTrackId(primaryId);
         setSecondaryTrackId(secondaryId);
-        setShowDualSubtitles(true);
+        commitSubtitleVisibility(
+          Boolean(primaryId),
+          Boolean(secondaryId),
+          { hasPrimary: Boolean(primaryId), hasSecondary: Boolean(secondaryId) }
+        );
         saveSubtitlePreferences(currentFile.id, primaryId, secondaryId);
         saveSubtitlePreferencesToServer(currentFile.id, primaryId, secondaryId, true);
       }
@@ -3310,21 +3409,24 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           if (oldPrimary && oldPrimary !== actualTrackId) {
             secondaryTrackIdRef.current = oldPrimary;
             setSecondaryTrackId(oldPrimary);
-            setShowDualSubtitles(true);
+            commitSubtitleVisibility(true, true, { hasPrimary: true, hasSecondary: true });
             saveSubtitlePreferences(mediaId, actualTrackId, oldPrimary);
             saveSubtitlePreferencesToServer(mediaId, actualTrackId, oldPrimary, true);
           } else {
+            const hasSec = Boolean(secondaryTrackIdRef.current && secondaryTrackIdRef.current !== actualTrackId);
+            commitSubtitleVisibility(true, hasSec && showDualSubtitlesRef.current, { hasPrimary: true, hasSecondary: hasSec });
             saveSubtitlePreferences(mediaId, actualTrackId, secondaryTrackIdRef.current);
-            saveSubtitlePreferencesToServer(mediaId, actualTrackId, secondaryTrackIdRef.current, showDualSubtitles);
+            saveSubtitlePreferencesToServer(mediaId, actualTrackId, secondaryTrackIdRef.current, hasSec);
           }
         } else {
           if (!activeTrackIdRef.current) {
             activeTrackIdRef.current = actualTrackId;
             setActiveTrackId(actualTrackId);
+            commitSubtitleVisibility(true, false, { hasPrimary: true, hasSecondary: false });
           } else if (actualTrackId !== activeTrackIdRef.current) {
             secondaryTrackIdRef.current = actualTrackId;
             setSecondaryTrackId(actualTrackId);
-            setShowDualSubtitles(true);
+            commitSubtitleVisibility(showPrimarySubtitleRef.current, true, { hasPrimary: true, hasSecondary: true });
             saveSubtitlePreferences(mediaId, activeTrackIdRef.current, actualTrackId);
             saveSubtitlePreferencesToServer(mediaId, activeTrackIdRef.current, actualTrackId, true);
           }
@@ -3406,7 +3508,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       setActiveTrackId(nextPrimary || null);
       secondaryTrackIdRef.current = nextSecondary || null;
       setSecondaryTrackId(nextSecondary || null);
-      setShowDualSubtitles(nextDual);
+      commitSubtitleVisibility(
+        Boolean(nextPrimary) && showPrimarySubtitleRef.current,
+        Boolean(nextSecondary) && nextDual,
+        { hasPrimary: Boolean(nextPrimary), hasSecondary: Boolean(nextSecondary) }
+      );
       saveSubtitlePreferences(targetFile.id, nextPrimary || null, nextSecondary || null);
 
       if (targetFile.bookContext || targetFile.id.startsWith("book-media-")) {
@@ -4405,10 +4511,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   // Secondary circle is available strictly when a secondary track is actually bound
   const hasSecondarySubtitleOption = Boolean(secondaryTrack);
 
-  // Synchronized active status refs to guarantee instant, accurate state checks in gestures
-  const isSub1ActiveRef = useRef(isSub1Active);
-  const isSub2ActiveRef = useRef(isSub2Active);
-
+  // Synchronize refs on render updates as well (primary sync happens synchronously in commitSubtitleVisibility)
   useEffect(() => {
     isSub1ActiveRef.current = isSub1Active;
   }, [isSub1Active]);
@@ -4420,72 +4523,30 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   // Display-only toggles for Circle 1 (Primary) and Circle 2 (Secondary).
   // Strictly NEVER bind, unbind, swap, or persist track IDs to the server.
   const togglePrimarySubtitle = useCallback(() => {
-    triggerSubtitleCirclesNotice(3000);
-    if (isSub1Active) {
-      setShowPrimarySubtitle(false);
-      showPrimarySubtitleRef.current = false;
-      try {
-        localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(false));
-      } catch (e) {
-        console.error(e);
-      }
-      if (!isSub2Active) {
-        setShowSubtitlesOverlay(false);
-        showSubtitlesOverlayRef.current = false;
-        try {
-          localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(false));
-        } catch (e) {
-          console.error(e);
-        }
-      }
-    } else if (activeTrack) {
-      setShowPrimarySubtitle(true);
-      showPrimarySubtitleRef.current = true;
-      setShowSubtitlesOverlay(true);
-      showSubtitlesOverlayRef.current = true;
+    const res = runSubtitleVisibilityAction("toggle_primary");
+    if (res.primaryOn) {
       triggerSubtitlePreview(3200);
-      try {
-        localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-      } catch (e) {
-        console.error(e);
+    } else if (!res.overlayOn) {
+      if (swipeSubtitlePreviewTimerRef.current) {
+        window.clearTimeout(swipeSubtitlePreviewTimerRef.current);
       }
+      setShowSwipeSubtitlePreview(false);
     }
-  }, [isSub1Active, isSub2Active, activeTrack, triggerSubtitleCirclesNotice, triggerSubtitlePreview]);
+    triggerSubtitleCirclesNotice(3000);
+  }, [runSubtitleVisibilityAction, triggerSubtitleCirclesNotice, triggerSubtitlePreview]);
 
   const toggleSecondarySubtitle = useCallback(() => {
-    triggerSubtitleCirclesNotice(3000);
-    if (isSub2Active) {
-      setShowDualSubtitles(false);
-      showDualSubtitlesRef.current = false;
-      try {
-        localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(false));
-      } catch (e) {
-        console.error(e);
-      }
-      if (!isSub1Active) {
-        setShowSubtitlesOverlay(false);
-        showSubtitlesOverlayRef.current = false;
-        try {
-          localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(false));
-        } catch (e) {
-          console.error(e);
-        }
-      }
-    } else if (secondaryTrack) {
-      setShowSubtitlesOverlay(true);
-      showSubtitlesOverlayRef.current = true;
-      setShowDualSubtitles(true);
-      showDualSubtitlesRef.current = true;
+    const res = runSubtitleVisibilityAction("toggle_secondary");
+    if (res.secondaryOn) {
       triggerSubtitlePreview(3200);
-      try {
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-        localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(true));
-      } catch (e) {
-        console.error(e);
+    } else if (!res.overlayOn) {
+      if (swipeSubtitlePreviewTimerRef.current) {
+        window.clearTimeout(swipeSubtitlePreviewTimerRef.current);
       }
+      setShowSwipeSubtitlePreview(false);
     }
-  }, [isSub1Active, isSub2Active, secondaryTrack, triggerSubtitleCirclesNotice, triggerSubtitlePreview]);
+    triggerSubtitleCirclesNotice(3000);
+  }, [runSubtitleVisibilityAction, triggerSubtitleCirclesNotice, triggerSubtitlePreview]);
 
   // Close Speed menu when clicking outside
   useEffect(() => {
@@ -4957,7 +5018,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           handleSeek((num / 10) * totalDur);
         }
       } else if (e.key === "c" || e.key === "C") {
-        setShowSubtitlesOverlay(prev => !prev);
+        const res = runSubtitleVisibilityAction("toggle_overlay");
+        if (res.overlayOn) triggerSubtitlePreview(3200);
       } else if (e.key === "m" || e.key === "M") {
         toggleMute();
       } else if (e.key === "f" || e.key === "F") {
@@ -5036,103 +5098,33 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   // - Fullscreen Single Tap: Only show/hide controls & timeline bar
   // ---------------------------------------------------------
 
-  // Center Swipe UP / DOWN — PURE DISPLAY VISIBILITY ONLY.
+  // Center Swipe UP / DOWN — PURE DISPLAY VISIBILITY ONLY via deterministic state machine.
   // Strictly NEVER binds, unbinds, swaps, or saves track preferences to the server or file metadata.
   const handleCenterSwipeUp = useCallback(() => {
-    const file = currentFileRef.current;
-    const availableSubtitles = file?.subtitles || [];
-    const boundPrimaryId = activeTrackIdRef.current;
-    const boundSecondaryId = secondaryTrackIdRef.current;
-    const hasBoundPrimary = Boolean(boundPrimaryId && availableSubtitles.some((t) => t.id === boundPrimaryId));
-    const hasBoundSecondary = Boolean(
-      boundSecondaryId && boundSecondaryId !== boundPrimaryId && availableSubtitles.some((t) => t.id === boundSecondaryId)
-    );
-
-    const isSub1On = isSub1ActiveRef.current;
-    const isSub2On = isSub2ActiveRef.current;
-
-    if (hasBoundPrimary && !isSub1On) {
-      // 1st Swipe UP -> Show bound Primary subtitle ONLY
-      showSubtitlesOverlayRef.current = true;
-      showPrimarySubtitleRef.current = true;
-      setShowSubtitlesOverlay(true);
-      setShowPrimarySubtitle(true);
+    const res = runSubtitleVisibilityAction("swipe_up");
+    if (res.overlayOn) {
       triggerSubtitlePreview(3200);
-      try {
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-        localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
-      } catch (e) {
-        console.error(e);
-      }
-    } else if (hasBoundSecondary && !isSub2On) {
-      // 2nd Swipe UP -> Show bound Secondary subtitle (or 1st swipe if only secondary is bound)
-      showSubtitlesOverlayRef.current = true;
-      showDualSubtitlesRef.current = true;
-      setShowSubtitlesOverlay(true);
-      setShowDualSubtitles(true);
-      triggerSubtitlePreview(3200);
-      try {
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
-        localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(true));
-      } catch (e) {
-        console.error(e);
-      }
     }
-
-    // Always show floating circles status notice reflecting actually bound & visible tracks
     triggerSubtitleCirclesNotice(3000);
   }, [
+    runSubtitleVisibilityAction,
     triggerSubtitlePreview,
     triggerSubtitleCirclesNotice
   ]);
 
   const handleCenterSwipeDown = useCallback(() => {
-    const isSub1On = isSub1ActiveRef.current;
-    const isSub2On = isSub2ActiveRef.current;
-
-    if (isSub2On) {
-      // 1st Swipe DOWN -> Hide Secondary display ONLY (keep Primary visible if on; never touch bound tracks or server)
-      showDualSubtitlesRef.current = false;
-      setShowDualSubtitles(false);
-      if (isSub1On) {
-        triggerSubtitlePreview(3200);
-      } else {
-        showSubtitlesOverlayRef.current = false;
-        setShowSubtitlesOverlay(false);
-        if (swipeSubtitlePreviewTimerRef.current) {
-          window.clearTimeout(swipeSubtitlePreviewTimerRef.current);
-        }
-        setShowSwipeSubtitlePreview(false);
-      }
-      try {
-        localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(false));
-        if (!isSub1On) {
-          localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(false));
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    } else if (isSub1On) {
-      // 2nd Swipe DOWN -> Hide Primary display ONLY (never touch bound tracks or server)
-      showSubtitlesOverlayRef.current = false;
-      showPrimarySubtitleRef.current = false;
-      setShowSubtitlesOverlay(false);
-      setShowPrimarySubtitle(false);
+    const res = runSubtitleVisibilityAction("swipe_down");
+    if (res.overlayOn) {
+      triggerSubtitlePreview(3200);
+    } else {
       if (swipeSubtitlePreviewTimerRef.current) {
         window.clearTimeout(swipeSubtitlePreviewTimerRef.current);
       }
       setShowSwipeSubtitlePreview(false);
-      try {
-        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(false));
-        localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(false));
-      } catch (e) {
-        console.error(e);
-      }
     }
-
-    // Always show floating circles status notice reflecting actually bound & visible tracks
     triggerSubtitleCirclesNotice(3000);
   }, [
+    runSubtitleVisibilityAction,
     triggerSubtitlePreview,
     triggerSubtitleCirclesNotice
   ]);
@@ -7019,7 +7011,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   )}
 
                   {/* FLOATING SUBTITLES OVERLAY (Identical floating behavior & styling for BOTH Video & Audio) */}
-                  {showSubtitlesOverlay && ((showPrimarySubtitle && currentCue) || (showDualSubtitles && currentSecondaryCue) || showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal) && (
+                  {showSubtitlesOverlay && ((activeTrack && showPrimarySubtitle && currentCue) || (secondaryTrack && showDualSubtitles && currentSecondaryCue) || showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal) && (
                     <>
                       {primarySubStyle.position === secondarySubStyle.position ? (
                         <div
@@ -7027,7 +7019,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           style={getSubtitlePositionStyle(primarySubStyle.position, primarySubStyle.offsetY)}
                         >
                           {/* Primary Subtitle (e.g., German / Original) */}
-                          {showPrimarySubtitle && (currentCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentCue)) && (() => {
+                          {activeTrack && showPrimarySubtitle && (currentCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentCue)) && (() => {
                             const text = currentCue ? currentCue.text : getSamplePrimarySubtitleText();
                             const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             const speaker = resolveCueCharacter(currentCue);
@@ -7051,7 +7043,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           })()}
 
                           {/* Secondary Subtitle (e.g., Arabic / Translated with Gemini) */}
-                          {showDualSubtitles && (currentSecondaryCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentSecondaryCue)) && (() => {
+                          {secondaryTrack && showDualSubtitles && (currentSecondaryCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentSecondaryCue)) && (() => {
                             const text = currentSecondaryCue ? currentSecondaryCue.text : getSampleSecondarySubtitleText();
                             const dir = secondarySubStyle.direction === "rtl" ? "rtl" : secondarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             return (
@@ -7067,7 +7059,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       ) : (
                         <>
                           {/* Primary Subtitle in its dedicated position */}
-                          {showPrimarySubtitle && (currentCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentCue)) && (() => {
+                          {activeTrack && showPrimarySubtitle && (currentCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentCue)) && (() => {
                             const text = currentCue ? currentCue.text : getSamplePrimarySubtitleText();
                             const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             const speaker = resolveCueCharacter(currentCue);
@@ -7094,7 +7086,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           })()}
 
                           {/* Secondary Subtitle in its dedicated position */}
-                          {showDualSubtitles && (currentSecondaryCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentSecondaryCue)) && (() => {
+                          {secondaryTrack && showDualSubtitles && (currentSecondaryCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentSecondaryCue)) && (() => {
                             const text = currentSecondaryCue ? currentSecondaryCue.text : getSampleSecondarySubtitleText();
                             const dir = secondarySubStyle.direction === "rtl" ? "rtl" : secondarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             return (
