@@ -2079,11 +2079,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       }
     } catch (e) {}
 
-    // Reset active/secondary track refs so the file's own tracks are properly loaded without contamination
-    activeTrackIdRef.current = null;
-    secondaryTrackIdRef.current = null;
-    setActiveTrackId(null);
-    setSecondaryTrackId(null);
+    // Reset active/secondary track refs only when switching to a different file (prevents losing tracks when reopening the same file)
+    const isSameFile = Boolean(file && currentFileRef.current && currentFileRef.current.id === file.id);
+    if (!isSameFile) {
+      activeTrackIdRef.current = null;
+      secondaryTrackIdRef.current = null;
+      setActiveTrackId(null);
+      setSecondaryTrackId(null);
+    } else if (file && (!activeTrackIdRef.current || !file.subtitles?.some((t) => t.id === activeTrackIdRef.current))) {
+      const savedPrefs = getSavedSubtitlePreferences(file.id);
+      const nextPrimary =
+        (file.primaryTrackId && file.subtitles?.some((t) => t.id === file.primaryTrackId) ? file.primaryTrackId : null) ||
+        (savedPrefs.primaryId && file.subtitles?.some((t) => t.id === savedPrefs.primaryId) ? savedPrefs.primaryId : null);
+      if (nextPrimary) {
+        activeTrackIdRef.current = nextPrimary;
+        setActiveTrackId(nextPrimary);
+      }
+    }
 
     setCurrentFile(file);
     setIsPlaying(autoPlay);
