@@ -1343,13 +1343,18 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const samsungVolumeTimerRef = useRef<number | null>(null);
 
   const triggerSamsungVolumeBar = useCallback(() => {
+    if (unifiedPillTimerRef.current) {
+      window.clearTimeout(unifiedPillTimerRef.current);
+      unifiedPillTimerRef.current = null;
+    }
+    setUnifiedPillNotice(null);
     if (samsungVolumeTimerRef.current) {
       window.clearTimeout(samsungVolumeTimerRef.current);
     }
     setShowSamsungVolumeBar(true);
     samsungVolumeTimerRef.current = window.setTimeout(() => {
       setShowSamsungVolumeBar(false);
-    }, 2600);
+    }, 2400);
   }, []);
 
   const triggerHud = useCallback((text: string, sub?: string) => {
@@ -1398,7 +1403,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [unifiedPillNotice, setUnifiedPillNotice] = useState<UnifiedPillNotice | null>(null);
   const unifiedPillTimerRef = useRef<number | null>(null);
 
-  const triggerUnifiedNotice = useCallback((notice: UnifiedPillNotice, durationMs: number = 2500) => {
+  const triggerUnifiedNotice = useCallback((notice: UnifiedPillNotice, durationMs: number = 2200) => {
+    if (samsungVolumeTimerRef.current) {
+      window.clearTimeout(samsungVolumeTimerRef.current);
+      samsungVolumeTimerRef.current = null;
+    }
+    setShowSamsungVolumeBar(false);
     if (unifiedPillTimerRef.current) {
       window.clearTimeout(unifiedPillTimerRef.current);
       unifiedPillTimerRef.current = null;
@@ -5355,7 +5365,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             triggerUnifiedNotice({
               type: willPlay ? "play" : "pause",
               text: willPlay ? "تشغيل" : "إيقاف مؤقت"
-            }, 1800);
+            }, 850);
           }
         } else if (side === "right") {
           // Right 20% Double Tap: Skip Forward 5s (+5s)
@@ -5392,7 +5402,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           triggerUnifiedNotice({
             type: willPlay ? "play" : "pause",
             text: willPlay ? "تشغيل" : "إيقاف مؤقت"
-          }, 1800);
+          }, 850);
         }
       }, 230);
 
@@ -6714,79 +6724,81 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                   {/* Unified Floating Top Pill Bar Notification (Subtitles, Sentence, Volume, Seek, Playback) */}
                   <div
-                    className={`absolute top-4 sm:top-6 inset-x-0 flex justify-center items-center z-45 transition-all duration-300 ease-out ${
+                    className={`absolute top-4 sm:top-5 left-1/2 -translate-x-1/2 z-45 flex justify-center items-center max-w-[calc(100%-24px)] transition-all duration-200 ease-out ${
                       unifiedPillNotice
                         ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
-                        : "opacity-0 -translate-y-3 scale-95 pointer-events-none"
+                        : "opacity-0 -translate-y-2 scale-95 pointer-events-none"
                     }`}
                   >
                     <div
-                      className="flex items-center gap-2.5 bg-black/85 hover:bg-black/95 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/20 shadow-2xl transition-all cursor-default select-none text-white"
+                      className={`flex items-center gap-2 backdrop-blur-xl px-3.5 py-1.5 rounded-full transition-colors cursor-default select-none whitespace-nowrap ${
+                        isSkyTheme
+                          ? "bg-black/72 border border-white/[0.09] text-white/95 shadow-[0_8px_28px_rgba(0,0,0,0.45)]"
+                          : "bg-black/78 border border-white/[0.12] text-white shadow-[0_8px_28px_rgba(0,0,0,0.45)]"
+                      }`}
                       onClick={(e) => e.stopPropagation()}
                       onPointerDown={(e) => e.stopPropagation()}
                       onPointerEnter={() => {
-                        // Pause timer when hovered so user can comfortably inspect or click
                         if (unifiedPillTimerRef.current) {
                           window.clearTimeout(unifiedPillTimerRef.current);
                           unifiedPillTimerRef.current = null;
                         }
                       }}
                       onPointerLeave={() => {
-                        // Resume dismissal countdown on pointer leave
                         if (unifiedPillNotice) {
-                          triggerUnifiedNotice(unifiedPillNotice, 2200);
+                          const resumeMs =
+                            unifiedPillNotice.type === "play" || unifiedPillNotice.type === "pause" ? 700 : 1800;
+                          triggerUnifiedNotice(unifiedPillNotice, resumeMs);
                         }
                       }}
                     >
                       {/* 1. Subtitles Mode (Circles 1 and 2) */}
                       {unifiedPillNotice?.type === "subtitles" && (
                         <>
-                          {/* Circle 1: Primary Subtitle (Yellow when active, Gray when inactive) */}
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               togglePrimarySubtitle();
                             }}
-                            title={isSub1Active ? "الترجمة الأولى (مفعّلة 🇩🇪) - اضغط للإخفاء" : "الترجمة الأولى (معطّلة) - اضغط للإظهار"}
+                            title={isSub1Active ? "الترجمة الأولى (مفعّلة) - اضغط للإخفاء" : "الترجمة الأولى (معطّلة) - اضغط للإظهار"}
                             className="flex items-center gap-1.5 cursor-pointer focus:outline-hidden group"
                           >
                             <span
-                              className={`w-3.5 h-3.5 rounded-full transition-all duration-300 ${
+                              className={`w-2.5 h-2.5 rounded-full transition-all duration-200 ${
                                 isSub1Active
-                                  ? "bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.95)] ring-2 ring-amber-400/40 scale-110"
-                                  : "bg-slate-600 hover:bg-slate-500 opacity-60 group-hover:opacity-85"
+                                  ? "bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.55)]"
+                                  : "bg-white/25 group-hover:bg-white/45"
                               }`}
                             />
-                            <span className={`text-[11px] font-bold font-mono transition-colors ${
-                              isSub1Active ? "text-amber-300 font-black" : "text-slate-400"
+                            <span className={`text-[11px] font-semibold font-mono transition-colors ${
+                              isSub1Active ? "text-white" : "text-white/45"
                             }`}>
                               1
                             </span>
                           </button>
 
-                          {/* Circle 2: Secondary Subtitle (Green when active, Gray when inactive) - only if option exists */}
                           {hasSecondarySubtitleOption && (
                             <>
-                              <div className="w-[1px] h-3 bg-white/20 mx-0.5" />
+                              <div className="w-px h-3 bg-white/15 mx-0.5" />
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   toggleSecondarySubtitle();
                                 }}
-                                title={isSub2Active ? "الترجمة الثانية (مفعّلة 🇸🇦) - اضغط للإخفاء" : "الترجمة الثانية (معطّلة) - اضغط للإظهار"}
+                                title={isSub2Active ? "الترجمة الثانية (مفعّلة) - اضغط للإخفاء" : "الترجمة الثانية (معطّلة) - اضغط للإظهار"}
                                 className="flex items-center gap-1.5 cursor-pointer focus:outline-hidden group"
                               >
                                 <span
-                                  className={`w-3.5 h-3.5 rounded-full transition-all duration-300 ${
+                                  className={`w-2.5 h-2.5 rounded-full transition-all duration-200 ${
                                     isSub2Active
-                                      ? "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.95)] ring-2 ring-emerald-400/40 scale-110"
-                                      : "bg-slate-600 hover:bg-slate-500 opacity-60 group-hover:opacity-85"
+                                      ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.55)]"
+                                      : "bg-white/25 group-hover:bg-white/45"
                                   }`}
                                 />
-                                <span className={`text-[11px] font-bold font-mono transition-colors ${
-                                  isSub2Active ? "text-emerald-300 font-black" : "text-slate-400"
+                                <span className={`text-[11px] font-semibold font-mono transition-colors ${
+                                  isSub2Active ? "text-white" : "text-white/45"
                                 }`}>
                                   2
                                 </span>
@@ -6799,10 +6811,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       {/* 2. Sentence Navigation Mode */}
                       {unifiedPillNotice?.type === "sentence_next" && (
                         <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 rounded-full bg-sky-500/20 flex items-center justify-center shrink-0">
-                            <SkipForward className="w-3.5 h-3.5 text-sky-400" />
-                          </div>
-                          <span className="text-xs font-bold text-white tracking-wide">
+                          <SkipForward className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-white/80"}`} />
+                          <span className="text-[12px] font-medium text-white/95">
                             {unifiedPillNotice.text || "الجملة التالية"}
                           </span>
                         </div>
@@ -6810,73 +6820,70 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                       {unifiedPillNotice?.type === "sentence_prev" && (
                         <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 rounded-full bg-sky-500/20 flex items-center justify-center shrink-0">
-                            <SkipBack className="w-3.5 h-3.5 text-sky-400" />
-                          </div>
-                          <span className="text-xs font-bold text-white tracking-wide">
+                          <SkipBack className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-white/80"}`} />
+                          <span className="text-[12px] font-medium text-white/95">
                             {unifiedPillNotice.text || "الجملة السابقة"}
                           </span>
                         </div>
                       )}
 
-                      {/* 3. Volume Adjustment Mode */}
-                      {unifiedPillNotice?.type === "volume" && (
-                        <div className="flex items-center gap-2.5">
-                          <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                            (unifiedPillNotice.volumePercent ?? 0) === 0 || isMuted
-                              ? "bg-rose-500/20 text-rose-300"
-                              : (unifiedPillNotice.volumePercent ?? 0) > 100
-                              ? "bg-purple-500/20 text-purple-300"
-                              : "bg-emerald-500/20 text-emerald-300"
-                          }`}>
-                            {(unifiedPillNotice.volumePercent ?? 0) === 0 || isMuted ? (
-                              <VolumeX className="w-3.5 h-3.5" />
-                            ) : (unifiedPillNotice.volumePercent ?? 0) > 100 ? (
-                              <Zap className="w-3.5 h-3.5 text-purple-400 fill-current" />
-                            ) : (unifiedPillNotice.volumePercent ?? 0) < 50 ? (
-                              <Volume1 className="w-3.5 h-3.5" />
+                      {/* 3. Volume Adjustment Mode (monotonic scale: 0-100% maps to 0-60%, 100-300% maps to 60-100%) */}
+                      {unifiedPillNotice?.type === "volume" && (() => {
+                        const volPct = Math.max(0, Math.min(300, unifiedPillNotice.volumePercent ?? Math.round(volume * 100)));
+                        const mutedNow = volPct === 0 || isMuted;
+                        const fillPct = volPct <= 100 ? (volPct / 100) * 60 : 60 + ((volPct - 100) / 200) * 40;
+                        return (
+                          <div className="flex items-center gap-2.5" dir="ltr">
+                            {mutedNow ? (
+                              <VolumeX className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                            ) : volPct > 100 ? (
+                              <Volume2 className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-300"}`} />
+                            ) : volPct < 50 ? (
+                              <Volume1 className="w-3.5 h-3.5 text-white/85 shrink-0" />
                             ) : (
-                              <Volume2 className="w-3.5 h-3.5" />
+                              <Volume2 className="w-3.5 h-3.5 text-white/85 shrink-0" />
                             )}
+
+                            {!mutedNow && (
+                              <div className="relative w-20 h-1 bg-white/15 rounded-full overflow-hidden shrink-0">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-150 ${
+                                    volPct > 100
+                                      ? isSkyTheme ? "bg-[#5EC6F2]" : "bg-amber-300"
+                                      : "bg-white/90"
+                                  }`}
+                                  style={{ width: `${Math.min(100, fillPct)}%` }}
+                                />
+                                <span
+                                  className="absolute top-0 bottom-0 w-px bg-black/50"
+                                  style={{ left: "60%" }}
+                                />
+                              </div>
+                            )}
+
+                            <span className={`text-[11px] font-semibold font-mono tabular-nums min-w-[34px] text-center ${
+                              mutedNow ? "text-white/75" : volPct > 100 ? (isSkyTheme ? "text-[#5EC6F2]" : "text-amber-300") : "text-white/95"
+                            }`}>
+                              {mutedNow ? "كتم" : `${volPct}%`}
+                            </span>
                           </div>
-
-                          <span className="text-xs font-bold font-mono text-white">
-                            {isMuted ? "كتم الصوت" : `${unifiedPillNotice.volumePercent ?? Math.round(volume * 100)}%`}
-                          </span>
-
-                          {!isMuted && (
-                            <div className="w-16 h-1.5 bg-white/20 rounded-full overflow-hidden shrink-0">
-                              <div
-                                className={`h-full rounded-full transition-all duration-150 ${
-                                  (unifiedPillNotice.volumePercent ?? 0) > 100 ? "bg-purple-400" : "bg-emerald-400"
-                                }`}
-                                style={{
-                                  width: `${Math.min(100, ((unifiedPillNotice.volumePercent ?? 0) / ((unifiedPillNotice.volumePercent ?? 0) > 100 ? 200 : 100)) * 100)}%`
-                                }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* 4. Seek Modes */}
                       {unifiedPillNotice?.type === "seek_forward" && (
-                        <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0">
-                            <RotateCw className="w-3.5 h-3.5 text-amber-400" />
-                          </div>
-                          <span className="text-xs font-black font-mono text-amber-300 tracking-wide">
+                        <div className="flex items-center gap-1.5" dir="ltr">
+                          <RotateCw className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-white/80"}`} />
+                          <span className="text-[12px] font-semibold font-mono tabular-nums text-white/95">
                             {unifiedPillNotice.text || `+${unifiedPillNotice.seekAmount || 5}s`}
                           </span>
                         </div>
                       )}
 
                       {unifiedPillNotice?.type === "seek_backward" && (
-                        <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0">
-                            <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
-                          </div>
-                          <span className="text-xs font-black font-mono text-amber-300 tracking-wide">
+                        <div className="flex items-center gap-1.5" dir="ltr">
+                          <RotateCcw className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-white/80"}`} />
+                          <span className="text-[12px] font-semibold font-mono tabular-nums text-white/95">
                             {unifiedPillNotice.text || `-${unifiedPillNotice.seekAmount || 5}s`}
                           </span>
                         </div>
@@ -6884,49 +6891,56 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                       {/* 5. Play / Pause Modes */}
                       {unifiedPillNotice?.type === "play" && (
-                        <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0">
-                            <Play className="w-3 h-3 text-emerald-400 fill-current translate-x-0.5" />
-                          </div>
-                          <span className="text-xs font-bold text-white tracking-wide">تشغيل</span>
+                        <div className="flex items-center gap-1.5">
+                          <Play className="w-3.5 h-3.5 text-white/95 fill-current shrink-0" />
+                          <span className="text-[12px] font-medium text-white/95">تشغيل</span>
                         </div>
                       )}
 
                       {unifiedPillNotice?.type === "pause" && (
-                        <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0">
-                            <Pause className="w-3 h-3 text-amber-400 fill-current" />
-                          </div>
-                          <span className="text-xs font-bold text-white tracking-wide">إيقاف مؤقت</span>
+                        <div className="flex items-center gap-1.5">
+                          <Pause className="w-3.5 h-3.5 text-white/95 fill-current shrink-0" />
+                          <span className="text-[12px] font-medium text-white/95">إيقاف مؤقت</span>
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Studio-Grade Samsung-Style Floating Volume & Audio Booster HUD */}
-                  {showSamsungVolumeBar && (
-                    <div
-                      dir="ltr"
-                      className="absolute top-4 sm:top-6 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 max-w-[340px] sm:max-w-sm w-auto pointer-events-auto transition-all duration-200 ease-out"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        if (samsungVolumeTimerRef.current) window.clearTimeout(samsungVolumeTimerRef.current);
-                      }}
-                      onTouchStart={(e) => {
-                        e.stopPropagation();
-                        if (samsungVolumeTimerRef.current) window.clearTimeout(samsungVolumeTimerRef.current);
-                      }}
-                      onMouseEnter={() => {
-                        if (samsungVolumeTimerRef.current) window.clearTimeout(samsungVolumeTimerRef.current);
-                      }}
-                      onMouseLeave={() => {
-                        triggerSamsungVolumeBar();
-                      }}
-                    >
-                      <div className="bg-slate-950/95 backdrop-blur-2xl border border-white/20 rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5 text-white">
-                        {/* Top Row: Mute Icon + Range Slider + Percentage Badge */}
-                        <div className="flex items-center gap-3">
-                          {/* Interactive Mute / Icon Toggle */}
+                  {/* Minimalist Centered Floating Volume Capsule (0% - 300%) */}
+                  {showSamsungVolumeBar && (() => {
+                    const effectiveVol = isMuted ? 0 : Math.min(3.0, Math.max(0, volume));
+                    const fillPercent = (effectiveVol / 3.0) * 100;
+                    const isBoosted = !isMuted && effectiveVol > 1.01;
+                    const accentColor = isSkyTheme
+                      ? isBoosted ? "#5EC6F2" : "rgba(255,255,255,0.92)"
+                      : isBoosted ? "#fbbf24" : "rgba(255,255,255,0.92)";
+                    return (
+                      <div
+                        dir="ltr"
+                        className="absolute top-4 sm:top-5 left-1/2 -translate-x-1/2 z-40 w-[min(calc(100%-24px),288px)] pointer-events-auto transition-all duration-200 ease-out"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          if (samsungVolumeTimerRef.current) window.clearTimeout(samsungVolumeTimerRef.current);
+                        }}
+                        onTouchStart={(e) => {
+                          e.stopPropagation();
+                          if (samsungVolumeTimerRef.current) window.clearTimeout(samsungVolumeTimerRef.current);
+                        }}
+                        onMouseEnter={() => {
+                          if (samsungVolumeTimerRef.current) window.clearTimeout(samsungVolumeTimerRef.current);
+                        }}
+                        onMouseLeave={() => {
+                          triggerSamsungVolumeBar();
+                        }}
+                      >
+                        <div
+                          className={`backdrop-blur-xl rounded-full px-2.5 py-1.5 flex items-center gap-2 text-white shadow-[0_10px_32px_rgba(0,0,0,0.5)] ${
+                            isSkyTheme
+                              ? "bg-black/75 border border-white/[0.09]"
+                              : "bg-black/80 border border-white/[0.12]"
+                          }`}
+                        >
+                          {/* Mute / Volume Icon */}
                           <button
                             type="button"
                             onClick={(e) => {
@@ -6934,38 +6948,37 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               toggleMute();
                               triggerSamsungVolumeBar();
                             }}
-                            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 cursor-pointer ${
-                              isMuted || volume === 0
-                                ? "bg-rose-500/20 text-rose-300"
-                                : volume > 2.0
-                                ? "bg-purple-500/20 text-purple-300 ring-1 ring-purple-500/50"
-                                : volume > 1.0
-                                ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/50"
-                                : "bg-blue-500/20 text-blue-300"
+                            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer hover:bg-white/10 active:scale-95 ${
+                              isMuted || effectiveVol === 0
+                                ? "text-rose-400"
+                                : isBoosted
+                                ? isSkyTheme ? "text-[#5EC6F2]" : "text-amber-300"
+                                : "text-white/90"
                             }`}
                             title={isMuted ? "إلغاء الكتم" : "كتم الصوت"}
                           >
-                            {isMuted || volume === 0 ? (
-                              <VolumeX className="w-4 h-4" />
-                            ) : volume > 2.0 ? (
-                              <Zap className="w-4 h-4 text-purple-400 fill-current" />
-                            ) : volume > 1.0 ? (
-                              <Volume2 className="w-4 h-4 text-amber-400" />
-                            ) : volume < 0.5 ? (
-                              <Volume1 className="w-4 h-4" />
+                            {isMuted || effectiveVol === 0 ? (
+                              <VolumeX className="w-3.5 h-3.5" />
+                            ) : effectiveVol < 0.5 ? (
+                              <Volume1 className="w-3.5 h-3.5" />
                             ) : (
-                              <Volume2 className="w-4 h-4" />
+                              <Volume2 className="w-3.5 h-3.5" />
                             )}
                           </button>
 
-                          {/* Minimalist Horizontal Range Slider (0% to 300%) */}
-                          <div className="relative flex-1 flex items-center h-6 min-w-[130px]">
+                          {/* Slim Minimal Slider (0% - 300%) with hairline 100% tick */}
+                          <div className="relative flex-1 flex items-center h-6 min-w-[100px]">
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute top-1/2 -translate-y-1/2 w-px h-2 bg-white/30 z-0"
+                              style={{ left: "33.333%" }}
+                            />
                             <input
                               type="range"
                               min="0"
                               max="3.0"
                               step="0.05"
-                              value={isMuted ? 0 : volume}
+                              value={effectiveVol}
                               dir="ltr"
                               onChange={(e) => {
                                 e.stopPropagation();
@@ -6988,71 +7001,35 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 e.stopPropagation();
                                 triggerSamsungVolumeBar();
                               }}
-                              className="w-full h-2.5 bg-slate-800 rounded-full appearance-none cursor-pointer accent-blue-400 hover:accent-blue-300 transition-all"
+                              className="relative z-10 w-full h-1 rounded-full appearance-none cursor-pointer focus:outline-hidden [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white"
                               style={{
-                                background: `linear-gradient(to right, ${
-                                  volume > 2.0 ? '#a855f7' : volume > 1.0 ? '#f59e0b' : '#3b82f6'
-                                } 0%, ${
-                                  volume > 2.0 ? '#ec4899' : volume > 1.0 ? '#fbbf24' : '#60a5fa'
-                                } ${(Math.min(volume, 3.0) / 3.0) * 100}%, rgba(51, 65, 85, 0.7) ${(Math.min(volume, 3.0) / 3.0) * 100}%, rgba(51, 65, 85, 0.7) 100%)`
+                                background: `linear-gradient(to right, ${accentColor} 0%, ${accentColor} ${fillPercent}%, rgba(255,255,255,0.18) ${fillPercent}%, rgba(255,255,255,0.18) 100%)`
                               }}
                             />
                           </div>
 
-                          {/* Percentage Indicator Badge */}
-                          <span
-                            className={`text-xs font-mono font-black shrink-0 min-w-[44px] text-right px-1.5 py-0.5 rounded ${
-                              isMuted || volume === 0
-                                ? "text-rose-400 bg-rose-950/40 border border-rose-800/40"
-                                : volume > 2.0
-                                ? "text-purple-300 bg-purple-950/60 border border-purple-500/40"
-                                : volume > 1.0
-                                ? "text-amber-300 bg-amber-950/60 border border-amber-500/40"
-                                : "text-blue-300 bg-blue-950/40 border border-blue-800/40"
+                          {/* Percentage (click resets to 100%) */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleVolumeChange(1.0);
+                              triggerSamsungVolumeBar();
+                            }}
+                            title="إعادة الصوت إلى 100%"
+                            className={`text-[11px] font-mono font-semibold tabular-nums shrink-0 min-w-[38px] text-center py-0.5 rounded-full transition-colors cursor-pointer hover:bg-white/10 ${
+                              isMuted || effectiveVol === 0
+                                ? "text-rose-400"
+                                : isBoosted
+                                ? isSkyTheme ? "text-[#5EC6F2]" : "text-amber-300"
+                                : "text-white/85"
                             }`}
                           >
-                            {isMuted ? "0%" : `${Math.round(volume * 100)}%`}
-                          </span>
-                        </div>
+                            {isMuted ? "0%" : `${Math.round(effectiveVol * 100)}%`}
+                          </button>
 
-                        {/* Bottom Row: Quick Presets & Speech Clarifier Button */}
-                        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80">
-                          {/* Quick Volume Presets */}
-                          <div className="flex items-center gap-1">
-                            {[
-                              { label: "100%", val: 1.0, title: "صوت قياسي طبيعي" },
-                              { label: "150%", val: 1.5, title: "تعزيز الصوت" },
-                              { label: "200% ⚡", val: 2.0, title: "مضخم صوت قوي" },
-                              { label: "300% 🚀", val: 3.0, title: "أقصى قوة تضخيم" }
-                            ].map((preset) => {
-                              const isActive = Math.abs(volume - preset.val) < 0.05 && !isMuted;
-                              return (
-                                <button
-                                  key={preset.val}
-                                  type="button"
-                                  title={preset.title}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleVolumeChange(preset.val);
-                                    triggerSamsungVolumeBar();
-                                  }}
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                                    isActive
-                                      ? preset.val > 2.0
-                                        ? "bg-purple-600 text-white shadow-xs"
-                                        : preset.val > 1.0
-                                        ? "bg-amber-500 text-slate-950 shadow-xs"
-                                        : "bg-blue-600 text-white shadow-xs"
-                                      : "bg-slate-800/90 hover:bg-slate-750 text-slate-300 border border-slate-700/50"
-                                  }`}
-                                >
-                                  {preset.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {/* Voice Clarifier Toggle (Speech Intelligibility EQ) */}
+                          {/* Subtle divider + Voice Clarifier icon toggle */}
+                          <div className="w-px h-3.5 bg-white/15 shrink-0" />
                           <button
                             type="button"
                             onClick={(e) => {
@@ -7060,21 +7037,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               toggleVoiceClarifier();
                               triggerSamsungVolumeBar();
                             }}
-                            title="توضيح مخارج الحروف وترددات الكلام البشري لتسهيل سماع الحوار"
-                            className={`px-2 py-0.5 rounded text-[10.5px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                            title={voiceClarifier ? "توضيح الكلام (مفعّل)" : "توضيح مخارج الحروف"}
+                            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer active:scale-95 ${
                               voiceClarifier
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-xs"
-                                : "bg-slate-800/80 hover:bg-slate-750 text-slate-400 border border-slate-700/40"
+                                ? isSkyTheme
+                                  ? "bg-[#5EC6F2]/20 text-[#5EC6F2]"
+                                  : "bg-white/20 text-white"
+                                : "text-white/50 hover:text-white/85 hover:bg-white/10"
                             }`}
                           >
-                            <span>🎙️</span>
-                            <span className="hidden sm:inline">توضيح الكلام</span>
-                            <span className="sm:hidden">توضيح</span>
+                            <Mic className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* MEDIA ELEMENT: VIDEO OR AUDIO */}
                   {currentFile.type === "video" ? (
