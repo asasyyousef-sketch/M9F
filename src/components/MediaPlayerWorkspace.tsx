@@ -1211,45 +1211,60 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
   };
 
-  // Helper setters that also persist to both localStorage and Server
+  // Helper setters for TRACK BINDING (persisted per file in localStorage and Server)
   const handleSelectPrimaryTrack = (trackId: string | null) => {
+    activeTrackIdRef.current = trackId;
     setActiveTrackId(trackId);
-    let nextSecondary = secondaryTrackId;
-    if (trackId && trackId === secondaryTrackId) {
+    let nextSecondary = secondaryTrackIdRef.current;
+    if (trackId && trackId === nextSecondary) {
       nextSecondary = null;
+      secondaryTrackIdRef.current = null;
       setSecondaryTrackId(null);
     }
     if (trackId) {
+      showPrimarySubtitleRef.current = true;
+      showSubtitlesOverlayRef.current = true;
+      setShowPrimarySubtitle(true);
       setShowSubtitlesOverlay(true);
       triggerSubtitlePreview(3200);
       try {
+        localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
         localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
       } catch (e) {}
     }
     if (currentFile) {
       saveSubtitlePreferences(currentFile.id, trackId, nextSecondary);
-      saveSubtitlePreferencesToServer(currentFile.id, trackId, nextSecondary, showDualSubtitles);
+      saveSubtitlePreferencesToServer(currentFile.id, trackId, nextSecondary, Boolean(nextSecondary));
       setCurrentFile((prev) => prev ? { ...prev, primaryTrackId: trackId || undefined, secondaryTrackId: nextSecondary || undefined } : null);
       setFiles((prev) => prev.map((f) => f.id === currentFile.id ? { ...f, primaryTrackId: trackId || undefined, secondaryTrackId: nextSecondary || undefined } : f));
     }
   };
 
   const handleSelectSecondaryTrack = (trackId: string | null) => {
+    secondaryTrackIdRef.current = trackId;
     setSecondaryTrackId(trackId);
-    let nextPrimary = activeTrackId;
-    if (trackId && trackId === activeTrackId) {
+    let nextPrimary = activeTrackIdRef.current;
+    if (trackId && trackId === nextPrimary) {
       nextPrimary = null;
+      activeTrackIdRef.current = null;
       setActiveTrackId(null);
     }
     const shouldShowDual = Boolean(trackId);
     if (trackId) {
+      showDualSubtitlesRef.current = true;
+      showSubtitlesOverlayRef.current = true;
       setShowDualSubtitles(true);
+      setShowSubtitlesOverlay(true);
       triggerSubtitlePreview(3200);
       try {
         localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(true));
+        localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
       } catch (e) {
         console.error(e);
       }
+    } else {
+      showDualSubtitlesRef.current = false;
+      setShowDualSubtitles(false);
     }
     if (currentFile) {
       saveSubtitlePreferences(currentFile.id, nextPrimary, trackId);
@@ -1259,20 +1274,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
   };
 
+  // Display-only toggle for secondary subtitle visibility (does NOT alter bound tracks or server state)
   const handleToggleDualSubtitles = () => {
     setShowDualSubtitles((prev) => {
       const next = !prev;
+      showDualSubtitlesRef.current = next;
       if (next) {
+        showSubtitlesOverlayRef.current = true;
+        setShowSubtitlesOverlay(true);
         triggerSubtitlePreview(3200);
+      } else if (!showPrimarySubtitleRef.current) {
+        showSubtitlesOverlayRef.current = false;
+        setShowSubtitlesOverlay(false);
       }
       try {
         localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(next));
       } catch (e) {
         console.error(e);
-      }
-      if (currentFile) {
-        saveSubtitlePreferencesToServer(currentFile.id, activeTrackId, secondaryTrackId, next);
-        setCurrentFile((cf) => cf ? { ...cf, showDualSubtitles: next } : null);
       }
       return next;
     });
@@ -1282,6 +1300,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (!activeTrackId && !secondaryTrackId) return;
     const newPrimary = secondaryTrackId;
     const newSecondary = activeTrackId;
+    activeTrackIdRef.current = newPrimary;
+    secondaryTrackIdRef.current = newSecondary;
     setActiveTrackId(newPrimary);
     setSecondaryTrackId(newSecondary);
     triggerSubtitlePreview(3200);
@@ -4369,25 +4389,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     };
   }, [isFullscreen, showFullscreenControls, isScrubbing, resetFullscreenControlsTimer]);
 
-  // Subtitle Active Status for Visual Indicators (Yellow Circle for Subtitle 1, Green Circle for Subtitle 2, Gray when inactive)
+  // Subtitle Active Status for Visual Indicators — reflects ONLY actually bound tracks + display visibility
   const isSub1Active = Boolean(
     showSubtitlesOverlay &&
     showPrimarySubtitle &&
-    (activeTrack || (currentFile?.subtitles && currentFile.subtitles.length > 0))
+    activeTrack
   );
 
   const isSub2Active = Boolean(
     showSubtitlesOverlay &&
     showDualSubtitles &&
-    (secondaryTrack || (currentFile?.subtitles && currentFile.subtitles.length > 1))
+    secondaryTrack
   );
 
-  // Check if a secondary subtitle option is available for this file (at least 2 subtitles exist)
-  const hasSecondarySubtitleOption = useMemo(() => {
-    const subs = currentFile?.subtitles || [];
-    if (subs.length <= 1) return false;
-    return subs.some((t) => t.id !== activeTrackId);
-  }, [currentFile?.subtitles, activeTrackId]);
+  // Secondary circle is available strictly when a secondary track is actually bound
+  const hasSecondarySubtitleOption = Boolean(secondaryTrack);
 
   // Synchronized active status refs to guarantee instant, accurate state checks in gestures
   const isSub1ActiveRef = useRef(isSub1Active);
@@ -4401,7 +4417,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     isSub2ActiveRef.current = isSub2Active;
   }, [isSub2Active]);
 
-  // Dedicated toggles for Circle 1 (Primary / Yellow) and Circle 2 (Secondary / Green)
+  // Display-only toggles for Circle 1 (Primary) and Circle 2 (Secondary).
+  // Strictly NEVER bind, unbind, swap, or persist track IDs to the server.
   const togglePrimarySubtitle = useCallback(() => {
     triggerSubtitleCirclesNotice(3000);
     if (isSub1Active) {
@@ -4421,26 +4438,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           console.error(e);
         }
       }
-    } else {
+    } else if (activeTrack) {
       setShowPrimarySubtitle(true);
       showPrimarySubtitleRef.current = true;
       setShowSubtitlesOverlay(true);
       showSubtitlesOverlayRef.current = true;
+      triggerSubtitlePreview(3200);
       try {
         localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
         localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
       } catch (e) {
         console.error(e);
       }
-      if (!activeTrackId && currentFile?.subtitles?.length) {
-        const germanOrFirst = currentFile.subtitles.find(
-          (t) => t.source === "transcribe" || t.label.includes("_TRN_") || t.language === "de"
-        ) || currentFile.subtitles[0];
-        setActiveTrackId(germanOrFirst.id);
-        activeTrackIdRef.current = germanOrFirst.id;
-      }
     }
-  }, [isSub1Active, isSub2Active, isFullscreen, resetFullscreenControlsTimer, activeTrackId, currentFile, triggerSubtitleCirclesNotice]);
+  }, [isSub1Active, isSub2Active, activeTrack, triggerSubtitleCirclesNotice, triggerSubtitlePreview]);
 
   const toggleSecondarySubtitle = useCallback(() => {
     triggerSubtitleCirclesNotice(3000);
@@ -4452,11 +4463,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       } catch (e) {
         console.error(e);
       }
-      if (currentFile) {
-        saveSubtitlePreferencesToServer(currentFile.id, activeTrackIdRef.current, secondaryTrackIdRef.current, false);
-        setCurrentFile((cf) => cf ? { ...cf, showDualSubtitles: false } : null);
-        setFiles((prev) => prev.map((f) => f.id === currentFile.id ? { ...f, showDualSubtitles: false } : f));
-      }
       if (!isSub1Active) {
         setShowSubtitlesOverlay(false);
         showSubtitlesOverlayRef.current = false;
@@ -4466,44 +4472,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           console.error(e);
         }
       }
-    } else {
+    } else if (secondaryTrack) {
       setShowSubtitlesOverlay(true);
       showSubtitlesOverlayRef.current = true;
       setShowDualSubtitles(true);
       showDualSubtitlesRef.current = true;
+      triggerSubtitlePreview(3200);
       try {
         localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
         localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(true));
       } catch (e) {
         console.error(e);
       }
-
-      let targetSecId = secondaryTrackIdRef.current;
-      if ((!targetSecId || targetSecId === activeTrackIdRef.current) && currentFile?.subtitles && currentFile.subtitles.length > 1) {
-        const arabicOrOther = currentFile.subtitles.find(
-          (t) =>
-            t.id !== activeTrackIdRef.current &&
-            (t.language === "ar" ||
-              t.label.includes("_GEM_AR") ||
-              t.label.includes("عربي") ||
-              t.label.includes("🇸🇦") ||
-              (t.source === "ai" && t.language !== "de" && !t.label.includes("_TRN_") && !t.label.includes("_de")))
-        ) || currentFile.subtitles.find((t) => t.id !== activeTrackIdRef.current);
-        if (arabicOrOther) {
-          targetSecId = arabicOrOther.id;
-          setSecondaryTrackId(arabicOrOther.id);
-          secondaryTrackIdRef.current = arabicOrOther.id;
-        }
-      }
-
-      if (currentFile) {
-        saveSubtitlePreferences(currentFile.id, activeTrackIdRef.current, targetSecId);
-        saveSubtitlePreferencesToServer(currentFile.id, activeTrackIdRef.current, targetSecId, true);
-        setCurrentFile((cf) => cf ? { ...cf, secondaryTrackId: targetSecId || undefined, showDualSubtitles: true } : null);
-        setFiles((prev) => prev.map((f) => f.id === currentFile.id ? { ...f, secondaryTrackId: targetSecId || undefined, showDualSubtitles: true } : f));
-      }
     }
-  }, [isSub1Active, isSub2Active, isFullscreen, resetFullscreenControlsTimer, currentFile, triggerSubtitleCirclesNotice]);
+  }, [isSub1Active, isSub2Active, secondaryTrack, triggerSubtitleCirclesNotice, triggerSubtitlePreview]);
 
   // Close Speed menu when clicking outside
   useEffect(() => {
@@ -5054,192 +5036,102 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   // - Fullscreen Single Tap: Only show/hide controls & timeline bar
   // ---------------------------------------------------------
 
-  // Center Swipe UP / DOWN (Subtitles toggling without HUD/center alerts, visual feedback via the 3-second floating circles notice)
+  // Center Swipe UP / DOWN — PURE DISPLAY VISIBILITY ONLY.
+  // Strictly NEVER binds, unbinds, swaps, or saves track preferences to the server or file metadata.
   const handleCenterSwipeUp = useCallback(() => {
     const file = currentFileRef.current;
     const availableSubtitles = file?.subtitles || [];
-
-    // Trigger instant visual sample preview and the 3-second floating status circles notification
-    triggerSubtitlePreview(3200);
-    triggerSubtitleCirclesNotice(3000);
-
-    if (availableSubtitles.length === 0) {
-      showSubtitlesOverlayRef.current = true;
-      showPrimarySubtitleRef.current = true;
-      setShowSubtitlesOverlay(true);
-      setShowPrimarySubtitle(true);
-      return;
-    }
+    const boundPrimaryId = activeTrackIdRef.current;
+    const boundSecondaryId = secondaryTrackIdRef.current;
+    const hasBoundPrimary = Boolean(boundPrimaryId && availableSubtitles.some((t) => t.id === boundPrimaryId));
+    const hasBoundSecondary = Boolean(
+      boundSecondaryId && boundSecondaryId !== boundPrimaryId && availableSubtitles.some((t) => t.id === boundSecondaryId)
+    );
 
     const isSub1On = isSub1ActiveRef.current;
     const isSub2On = isSub2ActiveRef.current;
-    const currentActiveId = activeTrackIdRef.current;
-    const currentSecId = secondaryTrackIdRef.current;
 
-    // Subtitle Visibility State Machine:
-    // State 0: All Hidden -> 1st Swipe UP activates Subtitle 1 ONLY
-    // State 1: Primary Subtitle 1 Active -> 2nd Swipe UP activates Secondary Subtitle 2 (if available)
-    if (!isSub1On) {
-      // 1st Swipe UP -> Reveal Primary Subtitle 1 ONLY
-      let targetPrimaryId = currentActiveId;
-      const hasValidPrimary = Boolean(targetPrimaryId && availableSubtitles.some((t) => t.id === targetPrimaryId));
-      if (!hasValidPrimary) {
-        const savedPrefs = file ? getSavedSubtitlePreferences(file.id) : { primaryId: null, secondaryId: null };
-        if (file?.primaryTrackId && availableSubtitles.some((t) => t.id === file.primaryTrackId)) {
-          targetPrimaryId = file.primaryTrackId;
-        } else if (savedPrefs.primaryId && availableSubtitles.some((t) => t.id === savedPrefs.primaryId)) {
-          targetPrimaryId = savedPrefs.primaryId;
-        } else {
-          const germanOrOriginal = availableSubtitles.find(
-            (t) => t.language === "de" || t.source === "uploaded" || t.source === "manual"
-          );
-          targetPrimaryId = germanOrOriginal ? germanOrOriginal.id : availableSubtitles[0].id;
-        }
-      }
-
+    if (hasBoundPrimary && !isSub1On) {
+      // 1st Swipe UP -> Show bound Primary subtitle ONLY
       showSubtitlesOverlayRef.current = true;
       showPrimarySubtitleRef.current = true;
-      activeTrackIdRef.current = targetPrimaryId;
-
-      setActiveTrackId(targetPrimaryId);
       setShowSubtitlesOverlay(true);
       setShowPrimarySubtitle(true);
-
+      triggerSubtitlePreview(3200);
       try {
         localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
         localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(true));
       } catch (e) {
         console.error(e);
       }
-
-      if (file && targetPrimaryId) {
-        saveSubtitlePreferences(file.id, targetPrimaryId, currentSecId);
-        saveSubtitlePreferencesToServer(file.id, targetPrimaryId, currentSecId, false);
-        setCurrentFile((prev) => prev ? { ...prev, primaryTrackId: targetPrimaryId } : null);
-        setFiles((prev) => prev.map((f) => f.id === file.id ? { ...f, primaryTrackId: targetPrimaryId } : f));
-      }
-    } else if (availableSubtitles.length > 1 && !isSub2On) {
-      // 2nd Swipe UP -> Reveal Secondary / Dual Subtitle 2 (ONLY if at least 2 subtitle tracks exist)
-      let targetSecId = currentSecId;
-      const isSecValid = Boolean(targetSecId && targetSecId !== currentActiveId && availableSubtitles.some((t) => t.id === targetSecId));
-      if (!isSecValid) {
-        const savedPrefs = file ? getSavedSubtitlePreferences(file.id) : { primaryId: null, secondaryId: null };
-        if (file?.secondaryTrackId && file.secondaryTrackId !== currentActiveId && availableSubtitles.some((t) => t.id === file.secondaryTrackId)) {
-          targetSecId = file.secondaryTrackId;
-        } else if (savedPrefs.secondaryId && savedPrefs.secondaryId !== currentActiveId && availableSubtitles.some((t) => t.id === savedPrefs.secondaryId)) {
-          targetSecId = savedPrefs.secondaryId;
-        } else {
-          const arabicOrOther = availableSubtitles.find(
-            (t) =>
-              t.id !== currentActiveId &&
-              (t.language === "ar" ||
-                t.label.includes("_GEM_AR") ||
-                t.label.includes("عربي") ||
-                t.label.includes("🇸🇦") ||
-                (t.source === "ai" && t.language !== "de" && !t.label.includes("_TRN_") && !t.label.includes("_de")))
-          ) || availableSubtitles.find((t) => t.id !== currentActiveId);
-          targetSecId = arabicOrOther ? arabicOrOther.id : null;
-        }
-      }
-
+    } else if (hasBoundSecondary && !isSub2On) {
+      // 2nd Swipe UP -> Show bound Secondary subtitle (or 1st swipe if only secondary is bound)
       showSubtitlesOverlayRef.current = true;
       showDualSubtitlesRef.current = true;
-      if (targetSecId) {
-        secondaryTrackIdRef.current = targetSecId;
-        setSecondaryTrackId(targetSecId);
-      }
+      setShowSubtitlesOverlay(true);
       setShowDualSubtitles(true);
-
+      triggerSubtitlePreview(3200);
       try {
         localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(true));
         localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(true));
       } catch (e) {
         console.error(e);
       }
-
-      if (file) {
-        saveSubtitlePreferences(file.id, currentActiveId, targetSecId);
-        saveSubtitlePreferencesToServer(file.id, currentActiveId, targetSecId, true);
-        setCurrentFile((prev) => prev ? { ...prev, secondaryTrackId: targetSecId || undefined, showDualSubtitles: true } : null);
-        setFiles((prev) => prev.map((f) => f.id === file.id ? { ...f, secondaryTrackId: targetSecId || undefined, showDualSubtitles: true } : f));
-      }
     }
+
+    // Always show floating circles status notice reflecting actually bound & visible tracks
+    triggerSubtitleCirclesNotice(3000);
   }, [
     triggerSubtitlePreview,
     triggerSubtitleCirclesNotice
   ]);
 
   const handleCenterSwipeDown = useCallback(() => {
-    const file = currentFileRef.current;
-    const availableSubtitles = file?.subtitles || [];
-
-    // Trigger the 3-second floating status circles notification
-    triggerSubtitleCirclesNotice(3000);
-
     const isSub1On = isSub1ActiveRef.current;
     const isSub2On = isSub2ActiveRef.current;
-    const currentActiveId = activeTrackIdRef.current;
-    const currentSecId = secondaryTrackIdRef.current;
-
-    if (availableSubtitles.length === 0) {
-      showSubtitlesOverlayRef.current = false;
-      showPrimarySubtitleRef.current = false;
-      showDualSubtitlesRef.current = false;
-      setShowSubtitlesOverlay(false);
-      setShowPrimarySubtitle(false);
-      setShowDualSubtitles(false);
-      if (swipeSubtitlePreviewTimerRef.current) {
-        window.clearTimeout(swipeSubtitlePreviewTimerRef.current);
-      }
-      setShowSwipeSubtitlePreview(false);
-      return;
-    }
 
     if (isSub2On) {
-      // 1st Swipe DOWN -> Hide Subtitle 2, keep Subtitle 1 active
+      // 1st Swipe DOWN -> Hide Secondary display ONLY (keep Primary visible if on; never touch bound tracks or server)
       showDualSubtitlesRef.current = false;
       setShowDualSubtitles(false);
-      triggerSubtitlePreview(3200);
-
+      if (isSub1On) {
+        triggerSubtitlePreview(3200);
+      } else {
+        showSubtitlesOverlayRef.current = false;
+        setShowSubtitlesOverlay(false);
+        if (swipeSubtitlePreviewTimerRef.current) {
+          window.clearTimeout(swipeSubtitlePreviewTimerRef.current);
+        }
+        setShowSwipeSubtitlePreview(false);
+      }
       try {
         localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(false));
+        if (!isSub1On) {
+          localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(false));
+        }
       } catch (e) {
         console.error(e);
       }
-
-      if (file) {
-        saveSubtitlePreferencesToServer(file.id, currentActiveId, currentSecId, false);
-        setCurrentFile((cf) => cf ? { ...cf, showDualSubtitles: false } : null);
-        setFiles((prev) => prev.map((f) => f.id === file.id ? { ...f, showDualSubtitles: false } : f));
-      }
     } else if (isSub1On) {
-      // 2nd Swipe DOWN -> Hide Subtitle 1 (All subtitles hidden)
+      // 2nd Swipe DOWN -> Hide Primary display ONLY (never touch bound tracks or server)
       showSubtitlesOverlayRef.current = false;
       showPrimarySubtitleRef.current = false;
-      showDualSubtitlesRef.current = false;
       setShowSubtitlesOverlay(false);
       setShowPrimarySubtitle(false);
-      setShowDualSubtitles(false);
-
       if (swipeSubtitlePreviewTimerRef.current) {
         window.clearTimeout(swipeSubtitlePreviewTimerRef.current);
       }
       setShowSwipeSubtitlePreview(false);
-
       try {
         localStorage.setItem("media_player_show_subtitles_overlay", JSON.stringify(false));
         localStorage.setItem("media_player_show_primary_subtitle", JSON.stringify(false));
-        localStorage.setItem("media_player_show_dual_subtitles", JSON.stringify(false));
       } catch (e) {
         console.error(e);
       }
-
-      if (file) {
-        saveSubtitlePreferencesToServer(file.id, currentActiveId, currentSecId, false);
-        setCurrentFile((cf) => cf ? { ...cf, showDualSubtitles: false } : null);
-        setFiles((prev) => prev.map((f) => f.id === file.id ? { ...f, showDualSubtitles: false } : f));
-      }
     }
+
+    // Always show floating circles status notice reflecting actually bound & visible tracks
+    triggerSubtitleCirclesNotice(3000);
   }, [
     triggerSubtitlePreview,
     triggerSubtitleCirclesNotice
