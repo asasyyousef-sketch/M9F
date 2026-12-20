@@ -2658,22 +2658,22 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     : [
         {
           icon: "🌐",
-          label: "ترجم باختصار",
+          label: "باختصار",
           prompt: "ترجم هذه الجملة إلى العربية ترجمة طبيعية ومباشرة بأقصى اختصار ممكن، دون أي مقدمات أو شروحات إضافية."
         },
         {
           icon: "🧩",
-          label: "فصّص كمجموعات باختصار",
+          label: "ترجمة كمجموعات",
           prompt: "فصّص الجملة على شكل مجموعات وتراكيب مترابطة (Chunks / Compositions) وليس كلمة بكلمة، واشرح معنى كل مجموعة باختصار شديد ومباشر دون مقدمات أو إطالة."
         },
         {
           icon: "🎯",
-          label: "ترجم المصطلحات الأساسية باختصار",
+          label: "أهم المصطلحات",
           prompt: "ترجم باختصار شديد المصطلحات والكلمات الأساسية المحورية فقط في هذه الجملة (الكلمات التي عليها التركيز والثقل الدلالي)، وتجاهل الكلمات الثانوية والحشو دون أي مقدمات."
         },
         {
           icon: "✨",
-          label: "ترجمة وأهم المصطلحات باختصار",
+          label: "ترجمة عبيدة",
           prompt: "أجب نصياً فقط دون صور وبأقصى اختصار وبدون أي مقدمات، والتزم بهذا الترتيب حرفياً:\n1) اكتب الجملة الأصلية كما هي في السطر الأول.\n2) تحتها مباشرة اكتب ترجمتها العربية الطبيعية.\n3) في السطر التالي ضع خطاً فاصلاً (---).\n4) تحت الخط ترجم باختصار شديد المصطلحات والكلمات الأساسية المحورية فقط في الجملة (تجاهل الكلمات الثانوية والحشو)."
         }
       ];
@@ -3399,34 +3399,29 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         >
           {messages.length === 0 ? (
             <div className="min-h-full flex flex-col items-center justify-center py-6">
-              <div className="w-full max-w-lg space-y-5 text-center">
-                <div className="space-y-1.5">
-                  <p className={`text-[13.5px] sm:text-sm font-semibold ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
-                    {isFreeSession
-                      ? "اسأل عن أي كلمة، جملة، قاعدة نحوية، أو تصحيح بحرية"
-                      : mediaContext
-                        ? "اسأل عن معنى الجملة، قواعدها، أو التعبير المستخدم"
-                        : "اسأل عن المعنى، القواعد، أو أمثلة استخدام هذه البطاقة"}
-                  </p>
-                  <p className={`text-xs ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
-                    اختر سؤالاً جاهزاً أدناه أو اكتب ما تريد مباشرة
-                  </p>
-                </div>
+              <div className="w-full max-w-[420px] space-y-8 text-center">
+                <p className={`text-[14px] font-semibold tracking-tight ${isDarkChat ? activeDarkTheme.headingBold.h1Class : "text-slate-900"}`}>
+                  {isFreeSession
+                    ? "اسأل الذكاء بحرية"
+                    : mediaContext
+                      ? "اسأل الذكاء عن الجملة"
+                      : "اسأل الذكاء عن البطاقة"}
+                </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-right">
+                <div className="grid grid-cols-2 gap-2 text-right">
                   {quickPrompts.slice(0, 4).map((qp, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => handleSendMessage(qp.prompt, undefined, true)}
-                      className={`px-3.5 py-2.5 rounded-2xl border transition-colors flex items-center justify-between gap-2 text-right cursor-pointer group ${
+                      className={`px-3 py-2 rounded-xl border transition-colors flex items-center justify-between gap-1.5 text-right cursor-pointer group ${
                         isDarkChat
                           ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                           : "bg-gradient-to-l from-[#f8fbff] to-white hover:from-[#eef4ff] hover:to-[#f5f9ff] border-[#e1ecfc] hover:border-[#bfd6fe] text-slate-800"
                       }`}
                     >
-                      <span className="text-xs font-medium truncate">{qp.label}</span>
-                      <ChevronLeft className={`w-3.5 h-3.5 shrink-0 transition-transform group-hover:-translate-x-0.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#3b76e1]/75 group-hover:text-[#004ac6]"}`} />
+                      <span className="text-[11.5px] font-medium truncate">{qp.label}</span>
+                      <ChevronLeft className={`w-3 h-3 shrink-0 transition-transform group-hover:-translate-x-0.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#3b76e1]/75 group-hover:text-[#004ac6]"}`} />
                     </button>
                   ))}
                 </div>
@@ -3625,43 +3620,26 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             )}
           </AnimatePresence>
 
-          {/* Compact Action Strip: "صور" + Toggle Switch (end) */}
-          <div className="flex items-center justify-end gap-2 mb-2.5">
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                ref={imageMenuButtonRef}
-                type="button"
-                onClick={() => setIsImageMenuOpen(!isImageMenuOpen)}
-                title="فتح قائمة طلب الصور"
-                className={`flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                  isDarkChat
-                    ? isImageMode ? activeDarkTheme.buttonAccent.accentTextClass : `${activeDarkTheme.surface.mutedText} hover:text-white`
-                    : isImageMode ? "text-[#004ac6]" : "text-slate-500"
-                }`}
-              >
-                <span>صور</span>
-                <ImageIcon className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isImageMode}
-                onClick={() => setIsImageMode(!isImageMode)}
-                title={isImageMode ? "تعطيل تضمين الصور التلقائي" : "تفعيل تضمين الصور التلقائي"}
-                className={`w-10 h-[22px] rounded-full transition-colors cursor-pointer relative shrink-0 ${
-                  isImageMode
-                    ? isDarkChat ? activeDarkTheme.buttonAccent.toggleActiveClass : "bg-[#004ac6]"
-                    : isDarkChat ? activeDarkTheme.buttonAccent.toggleInactiveClass : "bg-slate-300"
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 w-[18px] h-[18px] rounded-full bg-white shadow transition-all duration-150 ${
-                    isImageMode ? "right-0.5" : "right-[20px]"
-                  }`}
-                />
-              </button>
-            </div>
+          {/* Single Image Toggle Button (physical right in RTL via justify-start) */}
+          <div className="flex items-center justify-start mb-2.5">
+            <button
+              type="button"
+              aria-pressed={isImageMode}
+              onClick={() => setIsImageMode((v) => !v)}
+              title={isImageMode ? "تعطيل الصور" : "تفعيل الصور"}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                isImageMode
+                  ? isDarkChat
+                    ? `${activeDarkTheme.buttonAccent.toggleActiveClass} text-white border-transparent`
+                    : "bg-[#004ac6] text-white border-[#004ac6]"
+                  : isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.surface.mutedText} hover:text-white`
+                    : "bg-white text-slate-500 border-slate-200 hover:border-[#bfd6fe] hover:text-[#004ac6]"
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>صور</span>
+            </button>
           </div>
 
           {/* Rounded Input Pill with Circular Send Button */}
