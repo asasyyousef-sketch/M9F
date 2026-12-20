@@ -2222,6 +2222,22 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     const query = (textToSend !== undefined ? textToSend : inputMessage).trim();
     if (!query || isLoading) return;
 
+    // Pause active video/audio playback whenever a quick prompt shortcut is clicked
+    if (omitHistory) {
+      const snap = mediaContextRef.current?.getPlaybackSnapshot?.();
+      if (isTrackingSegment || (snap && !snap.paused)) {
+        mediaContextRef.current?.onStopMediaSegment?.();
+      }
+      if (isTrackingSegment) {
+        segmentSmoothRatioRef.current = 0;
+        segmentLastRafMsRef.current = 0;
+        if (segmentTrackFillRef.current) {
+          segmentTrackFillRef.current.style.transform = "scaleX(0)";
+        }
+        setIsTrackingSegment(false);
+      }
+    }
+
     const shouldIncludeImages = Boolean(forceImages || isImageMode);
     const baseHistory = omitHistory ? [] : messages.slice(-28);
 
@@ -2731,7 +2747,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {
           icon: "📋",
           label: "جدول حرفي",
-          prompt: "بدون أي مقدمات أو شروحات إضافية، اعرض فقط جدول Markdown من صفّين:\n- الصف الأول (رأس الجدول): كلمات الجملة الألمانية/الأصلية مرتبة كما وردت، كل كلمة في خانة.\n- الصف الثاني (تحتها مباشرة): المعنى الحرفي الدقيق لكل كلمة بالعربية الفصحى (ترجمة حرفية مباشرة وليس بتصرف)."
+          prompt: "بدون أي مقدمات أو شروحات إضافية، اعرض فقط جدول Markdown من صفّين:\n- الصف الأول (رأس الجدول): كلمات الجملة الألمانية/الأصلية مرتبة كما وردت، كل كلمة في خانة.\n- الصف الثاني (تحتها مباشرة): معنى كل كلمة بالعربية الفصحى حسب سياقها الحقيقي في هذه الجملة تحديداً، مع نقل الإحساس والنبرة المقصودة (ممنوع الترجمة المعجمية الجامدة أو المجردة من الإحساس والسياق). وإذا كانت الكلمة أداة نكهة أو توكيد (مثل doch / mal / halt / eben) فاكتب أثرها وإحساسها الحقيقي باختصار شديد ومباشر داخل نفس الخانة."
         }
       ];
 
