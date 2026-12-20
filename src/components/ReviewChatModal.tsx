@@ -1499,11 +1499,24 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     const saved = localStorage.getItem("settings_ai_chat_animations");
     return saved !== null ? saved === "true" : true;
   });
+  const [videoPeekMode, setVideoPeekMode] = useState<"pinned" | "playback" | "off">(() => {
+    try {
+      const saved = localStorage.getItem("settings_review_chat_video_peek_mode");
+      if (saved === "pinned" || saved === "playback" || saved === "off") return saved;
+    } catch {}
+    return "pinned";
+  });
 
   useEffect(() => {
     const handleSyncAnimations = () => {
       const saved = localStorage.getItem("settings_ai_chat_animations");
       setEnableChatAnimations(saved !== null ? saved === "true" : true);
+      try {
+        const peekSaved = localStorage.getItem("settings_review_chat_video_peek_mode");
+        if (peekSaved === "pinned" || peekSaved === "playback" || peekSaved === "off") {
+          setVideoPeekMode(peekSaved);
+        }
+      } catch {}
     };
     window.addEventListener("app_settings_changed", handleSyncAnimations);
     window.addEventListener("storage", handleSyncAnimations);
@@ -1814,6 +1827,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
   useEffect(() => {
     setIsTrackingSegment(false);
+    videoPeekDismissedRef.current = false;
     if (segmentTrackFillRef.current) {
       segmentTrackFillRef.current.style.width = "0%";
     }
@@ -1824,14 +1838,19 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       window.clearTimeout(videoPeekHideTimerRef.current);
       videoPeekHideTimerRef.current = null;
     }
-    setShowVideoPeek(false);
-  }, [card.id]);
+    if (videoPeekMode !== "pinned") {
+      setShowVideoPeek(false);
+    }
+  }, [card.id, videoPeekMode]);
 
-  // Show Video Sentence Peek exclusively for video files while listening to the sentence,
-  // then hold the final frame briefly (~450ms) and fade out cleanly.
+  // Show Video Sentence Peek exclusively for video files:
+  // - "pinned" (default): stays visible while the assistant is open
+  // - "playback": appears while listening, holds final frame ~450ms, then fades out
+  // - "off": completely disabled
   useEffect(() => {
     const isVideoPeekEligible =
       isOpen &&
+      videoPeekMode !== "off" &&
       mediaContext?.mediaType === "video" &&
       Boolean(mediaContext?.videoElementRef);
 
@@ -1844,6 +1863,22 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       return;
     }
 
+    if (videoPeekMode === "pinned") {
+      if (videoPeekHideTimerRef.current !== null) {
+        window.clearTimeout(videoPeekHideTimerRef.current);
+        videoPeekHideTimerRef.current = null;
+      }
+      if (!videoPeekDismissedRef.current) {
+        const videoEl = mediaContext?.videoElementRef?.current;
+        if (videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+          setVideoPeekAspect(videoEl.videoWidth / videoEl.videoHeight);
+        }
+        setShowVideoPeek(true);
+      }
+      return;
+    }
+
+    // "playback" mode
     if (isTrackingSegment) {
       if (videoPeekDismissedRef.current) return;
       if (videoPeekHideTimerRef.current !== null) {
@@ -1874,7 +1909,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         videoPeekHideTimerRef.current = null;
       }
     };
-  }, [isOpen, isTrackingSegment, showVideoPeek, mediaContext?.mediaType, mediaContext?.videoElementRef]);
+  }, [isOpen, isTrackingSegment, showVideoPeek, videoPeekMode, mediaContext?.mediaType, mediaContext?.videoElementRef]);
 
   // Live zero-overhead canvas mirror of the active <video> element (no second stream, no audio echo)
   useEffect(() => {
@@ -2824,9 +2859,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Floating Video Sentence Peek (video files only, synced to sentence playback) */}
+      {/* Floating Video Sentence Peek (video files only, configurable: pinned / playback / off) */}
       <AnimatePresence>
-        {showVideoPeek && mediaContext?.mediaType === "video" && mediaContext?.videoElementRef && (
+        {showVideoPeek && videoPeekMode !== "off" && mediaContext?.mediaType === "video" && mediaContext?.videoElementRef && (
           <div
             key="video-sentence-peek-anchor"
             className="fixed z-[1000000] top-3 left-1/2 -translate-x-1/2 w-[min(236px,calc(100vw-2rem))] min-[1260px]:top-1/2 min-[1260px]:-translate-y-1/2 min-[1260px]:translate-x-0 min-[1260px]:left-[calc(50%+352px)] min-[1260px]:right-auto min-[1260px]:w-[272px] xl:w-[300px] pointer-events-none"
@@ -2836,8 +2871,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className={`w-full rounded-2xl overflow-hidden bg-black/92 border shadow-2xl backdrop-blur-md group pointer-events-auto ${
+              onClick={(e) => {
+                e.stopPropagation();
+                playActiveMediaSegmentWithTrack();
+              }}
+              className={`w-full rounded-2xl overflow-hidden bg-black/92 border shadow-2xl backdrop-blur-md group pointer-events-auto cursor-pointer ${
                 isDarkChat ? "border-white/15 shadow-black/70" : "border-slate-900/15 shadow-slate-900/35"
               }`}
             >
@@ -2852,6 +2890,13 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   ref={videoPeekCanvasRef}
                   className="w-full h-full object-contain block"
                 />
+                {!isTrackingSegment && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/15 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                    <div className="w-9 h-9 rounded-full bg-black/55 backdrop-blur-sm border border-white/20 flex items-center justify-center text-white">
+                      <Play className="w-4 h-4 fill-current translate-x-[0.5px]" />
+                    </div>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -3917,6 +3962,69 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                             }`}
                           />
                         </button>
+                      </div>
+                    </div>
+
+                    {/* 5b. Video Sentence Preview Mode (Pinned / Playback Only / Off) */}
+                    <div className={`pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                      <div
+                        className={`p-3 rounded-xl border space-y-2.5 ${
+                          isDarkChat ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.subtleBorder}` : "bg-[#f8fafc] border-slate-200"
+                        }`}
+                      >
+                        <div className="text-right">
+                          <span className="text-xs font-semibold flex items-center gap-1.5">
+                            <Film className={`w-3.5 h-3.5 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#004ac6]"}`} />
+                            <span>معاينة الفيديو</span>
+                          </span>
+                          <p className={`text-[11px] mt-0.5 leading-relaxed ${isDarkChat ? activeDarkTheme.surface.mutedText : "text-slate-500"}`}>
+                            {videoPeekMode === "pinned"
+                              ? "ثابتة: تبقى ظاهرة بمكانها أثناء فتح جملة فيديو."
+                              : videoPeekMode === "playback"
+                              ? "أثناء الاستماع: تظهر عند تشغيل الجملة وتختفي بعدها."
+                              : "مخفية: إيقاف معاينة الفيديو بالكامل."}
+                          </p>
+                        </div>
+                        <div
+                          className={`grid grid-cols-3 gap-1 p-1 rounded-lg border ${
+                            isDarkChat ? "bg-black/25 border-white/[0.08]" : "bg-slate-200/60 border-slate-200"
+                          }`}
+                        >
+                          {(
+                            [
+                              { id: "pinned", label: "ثابت" },
+                              { id: "playback", label: "عند الاستماع" },
+                              { id: "off", label: "مخفي" },
+                            ] as const
+                          ).map((opt) => {
+                            const active = videoPeekMode === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  videoPeekDismissedRef.current = false;
+                                  setVideoPeekMode(opt.id);
+                                  try {
+                                    localStorage.setItem("settings_review_chat_video_peek_mode", opt.id);
+                                    window.dispatchEvent(new Event("app_settings_changed"));
+                                  } catch {}
+                                }}
+                                className={`py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  active
+                                    ? isDarkChat
+                                      ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                      : "bg-[#004ac6] text-white"
+                                    : isDarkChat
+                                    ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                                    : "text-slate-600 hover:text-slate-900 hover:bg-white/70"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
 
