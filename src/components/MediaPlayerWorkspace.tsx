@@ -1372,11 +1372,36 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   // Pro Navigation Shortcuts & Sentence Replay States
   const singleSentencePlaybackEndRef = useRef<number | null>(null);
+  const singleSentenceFloorRef = useRef<number>(0);
+  const singleSentenceCueLockRef = useRef<string | null>(null);
+  const [singleSentenceCueLockId, setSingleSentenceCueLockId] = useState<string | null>(null);
   const segmentStopRafRef = useRef<number | null>(null);
   const lastJumpedCueRef = useRef<{ id: string; idx: number; startTime: number; endTime: number; jumpedAt: number } | null>(null);
   const [pinnedCueInfo, setPinnedCueInfo] = useState<{ id: string; idx: number; startTime: number; endTime: number; jumpedAt: number } | null>(null);
   const [hudToast, setHudToast] = useState<{ text: string; sub?: string } | null>(null);
   const hudTimerRef = useRef<number | null>(null);
+
+  const lockSingleSentenceCue = useCallback((cueId: string | null) => {
+    singleSentenceCueLockRef.current = cueId;
+    setSingleSentenceCueLockId(cueId);
+  }, []);
+
+  useEffect(() => {
+    if (segmentStopRafRef.current !== null) {
+      cancelAnimationFrame(segmentStopRafRef.current);
+      segmentStopRafRef.current = null;
+    }
+    singleSentencePlaybackEndRef.current = null;
+    singleSentenceFloorRef.current = 0;
+    singleSentenceCueLockRef.current = null;
+    setSingleSentenceCueLockId(null);
+    return () => {
+      if (segmentStopRafRef.current !== null) {
+        cancelAnimationFrame(segmentStopRafRef.current);
+        segmentStopRafRef.current = null;
+      }
+    };
+  }, [currentFile?.id]);
 
   // Floating Samsung One UI-style Horizontal Volume Slider Bar State
   const [showSamsungVolumeBar, setShowSamsungVolumeBar] = useState<boolean>(false);
@@ -2667,6 +2692,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const currentCue = useMemo(() => {
     if (!activeCues || activeCues.length === 0) return null;
 
+    // Hard cue-identity lock during/after single-sentence playback (never depends on overlapping timestamps or timeupdate races)
+    if (singleSentenceCueLockId) {
+      const lockedCue = activeCues.find((c) => c.id === singleSentenceCueLockId);
+      if (lockedCue) return lockedCue;
+    }
+
     // Respect explicit click/next/prev cue jump even if audio/video frame seeking snaps slightly early
     if (
       pinnedCueInfo &&
@@ -2705,7 +2736,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       }
     }
     return null;
-  }, [activeCues, currentTime, pinnedCueInfo]);
+  }, [activeCues, currentTime, pinnedCueInfo, singleSentenceCueLockId]);
 
   // Current active or latest past Cue (guarantees the active/last sentence stood upon is identified even during pauses)
   const lastActiveOrPastCue = useMemo(() => {
@@ -4176,8 +4207,30 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
   }, [currentFile, isMuted, volume, voiceClarifier, syncAudioGain]);
 
+  const finalizeSingleSentenceStop = useCallback((el: HTMLMediaElement) => {
+    const targetEnd = singleSentencePlaybackEndRef.current;
+    if (targetEnd === null) return;
+    const safeFloor = singleSentenceFloorRef.current;
+    singleSentencePlaybackEndRef.current = null;
+    stopSingleSentenceMonitor();
+    el.pause();
+    const safePauseTime = Math.max(safeFloor, Math.min(el.currentTime, targetEnd - 0.03));
+    if (Math.abs(el.currentTime - safePauseTime) > 0.005) {
+      try {
+        el.currentTime = safePauseTime;
+      } catch {}
+    }
+    setCurrentTime(safePauseTime);
+    setIsPlaying(false);
+    // Deliberately keep singleSentenceCueLockId active after auto-stop so overlapping cues or trailing ticks never flip sentences
+  }, [stopSingleSentenceMonitor]);
+
   const startSingleSentenceMonitor = useCallback((endTime: number, floorStartTime?: number) => {
     stopSingleSentenceMonitor();
+    singleSentenceFloorRef.current =
+      typeof floorStartTime === "number" && Number.isFinite(floorStartTime)
+        ? floorStartTime
+        : 0;
     singleSentencePlaybackEndRef.current = endTime;
     const tick = () => {
       const targetEnd = singleSentencePlaybackEndRef.current;
@@ -4191,32 +4244,18 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         return;
       }
       if (!el.paused && !el.seeking && !isScrubbingRef.current && el.currentTime >= targetEnd - 0.015) {
-        singleSentencePlaybackEndRef.current = null;
-        segmentStopRafRef.current = null;
-        el.pause();
-        const safeFloor =
-          typeof floorStartTime === "number" && Number.isFinite(floorStartTime)
-            ? floorStartTime
-            : 0;
-        // Clamp pause position strictly inside the played sentence so it never spills into the next cue
-        const safePauseTime = Math.max(safeFloor, Math.min(el.currentTime, targetEnd - 0.03));
-        if (el.currentTime > safePauseTime) {
-          try {
-            el.currentTime = safePauseTime;
-          } catch {}
-        }
-        setCurrentTime(safePauseTime);
-        setIsPlaying(false);
+        finalizeSingleSentenceStop(el);
         return;
       }
       segmentStopRafRef.current = requestAnimationFrame(tick);
     };
     segmentStopRafRef.current = requestAnimationFrame(tick);
-  }, [currentFile, stopSingleSentenceMonitor]);
+  }, [currentFile, stopSingleSentenceMonitor, finalizeSingleSentenceStop]);
 
   const togglePlay = useCallback(() => {
     singleSentencePlaybackEndRef.current = null;
     stopSingleSentenceMonitor();
+    lockSingleSentenceCue(null);
     const el = getMediaElement();
     if (!el) return;
     if (!el.paused) {
@@ -4224,7 +4263,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     } else {
       smoothPlay();
     }
-  }, [smoothPause, smoothPlay, stopSingleSentenceMonitor, currentFile]);
+  }, [smoothPause, smoothPlay, stopSingleSentenceMonitor, lockSingleSentenceCue, currentFile]);
 
   // Instant Seeking Engine for Sentences & Timeline
   const handleSeek = useCallback((newTime: number, preserveCueLock: boolean = false) => {
@@ -4233,6 +4272,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (!preserveCueLock) {
       lastJumpedCueRef.current = null;
       setPinnedCueInfo(null);
+      lockSingleSentenceCue(null);
     }
     const totalDuration = duration || el.duration || 0;
     const boundedTime = Math.max(0, Math.min(newTime, totalDuration > 0 ? totalDuration : Infinity));
@@ -4240,7 +4280,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     // Direct currentTime assignment is hardware-accelerated, frame-accurate, and avoids keyframe-snapping delay
     el.currentTime = boundedTime;
     setCurrentTime(boundedTime);
-  }, [duration, currentFile]);
+  }, [duration, currentFile, lockSingleSentenceCue]);
 
   // Calculate exact 0..1 timeline fraction, taking into account screen/container rotation
   const getFractionFromPointerEvent = useCallback(
@@ -4318,6 +4358,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     lastJumpedCueRef.current = null;
     setPinnedCueInfo(null);
+    lockSingleSentenceCue(null);
     isScrubbingRef.current = true;
     setIsScrubbing(true);
 
@@ -4817,8 +4858,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     lastJumpedCueRef.current = lockPayload;
     setPinnedCueInfo(lockPayload);
     singleSentencePlaybackEndRef.current = null;
+    lockSingleSentenceCue(null);
     handleSeek(targetCue.startTime, true);
-  }, [activeCues, handleSeek]);
+  }, [activeCues, handleSeek, lockSingleSentenceCue]);
 
   const handleCueClick = useCallback((cue: SubtitleCue) => {
     // If fullscreen was exited recently, ignore clicks/taps on cues to prevent accidental sentence chat activation
@@ -4849,6 +4891,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   const resolveCurrentCueIndex = useCallback((time: number): number => {
     if (!activeCues || activeCues.length === 0) return -1;
+    if (singleSentenceCueLockRef.current) {
+      const lockedIdx = activeCues.findIndex((c) => c.id === singleSentenceCueLockRef.current);
+      if (lockedIdx >= 0) return lockedIdx;
+    }
     const recent = lastJumpedCueRef.current;
     if (
       recent &&
@@ -4916,11 +4962,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (targetCue) {
       triggerNavTranscriptScroll();
       seekToCue(targetCue, targetIdx);
-      startSingleSentenceMonitor(targetCue.endTime);
+      lockSingleSentenceCue(targetCue.id);
+      startSingleSentenceMonitor(targetCue.endTime, targetCue.startTime);
       smoothPlay();
       triggerHud("إعادة الجملة الحالية فقط", "R");
     }
-  }, [activeCues, currentTime, resolveCurrentCueIndex, seekToCue, startSingleSentenceMonitor, smoothPlay, triggerHud, triggerNavTranscriptScroll]);
+  }, [activeCues, currentTime, resolveCurrentCueIndex, seekToCue, lockSingleSentenceCue, startSingleSentenceMonitor, smoothPlay, triggerHud, triggerNavTranscriptScroll]);
 
   // Jump to Previous Sentence (↑ / [)
   const jumpToPreviousSentence = useCallback((keepPlayingState: boolean = true) => {
@@ -4931,6 +4978,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (!activeCues || activeCues.length === 0) {
       lastJumpedCueRef.current = null;
       setPinnedCueInfo(null);
+      lockSingleSentenceCue(null);
       skipSeconds(-5);
       return;
     }
@@ -4972,6 +5020,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     if (!activeCues || activeCues.length === 0) {
       lastJumpedCueRef.current = null;
       setPinnedCueInfo(null);
+      lockSingleSentenceCue(null);
       skipSeconds(5);
       return;
     }
@@ -5054,17 +5103,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     const onTimeUpdate = () => {
       if (isScrubbingRef.current || el.seeking) return;
       const cur = el.currentTime;
+      // Check single-sentence limit BEFORE updating React currentTime so timeupdate can never beat rAF and overshoot into the next cue
+      if (
+        singleSentencePlaybackEndRef.current !== null &&
+        cur >= singleSentencePlaybackEndRef.current - 0.015
+      ) {
+        finalizeSingleSentenceStop(el);
+        return;
+      }
+      // Ignore late trailing timeupdate ticks after auto-stop while locked to a single sentence
+      if (singleSentenceCueLockRef.current !== null && el.paused) {
+        return;
+      }
       // Avoid 4Hz full-workspace React re-renders on low-end mobile while Shadowing modal is open
       if (!isShadowingStudioOpenRef.current) {
         setCurrentTime(cur);
-      }
-      // Auto-stop when single-sentence playback limit is reached
-      if (
-        singleSentencePlaybackEndRef.current !== null &&
-        cur >= singleSentencePlaybackEndRef.current
-      ) {
-        singleSentencePlaybackEndRef.current = null;
-        smoothPause();
       }
     };
     const onLoadedMetadata = () => {
@@ -5085,6 +5138,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       }
     };
     const onEnded = () => {
+      if (singleSentencePlaybackEndRef.current !== null) {
+        finalizeSingleSentenceStop(el);
+        return;
+      }
       if (!isLooping) {
         setIsPlaying(false);
       }
@@ -5099,7 +5156,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     el.addEventListener("ended", onEnded);
 
     return () => {
-      stopSingleSentenceMonitor();
       el.removeEventListener("play", onPlay);
       el.removeEventListener("pause", onPause);
       el.removeEventListener("timeupdate", onTimeUpdate);
@@ -5108,7 +5164,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       el.removeEventListener("progress", onProgress);
       el.removeEventListener("ended", onEnded);
     };
-  }, [currentFile, playbackRate, isLooping, volume, isMuted, voiceClarifier, isPlaying, duration, smoothPause, stopSingleSentenceMonitor, syncAudioGain]);
+  }, [currentFile, playbackRate, isLooping, volume, isMuted, voiceClarifier, isPlaying, duration, smoothPause, stopSingleSentenceMonitor, finalizeSingleSentenceStop, syncAudioGain]);
 
   // Keyboard Shortcuts (↑/[ = Prev Sentence, ↓/] = Next Sentence, ←/→ = Seek ±5s, R = Replay Sentence Only, Space = Play/Pause)
   useEffect(() => {
@@ -8538,6 +8594,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 };
                                 lastJumpedCueRef.current = lockPayload;
                                 setPinnedCueInfo(lockPayload);
+                                lockSingleSentenceCue(liveCue.id);
                                 handleSeek(start, true);
                                 if (targetEnd !== undefined) {
                                   startSingleSentenceMonitor(targetEnd, start);
@@ -9888,9 +9945,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   : chatTargetCue.endTime > start
                     ? chatTargetCue.endTime
                     : undefined;
+              lockSingleSentenceCue(chatTargetCue.id);
               handleSeek(start, true);
               if (targetEnd !== undefined) {
-                startSingleSentenceMonitor(targetEnd);
+                startSingleSentenceMonitor(targetEnd, start);
               } else {
                 singleSentencePlaybackEndRef.current = null;
                 stopSingleSentenceMonitor();
