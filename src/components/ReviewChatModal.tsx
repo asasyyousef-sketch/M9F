@@ -37,7 +37,8 @@ import {
   Pin,
   MoreVertical,
   Palette,
-  RotateCcw
+  RotateCcw,
+  Plus
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Flashcard, Folder, SUPERTONIC3_VOICES } from "../types";
@@ -78,6 +79,7 @@ export interface ReviewChatMessage {
     query: string;
     includeImages?: boolean;
     forceConcise?: boolean;
+    omitHistory?: boolean;
   };
 }
 
@@ -1236,17 +1238,25 @@ const FormattedChatMessage: React.FC<{
         }
 
         if (block.type === "table") {
+          const isLatinHeaderTable =
+            block.headers.length > 1 &&
+            block.headers.every((h) => !/[\u0600-\u06FF]/.test(h)) &&
+            block.headers.some((h) => /[A-Za-zÄÖÜäöüß]/.test(h));
+          const tableDir = isLatinHeaderTable ? "ltr" : "rtl";
+          const cellBorderDirClass = isLatinHeaderTable
+            ? "border-r last:border-r-0"
+            : "border-l last:border-l-0";
           return (
             <div
               key={bIdx}
-              dir="rtl"
+              dir={tableDir}
               className={`w-full my-2.5 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-auto ${
                 isDark
                   ? `${dt.tableImage.tableBoxClass} table-scrollbar-thin`
                   : "border-[#dce8fb] bg-white table-scrollbar-light"
               }`}
             >
-              <table dir="rtl" className="w-max min-w-full text-[12px] text-right border-collapse tabular-nums">
+              <table dir={tableDir} className={`w-max min-w-full text-[12px] border-collapse tabular-nums ${isLatinHeaderTable ? "text-center" : "text-right"}`}>
                 <thead
                   className={`border-b font-semibold ${
                     isDark
@@ -1260,11 +1270,11 @@ const FormattedChatMessage: React.FC<{
                       return (
                         <th
                           key={hIdx}
-                          dir="rtl"
-                          className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
+                          dir="auto"
+                          className={`px-3 py-2 whitespace-nowrap ${cellBorderDirClass} ${
                             isDark ? dt.tableImage.tableHeadCellBorderClass : "border-[#dce8fb]"
                           } ${
-                            align === "center"
+                            isLatinHeaderTable || align === "center"
                               ? "text-center"
                               : align === "left"
                               ? "text-left"
@@ -1296,11 +1306,11 @@ const FormattedChatMessage: React.FC<{
                         return (
                           <td
                             key={cIdx}
-                            dir="rtl"
-                            className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
+                            dir="auto"
+                            className={`px-3 py-2 whitespace-nowrap ${cellBorderDirClass} ${
                               isDark ? dt.tableImage.tableCellClass : "text-slate-700 border-[#edf2fb]"
                             } ${
-                              align === "center"
+                              isLatinHeaderTable || align === "center"
                                 ? "text-center"
                                 : align === "left"
                                 ? "text-left"
@@ -1577,6 +1587,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isImageMenuOpen, setIsImageMenuOpen] = useState(false);
+  const [isQuickPromptsMenuOpen, setIsQuickPromptsMenuOpen] = useState(false);
   const [isImageMode, setIsImageMode] = useState(false);
   const [activeLightbox, setActiveLightbox] = useState<{
     url: string;
@@ -1610,6 +1621,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const imageMenuRef = useRef<HTMLDivElement>(null);
   const imageMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const quickPromptsMenuRef = useRef<HTMLDivElement>(null);
+  const quickPromptsMenuButtonRef = useRef<HTMLButtonElement>(null);
   const isInitialOpenRef = useRef(true);
   const pendingLoadMoreScrollRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
 
@@ -1647,12 +1660,39 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     };
   }, [isImageMenuOpen]);
 
+  // Close quick prompts popup menu on outside click or Escape key
+  useEffect(() => {
+    if (!isQuickPromptsMenuOpen) return;
+    const handleOutsideMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        quickPromptsMenuRef.current?.contains(target) ||
+        quickPromptsMenuButtonRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setIsQuickPromptsMenuOpen(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsQuickPromptsMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideMouseDown);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideMouseDown);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isQuickPromptsMenuOpen]);
+
   // Reset pagination and reload chat history when card or modal changes
   useEffect(() => {
     if (isOpen) {
       setVisibleCount(10);
       isInitialOpenRef.current = true;
       setIsImageMenuOpen(false);
+      setIsQuickPromptsMenuOpen(false);
       setIsHeaderMenuOpen(false);
       setConfirmClearChat(false);
       setMessagesOwnerId(card.id);
@@ -2032,20 +2072,23 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     query: string,
     shouldIncludeImages: boolean,
     baseHistoryMessages: ReviewChatMessage[],
-    forceConcise: boolean = false
+    forceConcise: boolean = false,
+    omitHistory: boolean = false
   ) => {
     setIsLoading(true);
     try {
       const customGeminiKey = localStorage.getItem("gemini_api_key") || localStorage.getItem("settings_gemini_api_key") || "";
       const customGroqKey = localStorage.getItem("groq_api_key") || localStorage.getItem("settings_groq_api_key") || "";
 
-      const historyPayload = baseHistoryMessages
-        .filter((m) => !m.isError && !m.id.startsWith("err-") && !m.content.startsWith("⚠️ تعذر إكمال الطلب"))
-        .slice(-28)
-        .map((m) => ({
-          role: m.role,
-          content: m.content
-        }));
+      const historyPayload = omitHistory
+        ? []
+        : baseHistoryMessages
+            .filter((m) => !m.isError && !m.id.startsWith("err-") && !m.content.startsWith("⚠️ تعذر إكمال الطلب"))
+            .slice(-28)
+            .map((m) => ({
+              role: m.role,
+              content: m.content
+            }));
 
       const isFreeSessionPayload = Boolean(
         isFreeMode ||
@@ -2160,7 +2203,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         retryPayload: {
           query,
           includeImages: shouldIncludeImages,
-          forceConcise
+          forceConcise,
+          omitHistory
         }
       };
       setMessages((prev) => [...prev.slice(-29), errorMsg]);
@@ -2172,13 +2216,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const handleSendMessage = async (
     textToSend?: string,
     forceImages?: boolean,
-    forceConcise: boolean = false
+    forceConcise: boolean = false,
+    omitHistory: boolean = false
   ) => {
     const query = (textToSend !== undefined ? textToSend : inputMessage).trim();
     if (!query || isLoading) return;
 
     const shouldIncludeImages = Boolean(forceImages || isImageMode);
-    const baseHistory = messages.slice(-28);
+    const baseHistory = omitHistory ? [] : messages.slice(-28);
 
     const userMsg: ReviewChatMessage = {
       id: `user-${Date.now()}`,
@@ -2190,7 +2235,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     setMessages((prev) => [...prev.slice(-29), userMsg]);
     setInputMessage("");
 
-    await executeChatRequest(query, shouldIncludeImages, baseHistory, forceConcise);
+    await executeChatRequest(query, shouldIncludeImages, baseHistory, forceConcise, omitHistory);
   };
 
   const handleRetryMessage = async (errorMsg: ReviewChatMessage) => {
@@ -2219,16 +2264,18 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         ? errorMsg.retryPayload.includeImages
         : isImageMode;
     const retryForceConcise = Boolean(errorMsg.retryPayload?.forceConcise);
+    const retryOmitHistory = Boolean(errorMsg.retryPayload?.omitHistory);
 
-    const baseHistory =
-      precedingUserIdx >= 0
+    const baseHistory = retryOmitHistory
+      ? []
+      : precedingUserIdx >= 0
         ? messages.slice(0, precedingUserIdx)
         : errIdx >= 0
           ? messages.slice(0, errIdx)
           : messages;
 
     setMessages((prev) => prev.filter((m) => m.id !== errorMsg.id));
-    await executeChatRequest(queryToRetry, retryIncludeImages, baseHistory, retryForceConcise);
+    await executeChatRequest(queryToRetry, retryIncludeImages, baseHistory, retryForceConcise, retryOmitHistory);
   };
 
   // Create flashcard from token with smart AI backend call & DB sync
@@ -2680,6 +2727,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           icon: "🗣️",
           label: "بالعراقي فص فص",
           prompt: "اشرحلي هاي الجملة باللهجة العراقية اليومية البسيطة والطبيعية (مو فصحى أبداً) وبدون مقدمات، بهذا الترتيب:\n1) المعنى الكلي بالعراقي: شلون تنكال بالحجي اليومي الطبيعي بحيث يوصل الإحساس الحقيقي للجملة.\n2) تفصيص فص فص: قسّم الجملة أجزاء صغيرة/كلمات وترجم كل جزء بالعراقي.\n3) وإذا أكو أي كلمة معينة أو أداة حشو ونكهة (مثل doch / mal / halt / eben / just / well / actually أو غيرها)، اكتب بين قوسين شنو أضافت من معنى أو \"سبايسي\" وإحساس للجملة (تلطيف، استغراب، تذكير، تهوين، إلحاح...) بأسلوب كلش بسيط يوصل الفكرة فوراً."
+        },
+        {
+          icon: "📋",
+          label: "جدول حرفي",
+          prompt: "بدون أي مقدمات أو شروحات إضافية، اعرض فقط جدول Markdown من صفّين:\n- الصف الأول (رأس الجدول): كلمات الجملة الألمانية/الأصلية مرتبة كما وردت، كل كلمة في خانة.\n- الصف الثاني (تحتها مباشرة): المعنى الحرفي الدقيق لكل كلمة بالعربية الفصحى (ترجمة حرفية مباشرة وليس بتصرف)."
         }
       ];
 
@@ -3401,7 +3453,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => handleSendMessage(qp.prompt, undefined, true)}
+                      onClick={() => handleSendMessage(qp.prompt, undefined, true, true)}
                       className={`px-3 py-2 rounded-xl border transition-colors flex items-center justify-between gap-1.5 text-right cursor-pointer group ${
                         quickPrompts.length % 2 === 1 && idx === quickPrompts.length - 1 ? "col-span-2" : ""
                       } ${
@@ -3610,14 +3662,73 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             )}
           </AnimatePresence>
 
-          {/* Single Image Toggle Button (physical right in RTL via justify-start) */}
-          <div className="flex items-center justify-start mb-2.5">
+          {/* Quick Prompts (+) Popup Menu — sends shortcuts cleanly without chat history */}
+          <AnimatePresence>
+            {isQuickPromptsMenuOpen && (
+              <motion.div
+                ref={quickPromptsMenuRef}
+                initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                transition={{ duration: 0.14 }}
+                className={`absolute bottom-full mb-2.5 right-3.5 sm:right-5 w-[260px] max-w-[calc(100%-1.75rem)] border rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1 ${
+                  isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
+                    : "bg-white border-[#dce8fb] text-slate-900"
+                }`}
+              >
+                <div className="grid grid-cols-1 gap-1">
+                  {quickPrompts.map((qp, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => {
+                        setIsQuickPromptsMenuOpen(false);
+                        handleSendMessage(qp.prompt, undefined, true, true);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-right text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-50 ${
+                        isDarkChat
+                          ? "hover:bg-white/[0.06] text-slate-100"
+                          : "hover:bg-[#eef4ff] text-slate-800"
+                      }`}
+                    >
+                      <span className="truncate">{qp.label}</span>
+                      <ChevronLeft className={`w-3 h-3 shrink-0 ${isDarkChat ? activeDarkTheme.buttonAccent.accentTextClass : "text-[#3b76e1]/75"}`} />
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Compact Action Icons (physical right in RTL via justify-start): Quick Prompts (+) & Image icon toggle */}
+          <div className="flex items-center justify-start gap-2 mb-2.5">
+            <button
+              ref={quickPromptsMenuButtonRef}
+              type="button"
+              aria-expanded={isQuickPromptsMenuOpen}
+              onClick={() => setIsQuickPromptsMenuOpen((v) => !v)}
+              title="رسالة مختصرة"
+              className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                isQuickPromptsMenuOpen
+                  ? isDarkChat
+                    ? activeDarkTheme.buttonAccent.pillActiveClass
+                    : "bg-[#eef4ff] text-[#2563eb] border-[#c7dcfe]"
+                  : isDarkChat
+                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.surface.mutedText} hover:text-white`
+                    : "bg-white text-slate-500 border-slate-200 hover:bg-[#f8fbff] hover:border-[#dbe8fe] hover:text-[#2563eb]"
+              }`}
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+
             <button
               type="button"
               aria-pressed={isImageMode}
               onClick={() => setIsImageMode((v) => !v)}
               title={isImageMode ? "تعطيل الصور" : "تفعيل الصور"}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+              className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                 isImageMode
                   ? isDarkChat
                     ? activeDarkTheme.buttonAccent.pillActiveClass
@@ -3627,8 +3738,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     : "bg-white text-slate-500 border-slate-200 hover:bg-[#f8fbff] hover:border-[#dbe8fe] hover:text-[#2563eb]"
               }`}
             >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>صور</span>
+              <ImageIcon className="w-4 h-4" />
             </button>
           </div>
 
