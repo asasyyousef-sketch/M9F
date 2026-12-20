@@ -954,6 +954,119 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
   }, [isHorizontalSplit]);
 
+  // 4th Theme (sky_workspace) independent resizable ratios: Video ↕ Transcript & Media+Transcript ↔ AI Assistant
+  const [wsChatWidthRatio, setWsChatWidthRatio] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = parseFloat(localStorage.getItem("media_player_ws_chat_width_ratio") || "");
+        if (!Number.isNaN(saved) && saved >= 24 && saved <= 58) return saved;
+      } catch {}
+    }
+    return 38;
+  });
+  const [wsVideoHeightRatio, setWsVideoHeightRatio] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = parseFloat(localStorage.getItem("media_player_ws_video_height_ratio") || "");
+        if (!Number.isNaN(saved) && saved >= 22 && saved <= 72) return saved;
+      } catch {}
+    }
+    return 46;
+  });
+  const [wsActiveResize, setWsActiveResize] = useState<"chat" | "video" | null>(null);
+
+  const handleWsChatResizeDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isFullscreen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const containerEl = splitContainerRef.current;
+      if (!containerEl) return;
+
+      setWsActiveResize("chat");
+      let latestRatio = wsChatWidthRatio;
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const rect = containerEl.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const isRtl = window.getComputedStyle(containerEl).direction === "rtl";
+        const chatPx = isRtl
+          ? moveEvent.clientX - rect.left
+          : rect.right - moveEvent.clientX;
+        const rawRatio = (chatPx / rect.width) * 100;
+        const clamped = Math.round(Math.max(24, Math.min(58, rawRatio)) * 10) / 10;
+        latestRatio = clamped;
+        setWsChatWidthRatio(clamped);
+      };
+
+      const onPointerUp = () => {
+        setWsActiveResize(null);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
+        try {
+          localStorage.setItem("media_player_ws_chat_width_ratio", String(latestRatio));
+        } catch {}
+      };
+
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+    },
+    [isFullscreen, wsChatWidthRatio]
+  );
+
+  const handleWsVideoResizeDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isFullscreen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const containerEl = splitContainerRef.current;
+      if (!containerEl) return;
+
+      setWsActiveResize("video");
+      let latestRatio = wsVideoHeightRatio;
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const rect = containerEl.getBoundingClientRect();
+        if (rect.height <= 0) return;
+        const rawRatio = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+        const clamped = Math.round(Math.max(22, Math.min(72, rawRatio)) * 10) / 10;
+        latestRatio = clamped;
+        setWsVideoHeightRatio(clamped);
+      };
+
+      const onPointerUp = () => {
+        setWsActiveResize(null);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
+        try {
+          localStorage.setItem("media_player_ws_video_height_ratio", String(latestRatio));
+        } catch {}
+      };
+
+      window.addEventListener("pointermove", onPointerMove, { passive: true });
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+    },
+    [isFullscreen, wsVideoHeightRatio]
+  );
+
+  const handleResetWsChatWidth = useCallback(() => {
+    setWsChatWidthRatio(38);
+    try {
+      localStorage.setItem("media_player_ws_chat_width_ratio", "38");
+    } catch {}
+  }, []);
+
+  const handleResetWsVideoHeight = useCallback(() => {
+    setWsVideoHeightRatio(46);
+    try {
+      localStorage.setItem("media_player_ws_video_height_ratio", "46");
+    } catch {}
+  }, []);
+
   // Mandatory horizontal mode whenever in fullscreen on portrait viewport (unless user manually cycles to 0deg vertical)
   const shouldRotateLandscape =
     isFullscreen && isPortraitViewport && forceLandscapeInPortrait && landscapeRotationAngle !== 0;
@@ -6421,6 +6534,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       maxHeight: "none",
                       overflow: "hidden",
                     }
+                  : isSkyWorkspace && !isFullscreen
+                  ? ({
+                      "--ws-chat-width": `${wsChatWidthRatio}%`,
+                      "--ws-video-ratio": `${wsVideoHeightRatio}%`,
+                    } as React.CSSProperties)
                   : undefined
               }
               className={
@@ -6429,7 +6547,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     ? "flex flex-col relative w-full h-full"
                     : "flex-1 w-full h-full relative overflow-hidden flex flex-col"
                   : isSkyWorkspace
-                  ? `flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3 overflow-y-auto lg:overflow-hidden`
+                  ? `flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_14px_var(--ws-chat-width)] lg:grid-rows-[minmax(200px,var(--ws-video-ratio))_14px_minmax(0,1fr)] gap-3 lg:gap-0 overflow-y-auto lg:overflow-hidden ${wsActiveResize ? "select-none" : ""}`
                   : isImmersiveMode
                   ? `flex-1 flex ${isHorizontalSplit ? "flex-row" : "flex-col"} overflow-hidden ${
                       showTranscriptPanel ? "gap-0" : isSkyTheme ? "gap-3" : "gap-2"
@@ -6448,7 +6566,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   isFullscreen
                     ? "w-full h-full relative flex flex-col min-w-0 min-h-0"
                     : isSkyWorkspace
-                    ? "lg:col-start-1 lg:col-span-7 lg:row-start-1 flex flex-col min-w-0 gap-2"
+                    ? "lg:col-start-1 lg:col-end-2 lg:row-start-1 lg:row-end-2 flex flex-col min-w-0 min-h-0 lg:h-full gap-2 overflow-hidden"
                     : isImmersiveMode
                     ? `${
                         showTranscriptPanel && !isHorizontalSplit ? "" : "flex-1"
@@ -6480,7 +6598,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     isFullscreen
                       ? "flex-1 relative bg-black overflow-hidden flex items-center justify-center min-h-0 w-full h-full cursor-pointer select-none touch-none"
                       : isSkyWorkspace
-                      ? `relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center aspect-video w-full max-h-[38vh] lg:max-h-[42vh] group cursor-pointer select-none touch-none`
+                      ? `relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center aspect-video lg:aspect-auto lg:flex-1 lg:min-h-0 w-full max-h-[38vh] lg:max-h-none group cursor-pointer select-none touch-none`
                       : isImmersiveMode
                       ? isSkyTheme
                         ? `flex-1 relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center min-h-0 group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
@@ -7992,6 +8110,47 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 </div>
               )}
 
+              {/* Interactive Resizable Divider Handles for 4th Charcoal Theme (sky_workspace) */}
+              {!isFullscreen && isSkyWorkspace && (
+                <>
+                  {/* Horizontal Divider: Video ↕ Transcript */}
+                  <div
+                    role="separator"
+                    aria-orientation="horizontal"
+                    onPointerDown={handleWsVideoResizeDown}
+                    onDoubleClick={handleResetWsVideoHeight}
+                    title="اسحب للتحكم بارتفاع الفيديو وقسم الجمل • نقرتان لإعادة الضبط"
+                    className="hidden lg:flex lg:col-start-1 lg:col-end-2 lg:row-start-2 lg:row-end-3 h-[14px] w-full items-center justify-center cursor-row-resize touch-none select-none group z-20"
+                  >
+                    <div
+                      className={`rounded-full transition-all duration-150 ${
+                        wsActiveResize === "video"
+                          ? "h-1 w-16 bg-[#5EC6F2] shadow-[0_0_8px_rgba(94,198,242,0.55)]"
+                          : "h-1 w-12 bg-white/20 group-hover:w-16 group-hover:bg-[#5EC6F2]/85"
+                      }`}
+                    />
+                  </div>
+
+                  {/* Vertical Divider: (Video + Transcript) ↔ AI Assistant */}
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    onPointerDown={handleWsChatResizeDown}
+                    onDoubleClick={handleResetWsChatWidth}
+                    title="اسحب للتحكم بعرض المساعد الذكي • نقرتان لإعادة الضبط"
+                    className="hidden lg:flex lg:col-start-2 lg:col-end-3 lg:row-start-1 lg:row-end-4 w-[14px] h-full items-center justify-center cursor-col-resize touch-none select-none group z-20"
+                  >
+                    <div
+                      className={`rounded-full transition-all duration-150 ${
+                        wsActiveResize === "chat"
+                          ? "w-1 h-16 bg-[#5EC6F2] shadow-[0_0_8px_rgba(94,198,242,0.55)]"
+                          : "w-1 h-10 bg-white/20 group-hover:h-14 group-hover:bg-[#5EC6F2]/85"
+                      }`}
+                    />
+                  </div>
+                </>
+              )}
+
               {/* ======================================================== */}
               {/* SIDE PANEL: TRANSCRIPT (SENTENCES) & SUBTITLE STYLE STUDIO */}
               {/* Only shown when not in fullscreen mode as requested */}
@@ -8005,7 +8164,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   }
                   className={
                     isSkyWorkspace
-                      ? "lg:col-start-1 lg:col-span-7 lg:row-start-2 min-h-[240px] lg:min-h-0 h-[340px] lg:h-full bg-transparent flex flex-col overflow-hidden"
+                      ? "lg:col-start-1 lg:col-end-2 lg:row-start-3 lg:row-end-4 min-h-[240px] lg:min-h-0 h-[340px] lg:h-full bg-transparent flex flex-col overflow-hidden"
                       : isImmersiveMode
                       ? isHorizontalSplit
                         ? isSkyTheme
@@ -8536,7 +8695,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   : [];
 
                 return (
-                  <div className="lg:col-start-8 lg:col-span-5 lg:row-start-1 lg:row-span-2 min-h-[520px] h-[560px] lg:h-full lg:min-h-0 flex flex-col overflow-hidden">
+                  <div className="lg:col-start-3 lg:col-end-4 lg:row-start-1 lg:row-end-4 min-h-[520px] h-[560px] lg:h-full lg:min-h-0 flex flex-col overflow-hidden">
                     <ReviewChatModal
                       key={liveCue ? `ws_${currentFile?.id || "temp"}_${liveCue.id}` : `ws_free_${currentFile?.id || "temp"}`}
                       isOpen={true}
