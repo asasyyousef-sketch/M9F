@@ -294,13 +294,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     () => localStorage.getItem("settings_general_animations") !== "false"
   );
 
-  // Audio / Media Player Theme ("classic" | "sky_studio" | "sky_minimal")
-  const [mediaPlayerTheme, setMediaPlayerTheme] = useState<"classic" | "sky_studio" | "sky_minimal">(() => {
+  // Audio / Media Player Theme ("classic" | "sky_studio" | "sky_minimal" | "sky_workspace")
+  const [mediaPlayerTheme, setMediaPlayerTheme] = useState<"classic" | "sky_studio" | "sky_minimal" | "sky_workspace">(() => {
     const saved = localStorage.getItem("settings_media_player_theme");
-    return saved === "sky_studio" || saved === "sky_minimal" ? saved : "classic";
+    return saved === "sky_studio" || saved === "sky_minimal" || saved === "sky_workspace" ? saved : "classic";
   });
 
-  const handleChangeMediaPlayerTheme = (val: "classic" | "sky_studio" | "sky_minimal") => {
+  const handleChangeMediaPlayerTheme = (val: "classic" | "sky_studio" | "sky_minimal" | "sky_workspace") => {
     setMediaPlayerTheme(val);
     localStorage.setItem("settings_media_player_theme", val);
     window.dispatchEvent(new Event("app_settings_changed"));
@@ -1464,7 +1464,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
     setEnableGeneralAnimations(localStorage.getItem("settings_general_animations") !== "false");
     const savedPlayerTheme = localStorage.getItem("settings_media_player_theme");
     setMediaPlayerTheme(
-      savedPlayerTheme === "sky_studio" || savedPlayerTheme === "sky_minimal"
+      savedPlayerTheme === "sky_studio" || savedPlayerTheme === "sky_minimal" || savedPlayerTheme === "sky_workspace"
         ? savedPlayerTheme
         : "classic"
     );
@@ -2347,7 +2347,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                           ? "فحمي سماوي"
                           : mediaPlayerTheme === "sky_minimal"
                             ? "فحمي صافي"
-                            : "كلاسيكي"
+                            : mediaPlayerTheme === "sky_workspace"
+                              ? "فحمي متكامل"
+                              : "كلاسيكي"
                       } · ${visibleSecondaryCount} أقسام`}
                       onClick={() => setRoute("appearance")}
                     />
@@ -4227,6 +4229,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, o
                           bg: "bg-[#121316]",
                           accent: "bg-[#5EC6F2]",
                           card: "bg-[#121316] border-transparent"
+                        },
+                        {
+                          id: "sky_workspace",
+                          title: "فحمي متكامل (ثلاثي مترابط)",
+                          desc: "نفس الهدوء الصافي مع فتح الفيديو والجمل والمساعد اللغوي معاً",
+                          bg: "bg-[#121316]",
+                          accent: "bg-[#5EC6F2]",
+                          card: "bg-[#14161A] border-white/10"
                         }
                       ] as const
                     ).map((opt) => {

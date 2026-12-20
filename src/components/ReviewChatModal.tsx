@@ -1728,7 +1728,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
   // Focus input when modal opens (desktop/hardware pointer only to avoid popping virtual keyboard on iPad)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || embedded) return;
     const isCoarsePointer =
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
@@ -1738,7 +1738,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       inputRef.current?.focus();
     }, 100);
     return () => clearTimeout(timer);
-  }, [isOpen]);
+  }, [isOpen, embedded]);
 
   // Lightweight 60fps monotonic progress tracker for the active media sentence track bar
   useEffect(() => {
@@ -1872,6 +1872,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   useEffect(() => {
     const isVideoPeekEligible =
       isOpen &&
+      !embedded &&
       videoPeekMode !== "off" &&
       mediaContext?.mediaType === "video" &&
       Boolean(mediaContext?.videoElementRef);
@@ -2775,11 +2776,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     <div
       className={
         embedded
-          ? `flex-1 h-full w-full flex items-center justify-center p-2 sm:p-4 md:p-6 select-none overflow-hidden ${
-              isDarkChat ? activeDarkTheme.surface.outerBg : "bg-gradient-to-b from-[#f4f8ff] via-[#f8fbff] to-[#eef4ff]"
-            }`
+          ? `flex-1 h-full w-full flex flex-col min-h-0 min-w-0 select-none overflow-hidden bg-transparent`
           : `fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/55 backdrop-blur-xs select-none ${enableChatAnimations ? "animate-fadeIn" : ""}`
       }
+      data-embedded-chat-panel={embedded ? "true" : undefined}
       dir="rtl"
       onClick={(e) => e.stopPropagation()}
     >
@@ -2954,15 +2954,17 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
       {/* MAIN REDESIGNED MODAL SHELL (SKY-BLUE ON CHARCOAL) */}
       <motion.div
-        initial={enableChatAnimations ? { opacity: 0, scale: 0.96, y: 12 } : false}
+        initial={!embedded && enableChatAnimations ? { opacity: 0, scale: 0.96, y: 12 } : false}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={enableChatAnimations ? { opacity: 0, scale: 0.96, y: 12 } : undefined}
-        transition={enableChatAnimations ? { duration: 0.18, ease: "easeOut" } : { duration: 0 }}
-        className={`w-full max-w-2xl ${
-          embedded ? "h-full max-h-[860px]" : "h-[calc(var(--app-vh)*94)] sm:h-[calc(var(--app-vh)*90)] max-h-[860px]"
-        } rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden relative border font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
+        exit={!embedded && enableChatAnimations ? { opacity: 0, scale: 0.96, y: 12 } : undefined}
+        transition={!embedded && enableChatAnimations ? { duration: 0.18, ease: "easeOut" } : { duration: 0 }}
+        className={`w-full ${
+          embedded
+            ? "h-full rounded-2xl shadow-none border"
+            : "max-w-2xl h-[calc(var(--app-vh)*94)] sm:h-[calc(var(--app-vh)*90)] max-h-[860px] rounded-2xl sm:rounded-3xl shadow-2xl border"
+        } flex flex-col overflow-hidden relative font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
           isDarkChat
-            ? `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder} text-[#F3F4F6]`
+            ? `${embedded ? "bg-[#14161A] border-white/[0.07]" : `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}`} text-[#F3F4F6]`
             : "bg-white border-[#dbe7fb] text-slate-900"
         }`}
         onClick={(e) => {
@@ -3018,18 +3020,20 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               <MoreVertical className="w-4 h-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={onClose}
-              title="إغلاق"
-              className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
-                isDarkChat
-                  ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
-              }`}
-            >
-              <X className="w-4.5 h-4.5" />
-            </button>
+            {!embedded && (
+              <button
+                type="button"
+                onClick={onClose}
+                title="إغلاق"
+                className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center ${
+                  isDarkChat
+                    ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+                }`}
+              >
+                <X className="w-4.5 h-4.5" />
+              </button>
+            )}
 
             {/* Header Overflow Dropdown */}
             <AnimatePresence>

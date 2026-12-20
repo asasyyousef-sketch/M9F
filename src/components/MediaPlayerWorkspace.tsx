@@ -617,11 +617,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [subtitleSearchQuery, setSubtitleSearchQuery] = useState<string>("");
   const [showTranscriptSearch, setShowTranscriptSearch] = useState<boolean>(false);
 
-  // Selectable Audio & Media Player Visual Theme ("classic" | "sky_studio" | "sky_minimal")
-  const [playerTheme, setPlayerTheme] = useState<"classic" | "sky_studio" | "sky_minimal">(() => {
+  // Selectable Audio & Media Player Visual Theme ("classic" | "sky_studio" | "sky_minimal" | "sky_workspace")
+  const [playerTheme, setPlayerTheme] = useState<"classic" | "sky_studio" | "sky_minimal" | "sky_workspace">(() => {
     try {
       const saved = localStorage.getItem("settings_media_player_theme");
-      if (saved === "sky_studio" || saved === "sky_minimal") return saved;
+      if (saved === "sky_studio" || saved === "sky_minimal" || saved === "sky_workspace") return saved;
     } catch {}
     return "classic";
   });
@@ -631,7 +631,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     const syncPlayerTheme = () => {
       try {
         const saved = localStorage.getItem("settings_media_player_theme");
-        if (saved === "sky_studio" || saved === "sky_minimal") {
+        if (saved === "sky_studio" || saved === "sky_minimal" || saved === "sky_workspace") {
           setPlayerTheme(saved);
         } else {
           setPlayerTheme("classic");
@@ -646,17 +646,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     };
   }, []);
 
-  const handleSelectPlayerTheme = useCallback((nextTheme: "classic" | "sky_studio" | "sky_minimal") => {
+  const handleSelectPlayerTheme = useCallback((nextTheme: "classic" | "sky_studio" | "sky_minimal" | "sky_workspace") => {
     setPlayerTheme(nextTheme);
+    if (nextTheme === "sky_workspace") {
+      setShowTranscriptPanel(true);
+      setSidePanelView("transcript");
+    }
     try {
       localStorage.setItem("settings_media_player_theme", nextTheme);
     } catch {}
     window.dispatchEvent(new Event("app_settings_changed"));
   }, []);
 
-  const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
+  const isSkyWorkspace = playerTheme === "sky_workspace";
+  const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal" || isSkyWorkspace;
   const isSkyStudio = playerTheme === "sky_studio";
-  const isSkyMinimal = playerTheme === "sky_minimal";
+  const isSkyMinimal = playerTheme === "sky_minimal" || isSkyWorkspace;
+  const visualPlayerTheme: "classic" | "sky_studio" | "sky_minimal" = isSkyWorkspace ? "sky_minimal" : playerTheme;
 
   // Cue Item Options Dropdown & Confirm Delete States
   const [cueOptionsMenuId, setCueOptionsMenuId] = useState<string | null>(null);
@@ -713,6 +719,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         ...c,
         secondaryText: getSecText(c)
       }));
+    }
+
+    if (isSkyWorkspace) {
+      // In connected 3-panel theme, the AI Assistant is already open & live-linked: just seek and focus input
+      setIsSentenceChatOpen(false);
+      setChatTargetCue(enrichedTarget);
+      setChatPreviousCues(prevCues);
+      setChatNextCues(nextCuesList);
+      seekToCue(targetCue, targetIdx >= 0 ? targetIdx : undefined);
+      window.setTimeout(() => {
+        const input = document.querySelector<HTMLTextAreaElement>('[data-embedded-chat-panel="true"] textarea');
+        input?.focus();
+      }, 60);
+      return;
     }
 
     setChatTargetCue(enrichedTarget);
@@ -6138,7 +6158,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             <span>ثيم المشغل</span>
                           </div>
                           <span className="text-[10px] text-[#5EC6F2]">
-                            {isSkyMinimal ? "صافي" : "استوديو"}
+                            {isSkyWorkspace ? "متكامل" : isSkyMinimal ? "صافي" : "استوديو"}
                           </span>
                         </button>
 
@@ -6336,6 +6356,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   ? shouldRotateLandscape
                     ? "flex flex-col relative w-full h-full"
                     : "flex-1 w-full h-full relative overflow-hidden flex flex-col"
+                  : isSkyWorkspace
+                  ? `flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-3 overflow-y-auto lg:overflow-hidden`
                   : isImmersiveMode
                   ? `flex-1 flex ${isHorizontalSplit ? "flex-row" : "flex-col"} overflow-hidden ${
                       showTranscriptPanel ? "gap-0" : isSkyTheme ? "gap-3" : "gap-2"
@@ -6346,13 +6368,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               {/* Media Player Column */}
               <div
                 style={
-                  isImmersiveMode && !isFullscreen && showTranscriptPanel && !isHorizontalSplit
+                  isImmersiveMode && !isFullscreen && !isSkyWorkspace && showTranscriptPanel && !isHorizontalSplit
                     ? { flex: `0 0 ${splitMediaRatio}%` }
                     : undefined
                 }
                 className={
                   isFullscreen
                     ? "w-full h-full relative flex flex-col min-w-0 min-h-0"
+                    : isSkyWorkspace
+                    ? "lg:col-start-1 lg:col-span-7 lg:row-start-1 flex flex-col min-w-0 gap-2"
                     : isImmersiveMode
                     ? `${
                         showTranscriptPanel && !isHorizontalSplit ? "" : "flex-1"
@@ -6383,6 +6407,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   className={
                     isFullscreen
                       ? "flex-1 relative bg-black overflow-hidden flex items-center justify-center min-h-0 w-full h-full cursor-pointer select-none touch-none"
+                      : isSkyWorkspace
+                      ? `relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center aspect-video w-full max-h-[38vh] lg:max-h-[42vh] group cursor-pointer select-none touch-none`
                       : isImmersiveMode
                       ? isSkyTheme
                         ? `flex-1 relative rounded-2xl bg-[#15181D] overflow-hidden flex items-center justify-center min-h-0 group ${isSkyStudio ? "border border-white/[0.06]" : ""} cursor-pointer select-none touch-none`
@@ -7859,7 +7885,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               </div>
 
               {/* Interactive Middle Resizable Divider Handle (Between Media Section & Transcript Sentences) */}
-              {isImmersiveMode && !isFullscreen && showTranscriptPanel && (
+              {isImmersiveMode && !isFullscreen && !isSkyWorkspace && showTranscriptPanel && (
                 <div
                   role="separator"
                   aria-orientation={isHorizontalSplit ? "vertical" : "horizontal"}
@@ -7898,15 +7924,17 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               {/* SIDE PANEL: TRANSCRIPT (SENTENCES) & SUBTITLE STYLE STUDIO */}
               {/* Only shown when not in fullscreen mode as requested */}
               {/* ======================================================== */}
-              {!isFullscreen && showTranscriptPanel && (
+              {!isFullscreen && (showTranscriptPanel || isSkyWorkspace) && (
                 <div
                   style={
-                    isImmersiveMode && isHorizontalSplit
+                    isImmersiveMode && !isSkyWorkspace && isHorizontalSplit
                       ? { width: `${splitPanelWidth}px`, maxWidth: "65%" }
                       : undefined
                   }
                   className={
-                    isImmersiveMode
+                    isSkyWorkspace
+                      ? "lg:col-start-1 lg:col-span-7 lg:row-start-2 min-h-[240px] lg:min-h-0 h-[340px] lg:h-full bg-transparent flex flex-col overflow-hidden"
+                      : isImmersiveMode
                       ? isHorizontalSplit
                         ? isSkyTheme
                           ? isSkyMinimal
@@ -8132,7 +8160,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         secondaryTrackLabel={secondaryTrack?.label}
                         samplePrimaryText={currentCue?.text}
                         sampleSecondaryText={currentSecondaryCue?.text}
-                        playerTheme={playerTheme}
+                        playerTheme={visualPlayerTheme}
                       />
                     </div>
                   ) : sidePanelView === "subtitles" ? (
@@ -8164,7 +8192,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         onSelectAiModel={handleSelectAiModel}
                         onBackToTranscript={() => setSidePanelView("transcript")}
                         isEmbedded={true}
-                        playerTheme={playerTheme}
+                        playerTheme={visualPlayerTheme}
                       />
                     </div>
                   ) : (
@@ -8392,6 +8420,118 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   )}
                 </div>
               )}
+
+              {/* EMBEDDED LIVE-LINKED AI LANGUAGE ASSISTANT (4th Theme: sky_workspace) */}
+              {!isFullscreen && isSkyWorkspace && (() => {
+                const liveCue = currentCue || lastActiveOrPastCue || activeCues[0] || null;
+                const getCueCharMeta = (c: SubtitleCue) => {
+                  if (isCharactersHiddenForCurrentFile) return {};
+                  const matched = c.characterId ? characterByIdMap.get(c.characterId) : undefined;
+                  const characterName = matched?.name || c.characterName;
+                  const characterGender = matched?.gender;
+                  return {
+                    ...(characterName ? { characterName } : {}),
+                    ...(characterGender ? { characterGender } : {})
+                  };
+                };
+                const getSecText = (c: SubtitleCue) => {
+                  if (!secondaryCues || secondaryCues.length === 0) return "";
+                  const match = secondaryCues.find(
+                    (sc) => Math.abs(sc.startTime - c.startTime) < 0.5 || (sc.startTime <= c.endTime && sc.endTime >= c.startTime)
+                  );
+                  return match?.text || "";
+                };
+                const liveIdx = liveCue ? activeCues.findIndex((c) => c.id === liveCue.id) : -1;
+                const prevCards = liveIdx > 0
+                  ? activeCues.slice(Math.max(0, liveIdx - 20), liveIdx).map((c) => ({
+                      id: `media_cue_${currentFile?.id || "temp"}_${c.id}`,
+                      frontText: c.text,
+                      backText: getSecText(c),
+                      frontLang: activeTrack?.language || "de",
+                      backLang: secondaryTrack?.language || "ar",
+                      ...getCueCharMeta(c)
+                    }))
+                  : [];
+                const nextCards = liveIdx >= 0
+                  ? activeCues.slice(liveIdx + 1, Math.min(activeCues.length, liveIdx + 21)).map((c) => ({
+                      id: `media_cue_${currentFile?.id || "temp"}_${c.id}`,
+                      frontText: c.text,
+                      backText: getSecText(c),
+                      frontLang: activeTrack?.language || "de",
+                      backLang: secondaryTrack?.language || "ar",
+                      ...getCueCharMeta(c)
+                    }))
+                  : [];
+
+                return (
+                  <div className="lg:col-start-8 lg:col-span-5 lg:row-start-1 lg:row-span-2 min-h-[520px] h-[560px] lg:h-full lg:min-h-0 flex flex-col overflow-hidden">
+                    <ReviewChatModal
+                      isOpen={true}
+                      embedded={true}
+                      isFreeMode={!liveCue}
+                      onClose={() => {}}
+                      card={
+                        liveCue
+                          ? {
+                              id: `media_cue_${currentFile?.id || "temp"}_${liveCue.id}`,
+                              frontText: liveCue.text,
+                              backText: getSecText(liveCue),
+                              frontLang: activeTrack?.language || "de",
+                              backLang: secondaryTrack?.language || "ar",
+                              ...getCueCharMeta(liveCue)
+                            }
+                          : {
+                              id: `media_free_${currentFile?.id || "temp"}`,
+                              frontText: "",
+                              backText: "",
+                              frontLang: activeTrack?.language || "de",
+                              backLang: secondaryTrack?.language || "ar"
+                            }
+                      }
+                      previousCards={prevCards}
+                      nextCards={nextCards}
+                      folderInfo={{
+                        name: currentFile?.title || currentFile?.originalName || "ملف وسائط",
+                        description: `مقطع ${currentFile?.type === "audio" ? "صوتي" : "فيديو"}`
+                      }}
+                      mediaContext={
+                        liveCue
+                          ? {
+                              mediaId: currentFile?.id,
+                              mediaTitle: currentFile?.title || currentFile?.originalName || "ملف وسائط",
+                              originalName: currentFile?.originalName,
+                              mediaType: currentFile?.type || "video",
+                              duration: duration,
+                              cueStartTime: liveCue.startTime,
+                              cueEndTime: liveCue.endTime,
+                              getPlaybackSnapshot: getShadowingPlaybackSnapshot,
+                              onPlayMediaSegment: (start, end) => {
+                                const targetEnd =
+                                  typeof end === "number" && Number.isFinite(end) && end > start
+                                    ? end
+                                    : liveCue.endTime > start
+                                    ? liveCue.endTime
+                                    : undefined;
+                                handleSeek(start, true);
+                                if (targetEnd !== undefined) {
+                                  startSingleSentenceMonitor(targetEnd);
+                                } else {
+                                  singleSentencePlaybackEndRef.current = null;
+                                  stopSingleSentenceMonitor();
+                                }
+                                smoothPlay();
+                              },
+                              onStopMediaSegment: handleStopShadowingSegment
+                            }
+                          : undefined
+                      }
+                      onPlayPronunciation={(text, lang) => {
+                        speakClient(text, lang || activeTrack?.language || "de");
+                      }}
+                    />
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Smart Fixed Floating Options Menu (Compact, Emoji-Free, Crisp 1-Word Labels) */}
@@ -8577,7 +8717,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 onPreview={(start, end) => {
                   handlePlayShadowingSegment(start, end, 1.0);
                 }}
-                playerTheme={playerTheme}
+                playerTheme={visualPlayerTheme}
               />
             )}
 
@@ -9650,13 +9790,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         isCopiedTranscript={copiedTranscript}
         selectedAiModel={selectedAiModel}
         onSelectAiModel={handleSelectAiModel}
-        playerTheme={playerTheme}
+        playerTheme={visualPlayerTheme}
       />
 
       {/* ======================================================== */}
       {/* MODAL: AI MEDIA SENTENCE & CONTEXT DIALOGUE CHAT MODAL  */}
       {/* ======================================================== */}
-      {isSentenceChatOpen && chatTargetCue && (() => {
+      {!isSkyWorkspace && isSentenceChatOpen && chatTargetCue && (() => {
         const getCueCharMeta = (c: SubtitleCue) => {
           if (isCharactersHiddenForCurrentFile) return {};
           const matched = c.characterId ? characterByIdMap.get(c.characterId) : undefined;
@@ -9768,7 +9908,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             handleStopShadowingSegment();
             setCueToSplit(targetCue);
           }}
-          playerTheme={playerTheme}
+          playerTheme={visualPlayerTheme}
         />
       )}
 
@@ -9791,7 +9931,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             handleStopShadowingSegment();
             setCueToSplit(null);
           }}
-          playerTheme={playerTheme}
+          playerTheme={visualPlayerTheme}
         />
       )}
 
@@ -9810,7 +9950,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         secondaryTrackLabel={secondaryTrack?.label}
         samplePrimaryText={currentCue?.text || getSamplePrimarySubtitleText()}
         sampleSecondaryText={currentSecondaryCue?.text || (currentCue ? secondaryCueMap.get(currentCue.id)?.text : null) || getSampleSecondarySubtitleText()}
-        playerTheme={playerTheme}
+        playerTheme={visualPlayerTheme}
       />
 
       {/* ======================================================== */}
@@ -9871,6 +10011,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     bg: "bg-[#121316]",
                     accent: "bg-[#5EC6F2]",
                     card: "bg-[#121316] border-transparent"
+                  },
+                  {
+                    id: "sky_workspace",
+                    title: "فحمي متكامل (ثلاثي مترابط)",
+                    desc: "نفس الهدوء الصافي مع فتح الفيديو والجمل والمساعد اللغوي معاً ومترابطين",
+                    bg: "bg-[#121316]",
+                    accent: "bg-[#5EC6F2]",
+                    card: "bg-[#14161A] border-white/10"
                   }
                 ] as const
               ).map((opt) => {
@@ -9976,7 +10124,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         getSavedGeminiKey={getSavedGeminiKey}
         clipCharacterIds={clipCharacterIds}
         bookCharacterIds={bookCharacterIds}
-        playerTheme={playerTheme}
+        playerTheme={visualPlayerTheme}
         selectedStyle={characterDisplayStyle}
         onSelectStyle={handleSelectCharacterDisplayStyle}
         charactersHidden={isCharactersHiddenForCurrentFile}
