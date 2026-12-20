@@ -2891,20 +2891,20 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     const relativeTop = elementRect.top - containerRect.top;
     const relativeBottom = elementRect.bottom - containerRect.top;
 
-    // Comfortable visual safe zone (skip scrolling while active cue sits comfortably inside)
-    const topSafe = Math.max(20, container.clientHeight * 0.14);
-    const bottomSafe = container.clientHeight - Math.max(48, container.clientHeight * 0.28);
+    // Comfortable symmetric safe zone around the middle (skip scrolling while cue sits near center)
+    const topSafe = Math.max(20, container.clientHeight * 0.20);
+    const bottomSafe = container.clientHeight - Math.max(20, container.clientHeight * 0.20);
 
     if (!force && relativeTop >= topSafe && relativeBottom <= bottomSafe) {
       setShowJumpToActiveCue(false);
       return;
     }
 
-    // Rest the active cue near the upper third (~30%) so upcoming sentences stay clearly visible
-    const comfortableTop = Math.max(20, container.clientHeight * 0.30);
-    const targetTopOffset =
-      elementRect.height >= container.clientHeight * 0.55 ? 20 : comfortableTop;
-    const rawTarget = container.scrollTop + relativeTop - targetTopOffset;
+    // Center the active cue vertically inside the visible container (unless taller than container)
+    const rawTarget =
+      elementRect.height >= container.clientHeight - 40
+        ? container.scrollTop + relativeTop - 20
+        : container.scrollTop + relativeTop - container.clientHeight / 2 + element.clientHeight / 2;
     const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
     const clampedTarget = Math.min(maxScroll, Math.max(0, rawTarget));
 
