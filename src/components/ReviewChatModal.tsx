@@ -2913,7 +2913,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
-                <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/15">
+                <div dir="ltr" className="absolute inset-x-0 bottom-0 h-[3px] bg-white/15 flex justify-start">
                   <div
                     ref={videoPeekProgressRef}
                     className={`h-full w-0 ${isDarkChat ? "bg-[#5EC6F2]" : "bg-[#3B82F6]"}`}
