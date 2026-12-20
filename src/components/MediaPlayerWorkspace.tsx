@@ -2889,18 +2889,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
 
     const relativeTop = elementRect.top - containerRect.top;
-    const relativeBottom = elementRect.bottom - containerRect.top;
 
-    // Comfortable symmetric safe zone around the middle (skip scrolling while cue sits near center)
-    const topSafe = Math.max(20, container.clientHeight * 0.20);
-    const bottomSafe = container.clientHeight - Math.max(20, container.clientHeight * 0.20);
-
-    if (!force && relativeTop >= topSafe && relativeBottom <= bottomSafe) {
-      setShowJumpToActiveCue(false);
-      return;
-    }
-
-    // Center the active cue vertically inside the visible container (unless taller than container)
+    // Always center the active cue vertically inside the visible container (unless taller than container)
     const rawTarget =
       elementRect.height >= container.clientHeight - 40
         ? container.scrollTop + relativeTop - 20
