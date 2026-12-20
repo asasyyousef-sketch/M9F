@@ -5122,6 +5122,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
       if (e.code === "Space" || e.key === " " || e.key === "k" || e.key === "K") {
         e.preventDefault();
+        const activeEl = document.activeElement as HTMLElement | null;
+        if (activeEl && activeEl !== document.body && typeof activeEl.blur === "function") {
+          activeEl.blur();
+        }
         singleSentencePlaybackEndRef.current = null;
         togglePlay();
         triggerHud(isPlaying ? "إيقاف مؤقت" : "تشغيل", "Space");

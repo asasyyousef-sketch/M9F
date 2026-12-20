@@ -96,6 +96,49 @@ input,
 select,
 textarea {
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Calm unified selection highlight across light & dark sections (prevents harsh browser defaults) */
+::selection {
+  background-color: rgba(59, 130, 246, 0.22);
+  color: inherit;
+}
+
+::-moz-selection {
+  background-color: rgba(59, 130, 246, 0.22);
+  color: inherit;
+}
+
+.review-night-mode ::selection,
+.bg-\[\#121316\] ::selection,
+.bg-\[\#101215\] ::selection,
+.bg-\[\#14171C\] ::selection,
+.bg-slate-950 ::selection,
+.bg-slate-900 ::selection {
+  background-color: rgba(94, 198, 242, 0.26);
+  color: inherit;
+}
+
+/* Prevent harsh white/yellow browser default focus boxes (especially on Spacebar / click) */
+:focus {
+  outline: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 1.5px solid rgba(59, 130, 246, 0.35);
+  outline-offset: 2px;
+}
+
+div:focus-visible,
+section:focus-visible,
+main:focus-visible,
+span:focus-visible,
+video:focus-visible,
+audio:focus-visible {
+  outline: none;
 }
 
 .shadow-elevation-1 {
