@@ -1594,6 +1594,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const segmentClockRef = useRef<PlaybackClockState>(createPlaybackClockState(0));
   const segmentTrackFillRef = useRef<HTMLDivElement>(null);
   const segmentRafRef = useRef<number | null>(null);
+  const segmentSmoothRatioRef = useRef<number>(0);
+  const segmentLastRafMsRef = useRef<number>(0);
   const videoPeekCanvasRef = useRef<HTMLCanvasElement>(null);
   const videoPeekProgressRef = useRef<HTMLDivElement>(null);
   const videoPeekHideTimerRef = useRef<number | null>(null);
@@ -1741,8 +1743,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   // Lightweight 60fps monotonic progress tracker for the active media sentence track bar
   useEffect(() => {
     const resetTrackFill = () => {
+      segmentSmoothRatioRef.current = 0;
+      segmentLastRafMsRef.current = 0;
       if (segmentTrackFillRef.current) {
-        segmentTrackFillRef.current.style.width = "0%";
+        segmentTrackFillRef.current.style.transform = "scaleX(0)";
       }
     };
 
@@ -1805,12 +1809,28 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       );
 
       const clampedOffset = Math.max(0, Math.min(segDuration, effectiveCur - start));
-      const ratio = Math.max(0, Math.min(1, clampedOffset / segDuration));
+      const targetRatio = Math.max(0, Math.min(1, clampedOffset / segDuration));
+      const prevRafMs = segmentLastRafMsRef.current || nowMs;
+      const dtSec = Math.max(0.001, Math.min(0.05, (nowMs - prevRafMs) / 1000));
+      segmentLastRafMsRef.current = nowMs;
+
+      // Frame-rate-independent monotonic smoothing (prevents jittery surges between hardware ticks)
+      const prevRatio = segmentSmoothRatioRef.current;
+      let nextRatio: number;
+      if (targetRatio - prevRatio > 0.25) {
+        nextRatio = targetRatio;
+      } else {
+        const blend = 1 - Math.exp(-dtSec * 14);
+        nextRatio = Math.max(prevRatio, prevRatio + (targetRatio - prevRatio) * blend);
+      }
+      segmentSmoothRatioRef.current = nextRatio;
+      const transformValue = `scaleX(${nextRatio.toFixed(5)})`;
+
       if (segmentTrackFillRef.current) {
-        segmentTrackFillRef.current.style.width = `${(ratio * 100).toFixed(2)}%`;
+        segmentTrackFillRef.current.style.transform = transformValue;
       }
       if (videoPeekProgressRef.current) {
-        videoPeekProgressRef.current.style.width = `${(ratio * 100).toFixed(2)}%`;
+        videoPeekProgressRef.current.style.transform = transformValue;
       }
 
       segmentRafRef.current = requestAnimationFrame(tick);
@@ -1828,11 +1848,13 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   useEffect(() => {
     setIsTrackingSegment(false);
     videoPeekDismissedRef.current = false;
+    segmentSmoothRatioRef.current = 0;
+    segmentLastRafMsRef.current = 0;
     if (segmentTrackFillRef.current) {
-      segmentTrackFillRef.current.style.width = "0%";
+      segmentTrackFillRef.current.style.transform = "scaleX(0)";
     }
     if (videoPeekProgressRef.current) {
-      videoPeekProgressRef.current.style.width = "0%";
+      videoPeekProgressRef.current.style.transform = "scaleX(0)";
     }
     if (videoPeekHideTimerRef.current !== null) {
       window.clearTimeout(videoPeekHideTimerRef.current);
@@ -1890,7 +1912,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         setVideoPeekAspect(videoEl.videoWidth / videoEl.videoHeight);
       }
       if (videoPeekProgressRef.current) {
-        videoPeekProgressRef.current.style.width = "0%";
+        videoPeekProgressRef.current.style.transform = "scaleX(0)";
       }
       setShowVideoPeek(true);
     } else if (showVideoPeek) {
@@ -1951,8 +1973,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
       if (isTrackingSegment) {
         mediaContext.onStopMediaSegment?.();
+        segmentSmoothRatioRef.current = 0;
+        segmentLastRafMsRef.current = 0;
         if (segmentTrackFillRef.current) {
-          segmentTrackFillRef.current.style.width = "0%";
+          segmentTrackFillRef.current.style.transform = "scaleX(0)";
         }
         setIsTrackingSegment(false);
         return;
@@ -1960,6 +1984,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
       const preSnap = mediaContextRef.current?.getPlaybackSnapshot?.();
       segmentPlayStartedAtRef.current = nowMs;
+      segmentSmoothRatioRef.current = 0;
+      segmentLastRafMsRef.current = nowMs;
       hasObservedSegmentPlayingRef.current = false;
       beginPlaybackSeekHold(
         segmentClockRef.current,
@@ -1968,7 +1994,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         preSnap?.currentTime
       );
       if (segmentTrackFillRef.current) {
-        segmentTrackFillRef.current.style.width = "0%";
+        segmentTrackFillRef.current.style.transform = "scaleX(0)";
       }
       videoPeekDismissedRef.current = false;
       setIsTrackingSegment(true);
@@ -2913,10 +2939,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
-                <div dir="ltr" className="absolute inset-x-0 bottom-0 h-[3px] bg-white/15 flex justify-start">
+                <div dir="ltr" className="absolute inset-x-0 bottom-0 h-[3px] bg-white/15 overflow-hidden">
                   <div
                     ref={videoPeekProgressRef}
-                    className={`h-full w-0 ${isDarkChat ? "bg-[#5EC6F2]" : "bg-[#3B82F6]"}`}
+                    className={`h-full w-full origin-left will-change-transform ${isDarkChat ? "bg-[#5EC6F2]" : "bg-[#3B82F6]"}`}
+                    style={{ transform: "scaleX(0)" }}
                   />
                 </div>
               </div>
@@ -3171,10 +3198,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               >
                 <div
                   ref={segmentTrackFillRef}
-                  className={`h-full ${
+                  className={`h-full w-full origin-left will-change-transform ${
                     isDarkChat ? activeDarkTheme.buttonAccent.toggleActiveClass : "bg-[#004ac6]"
                   }`}
-                  style={{ width: "0%" }}
+                  style={{ transform: "scaleX(0)" }}
                 />
               </div>
             )}

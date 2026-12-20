@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Mic,
   MoreVertical
@@ -249,14 +249,79 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
       : "ring-2 ring-blue-400 border-blue-400"
     : "border-white/15";
 
+  const [allowTextSelect, setAllowTextSelect] = useState(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    holdStartRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => clearHoldTimer();
+  }, []);
+
   const wrapRow = (extraClass: string, children: React.ReactNode) => (
     <div
       key={cue.id}
       ref={isCurrent ? activeCueRef : null}
       data-active-cue={isCurrent ? "true" : undefined}
-      onClick={onSelectCue}
-      onDoubleClick={onDoubleClickCue}
-      className={`transition-colors duration-150 cursor-pointer group ${rowBaseSurface} ${extraClass}`}
+      onPointerDown={(e) => {
+        if ((e.target as HTMLElement)?.closest("button")) return;
+        clearHoldTimer();
+        holdStartRef.current = { x: e.clientX, y: e.clientY };
+        holdTimerRef.current = window.setTimeout(() => {
+          holdTimerRef.current = null;
+          setAllowTextSelect(true);
+        }, 420);
+      }}
+      onPointerMove={(e) => {
+        if (!holdStartRef.current) return;
+        const dx = Math.abs(e.clientX - holdStartRef.current.x);
+        const dy = Math.abs(e.clientY - holdStartRef.current.y);
+        if (dx > 8 || dy > 8) {
+          clearHoldTimer();
+        }
+      }}
+      onPointerUp={() => {
+        clearHoldTimer();
+      }}
+      onPointerCancel={() => {
+        clearHoldTimer();
+      }}
+      onPointerLeave={() => {
+        clearHoldTimer();
+        if (allowTextSelect) {
+          const sel = window.getSelection();
+          if (!sel || sel.toString().length === 0) {
+            setAllowTextSelect(false);
+          }
+        }
+      }}
+      onClick={(e) => {
+        if (allowTextSelect) {
+          const sel = window.getSelection();
+          if (sel && sel.toString().length > 0) return;
+          setAllowTextSelect(false);
+        }
+        onSelectCue();
+        void e;
+      }}
+      onDoubleClick={(e) => {
+        clearHoldTimer();
+        setAllowTextSelect(false);
+        try {
+          window.getSelection()?.removeAllRanges();
+        } catch {}
+        onDoubleClickCue(e);
+      }}
+      className={`transition-colors duration-150 cursor-pointer group ${
+        allowTextSelect ? "select-text" : "select-none"
+      } ${rowBaseSurface} ${extraClass}`}
     >
       {children}
     </div>
