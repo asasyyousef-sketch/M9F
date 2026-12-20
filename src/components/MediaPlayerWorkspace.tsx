@@ -4176,7 +4176,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
   }, [currentFile, isMuted, volume, voiceClarifier, syncAudioGain]);
 
-  const startSingleSentenceMonitor = useCallback((endTime: number) => {
+  const startSingleSentenceMonitor = useCallback((endTime: number, floorStartTime?: number) => {
     stopSingleSentenceMonitor();
     singleSentencePlaybackEndRef.current = endTime;
     const tick = () => {
@@ -4190,10 +4190,22 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         segmentStopRafRef.current = null;
         return;
       }
-      if (!el.paused && !el.seeking && !isScrubbingRef.current && el.currentTime >= targetEnd - 0.012) {
+      if (!el.paused && !el.seeking && !isScrubbingRef.current && el.currentTime >= targetEnd - 0.015) {
         singleSentencePlaybackEndRef.current = null;
         segmentStopRafRef.current = null;
         el.pause();
+        const safeFloor =
+          typeof floorStartTime === "number" && Number.isFinite(floorStartTime)
+            ? floorStartTime
+            : 0;
+        // Clamp pause position strictly inside the played sentence so it never spills into the next cue
+        const safePauseTime = Math.max(safeFloor, Math.min(el.currentTime, targetEnd - 0.03));
+        if (el.currentTime > safePauseTime) {
+          try {
+            el.currentTime = safePauseTime;
+          } catch {}
+        }
+        setCurrentTime(safePauseTime);
         setIsPlaying(false);
         return;
       }
@@ -8466,6 +8478,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 return (
                   <div className="lg:col-start-8 lg:col-span-5 lg:row-start-1 lg:row-span-2 min-h-[520px] h-[560px] lg:h-full lg:min-h-0 flex flex-col overflow-hidden">
                     <ReviewChatModal
+                      key={liveCue ? `ws_${currentFile?.id || "temp"}_${liveCue.id}` : `ws_free_${currentFile?.id || "temp"}`}
                       isOpen={true}
                       embedded={true}
                       isFreeMode={!liveCue}
@@ -8512,9 +8525,18 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                     : liveCue.endTime > start
                                     ? liveCue.endTime
                                     : undefined;
+                                const lockPayload = {
+                                  id: liveCue.id,
+                                  idx: liveIdx,
+                                  startTime: liveCue.startTime,
+                                  endTime: liveCue.endTime,
+                                  jumpedAt: Date.now()
+                                };
+                                lastJumpedCueRef.current = lockPayload;
+                                setPinnedCueInfo(lockPayload);
                                 handleSeek(start, true);
                                 if (targetEnd !== undefined) {
-                                  startSingleSentenceMonitor(targetEnd);
+                                  startSingleSentenceMonitor(targetEnd, start);
                                 } else {
                                   singleSentencePlaybackEndRef.current = null;
                                   stopSingleSentenceMonitor();

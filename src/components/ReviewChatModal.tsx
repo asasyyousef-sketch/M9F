@@ -1478,6 +1478,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     } catch (e) {}
     return [];
   });
+  const [messagesOwnerId, setMessagesOwnerId] = useState<string>(card.id);
 
   const [inputMessage, setInputMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -1654,6 +1655,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       setIsImageMenuOpen(false);
       setIsHeaderMenuOpen(false);
       setConfirmClearChat(false);
+      setMessagesOwnerId(card.id);
       try {
         const saved = localStorage.getItem(`review_chat_history_${card.id}`);
         if (saved) {
@@ -1688,15 +1690,16 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     localStorage.setItem("settings_review_chat_voice", selectedVoice);
   }, [selectedVoice]);
 
-  // Save chat history per card (max 30 messages)
+  // Save chat history per card (max 30 messages) — strictly only when messages belong to the active card.id
   useEffect(() => {
+    if (messagesOwnerId !== card.id) return;
     if (messages.length > 0) {
       try {
         const trimmed = messages.slice(-30);
         localStorage.setItem(`review_chat_history_${card.id}`, JSON.stringify(trimmed));
       } catch (e) {}
     }
-  }, [messages, card.id]);
+  }, [messages, messagesOwnerId, card.id]);
 
   // Preserve scroll position when prepending 10 older messages
   useLayoutEffect(() => {
