@@ -1557,6 +1557,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const controlsBarRef = useRef<HTMLDivElement | null>(null);
   const transcriptContainerRef = useRef<HTMLDivElement | null>(null);
   const activeCueRef = useRef<HTMLDivElement | null>(null);
+  const transcriptScrollAnimRef = useRef<number | null>(null);
+  const transcriptResumeTimerRef = useRef<number | null>(null);
+  const isTranscriptHoveredRef = useRef<boolean>(false);
+  const transcriptPauseUntilRef = useRef<number>(0);
+  const transcriptCueClickPauseUntilRef = useRef<number>(0);
+  const [showJumpToActiveCue, setShowJumpToActiveCue] = useState<boolean>(false);
   const audioBgInputRef = useRef<HTMLInputElement | null>(null);
 
   // Per-audio stage background image (50% opacity) + right-click context menu
@@ -2822,10 +2828,43 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     return map;
   }, [showDualSubtitles, activeCues, secondaryCues]);
 
-  // Auto-scroll transcript container only to active cue (isolated from page scroll)
-  const scrollToActiveCue = useCallback((instant = false) => {
-    if (!transcriptContainerRef.current) return;
+  const cancelTranscriptScrollAnim = useCallback(() => {
+    if (transcriptScrollAnimRef.current !== null) {
+      cancelAnimationFrame(transcriptScrollAnimRef.current);
+      transcriptScrollAnimRef.current = null;
+    }
+  }, []);
+
+  const isActiveCueOutsideViewport = useCallback((): boolean => {
     const container = transcriptContainerRef.current;
+    if (!container) return false;
+    const element =
+      activeCueRef.current ||
+      (container.querySelector('[data-active-cue="true"]') as HTMLElement | null);
+    if (!element) return false;
+    const containerRect = container.getBoundingClientRect();
+    const elementRect = element.getBoundingClientRect();
+    if (containerRect.height === 0 || elementRect.height === 0) return false;
+    const relativeTop = elementRect.top - containerRect.top;
+    const relativeBottom = elementRect.bottom - containerRect.top;
+    return relativeBottom < 12 || relativeTop > containerRect.height - 12;
+  }, []);
+
+  const pauseTranscriptAutoScroll = useCallback((durationMs: number) => {
+    cancelTranscriptScrollAnim();
+    const targetUntil = Date.now() + durationMs;
+    if (targetUntil > transcriptPauseUntilRef.current) {
+      transcriptPauseUntilRef.current = targetUntil;
+    }
+    setShowJumpToActiveCue(isActiveCueOutsideViewport());
+  }, [cancelTranscriptScrollAnim, isActiveCueOutsideViewport]);
+
+  // Adaptive eased transcript scroll:
+  // - Freezes instantly while hovering (mouse), touching/scrolling, or clicking a cue (double-click safe)
+  // - Uses cancellable ~500ms ease-out animation to gently place the active cue around the upper third (~30%)
+  const scrollToActiveCue = useCallback((instant = false, force = false) => {
+    const container = transcriptContainerRef.current;
+    if (!container) return;
     const element =
       activeCueRef.current ||
       (container.querySelector('[data-active-cue="true"]') as HTMLElement | null);
@@ -2836,43 +2875,104 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     if (containerRect.height === 0 || elementRect.height === 0) return;
 
-    // Relative vertical bounds of the active cue inside the visible subtitles container
-    const relativeTop = elementRect.top - containerRect.top;
-    const relativeBottom = elementRect.bottom - containerRect.top;
-    const edgePadding = 24;
+    const now = Date.now();
+    const isFrozen =
+      !force &&
+      (isTranscriptHoveredRef.current ||
+        now < transcriptPauseUntilRef.current ||
+        now < transcriptCueClickPauseUntilRef.current);
 
-    // Only scroll when the active cue is outside (or clipped at) the visible viewport
-    if (relativeTop >= edgePadding && relativeBottom <= container.clientHeight - edgePadding) {
+    if (isFrozen) {
+      cancelTranscriptScrollAnim();
+      setShowJumpToActiveCue(isActiveCueOutsideViewport());
       return;
     }
 
-    let targetScrollTop = container.scrollTop;
-    if (elementRect.height >= container.clientHeight - edgePadding * 2 || relativeTop < edgePadding) {
-      targetScrollTop = container.scrollTop + relativeTop - edgePadding;
-    } else if (relativeBottom > container.clientHeight - edgePadding) {
-      targetScrollTop = container.scrollTop + (relativeBottom - container.clientHeight) + edgePadding;
+    const relativeTop = elementRect.top - containerRect.top;
+    const relativeBottom = elementRect.bottom - containerRect.top;
+
+    // Comfortable visual safe zone (skip scrolling while active cue sits comfortably inside)
+    const topSafe = Math.max(20, container.clientHeight * 0.14);
+    const bottomSafe = container.clientHeight - Math.max(48, container.clientHeight * 0.28);
+
+    if (!force && relativeTop >= topSafe && relativeBottom <= bottomSafe) {
+      setShowJumpToActiveCue(false);
+      return;
     }
 
-    const clampedTarget = Math.max(0, targetScrollTop);
+    // Rest the active cue near the upper third (~30%) so upcoming sentences stay clearly visible
+    const comfortableTop = Math.max(20, container.clientHeight * 0.30);
+    const targetTopOffset =
+      elementRect.height >= container.clientHeight * 0.55 ? 20 : comfortableTop;
+    const rawTarget = container.scrollTop + relativeTop - targetTopOffset;
+    const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+    const clampedTarget = Math.min(maxScroll, Math.max(0, rawTarget));
+
+    setShowJumpToActiveCue(false);
+    cancelTranscriptScrollAnim();
+
     if (Math.abs(clampedTarget - container.scrollTop) < 1) return;
 
-    container.scrollTo({
-      top: clampedTarget,
-      behavior: instant ? "auto" : "smooth"
-    });
-  }, []);
+    if (instant) {
+      container.scrollTop = clampedTarget;
+      return;
+    }
 
-  // Continuous playback auto-scroll when current cue changes
+    const startScrollTop = container.scrollTop;
+    const distance = clampedTarget - startScrollTop;
+    const duration = 500;
+    const startTime = performance.now();
+
+    const step = (ts: number) => {
+      const elapsed = ts - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      container.scrollTop = startScrollTop + distance * eased;
+      if (progress < 1) {
+        transcriptScrollAnimRef.current = requestAnimationFrame(step);
+      } else {
+        transcriptScrollAnimRef.current = null;
+      }
+    };
+
+    transcriptScrollAnimRef.current = requestAnimationFrame(step);
+  }, [cancelTranscriptScrollAnim, isActiveCueOutsideViewport]);
+
+  const scheduleTranscriptResume = useCallback((delayMs = 280) => {
+    if (transcriptResumeTimerRef.current !== null) {
+      window.clearTimeout(transcriptResumeTimerRef.current);
+    }
+    transcriptResumeTimerRef.current = window.setTimeout(() => {
+      transcriptResumeTimerRef.current = null;
+      if (!autoScrollTranscript || !showTranscriptPanel || sidePanelView !== "transcript") return;
+      if (isTranscriptHoveredRef.current) return;
+      const now = Date.now();
+      if (now < transcriptPauseUntilRef.current || now < transcriptCueClickPauseUntilRef.current) return;
+      scrollToActiveCue(false);
+    }, delayMs);
+  }, [autoScrollTranscript, showTranscriptPanel, sidePanelView, scrollToActiveCue]);
+
+  useEffect(() => {
+    return () => {
+      cancelTranscriptScrollAnim();
+      if (transcriptResumeTimerRef.current !== null) {
+        window.clearTimeout(transcriptResumeTimerRef.current);
+      }
+    };
+  }, [cancelTranscriptScrollAnim]);
+
+  // Continuous playback auto-scroll when current cue changes (respects hover/touch/click freeze)
   useEffect(() => {
     if (autoScrollTranscript && showTranscriptPanel && sidePanelView === "transcript") {
       scrollToActiveCue(false);
+    } else {
+      setShowJumpToActiveCue(false);
     }
   }, [currentCue, autoScrollTranscript, showTranscriptPanel, sidePanelView, scrollToActiveCue]);
 
-  // Instant centering without animation whenever the transcript panel is opened or made active
+  // Instant positioning without animation whenever the transcript panel is opened or made active
   useEffect(() => {
-    if (showTranscriptPanel && sidePanelView === "transcript") {
-      // Run immediately on render frame and with quick fallback to guarantee container has mounted & measured
+    if (autoScrollTranscript && showTranscriptPanel && sidePanelView === "transcript") {
       const rafId = requestAnimationFrame(() => {
         scrollToActiveCue(true);
       });
@@ -2884,7 +2984,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         window.clearTimeout(timeoutId);
       };
     }
-  }, [showTranscriptPanel, sidePanelView, activeTrackId, scrollToActiveCue]);
+  }, [autoScrollTranscript, showTranscriptPanel, sidePanelView, activeTrackId, scrollToActiveCue]);
 
   // Get user-configured Gemini API key from Settings / localStorage
   const getSavedGeminiKey = (): string => {
@@ -4688,6 +4788,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       handleOpenSentenceChat(cue);
       return;
     }
+    // Freeze auto-scroll briefly on click/tap so the row never moves out from under a double-click
+    cancelTranscriptScrollAnim();
+    transcriptCueClickPauseUntilRef.current = now + 1200;
     if (tracker.timer) window.clearTimeout(tracker.timer);
     seekToCue(cue);
     cueTapTrackerRef.current = {
@@ -4697,7 +4800,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         cueTapTrackerRef.current = { id: "", time: 0, timer: null };
       }, 360)
     };
-  }, [seekToCue, handleOpenSentenceChat]);
+  }, [seekToCue, handleOpenSentenceChat, cancelTranscriptScrollAnim]);
 
   const resolveCurrentCueIndex = useCallback((time: number): number => {
     if (!activeCues || activeCues.length === 0) return -1;
@@ -8082,15 +8185,50 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                       {/* Cues List */}
                       <div
-                        ref={transcriptContainerRef}
-                        className={`flex-1 overflow-y-auto ${
-                          isSkyStudio
-                            ? "divide-y divide-white/[0.05] p-0"
-                            : isSkyMinimal
-                            ? "px-1 py-1.5 space-y-2"
-                            : "p-2 space-y-1.5"
-                        }`}
+                        className="relative flex-1 min-h-0 flex flex-col"
+                        onPointerEnter={(e) => {
+                          if (e.pointerType !== "mouse") return;
+                          isTranscriptHoveredRef.current = true;
+                          cancelTranscriptScrollAnim();
+                        }}
+                        onPointerLeave={(e) => {
+                          if (e.pointerType !== "mouse") return;
+                          isTranscriptHoveredRef.current = false;
+                          const remaining =
+                            Math.max(
+                              transcriptPauseUntilRef.current,
+                              transcriptCueClickPauseUntilRef.current
+                            ) - Date.now();
+                          scheduleTranscriptResume(Math.max(280, remaining + 60));
+                        }}
                       >
+                        <div
+                          ref={transcriptContainerRef}
+                          onWheel={() => {
+                            pauseTranscriptAutoScroll(6000);
+                            scheduleTranscriptResume(6100);
+                          }}
+                          onTouchStart={() => {
+                            pauseTranscriptAutoScroll(6000);
+                            scheduleTranscriptResume(6100);
+                          }}
+                          onTouchMove={() => {
+                            pauseTranscriptAutoScroll(6000);
+                            scheduleTranscriptResume(6100);
+                          }}
+                          onScroll={() => {
+                            if (transcriptScrollAnimRef.current === null && autoScrollTranscript) {
+                              setShowJumpToActiveCue(isActiveCueOutsideViewport());
+                            }
+                          }}
+                          className={`flex-1 overflow-y-auto ${
+                            isSkyStudio
+                              ? "divide-y divide-white/[0.05] p-0"
+                              : isSkyMinimal
+                              ? "px-1 py-1.5 space-y-2"
+                              : "p-2 space-y-1.5"
+                          }`}
+                        >
                         {activeCues.length === 0 ? (
                           <div className="h-full flex flex-col items-center justify-center p-6 text-center text-slate-400 gap-3">
                             <Subtitles className="w-10 h-10 text-slate-600" />
@@ -8165,6 +8303,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 }}
                                 onSeekToCue={(e) => {
                                   e.stopPropagation();
+                                  cancelTranscriptScrollAnim();
+                                  transcriptCueClickPauseUntilRef.current = Date.now() + 1000;
                                   seekToCue(cue);
                                 }}
                                 onOpenSpeakerPicker={(e) => {
@@ -8180,6 +8320,30 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               />
                             );
                           })
+                        )}
+                        </div>
+
+                        {autoScrollTranscript && showJumpToActiveCue && activeCues.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              transcriptPauseUntilRef.current = 0;
+                              transcriptCueClickPauseUntilRef.current = 0;
+                              if (transcriptResumeTimerRef.current !== null) {
+                                window.clearTimeout(transcriptResumeTimerRef.current);
+                                transcriptResumeTimerRef.current = null;
+                              }
+                              scrollToActiveCue(false, true);
+                            }}
+                            className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold shadow-lg backdrop-blur-md transition-all cursor-pointer active:scale-95 ${
+                              isSkyTheme
+                                ? "bg-[#0E171D]/90 text-[#5EC6F2] border border-[#5EC6F2]/40 hover:bg-[#5EC6F2]/15"
+                                : "bg-slate-900/90 text-blue-300 border border-blue-500/40 hover:bg-slate-800"
+                            }`}
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                            <span>الجملة الحالية</span>
+                          </button>
                         )}
                       </div>
 
