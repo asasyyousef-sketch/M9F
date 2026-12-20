@@ -2675,6 +2675,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
           icon: "✨",
           label: "ترجمة عبيدة",
           prompt: "أجب نصياً فقط دون صور وبأقصى اختصار وبدون أي مقدمات، والتزم بهذا الترتيب حرفياً:\n1) اكتب الجملة الأصلية كما هي في السطر الأول.\n2) تحتها مباشرة اكتب ترجمتها العربية الطبيعية.\n3) في السطر التالي ضع خطاً فاصلاً (---).\n4) تحت الخط ترجم باختصار شديد المصطلحات والكلمات الأساسية المحورية فقط في الجملة (تجاهل الكلمات الثانوية والحشو)."
+        },
+        {
+          icon: "🗣️",
+          label: "بالعراقي فص فص",
+          prompt: "اشرحلي هاي الجملة باللهجة العراقية اليومية البسيطة والطبيعية (مو فصحى أبداً) وبدون مقدمات، بهذا الترتيب:\n1) المعنى الكلي بالعراقي: شلون تنكال بالحجي اليومي الطبيعي بحيث يوصل الإحساس الحقيقي للجملة.\n2) تفصيص فص فص: قسّم الجملة أجزاء صغيرة/كلمات وترجم كل جزء بالعراقي.\n3) وإذا أكو أي كلمة معينة أو أداة حشو ونكهة (مثل doch / mal / halt / eben / just / well / actually أو غيرها)، اكتب بين قوسين شنو أضافت من معنى أو \"سبايسي\" وإحساس للجملة (تلطيف، استغراب، تذكير، تهوين، إلحاح...) بأسلوب كلش بسيط يوصل الفكرة فوراً."
         }
       ];
 
@@ -3392,12 +3397,14 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </p>
 
                 <div className="grid grid-cols-2 gap-2 text-right">
-                  {quickPrompts.slice(0, 4).map((qp, idx) => (
+                  {quickPrompts.map((qp, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => handleSendMessage(qp.prompt, undefined, true)}
                       className={`px-3 py-2 rounded-xl border transition-colors flex items-center justify-between gap-1.5 text-right cursor-pointer group ${
+                        quickPrompts.length % 2 === 1 && idx === quickPrompts.length - 1 ? "col-span-2" : ""
+                      } ${
                         isDarkChat
                           ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardHoverBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                           : "bg-gradient-to-l from-[#f8fbff] to-white hover:from-[#eef4ff] hover:to-[#f5f9ff] border-[#e1ecfc] hover:border-[#bfd6fe] text-slate-800"
