@@ -1772,6 +1772,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     const end = mediaContextRef.current.cueEndTime ?? 0;
     const segDuration = end > start ? end - start : 0;
 
+    let lastTickMs = 0;
+    let linearOffsetSec = 0;
+    let startedMoving = false;
+
     const tick = (nowMs: number) => {
       const elapsedSincePlay = nowMs - segmentPlayStartedAtRef.current;
       const snap = mediaContextRef.current?.getPlaybackSnapshot?.();
@@ -1796,35 +1800,34 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         return;
       }
 
-      const effectiveCur = stepMonotonicPlaybackClock(
-        segmentClockRef.current,
-        {
-          currentTime: snap.currentTime,
-          paused: snap.paused,
-          seeking: Boolean(snap.seeking),
-          readyState: snap.readyState ?? 4,
-          playbackRate: snap.playbackRate ?? 1
-        },
-        nowMs
-      );
+      const isActivelyPlaying = !snap.paused && !snap.seeking && (snap.readyState ?? 4) >= 2;
 
-      const clampedOffset = Math.max(0, Math.min(segDuration, effectiveCur - start));
-      const targetRatio = Math.max(0, Math.min(1, clampedOffset / segDuration));
-      const prevRafMs = segmentLastRafMsRef.current || nowMs;
-      const dtSec = Math.max(0.001, Math.min(0.05, (nowMs - prevRafMs) / 1000));
-      segmentLastRafMsRef.current = nowMs;
+      if (isActivelyPlaying) {
+        if (!startedMoving) {
+          startedMoving = true;
+          lastTickMs = nowMs;
+          // Start cleanly from current offset if already inside the sentence, else 0
+          const initialDelta = snap.currentTime - start;
+          linearOffsetSec = initialDelta > 0.05 && initialDelta < segDuration ? initialDelta : 0;
+        } else {
+          const dtSec = Math.max(0, Math.min(0.05, (nowMs - lastTickMs) / 1000));
+          lastTickMs = nowMs;
+          const rate = snap.playbackRate && snap.playbackRate > 0 ? snap.playbackRate : 1;
+          linearOffsetSec += dtSec * rate;
 
-      // Frame-rate-independent monotonic smoothing (prevents jittery surges between hardware ticks)
-      const prevRatio = segmentSmoothRatioRef.current;
-      let nextRatio: number;
-      if (targetRatio - prevRatio > 0.25) {
-        nextRatio = targetRatio;
+          // Only resync if the user scrubbed far away externally (> 0.8s drift)
+          const mediaOffset = snap.currentTime - start;
+          if (mediaOffset >= 0 && Math.abs(mediaOffset - linearOffsetSec) > 0.8) {
+            linearOffsetSec = mediaOffset;
+          }
+        }
       } else {
-        const blend = 1 - Math.exp(-dtSec * 14);
-        nextRatio = Math.max(prevRatio, prevRatio + (targetRatio - prevRatio) * blend);
+        lastTickMs = nowMs;
       }
-      segmentSmoothRatioRef.current = nextRatio;
-      const transformValue = `scaleX(${nextRatio.toFixed(5)})`;
+
+      const ratio = Math.max(0, Math.min(1, linearOffsetSec / segDuration));
+      segmentSmoothRatioRef.current = ratio;
+      const transformValue = `scaleX(${ratio.toFixed(5)})`;
 
       if (segmentTrackFillRef.current) {
         segmentTrackFillRef.current.style.transform = transformValue;
