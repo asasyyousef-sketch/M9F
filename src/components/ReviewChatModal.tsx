@@ -1236,25 +1236,17 @@ const FormattedChatMessage: React.FC<{
         }
 
         if (block.type === "table") {
-          const isLatinHeaderTable =
-            block.headers.length > 1 &&
-            block.headers.every((h) => !/[\u0600-\u06FF]/.test(h)) &&
-            block.headers.some((h) => /[A-Za-zÄÖÜäöüß]/.test(h));
-          const tableDir = isLatinHeaderTable ? "ltr" : "rtl";
-          const cellBorderDirClass = isLatinHeaderTable
-            ? "border-r last:border-r-0"
-            : "border-l last:border-l-0";
           return (
             <div
               key={bIdx}
-              dir={tableDir}
+              dir="rtl"
               className={`w-full my-2.5 overflow-x-auto rounded-xl border max-w-full pb-0.5 touch-auto ${
                 isDark
                   ? `${dt.tableImage.tableBoxClass} table-scrollbar-thin`
                   : "border-[#dce8fb] bg-white table-scrollbar-light"
               }`}
             >
-              <table dir={tableDir} className={`w-max min-w-full text-[12px] border-collapse tabular-nums ${isLatinHeaderTable ? "text-center" : "text-right"}`}>
+              <table dir="rtl" className="w-max min-w-full text-[12px] text-right border-collapse tabular-nums">
                 <thead
                   className={`border-b font-semibold ${
                     isDark
@@ -1268,11 +1260,11 @@ const FormattedChatMessage: React.FC<{
                       return (
                         <th
                           key={hIdx}
-                          dir="auto"
-                          className={`px-3 py-2 whitespace-nowrap ${cellBorderDirClass} ${
+                          dir="rtl"
+                          className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
                             isDark ? dt.tableImage.tableHeadCellBorderClass : "border-[#dce8fb]"
                           } ${
-                            isLatinHeaderTable || align === "center"
+                            align === "center"
                               ? "text-center"
                               : align === "left"
                               ? "text-left"
@@ -1304,11 +1296,11 @@ const FormattedChatMessage: React.FC<{
                         return (
                           <td
                             key={cIdx}
-                            dir="auto"
-                            className={`px-3 py-2 whitespace-nowrap ${cellBorderDirClass} ${
+                            dir="rtl"
+                            className={`px-3 py-2 whitespace-nowrap border-l last:border-l-0 ${
                               isDark ? dt.tableImage.tableCellClass : "text-slate-700 border-[#edf2fb]"
                             } ${
-                              isLatinHeaderTable || align === "center"
+                              align === "center"
                                 ? "text-center"
                                 : align === "left"
                                 ? "text-left"
@@ -2687,7 +2679,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {
           icon: "🗣️",
           label: "بالعراقي فص فص",
-          prompt: "ابدأ فوراً بدون أي مقدمات بهذا الترتيب حرفياً:\n1) جدول الترجمة الحرفية (Markdown table من صفّين فقط):\n   - الصف الأول (رأس الجدول): كلمات الجملة الأصلية/الألمانية مرتبة كما وردت (كل كلمة أو تركيب قصير في خانة).\n   - الصف الثاني (تحتها مباشرة): المعنى الحرفي الدقيق لكل كلمة بالعربية الفصحى (ترجمة حرفية وليست بتصرف).\n2) بعد الجدول مباشرة، اشرحلي هاي الجملة باللهجة العراقية اليومية البسيطة والطبيعية (مو فصحى أبداً):\n   - المعنى الكلي بالعراقي: شلون تنكال بالحجي اليومي الطبيعي بحيث يوصل الإحساس الحقيقي للجملة.\n   - تفصيص فص فص: قسّم الجملة أجزاء صغيرة/كلمات وترجم كل جزء بالعراقي.\n   - وإذا أكو أي كلمة معينة أو أداة حشو ونكهة (مثل doch / mal / halt / eben / just / well / actually أو غيرها)، اكتب بين قوسين شنو أضافت من معنى أو \"سبايسي\" وإحساس للجملة (تلطيف، استغراب، تذكير، تهوين، إلحاح...) بأسلوب كلش بسيط يوصل الفكرة فوراً."
+          prompt: "اشرحلي هاي الجملة باللهجة العراقية اليومية البسيطة والطبيعية (مو فصحى أبداً) وبدون مقدمات، بهذا الترتيب:\n1) المعنى الكلي بالعراقي: شلون تنكال بالحجي اليومي الطبيعي بحيث يوصل الإحساس الحقيقي للجملة.\n2) تفصيص فص فص: قسّم الجملة أجزاء صغيرة/كلمات وترجم كل جزء بالعراقي.\n3) وإذا أكو أي كلمة معينة أو أداة حشو ونكهة (مثل doch / mal / halt / eben / just / well / actually أو غيرها)، اكتب بين قوسين شنو أضافت من معنى أو \"سبايسي\" وإحساس للجملة (تلطيف، استغراب، تذكير، تهوين، إلحاح...) بأسلوب كلش بسيط يوصل الفكرة فوراً."
         }
       ];
 
