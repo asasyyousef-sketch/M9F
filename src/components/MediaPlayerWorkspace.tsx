@@ -2836,13 +2836,28 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     if (containerRect.height === 0 || elementRect.height === 0) return;
 
-    // Calculate relative vertical offset inside the subtitles list container only
+    // Relative vertical bounds of the active cue inside the visible subtitles container
     const relativeTop = elementRect.top - containerRect.top;
-    const targetScrollTop =
-      container.scrollTop + relativeTop - container.clientHeight / 2 + element.clientHeight / 2;
+    const relativeBottom = elementRect.bottom - containerRect.top;
+    const edgePadding = 24;
+
+    // Only scroll when the active cue is outside (or clipped at) the visible viewport
+    if (relativeTop >= edgePadding && relativeBottom <= container.clientHeight - edgePadding) {
+      return;
+    }
+
+    let targetScrollTop = container.scrollTop;
+    if (elementRect.height >= container.clientHeight - edgePadding * 2 || relativeTop < edgePadding) {
+      targetScrollTop = container.scrollTop + relativeTop - edgePadding;
+    } else if (relativeBottom > container.clientHeight - edgePadding) {
+      targetScrollTop = container.scrollTop + (relativeBottom - container.clientHeight) + edgePadding;
+    }
+
+    const clampedTarget = Math.max(0, targetScrollTop);
+    if (Math.abs(clampedTarget - container.scrollTop) < 1) return;
 
     container.scrollTo({
-      top: Math.max(0, targetScrollTop),
+      top: clampedTarget,
       behavior: instant ? "auto" : "smooth"
     });
   }, []);
