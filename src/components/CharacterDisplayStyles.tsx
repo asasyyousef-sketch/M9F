@@ -257,7 +257,6 @@ export const TranscriptCueRow: React.FC<TranscriptCueRowProps> = ({
       onClick={onSelectCue}
       onDoubleClick={onDoubleClickCue}
       className={`transition-colors duration-150 cursor-pointer group ${rowBaseSurface} ${extraClass}`}
-      title="نقرة للانتقال • نقرتان لمحادثة الذكاء الاصطناعي مع الجملة"
     >
       {children}
     </div>
