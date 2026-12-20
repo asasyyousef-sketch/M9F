@@ -1562,6 +1562,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const isTranscriptHoveredRef = useRef<boolean>(false);
   const transcriptPauseUntilRef = useRef<number>(0);
   const transcriptCueClickPauseUntilRef = useRef<number>(0);
+  const forceNextTranscriptScrollRef = useRef<boolean>(false);
   const [showJumpToActiveCue, setShowJumpToActiveCue] = useState<boolean>(false);
   const audioBgInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -2951,8 +2952,30 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     };
   }, [cancelTranscriptScrollAnim]);
 
-  // Continuous playback auto-scroll when current cue changes (respects hover/touch/click freeze)
+  const triggerNavTranscriptScroll = useCallback(() => {
+    transcriptPauseUntilRef.current = 0;
+    transcriptCueClickPauseUntilRef.current = 0;
+    if (transcriptResumeTimerRef.current !== null) {
+      window.clearTimeout(transcriptResumeTimerRef.current);
+      transcriptResumeTimerRef.current = null;
+    }
+    if (!showTranscriptPanel || sidePanelView !== "transcript") return;
+    forceNextTranscriptScrollRef.current = true;
+    requestAnimationFrame(() => {
+      if (forceNextTranscriptScrollRef.current) {
+        forceNextTranscriptScrollRef.current = false;
+        scrollToActiveCue(false, true);
+      }
+    });
+  }, [showTranscriptPanel, sidePanelView, scrollToActiveCue]);
+
+  // Continuous playback auto-scroll when current cue changes (respects hover/touch/click freeze unless arrow/nav forced)
   useEffect(() => {
+    if (forceNextTranscriptScrollRef.current && showTranscriptPanel && sidePanelView === "transcript") {
+      forceNextTranscriptScrollRef.current = false;
+      scrollToActiveCue(false, true);
+      return;
+    }
     if (autoScrollTranscript && showTranscriptPanel && sidePanelView === "transcript") {
       scrollToActiveCue(false);
     } else {
@@ -4859,12 +4882,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
 
     if (targetCue) {
+      triggerNavTranscriptScroll();
       seekToCue(targetCue, targetIdx);
       startSingleSentenceMonitor(targetCue.endTime);
       smoothPlay();
       triggerHud("إعادة الجملة الحالية فقط", "R");
     }
-  }, [activeCues, currentTime, resolveCurrentCueIndex, seekToCue, startSingleSentenceMonitor, smoothPlay, triggerHud]);
+  }, [activeCues, currentTime, resolveCurrentCueIndex, seekToCue, startSingleSentenceMonitor, smoothPlay, triggerHud, triggerNavTranscriptScroll]);
 
   // Jump to Previous Sentence (↑ / [)
   const jumpToPreviousSentence = useCallback((keepPlayingState: boolean = true) => {
@@ -4898,13 +4922,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     const targetCue = activeCues[targetIdx];
     if (targetCue) {
+      triggerNavTranscriptScroll();
       seekToCue(targetCue, targetIdx);
       if (isCurrentlyPlaying && keepPlayingState && el?.paused) {
         smoothPlay();
       }
       triggerHud("الجملة السابقة", "↑");
     }
-  }, [activeCues, currentTime, isPlaying, resolveCurrentCueIndex, seekToCue, smoothPlay, skipSeconds, triggerHud]);
+  }, [activeCues, currentTime, isPlaying, resolveCurrentCueIndex, seekToCue, smoothPlay, skipSeconds, triggerHud, triggerNavTranscriptScroll]);
 
   // Jump to Next Sentence (↓ / ])
   const jumpToNextSentence = useCallback((keepPlayingState: boolean = true) => {
@@ -4930,13 +4955,14 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
     const targetCue = targetIdx >= 0 ? activeCues[targetIdx] : null;
     if (targetCue) {
+      triggerNavTranscriptScroll();
       seekToCue(targetCue, targetIdx);
       if (isCurrentlyPlaying && keepPlayingState && el?.paused) {
         smoothPlay();
       }
       triggerHud("الجملة التالية", "↓");
     }
-  }, [activeCues, currentTime, isPlaying, resolveCurrentCueIndex, seekToCue, smoothPlay, skipSeconds, triggerHud]);
+  }, [activeCues, currentTime, isPlaying, resolveCurrentCueIndex, seekToCue, smoothPlay, skipSeconds, triggerHud, triggerNavTranscriptScroll]);
 
   // Shadowing Studio Modal Handlers
   const handleOpenShadowing = useCallback((targetCue: SubtitleCue) => {
@@ -5097,11 +5123,13 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         e.preventDefault();
         lastJumpedCueRef.current = null;
         singleSentencePlaybackEndRef.current = null;
+        triggerNavTranscriptScroll();
         skipSeconds(-5);
       } else if (e.code === "ArrowRight" || e.key === "ArrowRight") {
         e.preventDefault();
         lastJumpedCueRef.current = null;
         singleSentencePlaybackEndRef.current = null;
+        triggerNavTranscriptScroll();
         skipSeconds(5);
       } else if (e.code === "ArrowUp" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -5151,6 +5179,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     jumpToPreviousSentence,
     jumpToNextSentence,
     replayCurrentSentenceOnly,
+    triggerNavTranscriptScroll,
     togglePlay,
     triggerHud,
     handleOpenShadowing,
