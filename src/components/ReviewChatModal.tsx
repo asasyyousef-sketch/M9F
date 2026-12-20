@@ -114,6 +114,7 @@ export interface ReviewChatModalMediaContext {
     playbackRate?: number;
   };
   onSeekMedia?: (time: number) => void;
+  videoElementRef?: React.RefObject<HTMLVideoElement | null>;
 }
 
 export interface ReviewChatModalChallengeContext {
@@ -1580,6 +1581,12 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   const segmentClockRef = useRef<PlaybackClockState>(createPlaybackClockState(0));
   const segmentTrackFillRef = useRef<HTMLDivElement>(null);
   const segmentRafRef = useRef<number | null>(null);
+  const videoPeekCanvasRef = useRef<HTMLCanvasElement>(null);
+  const videoPeekProgressRef = useRef<HTMLDivElement>(null);
+  const videoPeekHideTimerRef = useRef<number | null>(null);
+  const videoPeekDismissedRef = useRef<boolean>(false);
+  const [showVideoPeek, setShowVideoPeek] = useState(false);
+  const [videoPeekAspect, setVideoPeekAspect] = useState<number>(16 / 9);
   const mediaContextRef = useRef(mediaContext);
   mediaContextRef.current = mediaContext;
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -1789,6 +1796,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       if (segmentTrackFillRef.current) {
         segmentTrackFillRef.current.style.width = `${(ratio * 100).toFixed(2)}%`;
       }
+      if (videoPeekProgressRef.current) {
+        videoPeekProgressRef.current.style.width = `${(ratio * 100).toFixed(2)}%`;
+      }
 
       segmentRafRef.current = requestAnimationFrame(tick);
     };
@@ -1807,7 +1817,100 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     if (segmentTrackFillRef.current) {
       segmentTrackFillRef.current.style.width = "0%";
     }
+    if (videoPeekProgressRef.current) {
+      videoPeekProgressRef.current.style.width = "0%";
+    }
+    if (videoPeekHideTimerRef.current !== null) {
+      window.clearTimeout(videoPeekHideTimerRef.current);
+      videoPeekHideTimerRef.current = null;
+    }
+    setShowVideoPeek(false);
   }, [card.id]);
+
+  // Show Video Sentence Peek exclusively for video files while listening to the sentence,
+  // then hold the final frame briefly (~450ms) and fade out cleanly.
+  useEffect(() => {
+    const isVideoPeekEligible =
+      isOpen &&
+      mediaContext?.mediaType === "video" &&
+      Boolean(mediaContext?.videoElementRef);
+
+    if (!isVideoPeekEligible) {
+      if (videoPeekHideTimerRef.current !== null) {
+        window.clearTimeout(videoPeekHideTimerRef.current);
+        videoPeekHideTimerRef.current = null;
+      }
+      setShowVideoPeek(false);
+      return;
+    }
+
+    if (isTrackingSegment) {
+      if (videoPeekDismissedRef.current) return;
+      if (videoPeekHideTimerRef.current !== null) {
+        window.clearTimeout(videoPeekHideTimerRef.current);
+        videoPeekHideTimerRef.current = null;
+      }
+      const videoEl = mediaContext?.videoElementRef?.current;
+      if (videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+        setVideoPeekAspect(videoEl.videoWidth / videoEl.videoHeight);
+      }
+      if (videoPeekProgressRef.current) {
+        videoPeekProgressRef.current.style.width = "0%";
+      }
+      setShowVideoPeek(true);
+    } else if (showVideoPeek) {
+      if (videoPeekHideTimerRef.current !== null) {
+        window.clearTimeout(videoPeekHideTimerRef.current);
+      }
+      videoPeekHideTimerRef.current = window.setTimeout(() => {
+        videoPeekHideTimerRef.current = null;
+        setShowVideoPeek(false);
+      }, 450);
+    }
+
+    return () => {
+      if (videoPeekHideTimerRef.current !== null) {
+        window.clearTimeout(videoPeekHideTimerRef.current);
+        videoPeekHideTimerRef.current = null;
+      }
+    };
+  }, [isOpen, isTrackingSegment, showVideoPeek, mediaContext?.mediaType, mediaContext?.videoElementRef]);
+
+  // Live zero-overhead canvas mirror of the active <video> element (no second stream, no audio echo)
+  useEffect(() => {
+    if (!showVideoPeek || !isOpen || mediaContext?.mediaType !== "video") return;
+    let rafId = 0;
+
+    const drawFrame = () => {
+      const videoEl = mediaContextRef.current?.videoElementRef?.current;
+      const canvas = videoPeekCanvasRef.current;
+      if (videoEl && canvas && videoEl.readyState >= 2 && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+        const vw = videoEl.videoWidth;
+        const vh = videoEl.videoHeight;
+        const ratio = vw / vh;
+        const maxSide = 640;
+        const targetW = ratio >= 1 ? maxSide : Math.max(180, Math.round(maxSide * ratio));
+        const targetH = ratio >= 1 ? Math.max(180, Math.round(maxSide / ratio)) : maxSide;
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+          setVideoPeekAspect((prev) => (Math.abs(prev - ratio) > 0.02 ? ratio : prev));
+        }
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          try {
+            ctx.drawImage(videoEl, 0, 0, targetW, targetH);
+          } catch {
+            // Silently ignore transient decode frame issues
+          }
+        }
+      }
+      rafId = requestAnimationFrame(drawFrame);
+    };
+
+    rafId = requestAnimationFrame(drawFrame);
+    return () => cancelAnimationFrame(rafId);
+  }, [showVideoPeek, isOpen, mediaContext?.mediaType]);
 
   const playActiveMediaSegmentWithTrack = () => {
     if (mediaContext?.onPlayMediaSegment && mediaContext.cueStartTime !== undefined) {
@@ -1832,6 +1935,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       if (segmentTrackFillRef.current) {
         segmentTrackFillRef.current.style.width = "0%";
       }
+      videoPeekDismissedRef.current = false;
       setIsTrackingSegment(true);
       mediaContext.onPlayMediaSegment(mediaContext.cueStartTime, mediaContext.cueEndTime);
     } else {
@@ -2717,6 +2821,62 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             <CheckCircle2 className="w-4 h-4 text-white" />
             <span>{toastMessage}</span>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Floating Video Sentence Peek (video files only, synced to sentence playback) */}
+      <AnimatePresence>
+        {showVideoPeek && mediaContext?.mediaType === "video" && mediaContext?.videoElementRef && (
+          <div
+            key="video-sentence-peek-anchor"
+            className="fixed z-[1000000] top-3 left-1/2 -translate-x-1/2 w-[min(236px,calc(100vw-2rem))] min-[1260px]:top-1/2 min-[1260px]:-translate-y-1/2 min-[1260px]:translate-x-0 min-[1260px]:left-[calc(50%+352px)] min-[1260px]:right-auto min-[1260px]:w-[272px] xl:w-[300px] pointer-events-none"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.93, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 4 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full rounded-2xl overflow-hidden bg-black/92 border shadow-2xl backdrop-blur-md group pointer-events-auto ${
+                isDarkChat ? "border-white/15 shadow-black/70" : "border-slate-900/15 shadow-slate-900/35"
+              }`}
+            >
+              <div
+                className="relative w-full bg-black overflow-hidden"
+                style={{
+                  aspectRatio: `${Math.max(0.56, Math.min(2.35, videoPeekAspect))}`,
+                  maxHeight: "min(280px, 42vh)"
+                }}
+              >
+                <canvas
+                  ref={videoPeekCanvasRef}
+                  className="w-full h-full object-contain block"
+                />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    videoPeekDismissedRef.current = true;
+                    if (videoPeekHideTimerRef.current !== null) {
+                      window.clearTimeout(videoPeekHideTimerRef.current);
+                      videoPeekHideTimerRef.current = null;
+                    }
+                    setShowVideoPeek(false);
+                  }}
+                  aria-label="إغلاق المعاينة"
+                  className="absolute top-2 left-2 w-6 h-6 rounded-full bg-black/60 hover:bg-black/85 text-white/90 flex items-center justify-center opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+                <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/15">
+                  <div
+                    ref={videoPeekProgressRef}
+                    className={`h-full w-0 ${isDarkChat ? "bg-[#5EC6F2]" : "bg-[#3B82F6]"}`}
+                  />
+                </div>
+              </div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 

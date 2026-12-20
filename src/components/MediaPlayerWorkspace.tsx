@@ -9713,6 +9713,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
             duration: duration,
             cueStartTime: chatTargetCue.startTime,
             cueEndTime: chatTargetCue.endTime,
+            videoElementRef: currentFile?.type === "video" ? videoRef : undefined,
             getPlaybackSnapshot: getShadowingPlaybackSnapshot,
             onPlayMediaSegment: (start, end) => {
               const targetEnd =
