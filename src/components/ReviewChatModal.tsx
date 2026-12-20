@@ -3138,25 +3138,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               isDarkChat ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder}` : "bg-gradient-to-l from-[#f4f8ff] to-[#f9fbff] border-[#dbe8fe]"
             }`}
           >
-            {/* Right (RTL start): Pin + circular Play button */}
+            {/* Right (RTL start): circular Play button */}
             <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsContextDrawerOpen((prev) => !prev)}
-                title={mediaContext ? "سياق المشهد والسكربت" : "سياق البطاقات"}
-                className={`p-1 rounded-lg transition-colors cursor-pointer ${
-                  isContextDrawerOpen
-                    ? isDarkChat
-                      ? activeDarkTheme.buttonAccent.accentTextClass
-                      : "text-[#004ac6]"
-                    : isDarkChat
-                      ? `${activeDarkTheme.surface.mutedText} hover:text-white`
-                      : "text-slate-400 hover:text-slate-700"
-                }`}
-              >
-                <Pin className="w-4 h-4 rotate-45" />
-              </button>
-
               <button
                 type="button"
                 onClick={playActiveMediaSegmentWithTrack}
@@ -3630,11 +3613,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
                 isImageMode
                   ? isDarkChat
-                    ? `${activeDarkTheme.buttonAccent.toggleActiveClass} text-white border-transparent`
-                    : "bg-[#004ac6] text-white border-[#004ac6]"
+                    ? activeDarkTheme.buttonAccent.pillActiveClass
+                    : "bg-[#eef4ff] text-[#2563eb] border-[#c7dcfe]"
                   : isDarkChat
                     ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} ${activeDarkTheme.surface.mutedText} hover:text-white`
-                    : "bg-white text-slate-500 border-slate-200 hover:border-[#bfd6fe] hover:text-[#004ac6]"
+                    : "bg-white text-slate-500 border-slate-200 hover:bg-[#f8fbff] hover:border-[#dbe8fe] hover:text-[#2563eb]"
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5" />
