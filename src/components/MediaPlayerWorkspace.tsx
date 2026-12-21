@@ -1319,6 +1319,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const [showFullscreenAssistant, setShowFullscreenAssistant] = useState<boolean>(false);
   const showFullscreenAssistantRef = useRef<boolean>(false);
   showFullscreenAssistantRef.current = showFullscreenAssistant;
+  const fullscreenAssistantDrawerRef = useRef<HTMLElement>(null);
   const [showSubtitleOptionsModal, setShowSubtitleOptionsModal] = useState<boolean>(false);
   const [activeStyleTab, setActiveStyleTab] = useState<"primary" | "secondary" | "both">("primary");
 
@@ -6690,6 +6691,23 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   onPointerUp={handleStagePointerUp}
                   onPointerCancel={handleStagePointerCancel}
                   onContextMenu={(e) => {
+                    if (isFullscreen) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      singleSentencePlaybackEndRef.current = null;
+                      stopSingleSentenceMonitor();
+                      smoothPause();
+                      setShowSubtitleStyleModal(false);
+                      setShowTopOptionsMenu(false);
+                      setAudioStageContextMenu(null);
+                      setShowFullscreenAssistant(true);
+                      window.setTimeout(() => {
+                        fullscreenAssistantDrawerRef.current
+                          ?.querySelector<HTMLTextAreaElement>("textarea")
+                          ?.focus();
+                      }, 80);
+                      return;
+                    }
                     if (currentFile.type !== "audio") return;
                     e.preventDefault();
                     e.stopPropagation();
@@ -9833,6 +9851,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
                 return (
                   <motion.aside
+                    ref={fullscreenAssistantDrawerRef}
                     key="fullscreen-assistant-drawer"
                     initial={{ x: "-100%" }}
                     animate={{ x: 0 }}
@@ -9842,6 +9861,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     onClick={(e) => e.stopPropagation()}
                     onPointerDown={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => e.stopPropagation()}
+                    onContextMenu={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
                     className="absolute top-0 bottom-0 left-0 z-[85] w-[min(92vw,380px)] sm:w-[34vw] lg:w-[33.333vw] min-w-[290px] max-w-[540px] flex flex-col overflow-hidden bg-[#121212]/80 backdrop-blur-2xl border-r border-white/[0.12] shadow-[10px_0_40px_rgba(0,0,0,0.5)] pointer-events-auto"
                   >
