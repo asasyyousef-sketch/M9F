@@ -6709,16 +6709,21 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       e.stopPropagation();
                       singleSentencePlaybackEndRef.current = null;
                       stopSingleSentenceMonitor();
-                      smoothPause();
-                      setShowSubtitleStyleModal(false);
-                      setShowTopOptionsMenu(false);
-                      setAudioStageContextMenu(null);
-                      setShowFullscreenAssistant(true);
-                      window.setTimeout(() => {
-                        fullscreenAssistantDrawerRef.current
-                          ?.querySelector<HTMLTextAreaElement>("textarea")
-                          ?.focus();
-                      }, 80);
+                      if (showFullscreenAssistantRef.current) {
+                        setShowFullscreenAssistant(false);
+                        smoothPlay();
+                      } else {
+                        smoothPause();
+                        setShowSubtitleStyleModal(false);
+                        setShowTopOptionsMenu(false);
+                        setAudioStageContextMenu(null);
+                        setShowFullscreenAssistant(true);
+                        window.setTimeout(() => {
+                          fullscreenAssistantDrawerRef.current
+                            ?.querySelector<HTMLTextAreaElement>("textarea")
+                            ?.focus();
+                        }, 80);
+                      }
                       return;
                     }
                     if (currentFile.type !== "audio") return;
