@@ -6899,6 +6899,70 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 <span>تخصيص الستايل</span>
                               </button>
 
+                              {/* Fullscreen Playback Controls (Speed & Loop tucked cleanly into Options menu) */}
+                              {isSkyTheme && isFullscreen && (
+                                <>
+                                  <div className="my-1 border-t border-white/[0.08]" />
+
+                                  {/* Playback Speed */}
+                                  <div className="px-3 py-2 space-y-2">
+                                    <div className="flex items-center justify-between text-xs font-semibold text-white/90">
+                                      <span className="flex items-center gap-2">
+                                        <Zap className="w-3.5 h-3.5 text-white/75" />
+                                        سرعة التشغيل
+                                      </span>
+                                      <span className="text-[11px] font-mono text-white/80 tabular-nums">
+                                        {playbackRate}×
+                                      </span>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-1 font-mono text-[11px]" dir="ltr">
+                                      {PLAYBACK_SPEEDS.map((rate) => (
+                                        <button
+                                          key={rate}
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleSpeedChange(rate);
+                                            triggerHud("سرعة التشغيل", `${rate}x`);
+                                          }}
+                                          className={`py-1 rounded-lg text-center transition-colors cursor-pointer ${
+                                            playbackRate === rate
+                                              ? "bg-white text-[#111111] font-bold"
+                                              : "bg-white/[0.07] hover:bg-white/[0.15] text-white/80"
+                                          }`}
+                                        >
+                                          {rate === 1 ? "1×" : `${rate}×`}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+
+                                  {/* Loop Toggle */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setIsLooping(!isLooping);
+                                    }}
+                                    className="w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-between cursor-pointer border-0 hover:bg-white/[0.06] text-slate-200 hover:text-white"
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <Repeat className={`w-4 h-4 ${isLooping ? "text-white" : "text-white/55"}`} />
+                                      <span>تكرار المقطع</span>
+                                    </div>
+                                    <span
+                                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                                        isLooping
+                                          ? "bg-white text-[#111111]"
+                                          : "bg-white/[0.07] text-white/60"
+                                      }`}
+                                    >
+                                      {isLooping ? "مفعّل" : "معطّل"}
+                                    </span>
+                                  </button>
+                                </>
+                              )}
+
                               <div className={`my-1 border-t ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"}`} />
 
                               {/* 4. Upload Subtitle / رفع ترجمة */}
@@ -7724,265 +7788,193 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   {/* Playback Controls Bar */}
                   {isSkyTheme ? (
                     isFullscreen ? (
-                      /* YOUTUBE 2025/2026 STYLE FLOATING FROSTED-GLASS CAPSULES (Pure monochrome white — zero blue tint over video) */
-                      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 select-none">
-                        {/* Left Cluster: Primary Playback Capsule + Volume & Timestamp Capsule */}
-                        <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto min-w-0">
-                          {/* Capsule 1: Playback (Prev | -5s | Play/Pause | +5s | Next) */}
-                          <div className="h-10 px-1 rounded-full bg-[#121212]/55 backdrop-blur-xl border border-white/[0.12] shadow-[0_4px_24px_rgba(0,0,0,0.32)] flex items-center gap-0.5 shrink-0">
-                            {activeCues.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => jumpToPreviousSentence(true)}
-                                className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
-                                title="الجملة السابقة (↑ / [)"
-                              >
-                                <SkipBack className="w-4 h-4 fill-current" />
-                              </button>
+                      /* YOUTUBE-INSPIRED CENTERED FROSTED-GLASS CAPSULES (Monochrome white, zero duplicates; Speed & Loop inside Options menu) */
+                      <div className="flex flex-wrap items-center justify-center gap-2 select-none">
+                        {/* Capsule 1: Core Playback (Prev | -5s | Play/Pause | +5s | Next) */}
+                        <div className="h-10 px-1 rounded-full bg-[#121212]/55 backdrop-blur-xl border border-white/[0.12] shadow-[0_4px_24px_rgba(0,0,0,0.32)] flex items-center gap-0.5 shrink-0">
+                          {activeCues.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => jumpToPreviousSentence(true)}
+                              className="w-8.5 h-8.5 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+                              title="الجملة السابقة (↑ / [)"
+                            >
+                              <SkipBack className="w-4 h-4 fill-current" />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => skipSeconds(-5)}
+                            className="relative w-8.5 h-8.5 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+                            title="تراجع 5 ثواني"
+                          >
+                            <RotateCcw className="w-[18px] h-[18px] stroke-[1.75]" />
+                            <span className="absolute text-[8.5px] font-mono font-bold mt-[1px]">5</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={togglePlay}
+                            className="w-9.5 h-8.5 rounded-full bg-white/[0.16] hover:bg-white/[0.25] active:scale-95 text-white flex items-center justify-center transition-all cursor-pointer shrink-0 mx-0.5"
+                            title={isPlaying ? "إيقاف مؤقت (Space)" : "تشغيل (Space)"}
+                          >
+                            {isPlaying ? (
+                              <Pause className="w-[18px] h-[18px] fill-current" />
+                            ) : (
+                              <Play className="w-[18px] h-[18px] fill-current translate-x-[1px]" />
                             )}
+                          </button>
 
+                          <button
+                            type="button"
+                            onClick={() => skipSeconds(5)}
+                            className="relative w-8.5 h-8.5 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+                            title="تقديم 5 ثواني"
+                          >
+                            <RotateCw className="w-[18px] h-[18px] stroke-[1.75]" />
+                            <span className="absolute text-[8.5px] font-mono font-bold mt-[1px]">5</span>
+                          </button>
+
+                          {activeCues.length > 0 && (
                             <button
                               type="button"
-                              onClick={() => skipSeconds(-5)}
-                              className="relative flex sm:hidden md:flex w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
-                              title="تراجع 5 ثواني"
+                              onClick={() => jumpToNextSentence(true)}
+                              className="w-8.5 h-8.5 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+                              title="الجملة التالية (↓ / ])"
                             >
-                              <RotateCcw className="w-[18px] h-[18px] stroke-[1.75]" />
-                              <span className="absolute text-[8.5px] font-mono font-bold mt-[1px]">5</span>
+                              <SkipForward className="w-4 h-4 fill-current" />
                             </button>
-
-                            <button
-                              type="button"
-                              onClick={togglePlay}
-                              className="w-9 h-8 sm:w-9.5 sm:h-8.5 rounded-full bg-white/[0.15] hover:bg-white/[0.24] active:scale-95 text-white flex items-center justify-center transition-all cursor-pointer shrink-0"
-                              title={isPlaying ? "إيقاف مؤقت (Space)" : "تشغيل (Space)"}
-                            >
-                              {isPlaying ? (
-                                <Pause className="w-[18px] h-[18px] fill-current" />
-                              ) : (
-                                <Play className="w-[18px] h-[18px] fill-current translate-x-[1px]" />
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => skipSeconds(5)}
-                              className="relative flex sm:hidden md:flex w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
-                              title="تقديم 5 ثواني"
-                            >
-                              <RotateCw className="w-[18px] h-[18px] stroke-[1.75]" />
-                              <span className="absolute text-[8.5px] font-mono font-bold mt-[1px]">5</span>
-                            </button>
-
-                            {activeCues.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => jumpToNextSentence(true)}
-                                className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
-                                title="الجملة التالية (↓ / ])"
-                              >
-                                <SkipForward className="w-4 h-4 fill-current" />
-                              </button>
-                            )}
-                          </div>
-
-                          {/* Capsule 2: Volume + Timestamp Pill (YouTube 2025/2026 ergonomic pair) */}
-                          <div className="h-10 px-1.5 rounded-full bg-[#121212]/55 backdrop-blur-xl border border-white/[0.12] shadow-[0_4px_24px_rgba(0,0,0,0.32)] flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerSamsungVolumeBar();
-                                toggleMute();
-                              }}
-                              className="w-8 h-8 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-colors cursor-pointer"
-                              title="الصوت / كتم"
-                            >
-                              {isMuted || volume === 0 ? (
-                                <VolumeX className="w-[17px] h-[17px] text-white/60" />
-                              ) : (
-                                <Volume2 className="w-[17px] h-[17px]" />
-                              )}
-                            </button>
-
-                            <div className="w-px h-3.5 bg-white/[0.16]" />
-
-                            <div className="flex items-center gap-1 px-1.5 text-[11.5px] font-mono tabular-nums whitespace-nowrap">
-                              <span className="text-white/95 font-medium">{formatSecondsToTime(currentTime)}</span>
-                              <span className="text-white/40">/</span>
-                              <span className="text-white/65">{formatSecondsToTime(duration)}</span>
-                            </div>
-                          </div>
+                          )}
                         </div>
 
-                        {/* Right Cluster: Learning/CC Capsule + Settings/Exit Capsule */}
-                        <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto min-w-0">
-                          {/* Capsule 3: Learning & Subtitles (Replay | Shadowing | CC1 | CC2) */}
-                          <div className="h-10 px-1 rounded-full bg-[#121212]/55 backdrop-blur-xl border border-white/[0.12] shadow-[0_4px_24px_rgba(0,0,0,0.32)] flex items-center gap-0.5 shrink-0">
-                            {activeCues.length > 0 && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={replayCurrentSentenceOnly}
-                                  className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
-                                  title="إعادة نطق الجملة (R)"
-                                >
-                                  <RefreshCw className="w-[15px] h-[15px]" />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const target =
-                                      currentCue ||
-                                      (activeCues.length > 0
-                                        ? activeCues.find((c) => c.startTime <= currentTime && c.endTime >= currentTime) ||
-                                          activeCues.slice().reverse().find((c) => c.startTime <= currentTime) ||
-                                          activeCues[0]
-                                        : null);
-                                    if (target) {
-                                      handleOpenShadowing(target);
-                                    }
-                                  }}
-                                  className="h-8 sm:h-8.5 w-8 sm:w-auto sm:px-2.5 rounded-full flex items-center justify-center gap-1.5 text-white/85 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
-                                  title="ممارسة الشادوينج للجملة الحالية (S)"
-                                >
-                                  <Mic className="w-[15px] h-[15px]" />
-                                  <span className="hidden lg:inline text-[11px] font-medium">شادوينج</span>
-                                </button>
-
-                                <div className="w-px h-4 bg-white/[0.16] mx-0.5" />
-                              </>
-                            )}
-
-                            {/* Subtitle 1 Toggle (YouTube-style crisp white underline bar when active) */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                togglePrimarySubtitle();
-                              }}
-                              className={`w-8.5 h-8 sm:h-8.5 rounded-full flex flex-col items-center justify-center transition-all cursor-pointer relative hover:bg-white/[0.14] ${
-                                isSub1Active ? "text-white" : "text-white/45 hover:text-white/85"
-                              }`}
-                              title={isSub1Active ? "إخفاء الترجمة الأولى" : "إظهار الترجمة الأولى"}
-                              aria-label="التحكم بعرض الترجمة الأولى"
-                            >
-                              <div className="relative flex items-center justify-center">
-                                <Subtitles className="w-[17px] h-[17px]" />
-                                <span
-                                  className={`absolute -top-1 -right-1.5 text-[8px] font-mono font-bold leading-none ${
-                                    isSub1Active ? "text-white" : "text-white/50"
-                                  }`}
-                                >
-                                  1
-                                </span>
-                              </div>
-                              <span
-                                className={`h-[2px] w-4 rounded-full mt-0.5 transition-opacity ${
-                                  isSub1Active ? "bg-white opacity-100" : "bg-transparent opacity-0"
-                                }`}
-                              />
-                            </button>
-
-                            {/* Subtitle 2 Toggle (YouTube-style crisp white underline bar when active) */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleSecondarySubtitle();
-                              }}
-                              className={`w-8.5 h-8 sm:h-8.5 rounded-full flex flex-col items-center justify-center transition-all cursor-pointer relative hover:bg-white/[0.14] ${
-                                isSub2Active ? "text-white" : "text-white/45 hover:text-white/85"
-                              }`}
-                              title={isSub2Active ? "إخفاء الترجمة الثانية" : "إظهار الترجمة الثانية"}
-                              aria-label="التحكم بعرض الترجمة الثانية"
-                            >
-                              <div className="relative flex items-center justify-center">
-                                <Subtitles className="w-[17px] h-[17px]" />
-                                <span
-                                  className={`absolute -top-1 -right-1.5 text-[8px] font-mono font-bold leading-none ${
-                                    isSub2Active ? "text-white" : "text-white/50"
-                                  }`}
-                                >
-                                  2
-                                </span>
-                              </div>
-                              <span
-                                className={`h-[2px] w-4 rounded-full mt-0.5 transition-opacity ${
-                                  isSub2Active ? "bg-white opacity-100" : "bg-transparent opacity-0"
-                                }`}
-                              />
-                            </button>
-                          </div>
-
-                          {/* Capsule 4: Speed | Loop | Exit Fullscreen */}
-                          <div className="h-10 px-1 rounded-full bg-[#121212]/55 backdrop-blur-xl border border-white/[0.12] shadow-[0_4px_24px_rgba(0,0,0,0.32)] flex items-center gap-0.5 shrink-0">
-                            <div className="relative" ref={speedMenuRef}>
+                        {/* Capsule 2: Learning & Subtitles (Replay | Shadowing | CC1 | CC2) */}
+                        <div className="h-10 px-1 rounded-full bg-[#121212]/55 backdrop-blur-xl border border-white/[0.12] shadow-[0_4px_24px_rgba(0,0,0,0.32)] flex items-center gap-0.5 shrink-0">
+                          {activeCues.length > 0 && (
+                            <>
                               <button
                                 type="button"
-                                onClick={() => setShowSpeedMenu(!showSpeedMenu)}
-                                className={`h-8 sm:h-8.5 px-2.5 rounded-full text-[11.5px] font-mono font-semibold flex items-center justify-center transition-colors cursor-pointer ${
-                                  playbackRate !== 1 || showSpeedMenu
-                                    ? "bg-white/[0.2] text-white"
-                                    : "text-white/85 hover:text-white hover:bg-white/[0.14]"
-                                }`}
-                                title="سرعة التشغيل"
+                                onClick={replayCurrentSentenceOnly}
+                                className="w-8.5 h-8.5 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+                                title="إعادة نطق الجملة (R)"
                               >
-                                <span>{playbackRate}×</span>
+                                <RefreshCw className="w-[15px] h-[15px]" />
                               </button>
 
-                              {showSpeedMenu && (
-                                <div className="absolute bottom-full mb-3 right-0 sm:left-1/2 sm:-translate-x-1/2 bg-[#141414]/92 backdrop-blur-2xl border border-white/[0.12] rounded-2xl p-2 shadow-2xl z-50 min-w-[168px] animate-scaleUp">
-                                  <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-white/[0.1] text-[11px] font-semibold text-white/80">
-                                    <span>سرعة التشغيل</span>
-                                    <span className="text-white font-mono">{playbackRate}×</span>
-                                  </div>
-                                  <div className="grid grid-cols-2 gap-1 font-mono text-xs">
-                                    {PLAYBACK_SPEEDS.map((rate) => (
-                                      <button
-                                        key={rate}
-                                        onClick={() => {
-                                          handleSpeedChange(rate);
-                                          setShowSpeedMenu(false);
-                                          triggerHud("سرعة التشغيل", `${rate}x`);
-                                        }}
-                                        className={`px-2 py-1.5 rounded-xl text-center transition-colors flex items-center justify-between cursor-pointer ${
-                                          playbackRate === rate
-                                            ? "bg-white text-[#111111] font-bold"
-                                            : "bg-white/[0.06] hover:bg-white/[0.14] text-white/85"
-                                        }`}
-                                      >
-                                        <span>{rate === 1 ? "1.0x" : `${rate}x`}</span>
-                                        {playbackRate === rate && <Check className="w-3 h-3" />}
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const target =
+                                    currentCue ||
+                                    (activeCues.length > 0
+                                      ? activeCues.find((c) => c.startTime <= currentTime && c.endTime >= currentTime) ||
+                                        activeCues.slice().reverse().find((c) => c.startTime <= currentTime) ||
+                                        activeCues[0]
+                                      : null);
+                                  if (target) {
+                                    handleOpenShadowing(target);
+                                  }
+                                }}
+                                className="w-8.5 h-8.5 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
+                                title="ممارسة الشادوينج للجملة الحالية (S)"
+                              >
+                                <Mic className="w-[15px] h-[15px]" />
+                              </button>
+
+                              <div className="w-px h-4 bg-white/[0.16] mx-0.5" />
+                            </>
+                          )}
+
+                          {/* Subtitle 1 Toggle */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              togglePrimarySubtitle();
+                            }}
+                            className={`w-8.5 h-8.5 rounded-full flex flex-col items-center justify-center transition-all cursor-pointer relative hover:bg-white/[0.14] ${
+                              isSub1Active ? "text-white" : "text-white/45 hover:text-white/85"
+                            }`}
+                            title={isSub1Active ? "إخفاء الترجمة الأولى" : "إظهار الترجمة الأولى"}
+                            aria-label="التحكم بعرض الترجمة الأولى"
+                          >
+                            <div className="relative flex items-center justify-center">
+                              <Subtitles className="w-[17px] h-[17px]" />
+                              <span
+                                className={`absolute -top-1 -right-1.5 text-[8px] font-mono font-bold leading-none ${
+                                  isSub1Active ? "text-white" : "text-white/50"
+                                }`}
+                              >
+                                1
+                              </span>
                             </div>
-
-                            <button
-                              type="button"
-                              onClick={() => setIsLooping(!isLooping)}
-                              className={`w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                                isLooping
-                                  ? "bg-white/[0.2] text-white"
-                                  : "text-white/85 hover:text-white hover:bg-white/[0.14]"
+                            <span
+                              className={`h-[2px] w-4 rounded-full mt-0.5 transition-opacity ${
+                                isSub1Active ? "bg-white opacity-100" : "bg-transparent opacity-0"
                               }`}
-                              title={isLooping ? "إلغاء التكرار" : "تكرار المقطع"}
-                            >
-                              <Repeat className="w-[15px] h-[15px]" />
-                            </button>
+                            />
+                          </button>
 
-                            {currentFile.type === "video" && (
-                              <button
-                                type="button"
-                                onClick={handleToggleFullscreen}
-                                className="hidden sm:flex w-8.5 h-8.5 rounded-full items-center justify-center text-white/85 hover:text-white hover:bg-white/[0.14] transition-colors cursor-pointer"
-                                title="تصغير الشاشة (Esc / F)"
+                          {/* Subtitle 2 Toggle */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleSecondarySubtitle();
+                            }}
+                            className={`w-8.5 h-8.5 rounded-full flex flex-col items-center justify-center transition-all cursor-pointer relative hover:bg-white/[0.14] ${
+                              isSub2Active ? "text-white" : "text-white/45 hover:text-white/85"
+                            }`}
+                            title={isSub2Active ? "إخفاء الترجمة الثانية" : "إظهار الترجمة الثانية"}
+                            aria-label="التحكم بعرض الترجمة الثانية"
+                          >
+                            <div className="relative flex items-center justify-center">
+                              <Subtitles className="w-[17px] h-[17px]" />
+                              <span
+                                className={`absolute -top-1 -right-1.5 text-[8px] font-mono font-bold leading-none ${
+                                  isSub2Active ? "text-white" : "text-white/50"
+                                }`}
                               >
-                                <Minimize2 className="w-[15px] h-[15px]" />
-                              </button>
+                                2
+                              </span>
+                            </div>
+                            <span
+                              className={`h-[2px] w-4 rounded-full mt-0.5 transition-opacity ${
+                                isSub2Active ? "bg-white opacity-100" : "bg-transparent opacity-0"
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        {/* Capsule 3: Volume & Timestamp (with quiet indicator only when speed/loop is active) */}
+                        <div className="h-10 px-1.5 rounded-full bg-[#121212]/55 backdrop-blur-xl border border-white/[0.12] shadow-[0_4px_24px_rgba(0,0,0,0.32)] flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerSamsungVolumeBar();
+                              toggleMute();
+                            }}
+                            className="w-8 h-8 rounded-full flex items-center justify-center text-white/90 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-colors cursor-pointer"
+                            title="الصوت / كتم"
+                          >
+                            {isMuted || volume === 0 ? (
+                              <VolumeX className="w-[17px] h-[17px] text-white/60" />
+                            ) : (
+                              <Volume2 className="w-[17px] h-[17px]" />
+                            )}
+                          </button>
+
+                          <div className="w-px h-3.5 bg-white/[0.16]" />
+
+                          <div className="flex items-center gap-1 px-1.5 text-[11.5px] font-mono tabular-nums whitespace-nowrap">
+                            <span className="text-white/95 font-medium">{formatSecondsToTime(currentTime)}</span>
+                            <span className="text-white/40">/</span>
+                            <span className="text-white/65">{formatSecondsToTime(duration)}</span>
+                            {(playbackRate !== 1 || isLooping) && (
+                              <span className="flex items-center gap-1 pl-1.5 ml-0.5 border-l border-white/[0.16] text-[10.5px] text-white/80">
+                                {playbackRate !== 1 && <span>{playbackRate}×</span>}
+                                {isLooping && <Repeat className="w-3 h-3" />}
+                              </span>
                             )}
                           </div>
                         </div>
