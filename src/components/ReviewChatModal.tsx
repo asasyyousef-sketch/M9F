@@ -149,6 +149,8 @@ export interface ReviewChatModalProps {
   isFreeMode?: boolean;
   showCloseButton?: boolean;
   isOverlayPanel?: boolean;
+  fullscreenChatSide?: "left" | "right";
+  onChangeFullscreenChatSide?: (side: "left" | "right") => void;
 }
 
 const AVAILABLE_MODELS = [
@@ -231,10 +233,57 @@ const QuotedTextInteractiveSpan: React.FC<{
   const [showTooltip, setShowTooltip] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isCreatingCard, setIsCreatingCard] = useState(false);
+  const [popoverCoords, setPopoverCoords] = useState<{ left: number; top: number; flipped: boolean }>({
+    left: 0,
+    top: 0,
+    flipped: false
+  });
+  const wordWrapperRef = useRef<HTMLSpanElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isLongPressRef = useRef(false);
 
   const cleanText = quotedText.trim();
+
+  useLayoutEffect(() => {
+    if (!showTooltip) return;
+    const updatePosition = () => {
+      const wrapperEl = wordWrapperRef.current;
+      if (!wrapperEl) return;
+      const wordRect = wrapperEl.getBoundingClientRect();
+      const popEl = popoverRef.current;
+      const popW = popEl?.offsetWidth || (onCreateCard ? 112 : 76);
+      const popH = popEl?.offsetHeight || 40;
+      const pad = 8;
+
+      const containerEl =
+        wrapperEl.closest('[data-embedded-chat-panel="true"]') ||
+        wrapperEl.closest(".overflow-y-auto") ||
+        document.documentElement;
+      const bounds = containerEl.getBoundingClientRect();
+
+      const minLeft = Math.max(pad, bounds.left + pad);
+      const maxLeft = Math.min(window.innerWidth - popW - pad, bounds.right - popW - pad);
+      const idealLeft = wordRect.left + wordRect.width / 2 - popW / 2;
+      const clampedLeft =
+        maxLeft >= minLeft ? Math.max(minLeft, Math.min(maxLeft, idealLeft)) : minLeft;
+
+      const minTop = Math.max(pad, bounds.top + pad);
+      const idealTopAbove = wordRect.top - popH - 6;
+      const flipped = idealTopAbove < minTop;
+      const targetTop = flipped ? wordRect.bottom + 6 : idealTopAbove;
+
+      setPopoverCoords({
+        left: clampedLeft - wordRect.left,
+        top: targetTop - wordRect.top,
+        flipped
+      });
+    };
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    return () => window.removeEventListener("resize", updatePosition);
+  }, [showTooltip, onCreateCard]);
 
   const handleTouchStart = () => {
     isLongPressRef.current = false;
@@ -316,7 +365,7 @@ const QuotedTextInteractiveSpan: React.FC<{
   };
 
   return (
-    <span className="relative inline mx-1">
+    <span ref={wordWrapperRef} className="relative inline mx-1">
       <bdi
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
@@ -335,81 +384,92 @@ const QuotedTextInteractiveSpan: React.FC<{
               ? "text-[#004ac6] underline decoration-[#004ac6] underline-offset-4"
               : "text-slate-950 hover:text-[#004ac6] underline decoration-slate-300 hover:decoration-[#004ac6]/50 underline-offset-4"
         }`}
-        title="انقر لإظهار خيارات: استماع، نسخ، أو إضافة كبطاقة"
+        title="خيارات: استماع، نسخ، حفظ كبطاقة"
         dir="auto"
       >
         "{cleanText}"
       </bdi>
 
-      {/* Floating Action Bubble */}
-      {showTooltip && (
-        <>
-          <div
-            className="fixed inset-0 z-[999999] bg-black/20"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowTooltip(false);
-            }}
-          />
+      {/* Sleek Edge-Aware Icon-Only Action Capsule */}
+      <AnimatePresence>
+        {showTooltip && (
+          <>
+            <div
+              className="fixed inset-0 z-[999999] bg-transparent"
+              onClick={(e) => {
+                e.stopPropagation();
+                setShowTooltip(false);
+              }}
+            />
 
-          <div
-            dir="rtl"
-            className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-[1000000] p-1.5 rounded-xl shadow-xl border flex items-center gap-1 whitespace-nowrap text-xs select-none ${
-              isDark
-                ? `${dt.surface.cardBg} text-slate-100 ${dt.surface.cardBorder}`
-                : "bg-white text-slate-900 border-slate-200"
-            }`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={handleSpeakAction}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-semibold transition-colors active:scale-95 cursor-pointer ${
+            <motion.div
+              ref={popoverRef}
+              dir="rtl"
+              initial={{ opacity: 0, scale: 0.9, y: popoverCoords.flipped ? -4 : 4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: popoverCoords.flipped ? -2 : 2 }}
+              transition={{ duration: 0.14, ease: "easeOut" }}
+              style={{
+                left: `${popoverCoords.left}px`,
+                top: `${popoverCoords.top}px`
+              }}
+              className={`absolute z-[1000000] p-1 rounded-full border backdrop-blur-xl flex items-center gap-0.5 whitespace-nowrap select-none shadow-[0_10px_28px_rgba(0,0,0,0.45)] ${
                 isDark
-                  ? dt.buttonAccent.primaryBtnClass
-                  : "bg-[#004ac6] hover:bg-[#003da6] text-white"
+                  ? "bg-[#1C1C20]/96 border-white/[0.14] text-white"
+                  : "bg-white/98 border-slate-200/90 text-slate-700 shadow-slate-900/15"
               }`}
-              title="استماع للنطق الصوتي"
+              onClick={(e) => e.stopPropagation()}
             >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>استماع</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCopyAction}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition-colors active:scale-95 cursor-pointer border ${
-                copied
-                  ? "bg-emerald-600 text-white border-emerald-600"
-                  : isDark
-                    ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700"
-                    : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
-              }`}
-              title="نسخ النص"
-            >
-              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>نسخ</span>
-            </button>
-
-            {onCreateCard && (
               <button
                 type="button"
-                onClick={handleCreateCardAction}
-                disabled={isCreatingCard}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-medium transition-colors active:scale-95 cursor-pointer border disabled:opacity-50 ${
+                onClick={handleSpeakAction}
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors active:scale-90 cursor-pointer ${
                   isDark
-                    ? "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border-zinc-700"
-                    : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                    ? "text-white hover:bg-white/[0.14]"
+                    : "text-slate-700 hover:bg-slate-100 hover:text-[#004ac6]"
                 }`}
-                title="حفظ كبطاقة"
+                title="استماع"
+                aria-label="استماع"
               >
-                {isCreatingCard ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Layers className="w-3.5 h-3.5" />}
-                <span>بطاقة</span>
+                <Volume2 className="w-4 h-4" />
               </button>
-            )}
-          </div>
-        </>
-      )}
+
+              {onCreateCard && (
+                <button
+                  type="button"
+                  onClick={handleCreateCardAction}
+                  disabled={isCreatingCard}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors active:scale-90 cursor-pointer disabled:opacity-50 ${
+                    isDark
+                      ? "text-white/85 hover:text-white hover:bg-white/[0.14]"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-[#004ac6]"
+                  }`}
+                  title="حفظ كبطاقة"
+                  aria-label="حفظ كبطاقة"
+                >
+                  {isCreatingCard ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleCopyAction}
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors active:scale-90 cursor-pointer ${
+                  copied
+                    ? "text-emerald-400 bg-emerald-500/15"
+                    : isDark
+                      ? "text-white/85 hover:text-white hover:bg-white/[0.14]"
+                      : "text-slate-700 hover:bg-slate-100 hover:text-[#004ac6]"
+                }`}
+                title={copied ? "تم النسخ" : "نسخ"}
+                aria-label={copied ? "تم النسخ" : "نسخ"}
+              >
+                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              </button>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </span>
   );
 };
@@ -1480,7 +1540,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   embedded = false,
   isFreeMode = false,
   showCloseButton = false,
-  isOverlayPanel = false
+  isOverlayPanel = false,
+  fullscreenChatSide,
+  onChangeFullscreenChatSide
 }) => {
   const [messages, setMessages] = useState<ReviewChatMessage[]>(() => {
     try {
@@ -3169,9 +3231,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.12 }}
                   onClick={(e) => e.stopPropagation()}
-                  className={`absolute top-full left-0 mt-1.5 w-52 rounded-2xl border shadow-2xl p-1.5 z-40 space-y-0.5 ${
+                  className={`absolute top-full left-0 mt-1.5 w-52 rounded-2xl border shadow-[0_14px_38px_rgba(0,0,0,0.6)] p-1.5 z-40 space-y-0.5 ${
                     isDarkChat
-                      ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
+                      ? isOverlayPanel
+                        ? "bg-[#1B1B1F]/96 backdrop-blur-xl border-white/[0.14] text-white"
+                        : `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                       : "bg-white border-slate-200 text-slate-800"
                   }`}
                 >
@@ -3686,9 +3750,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.97 }}
                 transition={{ duration: 0.14 }}
-                className={`absolute bottom-full mb-2.5 right-3.5 left-3.5 sm:left-5 sm:right-auto sm:w-[390px] border rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1.5 ${
+                className={`absolute bottom-full mb-2.5 right-3.5 left-3.5 sm:left-5 sm:right-auto sm:w-[390px] border rounded-2xl shadow-[0_14px_38px_rgba(0,0,0,0.65)] overflow-hidden z-30 p-2 space-y-1.5 ${
                   isDarkChat
-                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
+                    ? isOverlayPanel
+                      ? "bg-[#1B1B1F]/96 backdrop-blur-xl border-white/[0.14] text-white"
+                      : `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                     : "bg-white border-slate-200 text-slate-900"
                 }`}
               >
@@ -3743,9 +3809,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.97 }}
                 transition={{ duration: 0.14 }}
-                className={`absolute bottom-full mb-2.5 right-3.5 sm:right-5 w-[260px] max-w-[calc(100%-1.75rem)] border rounded-2xl shadow-2xl overflow-hidden z-30 p-2 space-y-1 ${
+                className={`absolute bottom-full mb-2.5 right-3.5 sm:right-5 w-[260px] max-w-[calc(100%-1.75rem)] border rounded-2xl shadow-[0_14px_38px_rgba(0,0,0,0.65)] overflow-hidden z-30 p-2 space-y-1 ${
                   isDarkChat
-                    ? `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
+                    ? isOverlayPanel
+                      ? "bg-[#1B1B1F]/96 backdrop-blur-xl border-white/[0.14] text-white"
+                      : `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                     : "bg-white border-[#dce8fb] text-slate-900"
                 }`}
               >
@@ -3992,6 +4060,43 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                         {AVAILABLE_MODELS.find((m) => m.id === selectedModel)?.desc}
                       </p>
                     </div>
+
+                    {/* Fullscreen Slide-Over Side Preference (when rendered inside fullscreen media player) */}
+                    {fullscreenChatSide && onChangeFullscreenChatSide && (
+                      <div className={`pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-xs font-semibold">جهة ظهور المحادثة في ملء الشاشة:</span>
+                          <div className={`grid grid-cols-2 p-0.5 rounded-lg shrink-0 ${isDarkChat ? "bg-white/[0.08]" : "bg-slate-100"}`}>
+                            {(
+                              [
+                                { id: "right", label: "يمين" },
+                                { id: "left", label: "يسار" }
+                              ] as const
+                            ).map((opt) => {
+                              const active = fullscreenChatSide === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => onChangeFullscreenChatSide(opt.id)}
+                                  className={`px-3 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                                    active
+                                      ? isDarkChat
+                                        ? activeDarkTheme.buttonAccent.primaryBtnClass
+                                        : "bg-[#004ac6] text-white"
+                                      : isDarkChat
+                                      ? "text-white/65 hover:text-white"
+                                      : "text-slate-600 hover:text-slate-900"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
                     {/* 2. Voice Model Dropdown */}
                     <div className={`pt-3 border-t ${isDarkChat ? activeDarkTheme.surface.subtleBorder : "border-slate-100"}`}>

@@ -1320,6 +1320,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   const showFullscreenAssistantRef = useRef<boolean>(false);
   showFullscreenAssistantRef.current = showFullscreenAssistant;
   const fullscreenAssistantDrawerRef = useRef<HTMLElement>(null);
+  const [fullscreenChatSide, setFullscreenChatSide] = useState<"left" | "right">(() => {
+    try {
+      const saved = localStorage.getItem("media_player_fullscreen_chat_side");
+      if (saved === "left" || saved === "right") return saved;
+    } catch {}
+    return "left";
+  });
+  const handleChangeFullscreenChatSide = (side: "left" | "right") => {
+    setFullscreenChatSide(side);
+    try {
+      localStorage.setItem("media_player_fullscreen_chat_side", side);
+    } catch {}
+  };
   const [showSubtitleOptionsModal, setShowSubtitleOptionsModal] = useState<boolean>(false);
   const [activeStyleTab, setActiveStyleTab] = useState<"primary" | "secondary" | "both">("primary");
 
@@ -9853,9 +9866,9 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   <motion.aside
                     ref={fullscreenAssistantDrawerRef}
                     key="fullscreen-assistant-drawer"
-                    initial={{ x: "-100%" }}
+                    initial={{ x: fullscreenChatSide === "right" ? "100%" : "-100%" }}
                     animate={{ x: 0 }}
-                    exit={{ x: "-100%" }}
+                    exit={{ x: fullscreenChatSide === "right" ? "100%" : "-100%" }}
                     transition={{ type: "spring", stiffness: 360, damping: 36, mass: 0.9 }}
                     aria-label="المساعد الفوري"
                     onClick={(e) => e.stopPropagation()}
@@ -9863,7 +9876,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     onDoubleClick={(e) => e.stopPropagation()}
                     onContextMenu={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
-                    className="absolute top-0 bottom-0 left-0 z-[85] w-[min(92vw,380px)] sm:w-[34vw] lg:w-[33.333vw] min-w-[290px] max-w-[540px] flex flex-col overflow-hidden bg-[#121212]/80 backdrop-blur-2xl border-r border-white/[0.12] shadow-[10px_0_40px_rgba(0,0,0,0.5)] pointer-events-auto"
+                    className={`absolute top-0 bottom-0 z-[85] w-[min(92vw,380px)] sm:w-[34vw] lg:w-[33.333vw] min-w-[290px] max-w-[540px] flex flex-col overflow-hidden bg-[#121212]/80 backdrop-blur-2xl border-white/[0.12] pointer-events-auto ${
+                      fullscreenChatSide === "right"
+                        ? "right-0 border-l shadow-[-10px_0_40px_rgba(0,0,0,0.5)]"
+                        : "left-0 border-r shadow-[10px_0_40px_rgba(0,0,0,0.5)]"
+                    }`}
                   >
                     <ReviewChatModal
                       key={liveCue ? `fs_ws_${currentFile?.id || "temp"}_${liveCue.id}` : `fs_ws_free_${currentFile?.id || "temp"}`}
@@ -9871,6 +9888,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       embedded={true}
                       isOverlayPanel={true}
                       showCloseButton={true}
+                      fullscreenChatSide={fullscreenChatSide}
+                      onChangeFullscreenChatSide={handleChangeFullscreenChatSide}
                       isFreeMode={!liveCue}
                       onClose={() => setShowFullscreenAssistant(false)}
                       card={
@@ -11129,6 +11148,34 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     {showCueTimestamps ? "مفعل" : "مخفي"}
                   </span>
                 </button>
+
+                <div className="w-full px-3 py-2 rounded-xl bg-[#121418] border border-white/[0.07] flex items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-200 font-medium">جهة ظهور المحادثة في ملء الشاشة</span>
+                  <div className="grid grid-cols-2 p-0.5 rounded-lg bg-white/[0.06] shrink-0">
+                    {(
+                      [
+                        { id: "right", label: "يمين" },
+                        { id: "left", label: "يسار" }
+                      ] as const
+                    ).map((opt) => {
+                      const active = fullscreenChatSide === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleChangeFullscreenChatSide(opt.id)}
+                          className={`px-3 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                            active
+                              ? "bg-[#5EC6F2] text-[#0D1117]"
+                              : "text-white/65 hover:text-white"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 <button
                   type="button"
