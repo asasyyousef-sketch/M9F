@@ -5841,8 +5841,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     const swipeDuration = Date.now() - start.time;
 
     // -------------------------------------------------------------
-    // A. HORIZONTAL SWIPE GESTURE (السحب لليمين أو لليسار للتقديم والتأخير التناسبي)
-    // Priority check for horizontal seeking (+/- seconds) across the player
+    // A. HORIZONTAL SWIPE GESTURE (السحب لليمين أو لليسار للتنقل بين الجمل)
     // -------------------------------------------------------------
     if (absDeltaX >= 22 && absDeltaX > absDeltaY * 0.7 && swipeDuration < 1500) {
       if (tapTrackerRef.current?.timer) {
@@ -5850,41 +5849,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         tapTrackerRef.current = null;
       }
 
-      const effectiveDist = Math.max(0, absDeltaX - 16);
-      let seekSeconds = 2;
-
-      if (effectiveDist <= 35) {
-        // Simple flick / short swipe: 2 to 4 seconds
-        seekSeconds = 2 + Math.round((effectiveDist / 35) * 2);
-      } else if (effectiveDist <= 100) {
-        // Moderate swipe: 5 to 10 seconds
-        seekSeconds = 5 + Math.round(((effectiveDist - 35) / 65) * 5);
-      } else if (effectiveDist <= 200) {
-        // Deliberate swipe: 11 to 24 seconds
-        seekSeconds = 11 + Math.round(((effectiveDist - 100) / 100) * 13);
-      } else {
-        // Broad / full swipe: 25 to 50 seconds
-        const fullRatio = Math.min(1, (effectiveDist - 200) / Math.max(100, rect.width - 220));
-        seekSeconds = 25 + Math.round(fullRatio * 25);
-      }
-      seekSeconds = Math.max(2, Math.min(60, seekSeconds));
-
       if (deltaX > 0) {
-        // Swiped RIGHT -> Seek Forward (تقديم للأمام)
-        skipSeconds(seekSeconds);
-        triggerUnifiedNotice({
-          type: "seek_forward",
-          text: `+${seekSeconds} ثانية`,
-          seekAmount: seekSeconds
-        }, 2200);
+        // Swiped RIGHT -> Next sentence (الجملة التالية)
+        handleLeftSwipeUp();
       } else {
-        // Swiped LEFT -> Seek Backward (رجوع للخلف)
-        skipSeconds(-seekSeconds);
-        triggerUnifiedNotice({
-          type: "seek_backward",
-          text: `-${seekSeconds} ثانية`,
-          seekAmount: seekSeconds
-        }, 2200);
+        // Swiped LEFT -> Previous sentence (الجملة السابقة)
+        handleLeftSwipeDown();
       }
       return;
     }
