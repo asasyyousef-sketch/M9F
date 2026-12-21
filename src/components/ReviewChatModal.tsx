@@ -1548,7 +1548,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     } catch (e) {}
     return "dark";
   });
-  const isDarkChat = chatTheme === "dark";
+  const isDarkChat = isOverlayPanel ? true : chatTheme === "dark";
 
   // [TEMP DARK THEME STUDIO - REMOVE AFTER FINALIZING]
   const [tempDarkSelection, setTempDarkSelection] = useState<TempDarkSelection>(() => {
@@ -1574,7 +1574,33 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
     });
   };
 
-  const activeDarkTheme = resolveDarkTheme(tempDarkSelection);
+  const baseOverlayTheme = isOverlayPanel
+    ? resolveDarkTheme({
+        presetId: TEMP_DARK_STYLE_PRESETS[2].id,
+        ...TEMP_DARK_STYLE_PRESETS[2].selection
+      })
+    : null;
+  const activeDarkTheme: ResolvedDarkTheme = baseOverlayTheme
+    ? {
+        ...baseOverlayTheme,
+        surface: {
+          ...baseOverlayTheme.surface,
+          shellBg: "bg-transparent",
+          shellBorder: "border-white/[0.12]",
+          cardBg: "bg-white/[0.06]",
+          cardHoverBg: "hover:bg-white/[0.11]",
+          cardBorder: "border-white/[0.1]",
+          drawerBg: "bg-[#141416]/95",
+          subtleBorder: "border-white/[0.1]",
+          mutedText: "text-white/65",
+          dimText: "text-white/45"
+        },
+        userBubble: {
+          ...baseOverlayTheme.userBubble,
+          bubbleClass: "bg-white/[0.15] border border-white/[0.18] text-white"
+        }
+      }
+    : resolveDarkTheme(tempDarkSelection);
   const [settingsTab, setSettingsTab] = useState<"general" | "darkStudio">("general");
   const [activeStudioElement, setActiveStudioElement] = useState<TempDarkElementKey>("surface");
 
@@ -3025,7 +3051,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 <div dir="ltr" className="absolute inset-x-0 bottom-0 h-[3px] bg-white/15 overflow-hidden">
                   <div
                     ref={videoPeekProgressRef}
-                    className={`h-full w-full origin-left will-change-transform ${isDarkChat ? "bg-[#5EC6F2]" : "bg-[#3B82F6]"}`}
+                    className={`h-full w-full origin-left will-change-transform ${isOverlayPanel ? "bg-white" : isDarkChat ? "bg-[#5EC6F2]" : "bg-[#3B82F6]"}`}
                     style={{ transform: "scaleX(0)" }}
                   />
                 </div>
@@ -3179,19 +3205,21 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                     <span>الإعدادات</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      toggleChatTheme();
-                      setIsHeaderMenuOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
-                      isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
-                    }`}
-                  >
-                    {isDarkChat ? <Sun className={`w-3.5 h-3.5 ${activeDarkTheme.buttonAccent.accentTextClass}`} /> : <Moon className="w-3.5 h-3.5 text-[#004ac6]" />}
-                    <span>{isDarkChat ? "الوضع النهاري" : "الوضع الداكن"}</span>
-                  </button>
+                  {!isOverlayPanel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleChatTheme();
+                        setIsHeaderMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-2.5 cursor-pointer transition-colors ${
+                        isDarkChat ? "hover:bg-white/[0.06]" : "hover:bg-slate-100"
+                      }`}
+                    >
+                      {isDarkChat ? <Sun className={`w-3.5 h-3.5 ${activeDarkTheme.buttonAccent.accentTextClass}`} /> : <Moon className="w-3.5 h-3.5 text-[#004ac6]" />}
+                      <span>{isDarkChat ? "الوضع النهاري" : "الوضع الداكن"}</span>
+                    </button>
+                  )}
 
                   {messages.length > 0 && (
                     <button

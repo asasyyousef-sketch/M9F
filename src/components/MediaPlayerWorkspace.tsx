@@ -1317,6 +1317,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
 
   const [showSubtitleStyleModal, setShowSubtitleStyleModal] = useState<boolean>(false);
   const [showFullscreenAssistant, setShowFullscreenAssistant] = useState<boolean>(false);
+  const showFullscreenAssistantRef = useRef<boolean>(false);
+  showFullscreenAssistantRef.current = showFullscreenAssistant;
   const [showSubtitleOptionsModal, setShowSubtitleOptionsModal] = useState<boolean>(false);
   const [activeStyleTab, setActiveStyleTab] = useState<"primary" | "secondary" | "both">("primary");
 
@@ -5311,7 +5313,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     el.loop = isLooping;
     syncAudioGain(volume, isMuted, voiceClarifier);
 
-    const onPlay = () => setIsPlaying(true);
+    const onPlay = () => {
+      setIsPlaying(true);
+      if (showFullscreenAssistantRef.current && singleSentencePlaybackEndRef.current === null) {
+        setShowFullscreenAssistant(false);
+      }
+    };
     const onPause = () => setIsPlaying(false);
     const onTimeUpdate = () => {
       if (isScrubbingRef.current || el.seeking) return;
@@ -6809,14 +6816,16 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setShowFullscreenAssistant((prev) => {
-                                const next = !prev;
-                                if (next) {
-                                  setShowSubtitleStyleModal(false);
-                                  setShowTopOptionsMenu(false);
-                                }
-                                return next;
-                              });
+                              if (!showFullscreenAssistant) {
+                                singleSentencePlaybackEndRef.current = null;
+                                stopSingleSentenceMonitor();
+                                smoothPause();
+                                setShowSubtitleStyleModal(false);
+                                setShowTopOptionsMenu(false);
+                                setShowFullscreenAssistant(true);
+                              } else {
+                                setShowFullscreenAssistant(false);
+                              }
                             }}
                             className={`transition-all cursor-pointer flex items-center justify-center border-0 outline-none ${
                               isSkyTheme
@@ -9834,7 +9843,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     onPointerDown={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
-                    className="absolute top-0 bottom-0 left-0 z-[85] w-[min(92vw,380px)] sm:w-[34vw] lg:w-[33.333vw] min-w-[290px] max-w-[540px] flex flex-col overflow-hidden bg-[#121212]/88 backdrop-blur-2xl border-r border-white/[0.12] shadow-[10px_0_40px_rgba(0,0,0,0.55)] pointer-events-auto"
+                    className="absolute top-0 bottom-0 left-0 z-[85] w-[min(92vw,380px)] sm:w-[34vw] lg:w-[33.333vw] min-w-[290px] max-w-[540px] flex flex-col overflow-hidden bg-[#121212]/80 backdrop-blur-2xl border-r border-white/[0.12] shadow-[10px_0_40px_rgba(0,0,0,0.5)] pointer-events-auto"
                   >
                     <ReviewChatModal
                       key={liveCue ? `fs_ws_${currentFile?.id || "temp"}_${liveCue.id}` : `fs_ws_free_${currentFile?.id || "temp"}`}
