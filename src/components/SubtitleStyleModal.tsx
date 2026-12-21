@@ -1,42 +1,29 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   X,
-  Palette,
-  Type,
-  Sliders,
-  Sparkles,
   RotateCcw,
   Check,
-  Split,
-  Eye,
-  Layers,
-  ArrowUpDown,
-  MoveHorizontal,
-  CheckCheck,
-  Zap,
-  Save,
-  ArrowRight,
-  Shield,
-  Box,
+  Copy,
   AlignLeft,
   AlignCenter,
   AlignRight,
-  ArrowRightLeft,
-  Globe,
-  Tv,
-  Space,
   ChevronDown,
   ChevronUp,
-  Maximize2
+  Maximize2,
+  Minimize2
 } from "lucide-react";
 import {
   SubtitleTrackStyleConfig,
   DEFAULT_PRIMARY_STYLE,
   DEFAULT_SECONDARY_STYLE,
+  DEFAULT_PRIMARY_FULLSCREEN_STYLE,
+  DEFAULT_SECONDARY_FULLSCREEN_STYLE,
   hexToRgba,
   computeSubtitleCSS,
   detectTextDirection
 } from "./MediaPlayerWorkspace";
+
+export type SubtitleStyleMode = "normal" | "fullscreen";
 
 export interface SubtitleStylePanelProps {
   primaryStyle: SubtitleTrackStyleConfig;
@@ -48,6 +35,17 @@ export interface SubtitleStylePanelProps {
     style: Partial<SubtitleTrackStyleConfig> | ((prev: SubtitleTrackStyleConfig) => SubtitleTrackStyleConfig)
   ) => void;
   onUpdateBothStyles: (style: Partial<SubtitleTrackStyleConfig>) => void;
+  fullscreenPrimaryStyle?: SubtitleTrackStyleConfig;
+  fullscreenSecondaryStyle?: SubtitleTrackStyleConfig;
+  onUpdateFullscreenPrimaryStyle?: (
+    style: Partial<SubtitleTrackStyleConfig> | ((prev: SubtitleTrackStyleConfig) => SubtitleTrackStyleConfig)
+  ) => void;
+  onUpdateFullscreenSecondaryStyle?: (
+    style: Partial<SubtitleTrackStyleConfig> | ((prev: SubtitleTrackStyleConfig) => SubtitleTrackStyleConfig)
+  ) => void;
+  onUpdateFullscreenBothStyles?: (style: Partial<SubtitleTrackStyleConfig>) => void;
+  isFullscreenActive?: boolean;
+  isFullscreenOverlay?: boolean;
   onClose?: () => void;
   onSaveAndReturn?: () => void;
   isEmbedded?: boolean;
@@ -59,190 +57,199 @@ export interface SubtitleStylePanelProps {
   playerTheme?: "classic" | "sky_studio" | "sky_minimal";
 }
 
+type StyleTab = "presets" | "appearance" | "position";
+type TargetTrack = "primary" | "secondary" | "both";
+
 const TEXT_COLOR_PRESETS = [
-  { label: "أبيض ناصع", hex: "#ffffff" },
-  { label: "أصفر ذهبي", hex: "#fde047" },
-  { label: "أخضر زمردي", hex: "#6ee7b7" },
-  { label: "سماوي نيون", hex: "#38bdf8" },
-  { label: "برتقالي دافئ", hex: "#fb923c" },
-  { label: "وردي ناعم", hex: "#f472b6" },
-  { label: "بنفسجي فاتح", hex: "#c084fc" },
-  { label: "رمادي فاتح", hex: "#e2e8f0" }
+  { label: "أبيض", hex: "#ffffff" },
+  { label: "أصفر سينمائي", hex: "#facc15" },
+  { label: "أصفر فاتح", hex: "#fde047" },
+  { label: "رمادي فاتح", hex: "#e5e7eb" },
+  { label: "سماوي هادئ", hex: "#7dd3fc" },
+  { label: "أسود", hex: "#000000" }
 ];
 
 const BG_COLOR_PRESETS = [
-  { label: "أسود نقي", hex: "#000000" },
-  { label: "رمادي داكن", hex: "#0f172a" },
-  { label: "كحلي داكن", hex: "#022c22" },
-  { label: "أخضر غامق", hex: "#064e3b" },
-  { label: "بنفسجي داكن", hex: "#3b0764" },
-  { label: "أزرق كحلي", hex: "#1e1b4b" }
+  { label: "أسود", hex: "#000000" },
+  { label: "رمادي داكن", hex: "#18181b" },
+  { label: "كحلي داكن", hex: "#0f172a" },
+  { label: "أبيض", hex: "#ffffff" }
 ];
 
-const STYLE_TEMPLATES: {
+const FONT_FAMILIES: { id: SubtitleTrackStyleConfig["fontFamily"]; label: string }[] = [
+  { id: "system", label: "النظام (يوتيوب)" },
+  { id: "tajawal", label: "Tajawal" },
+  { id: "cairo", label: "Cairo" },
+  { id: "amiri", label: "Amiri" },
+  { id: "mono", label: "Mono" }
+];
+
+const FONT_WEIGHTS: { id: SubtitleTrackStyleConfig["fontWeight"]; label: string }[] = [
+  { id: "400", label: "عادي" },
+  { id: "500", label: "متوسط" },
+  { id: "600", label: "شبه عريض" },
+  { id: "700", label: "عريض" }
+];
+
+const SHADOW_OPTIONS: { id: SubtitleTrackStyleConfig["textShadow"]; label: string; stroke: boolean }[] = [
+  { id: "none", label: "بدون", stroke: false },
+  { id: "subtle", label: "ظل خفيف", stroke: false },
+  { id: "strong", label: "ظل قوي", stroke: false },
+  { id: "outline", label: "حدود سوداء", stroke: true }
+];
+
+interface StandardPreset {
+  id: string;
   name: string;
-  icon: string;
-  desc: string;
-  tag: string;
+  subtitle: string;
+  sample: string;
   style: Partial<SubtitleTrackStyleConfig>;
-}[] = [
+}
+
+const STANDARD_PRESETS: StandardPreset[] = [
   {
-    name: "سينمائي نيتفلكس",
-    icon: "🎬",
-    desc: "أبيض ناصع بخلفية سوداء شفافة مريحة",
-    tag: "شائع جداً",
+    id: "youtube",
+    name: "يوتيوب القياسي",
+    subtitle: "أبيض على صندوق أسود 75%",
+    sample: "نص تجريبي · Abc",
     style: {
-      fontSize: 20,
       textColor: "#ffffff",
       bgColor: "#000000",
-      bgOpacity: 80,
-      fontWeight: "700",
-      fontFamily: "tajawal",
-      textShadow: "subtle",
+      bgOpacity: 75,
+      fontWeight: "500",
+      fontFamily: "system",
+      textShadow: "none",
       textStroke: false,
-      position: "bottom",
-      offsetY: 28,
-      borderRadius: 12,
-      paddingX: 16,
-      paddingY: 6,
-      letterSpacing: 0,
-      wordSpacing: 0,
-      lineHeight: 1.4,
-      direction: "auto",
-      textAlign: "center"
+      borderRadius: 4,
+      paddingX: 10,
+      paddingY: 4
     }
   },
   {
-    name: "يوتيوب الذهبي",
-    icon: "🟡",
-    desc: "نص أصفر عالي التباين وجذاب جداً",
-    tag: "عالي التباين",
+    id: "netflix_clean",
+    name: "سينما أبيض",
+    subtitle: "بدون خلفية مع ظل واضح",
+    sample: "نص تجريبي · Abc",
     style: {
-      fontSize: 22,
-      textColor: "#fde047",
-      bgColor: "#000000",
-      bgOpacity: 85,
-      fontWeight: "700",
-      fontFamily: "cairo",
-      textShadow: "strong",
-      textStroke: false,
-      position: "bottom",
-      offsetY: 28,
-      borderRadius: 12,
-      paddingX: 18,
-      paddingY: 6,
-      letterSpacing: 0.5,
-      wordSpacing: 1,
-      lineHeight: 1.4,
-      direction: "auto",
-      textAlign: "center"
-    }
-  },
-  {
-    name: "زجاجي عصري (Glass)",
-    icon: "💎",
-    desc: "خلفية بلورية شبه شفافة عصرية وأنيقة",
-    tag: "تصميم حديث",
-    style: {
-      fontSize: 20,
-      textColor: "#ffffff",
-      bgColor: "#0f172a",
-      bgOpacity: 45,
-      fontWeight: "600",
-      fontFamily: "sans",
-      textShadow: "subtle",
-      textStroke: false,
-      position: "bottom",
-      offsetY: 28,
-      borderRadius: 14,
-      paddingX: 16,
-      paddingY: 6,
-      letterSpacing: 0,
-      wordSpacing: 0,
-      lineHeight: 1.4,
-      direction: "auto",
-      textAlign: "center"
-    }
-  },
-  {
-    name: "خط بارز نقي (Outline)",
-    icon: "✏️",
-    desc: "بدون خلفية مع تحديد أسود دقيق للحروف",
-    tag: "بدون خلفية",
-    style: {
-      fontSize: 22,
       textColor: "#ffffff",
       bgColor: "#000000",
       bgOpacity: 0,
-      fontWeight: "900",
-      fontFamily: "cairo",
+      fontWeight: "600",
+      fontFamily: "system",
+      textShadow: "strong",
+      textStroke: false,
+      borderRadius: 4,
+      paddingX: 8,
+      paddingY: 2
+    }
+  },
+  {
+    id: "cinema_yellow",
+    name: "كلاسيك أصفر",
+    subtitle: "أصفر سينمائي بظل حاد",
+    sample: "نص تجريبي · Abc",
+    style: {
+      textColor: "#facc15",
+      bgColor: "#000000",
+      bgOpacity: 0,
+      fontWeight: "600",
+      fontFamily: "system",
+      textShadow: "strong",
+      textStroke: false,
+      borderRadius: 4,
+      paddingX: 8,
+      paddingY: 2
+    }
+  },
+  {
+    id: "broadcast_outline",
+    name: "حدود سوداء",
+    subtitle: "بدون خلفية مع تحديد حاد",
+    sample: "نص تجريبي · Abc",
+    style: {
+      textColor: "#ffffff",
+      bgColor: "#000000",
+      bgOpacity: 0,
+      fontWeight: "600",
+      fontFamily: "system",
       textShadow: "outline",
       textStroke: true,
-      position: "bottom",
-      offsetY: 28,
-      borderRadius: 0,
-      paddingX: 12,
-      paddingY: 4,
-      letterSpacing: 1,
-      wordSpacing: 1,
-      lineHeight: 1.4,
-      direction: "auto",
-      textAlign: "center"
+      borderRadius: 4,
+      paddingX: 8,
+      paddingY: 2
     }
   },
   {
-    name: "زمردي هادئ",
-    icon: "🟢",
-    desc: "أخضر زمردي مريح للعينين للقراءة الطويلة",
-    tag: "مريح للعين",
+    id: "solid_black",
+    name: "صندوق مصمت",
+    subtitle: "أسود كامل للوضوح التام",
+    sample: "نص تجريبي · Abc",
     style: {
-      fontSize: 20,
-      textColor: "#6ee7b7",
-      bgColor: "#064e3b",
-      bgOpacity: 85,
-      fontWeight: "700",
-      fontFamily: "tajawal",
-      textShadow: "subtle",
+      textColor: "#ffffff",
+      bgColor: "#000000",
+      bgOpacity: 100,
+      fontWeight: "500",
+      fontFamily: "system",
+      textShadow: "none",
       textStroke: false,
-      position: "bottom",
-      offsetY: 28,
-      borderRadius: 12,
-      paddingX: 16,
-      paddingY: 6,
-      letterSpacing: 0,
-      wordSpacing: 0,
-      lineHeight: 1.4,
-      direction: "auto",
-      textAlign: "center"
+      borderRadius: 2,
+      paddingX: 10,
+      paddingY: 4
     }
   },
   {
-    name: "سماوي نيون مضيء",
-    icon: "⚡",
-    desc: "توهج نيون أزرق جذاب وعالي الوضوح",
-    tag: "مضيء نيون",
+    id: "high_contrast",
+    name: "تباين عالي",
+    subtitle: "أسود على خلفية بيضاء",
+    sample: "نص تجريبي · Abc",
     style: {
-      fontSize: 20,
-      textColor: "#38bdf8",
-      bgColor: "#022c22",
-      bgOpacity: 75,
-      fontWeight: "700",
-      fontFamily: "sans",
-      textShadow: "glow",
+      textColor: "#000000",
+      bgColor: "#ffffff",
+      bgOpacity: 95,
+      fontWeight: "600",
+      fontFamily: "system",
+      textShadow: "none",
       textStroke: false,
-      position: "bottom",
-      offsetY: 28,
-      borderRadius: 14,
-      paddingX: 16,
-      paddingY: 6,
-      letterSpacing: 0.5,
-      wordSpacing: 0,
-      lineHeight: 1.45,
-      direction: "auto",
-      textAlign: "center"
+      borderRadius: 4,
+      paddingX: 10,
+      paddingY: 4
     }
   }
 ];
+
+function getPresetSwatchStyle(style: Partial<SubtitleTrackStyleConfig>): React.CSSProperties {
+  const bgOpacity = style.bgOpacity ?? 0;
+  const bg = bgOpacity === 0 ? "transparent" : hexToRgba(style.bgColor || "#000000", bgOpacity / 100);
+  let textShadow = "none";
+  if (style.textShadow === "subtle") textShadow = "0 1px 3px rgba(0,0,0,0.85)";
+  else if (style.textShadow === "strong") textShadow = "0 2px 6px rgba(0,0,0,0.95), 0 1px 2px rgba(0,0,0,0.95)";
+  else if (style.textShadow === "outline") {
+    textShadow = "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 4px rgba(0,0,0,0.9)";
+  }
+
+  return {
+    color: style.textColor || "#ffffff",
+    backgroundColor: bg,
+    fontWeight: style.fontWeight || "500",
+    fontSize: "12.5px",
+    lineHeight: 1.35,
+    padding: bgOpacity === 0 ? "2px 4px" : "3px 8px",
+    borderRadius: `${style.borderRadius ?? 4}px`,
+    textShadow,
+    WebkitTextStroke: style.textStroke ? "0.45px #000000" : "none",
+    display: "inline-block"
+  };
+}
+
+function isPresetActive(current: SubtitleTrackStyleConfig, preset: StandardPreset): boolean {
+  const p = preset.style;
+  return (
+    current.textColor.toLowerCase() === (p.textColor || "").toLowerCase() &&
+    current.bgOpacity === p.bgOpacity &&
+    (p.bgOpacity === 0 || current.bgColor.toLowerCase() === (p.bgColor || "").toLowerCase()) &&
+    current.textShadow === p.textShadow
+  );
+}
 
 export const SubtitleStylePanel: React.FC<SubtitleStylePanelProps> = ({
   primaryStyle,
@@ -250,6 +257,13 @@ export const SubtitleStylePanel: React.FC<SubtitleStylePanelProps> = ({
   onUpdatePrimaryStyle,
   onUpdateSecondaryStyle,
   onUpdateBothStyles,
+  fullscreenPrimaryStyle,
+  fullscreenSecondaryStyle,
+  onUpdateFullscreenPrimaryStyle,
+  onUpdateFullscreenSecondaryStyle,
+  onUpdateFullscreenBothStyles,
+  isFullscreenActive = false,
+  isFullscreenOverlay = false,
   onClose,
   onSaveAndReturn,
   isEmbedded = false,
@@ -257,1006 +271,480 @@ export const SubtitleStylePanel: React.FC<SubtitleStylePanelProps> = ({
   secondaryTrackLabel,
   samplePrimaryText,
   sampleSecondaryText,
-  returnModalName,
   playerTheme = "classic"
 }) => {
-  const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
-  const isSkyMinimal = playerTheme === "sky_minimal";
-  const [selectedTab, setSelectedTab] = useState<"primary" | "secondary" | "both">("primary");
-  const [activeSection, setActiveSection] = useState<"presets" | "font" | "background" | "position">("presets");
-  const [showPreviewStage, setShowPreviewStage] = useState<boolean>(true);
-  const [justSaved, setJustSaved] = useState<boolean>(false);
+  const hasSeparateFs = Boolean(
+    fullscreenPrimaryStyle &&
+      fullscreenSecondaryStyle &&
+      onUpdateFullscreenPrimaryStyle &&
+      onUpdateFullscreenSecondaryStyle &&
+      onUpdateFullscreenBothStyles
+  );
 
-  const currentConfig = selectedTab === "secondary" ? secondaryStyle : primaryStyle;
+  const [editMode, setEditMode] = useState<SubtitleStyleMode>(isFullscreenActive && hasSeparateFs ? "fullscreen" : "normal");
+  const [targetTrack, setTargetTrack] = useState<TargetTrack>("primary");
+  const [activeTab, setActiveTab] = useState<StyleTab>("presets");
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [copiedNotice, setCopiedNotice] = useState(false);
 
-  const handleUpdate = (updates: Partial<SubtitleTrackStyleConfig>) => {
-    if (selectedTab === "both") {
-      onUpdateBothStyles(updates);
-    } else if (selectedTab === "secondary") {
-      onUpdateSecondaryStyle(updates);
-    } else {
-      onUpdatePrimaryStyle(updates);
+  useEffect(() => {
+    if (hasSeparateFs) {
+      setEditMode(isFullscreenActive ? "fullscreen" : "normal");
     }
+  }, [isFullscreenActive, hasSeparateFs]);
+
+  const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
+  const isMonoFs = isFullscreenOverlay && isSkyTheme;
+
+  // Active styles for the selected mode (fullscreen vs compact/normal)
+  const activePrimary = editMode === "fullscreen" && hasSeparateFs ? fullscreenPrimaryStyle! : primaryStyle;
+  const activeSecondary = editMode === "fullscreen" && hasSeparateFs ? fullscreenSecondaryStyle! : secondaryStyle;
+  const currentStyle = targetTrack === "secondary" ? activeSecondary : activePrimary;
+
+  const updateCurrent = (patch: Partial<SubtitleTrackStyleConfig>) => {
+    if (editMode === "fullscreen" && hasSeparateFs) {
+      if (targetTrack === "primary") onUpdateFullscreenPrimaryStyle!(patch);
+      else if (targetTrack === "secondary") onUpdateFullscreenSecondaryStyle!(patch);
+      else onUpdateFullscreenBothStyles!(patch);
+    } else {
+      if (targetTrack === "primary") onUpdatePrimaryStyle(patch);
+      else if (targetTrack === "secondary") onUpdateSecondaryStyle(patch);
+      else onUpdateBothStyles(patch);
+    }
+  };
+
+  const handleCopyToOtherMode = () => {
+    if (!hasSeparateFs) return;
+    if (editMode === "fullscreen") {
+      onUpdatePrimaryStyle({ ...fullscreenPrimaryStyle!, fontSize: Math.max(14, Math.min(24, Math.round(fullscreenPrimaryStyle!.fontSize * 0.68))) });
+      onUpdateSecondaryStyle({ ...fullscreenSecondaryStyle!, fontSize: Math.max(12, Math.min(22, Math.round(fullscreenSecondaryStyle!.fontSize * 0.68))) });
+    } else {
+      onUpdateFullscreenPrimaryStyle!({ ...primaryStyle, fontSize: Math.max(20, Math.min(40, Math.round(primaryStyle.fontSize * 1.45))) });
+      onUpdateFullscreenSecondaryStyle!({ ...secondaryStyle, fontSize: Math.max(18, Math.min(36, Math.round(secondaryStyle.fontSize * 1.45))) });
+    }
+    setCopiedNotice(true);
+    window.setTimeout(() => setCopiedNotice(false), 1600);
   };
 
   const handleReset = () => {
-    if (selectedTab === "secondary") {
-      onUpdateSecondaryStyle(DEFAULT_SECONDARY_STYLE);
-    } else if (selectedTab === "both") {
-      onUpdatePrimaryStyle(DEFAULT_PRIMARY_STYLE);
-      onUpdateSecondaryStyle(DEFAULT_SECONDARY_STYLE);
+    if (editMode === "fullscreen" && hasSeparateFs) {
+      if (targetTrack === "primary") onUpdateFullscreenPrimaryStyle!(DEFAULT_PRIMARY_FULLSCREEN_STYLE);
+      else if (targetTrack === "secondary") onUpdateFullscreenSecondaryStyle!(DEFAULT_SECONDARY_FULLSCREEN_STYLE);
+      else {
+        onUpdateFullscreenPrimaryStyle!(DEFAULT_PRIMARY_FULLSCREEN_STYLE);
+        onUpdateFullscreenSecondaryStyle!(DEFAULT_SECONDARY_FULLSCREEN_STYLE);
+      }
     } else {
-      onUpdatePrimaryStyle(DEFAULT_PRIMARY_STYLE);
+      if (targetTrack === "primary") onUpdatePrimaryStyle(DEFAULT_PRIMARY_STYLE);
+      else if (targetTrack === "secondary") onUpdateSecondaryStyle(DEFAULT_SECONDARY_STYLE);
+      else {
+        onUpdatePrimaryStyle(DEFAULT_PRIMARY_STYLE);
+        onUpdateSecondaryStyle(DEFAULT_SECONDARY_STYLE);
+      }
     }
   };
 
-  const handleSaveAction = () => {
-    setJustSaved(true);
-    setTimeout(() => {
-      if (onSaveAndReturn) {
-        onSaveAndReturn();
-      } else if (onClose) {
-        onClose();
-      }
-    }, 200);
-  };
+  const activeSegmentClass = isMonoFs
+    ? "bg-white text-black"
+    : isSkyTheme
+    ? "bg-[#5EC6F2] text-[#0D1117]"
+    : "bg-blue-500 text-white";
 
-  const cardCls = isSkyTheme
-    ? isSkyMinimal
-      ? "bg-white/[0.03] border border-white/[0.06]"
-      : "bg-[#181B20] border border-white/[0.07]"
-    : "bg-slate-950/60 border border-slate-800/90";
+  const inactiveSegmentClass = isMonoFs
+    ? "text-white/70 hover:text-white"
+    : "text-slate-400 hover:text-white";
 
-  const pillInactiveCls = isSkyTheme
-    ? "bg-[#101215] text-slate-400 border border-white/[0.07] hover:text-white"
-    : "bg-slate-900 text-slate-400 border border-slate-800 hover:text-white";
+  const sliderAccentClass = isMonoFs
+    ? "accent-white"
+    : isSkyTheme
+    ? "accent-[#5EC6F2]"
+    : "accent-blue-500";
 
-  const pillActiveCls = isSkyTheme
-    ? "bg-[#5EC6F2] text-[#0E171D] border border-[#5EC6F2] font-bold"
-    : "bg-indigo-600 text-white border-indigo-500 shadow-xs font-bold";
+  const primarySample = samplePrimaryText?.trim() || "Das ist ein Beispielsatz.";
+  const secondarySample = sampleSecondaryText?.trim() || "هذه جملة ترجمة تجريبية.";
+
+  const surfaceTrackClass = isMonoFs
+    ? "bg-white/[0.08]"
+    : isSkyTheme
+    ? "bg-white/[0.05]"
+    : "bg-slate-800/80";
+
+  const activeBorderClass = isMonoFs
+    ? "border-white/75"
+    : isSkyTheme
+    ? "border-[#5EC6F2]"
+    : "border-blue-400";
+
+  const subtleBorderClass = isMonoFs
+    ? "border-white/[0.1]"
+    : isSkyTheme
+    ? "border-white/[0.08]"
+    : "border-slate-700/70";
+
+  const doneButtonClass = isMonoFs
+    ? "bg-white text-black hover:bg-white/90"
+    : isSkyTheme
+    ? "bg-[#5EC6F2] text-[#0D1117] hover:bg-[#7DD3FC]"
+    : "bg-blue-500 text-white hover:bg-blue-400";
 
   return (
-    <div
-      className={`flex flex-col h-full text-slate-200 select-none overflow-hidden ${
-        isSkyTheme ? (isSkyMinimal ? "bg-[#121316]" : "bg-[#14171C]") : "bg-slate-900"
-      }`}
-      dir="rtl"
-    >
-      
-      {/* ======================================================== */}
-      {/* 1. TOP LIVE PREVIEW STAGE (Compact & Mobile-Optimized) */}
-      {/* ======================================================== */}
-      <div
-        className={`p-2 sm:p-3 border-b shrink-0 ${
-          isSkyTheme ? "bg-[#101215] border-white/[0.07]" : "bg-slate-950 border-slate-800/90"
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <button
-            type="button"
-            onClick={() => setShowPreviewStage(!showPreviewStage)}
-            className="text-[11px] font-bold text-slate-300 hover:text-white flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <Tv className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-            <span className="truncate">المعاينة الحية المتطابقة</span>
-            <span className="text-[10px] text-slate-500 font-normal shrink-0">
-              ({showPreviewStage ? "إخفاء" : "إظهار"})
-            </span>
-            {showPreviewStage ? (
-              <ChevronUp className="w-3 h-3 text-slate-500" />
-            ) : (
-              <ChevronDown className="w-3 h-3 text-slate-500" />
-            )}
-          </button>
-          
-          <span
-            className={`text-[9.5px] border px-1.5 py-0.5 rounded-full font-mono flex items-center gap-1 shrink-0 ${
-              isSkyTheme
-                ? "text-[#5EC6F2] bg-[#5EC6F2]/10 border-[#5EC6F2]/30"
-                : "text-emerald-400 bg-emerald-950/70 border-emerald-500/30"
-            }`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${isSkyTheme ? "bg-[#5EC6F2]" : "bg-emerald-400"}`} />
-            <span>مباشر ✓</span>
-          </span>
+    <div className="flex flex-col h-full min-h-0 text-white select-none" dir="rtl">
+      {/* Header (hidden only when embedded sidebar provides its own outer header) */}
+      {!isEmbedded && (
+        <div className={`px-4 py-3 flex items-center justify-between border-b shrink-0 ${subtleBorderClass}`}>
+          <h3 className="text-sm font-bold tracking-tight text-white">ستايل الترجمة</h3>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إغلاق"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/[0.1] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
+      )}
 
-        {/* Video Canvas Mockup */}
-        {showPreviewStage && (() => {
-          const pText = samplePrimaryText || "Das ist ein Text hier";
-          const sText = sampleSecondaryText || "هذا النص التجريبي هنا";
-          const pDir = primaryStyle.direction === "rtl" ? "rtl" : primaryStyle.direction === "ltr" ? "ltr" : detectTextDirection(pText);
-          const sDir = secondaryStyle.direction === "rtl" ? "rtl" : secondaryStyle.direction === "ltr" ? "ltr" : detectTextDirection(sText);
-          return (
-            <div
-              className={`relative w-full min-h-[72px] sm:min-h-[90px] max-h-[140px] rounded-lg border flex flex-col items-center justify-center p-2 overflow-hidden shadow-inner gap-1.5 animate-fadeIn ${
-                isSkyTheme
-                  ? "bg-[#15181D] border-white/[0.07]"
-                  : "bg-gradient-to-b from-slate-900 via-slate-950 to-black border-slate-800"
+      {/* Live Preview Strip (shown only in normal modal / embedded mode; fullscreen shows the real video subtitle live!) */}
+      {!isFullscreenOverlay && (
+        <div className={`px-4 pt-3 pb-2 shrink-0 border-b ${subtleBorderClass}`}>
+          <div className="relative w-full min-h-[76px] rounded-xl bg-gradient-to-b from-neutral-800/80 via-neutral-900 to-black flex flex-col items-center justify-center gap-1 px-3 py-2.5 overflow-hidden border border-white/[0.06]">
+            {(targetTrack === "primary" || targetTrack === "both") && (
+              <div
+                dir={
+                  activePrimary.direction === "rtl"
+                    ? "rtl"
+                    : activePrimary.direction === "ltr"
+                    ? "ltr"
+                    : detectTextDirection(primarySample)
+                }
+                style={computeSubtitleCSS(activePrimary, false, editMode === "fullscreen" ? 0.65 : 0.85, primarySample)}
+              >
+                <span className="line-clamp-1">{primarySample}</span>
+              </div>
+            )}
+            {(targetTrack === "secondary" || targetTrack === "both") && (
+              <div
+                dir={
+                  activeSecondary.direction === "rtl"
+                    ? "rtl"
+                    : activeSecondary.direction === "ltr"
+                    ? "ltr"
+                    : detectTextDirection(secondarySample)
+                }
+                style={computeSubtitleCSS(activeSecondary, false, editMode === "fullscreen" ? 0.65 : 0.85, secondarySample)}
+              >
+                <span className="line-clamp-1">{secondarySample}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Mode Switcher (Compact vs Fullscreen) + Track Switcher */}
+      <div className="px-4 pt-3 pb-2 space-y-2.5 shrink-0">
+        {hasSeparateFs && (
+          <div className="flex items-center gap-2">
+            <div className={`flex-1 grid grid-cols-2 p-0.5 rounded-xl ${surfaceTrackClass}`}>
+              <button
+                type="button"
+                onClick={() => setEditMode("normal")}
+                className={`flex items-center justify-center gap-1.5 py-1.5 rounded-[10px] text-[11px] font-semibold transition-colors cursor-pointer ${
+                  editMode === "normal" ? activeSegmentClass : inactiveSegmentClass
+                }`}
+              >
+                <Minimize2 className="w-3 h-3" />
+                <span>الوضع المصغّر</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditMode("fullscreen")}
+                className={`flex items-center justify-center gap-1.5 py-1.5 rounded-[10px] text-[11px] font-semibold transition-colors cursor-pointer ${
+                  editMode === "fullscreen" ? activeSegmentClass : inactiveSegmentClass
+                }`}
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>ملء الشاشة</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyToOtherMode}
+              title={editMode === "fullscreen" ? "نسخ الإعدادات إلى الوضع المصغّر" : "نسخ الإعدادات إلى ملء الشاشة"}
+              className={`h-[30px] px-2.5 rounded-xl text-[11px] font-medium flex items-center gap-1 shrink-0 transition-colors cursor-pointer border ${subtleBorderClass} ${
+                copiedNotice ? "text-emerald-300 border-emerald-400/40 bg-emerald-500/10" : "text-white/70 hover:text-white hover:bg-white/[0.06]"
               }`}
             >
-              {/* Background Grid Accent */}
-              <div className="absolute inset-0 bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:14px_14px] opacity-20 pointer-events-none" />
-
-              {/* Primary Subtitle Sample */}
-              <div
-                dir={pDir}
-                style={computeSubtitleCSS(primaryStyle, false, 1, pText)}
-                className="transition-all duration-150 shadow-md max-w-[96%] truncate text-center"
-              >
-                <span>{pText}</span>
-              </div>
-
-              {/* Secondary Subtitle Sample (Arabic Dual) */}
-              <div
-                dir={sDir}
-                style={computeSubtitleCSS(secondaryStyle, false, 1, sText)}
-                className="transition-all duration-150 shadow-md max-w-[96%] truncate text-center"
-              >
-                <span>{sText}</span>
-              </div>
-            </div>
-          );
-        })()}
-      </div>
-
-      {/* ======================================================== */}
-      {/* 2. TARGET TRACK SELECTOR & SECTIONS NAVIGATION */}
-      {/* ======================================================== */}
-      <div
-        className={`p-2.5 sm:p-3 border-b space-y-2 shrink-0 ${
-          isSkyTheme
-            ? isSkyMinimal
-              ? "bg-[#121316] border-white/[0.06]"
-              : "bg-[#14171C] border-white/[0.07]"
-            : "bg-slate-900/95 border-slate-800/80"
-        }`}
-      >
-        
-        {/* Track Selector Bar (Mobile Friendly 3-Segment Switcher) */}
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="font-bold text-slate-400">تعديل الستايل لـ:</span>
-          <button
-            onClick={handleReset}
-            className={`text-[10px] text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer transition-colors px-1.5 py-0.5 rounded-md ${
-              isSkyTheme ? "hover:bg-white/[0.06]" : "hover:bg-slate-800"
-            }`}
-            title="استعادة الإعدادات الافتراضية"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>استعادة الافتراضي</span>
-          </button>
-        </div>
-
-        <div
-          className={`grid grid-cols-3 gap-1 p-1 rounded-lg border text-xs font-bold ${
-            isSkyTheme ? "bg-[#101215] border-white/[0.07]" : "bg-slate-950 border-slate-800"
-          }`}
-        >
-          <button
-            onClick={() => setSelectedTab("primary")}
-            className={`py-1.5 px-1 rounded-md text-center transition-all cursor-pointer flex items-center justify-center gap-1 ${
-              isSkyTheme
-                ? selectedTab === "primary"
-                  ? "bg-[#5EC6F2] text-[#0E171D] font-black"
-                  : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.05]"
-                : selectedTab === "primary"
-                ? "bg-indigo-600 text-white shadow-xs font-black"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
-            }`}
-          >
-            <span>🇩🇪 الأولى</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedTab("secondary")}
-            className={`py-1.5 px-1 rounded-md text-center transition-all cursor-pointer flex items-center justify-center gap-1 ${
-              isSkyTheme
-                ? selectedTab === "secondary"
-                  ? "bg-[#5EC6F2] text-[#0E171D] font-black"
-                  : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.05]"
-                : selectedTab === "secondary"
-                ? "bg-emerald-600 text-white shadow-xs font-black"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
-            }`}
-          >
-            <span>🇸🇦 الثانية</span>
-          </button>
-
-          <button
-            onClick={() => setSelectedTab("both")}
-            className={`py-1.5 px-1 rounded-md text-center transition-all cursor-pointer flex items-center justify-center gap-1 ${
-              isSkyTheme
-                ? selectedTab === "both"
-                  ? "bg-[#5EC6F2] text-[#0E171D] font-black"
-                  : "text-[#9AA3AF] hover:text-white hover:bg-white/[0.05]"
-                : selectedTab === "both"
-                ? "bg-amber-600 text-white shadow-xs font-black"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-900"
-            }`}
-            title="تطبيق التغييرات على مساري الترجمة معاً"
-          >
-            <Split className="w-3 h-3 shrink-0" />
-            <span>كلاهما</span>
-          </button>
-        </div>
-
-        {/* Sections Navigation Tabs (Responsive & Elegant) */}
-        <div className="grid grid-cols-4 gap-1 pt-0.5 text-xs font-bold">
-          <button
-            onClick={() => setActiveSection("presets")}
-            className={`py-2 px-1 rounded-lg text-center transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 border ${
-              isSkyTheme
-                ? activeSection === "presets"
-                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border-[#5EC6F2]/50 font-black"
-                  : "bg-[#101215] text-[#9AA3AF] border-white/[0.06] hover:text-white hover:bg-white/[0.05]"
-                : activeSection === "presets"
-                ? "bg-slate-800 text-amber-300 border-amber-500/50 shadow-xs font-black"
-                : "bg-slate-950/60 text-slate-400 border-slate-800/80 hover:text-slate-200 hover:bg-slate-900"
-            }`}
-          >
-            <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? (activeSection === "presets" ? "text-[#5EC6F2]" : "text-[#9AA3AF]") : "text-amber-400"}`} />
-            <span className="text-[11px] sm:text-xs">قوالب</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSection("font")}
-            className={`py-2 px-1 rounded-lg text-center transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 border ${
-              isSkyTheme
-                ? activeSection === "font"
-                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border-[#5EC6F2]/50 font-black"
-                  : "bg-[#101215] text-[#9AA3AF] border-white/[0.06] hover:text-white hover:bg-white/[0.05]"
-                : activeSection === "font"
-                ? "bg-slate-800 text-indigo-300 border-indigo-500/50 shadow-xs font-black"
-                : "bg-slate-950/60 text-slate-400 border-slate-800/80 hover:text-slate-200 hover:bg-slate-900"
-            }`}
-          >
-            <Type className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? (activeSection === "font" ? "text-[#5EC6F2]" : "text-[#9AA3AF]") : "text-indigo-400"}`} />
-            <span className="text-[11px] sm:text-xs">الخط</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSection("background")}
-            className={`py-2 px-1 rounded-lg text-center transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 border ${
-              isSkyTheme
-                ? activeSection === "background"
-                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border-[#5EC6F2]/50 font-black"
-                  : "bg-[#101215] text-[#9AA3AF] border-white/[0.06] hover:text-white hover:bg-white/[0.05]"
-                : activeSection === "background"
-                ? "bg-slate-800 text-teal-300 border-teal-500/50 shadow-xs font-black"
-                : "bg-slate-950/60 text-slate-400 border-slate-800/80 hover:text-slate-200 hover:bg-slate-900"
-            }`}
-          >
-            <Box className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? (activeSection === "background" ? "text-[#5EC6F2]" : "text-[#9AA3AF]") : "text-teal-400"}`} />
-            <span className="text-[11px] sm:text-xs">الخلفية</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSection("position")}
-            className={`py-2 px-1 rounded-lg text-center transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 border ${
-              isSkyTheme
-                ? activeSection === "position"
-                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border-[#5EC6F2]/50 font-black"
-                  : "bg-[#101215] text-[#9AA3AF] border-white/[0.06] hover:text-white hover:bg-white/[0.05]"
-                : activeSection === "position"
-                ? "bg-slate-800 text-blue-300 border-blue-500/50 shadow-xs font-black"
-                : "bg-slate-950/60 text-slate-400 border-slate-800/80 hover:text-slate-200 hover:bg-slate-900"
-            }`}
-          >
-            <ArrowUpDown className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? (activeSection === "position" ? "text-[#5EC6F2]" : "text-[#9AA3AF]") : "text-blue-400"}`} />
-            <span className="text-[11px] sm:text-xs">الموضع</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ======================================================== */}
-      {/* 3. MAIN CONTROLS CONTENT (Clean, Fully Responsive) */}
-      {/* ======================================================== */}
-      <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 space-y-3 custom-scrollbar text-xs">
-        
-        {/* ==================================================== */}
-        {/* SECTION 1: PRESETS / QUICK TEMPLATES */}
-        {/* ==================================================== */}
-        {activeSection === "presets" && (
-          <div className="space-y-3 animate-fadeIn">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Sparkles className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-amber-400"}`} />
-                <span>نماذج سريعة جاهزة (بنقرة واحدة):</span>
-              </span>
-            </div>
-
-            {/* Responsive Templates Grid (1 col on narrow mobile, 2 col on tablets/desktops) */}
-            <div className="grid grid-cols-1 xs:grid-cols-2 gap-2">
-              {STYLE_TEMPLATES.map((tmpl) => (
-                <button
-                  key={tmpl.name}
-                  onClick={() => handleUpdate(tmpl.style)}
-                  className={`p-2.5 rounded-xl active:scale-[0.98] text-right transition-all cursor-pointer flex items-center gap-2.5 shadow-xs group ${
-                    isSkyTheme
-                      ? "bg-[#181B20] hover:bg-white/[0.06] border border-white/[0.07] hover:border-[#5EC6F2]/50"
-                      : "bg-slate-950/80 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-500/60"
-                  }`}
-                >
-                  <span className="text-xl group-hover:scale-110 transition-transform shrink-0">{tmpl.icon}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <p
-                        className={`text-xs font-bold text-slate-100 transition-colors truncate ${
-                          isSkyTheme ? "group-hover:text-[#5EC6F2]" : "group-hover:text-amber-300"
-                        }`}
-                      >
-                        {tmpl.name}
-                      </p>
-                      <span
-                        className={`text-[9px] px-1.5 py-0.5 rounded font-mono shrink-0 ${
-                          isSkyTheme
-                            ? "bg-white/[0.06] text-slate-400 group-hover:text-[#5EC6F2]"
-                            : "bg-slate-800 text-slate-400 group-hover:text-amber-400"
-                        }`}
-                      >
-                        {tmpl.tag}
-                      </span>
-                    </div>
-                    <p className="text-[10.5px] text-slate-400 line-clamp-1 mt-0.5 leading-tight">{tmpl.desc}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {/* Quick Match & Clone Actions */}
-            <div className={`pt-2 space-y-2 border-t ${isSkyTheme ? "border-white/[0.07]" : "border-slate-800/80"}`}>
-              <span className="text-[11px] font-bold text-slate-400">مطابقة وتوحيد الستايل:</span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => {
-                    onUpdatePrimaryStyle({ ...secondaryStyle });
-                    setSelectedTab("primary");
-                  }}
-                  className={`py-2 px-2 active:scale-95 text-slate-300 hover:text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    isSkyTheme
-                      ? "bg-[#181B20] hover:bg-white/[0.06] border border-white/[0.07] hover:border-[#5EC6F2]/50"
-                      : "bg-slate-950/80 hover:bg-slate-800 border border-slate-800 hover:border-indigo-500/60"
-                  }`}
-                  title="نسخ ستايل الترجمة الثانية إلى الأولى"
-                >
-                  <Zap className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                  <span className="truncate">الثانية ➔ الأولى</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    onUpdateSecondaryStyle({ ...primaryStyle });
-                    setSelectedTab("secondary");
-                  }}
-                  className={`py-2 px-2 active:scale-95 text-slate-300 hover:text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    isSkyTheme
-                      ? "bg-[#181B20] hover:bg-white/[0.06] border border-white/[0.07] hover:border-[#5EC6F2]/50"
-                      : "bg-slate-950/80 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/60"
-                  }`}
-                  title="نسخ ستايل الترجمة الأولى إلى الثانية"
-                >
-                  <CheckCheck className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
-                  <span className="truncate">الأولى ➔ الثانية</span>
-                </button>
-              </div>
-            </div>
+              {copiedNotice ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              <span className="hidden sm:inline">{copiedNotice ? "نُسخ" : "نسخ للآخر"}</span>
+            </button>
           </div>
         )}
 
-        {/* ==================================================== */}
-        {/* SECTION 2: FONT & TEXT DETAILS */}
-        {/* ==================================================== */}
-        {activeSection === "font" && (
-          <div className="space-y-2.5 animate-fadeIn">
-            {/* Text Direction (اتجاه النص) */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                  <ArrowRightLeft className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                  <span>اتجاه النص (Direction):</span>
-                </label>
-                <span
-                  className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded-full border ${
-                    isSkyTheme
-                      ? "text-[#5EC6F2] bg-[#5EC6F2]/10 border-[#5EC6F2]/30"
-                      : "text-indigo-400 bg-indigo-950/70 border-indigo-500/30"
+        {/* Track selector */}
+        <div className="flex items-center gap-1.5">
+          {([
+            { id: "primary", label: activeTrackLabel ? "الأولى" : "الترجمة الأولى" },
+            { id: "secondary", label: secondaryTrackLabel ? "الثانية" : "الترجمة الثانية" },
+            { id: "both", label: "كلاهما" }
+          ] as const).map((item) => {
+            const active = targetTrack === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTargetTrack(item.id)}
+                className={`flex-1 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer border ${
+                  active
+                    ? `${activeBorderClass} bg-white/[0.09] text-white`
+                    : `${subtleBorderClass} text-white/60 hover:text-white hover:bg-white/[0.04]`
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3 Clean Section Tabs */}
+        <div className={`grid grid-cols-3 border-b ${subtleBorderClass}`}>
+          {([
+            { id: "presets", label: "القوالب" },
+            { id: "appearance", label: "المظهر" },
+            { id: "position", label: "الموضع" }
+          ] as const).map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`py-2 text-xs font-semibold transition-colors cursor-pointer relative ${
+                  active ? "text-white" : "text-white/50 hover:text-white/80"
+                }`}
+              >
+                {tab.label}
+                {active && (
+                  <span
+                    className={`absolute bottom-0 inset-x-4 h-[2px] rounded-full ${
+                      isMonoFs ? "bg-white" : isSkyTheme ? "bg-[#5EC6F2]" : "bg-blue-400"
+                    }`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Scrollable Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-4 custom-scrollbar">
+        {activeTab === "presets" && (
+          <div className="grid grid-cols-2 gap-2.5">
+            {STANDARD_PRESETS.map((preset) => {
+              const selected = isPresetActive(currentStyle, preset);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => updateCurrent(preset.style)}
+                  className={`group rounded-xl overflow-hidden text-right border transition-all cursor-pointer ${
+                    selected
+                      ? `${activeBorderClass} bg-white/[0.07]`
+                      : `${subtleBorderClass} bg-white/[0.02] hover:bg-white/[0.05] hover:border-white/25`
                   }`}
                 >
-                  {(currentConfig.direction === "rtl" && "RTL") ||
-                   (currentConfig.direction === "ltr" && "LTR") ||
-                   "Auto ✨"}
-                </span>
+                  <div className="h-14 w-full bg-gradient-to-br from-neutral-700/80 via-neutral-800 to-neutral-900 flex items-center justify-center px-2">
+                    <span style={getPresetSwatchStyle(preset.style)}>{preset.sample}</span>
+                  </div>
+                  <div className="px-2.5 py-2 flex items-center justify-between gap-1">
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] font-semibold text-white truncate">{preset.name}</div>
+                      <div className="text-[10px] text-white/50 truncate">{preset.subtitle}</div>
+                    </div>
+                    {selected && <Check className="w-3.5 h-3.5 shrink-0 text-white" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === "appearance" && (
+          <div className="space-y-4">
+            {/* Font Size */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-white/80 font-medium">حجم الخط</span>
+                <span className="text-white font-semibold tabular-nums" dir="ltr">{currentStyle.fontSize}px</span>
               </div>
-              <div className="grid grid-cols-3 gap-1 text-xs">
-                {[
-                  { id: "auto", label: "تلقائي ذكي", sub: "Auto" },
-                  { id: "rtl", label: "يمين (RTL)", sub: "عربي" },
-                  { id: "ltr", label: "يسار (LTR)", sub: "أجنبي" }
-                ].map((d) => (
-                  <button
-                    key={d.id}
-                    onClick={() => handleUpdate({ direction: d.id as any })}
-                    className={`py-1.5 px-1 rounded-md text-center transition-all cursor-pointer border flex flex-col items-center justify-center gap-0.5 ${
-                      (currentConfig.direction ?? "auto") === d.id
-                        ? pillActiveCls
-                        : pillInactiveCls
-                    }`}
-                  >
-                    <span>{d.label}</span>
-                  </button>
-                ))}
+              <input
+                type="range"
+                min={editMode === "fullscreen" ? 16 : 12}
+                max={editMode === "fullscreen" ? 48 : 34}
+                step={1}
+                value={currentStyle.fontSize}
+                onChange={(e) => updateCurrent({ fontSize: Number(e.target.value) })}
+                className={`w-full h-1.5 bg-white/15 rounded-full appearance-none cursor-pointer ${sliderAccentClass}`}
+              />
+            </div>
+
+            {/* Text Color */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-white/80 font-medium">لون النص</span>
+                <label className="text-[11px] text-white/50 hover:text-white cursor-pointer flex items-center gap-1.5">
+                  <span>مخصص</span>
+                  <input
+                    type="color"
+                    value={currentStyle.textColor}
+                    onChange={(e) => updateCurrent({ textColor: e.target.value })}
+                    className="w-5 h-5 rounded border border-white/20 bg-transparent cursor-pointer p-0"
+                  />
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                {TEXT_COLOR_PRESETS.map((c) => {
+                  const active = currentStyle.textColor.toLowerCase() === c.hex.toLowerCase();
+                  return (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      title={c.label}
+                      onClick={() => updateCurrent({ textColor: c.hex })}
+                      style={{ backgroundColor: c.hex }}
+                      className={`w-7 h-7 rounded-full cursor-pointer transition-transform border ${
+                        active ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#141414] border-white" : "border-white/25 hover:scale-105"
+                      }`}
+                    />
+                  );
+                })}
               </div>
             </div>
 
-            {/* Text Alignment (محاذاة النص) */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                  <AlignCenter className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                  <span>محاذاة النص:</span>
-                </label>
+            {/* Background Opacity + Color */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-white/80 font-medium">شفافية الخلفية</span>
+                <span className="text-white font-semibold tabular-nums" dir="ltr">{currentStyle.bgOpacity}%</span>
               </div>
-              <div className="grid grid-cols-3 gap-1 text-xs font-bold">
-                {[
-                  { id: "center", label: "توسيط", icon: AlignCenter },
-                  { id: "right", label: "يمين", icon: AlignRight },
-                  { id: "left", label: "يسار", icon: AlignLeft }
-                ].map((al) => {
-                  const Icon = al.icon;
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={currentStyle.bgOpacity}
+                onChange={(e) => updateCurrent({ bgOpacity: Number(e.target.value) })}
+                className={`w-full h-1.5 bg-white/15 rounded-full appearance-none cursor-pointer ${sliderAccentClass}`}
+              />
+              {currentStyle.bgOpacity > 0 && (
+                <div className="flex items-center justify-between pt-1">
+                  <div className="flex items-center gap-2">
+                    {BG_COLOR_PRESETS.map((c) => {
+                      const active = currentStyle.bgColor.toLowerCase() === c.hex.toLowerCase();
+                      return (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          title={c.label}
+                          onClick={() => updateCurrent({ bgColor: c.hex })}
+                          style={{ backgroundColor: c.hex }}
+                          className={`w-6 h-6 rounded-full cursor-pointer transition-transform border ${
+                            active ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#141414] border-white" : "border-white/25 hover:scale-105"
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                  <label className="text-[11px] text-white/50 hover:text-white cursor-pointer flex items-center gap-1.5">
+                    <span>لون آخر</span>
+                    <input
+                      type="color"
+                      value={currentStyle.bgColor}
+                      onChange={(e) => updateCurrent({ bgColor: e.target.value })}
+                      className="w-5 h-5 rounded border border-white/20 bg-transparent cursor-pointer p-0"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {/* Text Shadow / Outline */}
+            <div className="space-y-2">
+              <span className="text-xs text-white/80 font-medium block">تأثير النص</span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {SHADOW_OPTIONS.map((opt) => {
+                  const active = currentStyle.textShadow === opt.id;
                   return (
                     <button
-                      key={al.id}
-                      onClick={() => handleUpdate({ textAlign: al.id as any })}
-                      className={`py-1.5 px-1 rounded-md text-center transition-all cursor-pointer border flex items-center justify-center gap-1 ${
-                        (currentConfig.textAlign ?? "center") === al.id
-                          ? pillActiveCls
-                          : pillInactiveCls
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateCurrent({ textShadow: opt.id, textStroke: opt.stroke })}
+                      className={`py-1.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                        active
+                          ? `${activeBorderClass} bg-white/[0.1] text-white`
+                          : `${subtleBorderClass} text-white/60 hover:text-white hover:bg-white/[0.04]`
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{al.label}</span>
+                      {opt.label}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Font Size */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-2`}>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span>حجم الخط:</span>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => handleUpdate({ fontSize: Math.max(12, currentConfig.fontSize - 1) })}
-                    className={`w-6 h-6 rounded-md active:scale-90 text-white flex items-center justify-center font-bold cursor-pointer ${
-                      isSkyTheme ? "bg-white/[0.08] hover:bg-white/[0.15]" : "bg-slate-800 hover:bg-slate-700"
-                    }`}
-                  >
-                    -
-                  </button>
-                  <span className={`font-mono font-bold px-1.5 text-xs ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`}>{currentConfig.fontSize}px</span>
-                  <button
-                    onClick={() => handleUpdate({ fontSize: Math.min(48, currentConfig.fontSize + 1) })}
-                    className={`w-6 h-6 rounded-md active:scale-90 text-white flex items-center justify-center font-bold cursor-pointer ${
-                      isSkyTheme ? "bg-white/[0.08] hover:bg-white/[0.15]" : "bg-slate-800 hover:bg-slate-700"
-                    }`}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-              <input
-                type="range"
-                min="12"
-                max="48"
-                step="1"
-                value={currentConfig.fontSize}
-                onChange={(e) => handleUpdate({ fontSize: parseInt(e.target.value) })}
-                className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                  isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-indigo-500"
-                }`}
-              />
-              <div className="grid grid-cols-5 gap-1 text-[10px] text-slate-400 font-mono">
-                {[14, 18, 22, 26, 32].map((sz) => (
-                  <button
-                    key={sz}
-                    onClick={() => handleUpdate({ fontSize: sz })}
-                    className={`py-1 rounded-md transition-colors cursor-pointer text-center ${
-                      currentConfig.fontSize === sz
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2] text-[#0E171D] font-bold"
-                          : "bg-indigo-600 text-white font-bold"
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {sz}px
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Letter Spacing (تباعد الحروف) */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span className="flex items-center gap-1.5">
-                  <MoveHorizontal className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                  <span>تباعد الحروف:</span>
-                </span>
-                <span className={`font-mono font-bold ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`}>{currentConfig.letterSpacing ?? 0}px</span>
-              </div>
-              <input
-                type="range"
-                min="-2"
-                max="8"
-                step="0.5"
-                value={currentConfig.letterSpacing ?? 0}
-                onChange={(e) => handleUpdate({ letterSpacing: parseFloat(e.target.value) })}
-                className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                  isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-indigo-500"
-                }`}
-              />
-              <div className="grid grid-cols-5 gap-1 text-[9.5px] text-slate-400 font-mono">
-                {[
-                  { val: -1, label: "-1px" },
-                  { val: 0, label: "0px" },
-                  { val: 1, label: "1px" },
-                  { val: 2.5, label: "2.5px" },
-                  { val: 5, label: "5px" }
-                ].map((item) => (
-                  <button
-                    key={item.val}
-                    onClick={() => handleUpdate({ letterSpacing: item.val })}
-                    className={`py-1 rounded-md transition-colors cursor-pointer text-center ${
-                      (currentConfig.letterSpacing ?? 0) === item.val
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2] text-[#0E171D] font-bold"
-                          : "bg-indigo-600 text-white font-bold"
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Word Spacing (تباعد الكلمات) */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span className="flex items-center gap-1.5">
-                  <AlignLeft className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                  <span>تباعد الكلمات:</span>
-                </span>
-                <span className={`font-mono font-bold ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`}>{currentConfig.wordSpacing ?? 0}px</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="16"
-                step="1"
-                value={currentConfig.wordSpacing ?? 0}
-                onChange={(e) => handleUpdate({ wordSpacing: parseInt(e.target.value) })}
-                className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                  isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-indigo-500"
-                }`}
-              />
-              <div className="grid grid-cols-4 gap-1 text-[9.5px] text-slate-400 font-mono">
-                {[
-                  { val: 0, label: "0px طبيعي" },
-                  { val: 3, label: "3px خفيف" },
-                  { val: 6, label: "6px متوازن" },
-                  { val: 12, label: "12px متباعد" }
-                ].map((item) => (
-                  <button
-                    key={item.val}
-                    onClick={() => handleUpdate({ wordSpacing: item.val })}
-                    className={`py-1 rounded-md transition-colors cursor-pointer text-center ${
-                      (currentConfig.wordSpacing ?? 0) === item.val
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2] text-[#0E171D] font-bold"
-                          : "bg-indigo-600 text-white font-bold"
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Line Height (ارتفاع الأسطر) */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span className="flex items-center gap-1.5">
-                  <Sliders className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`} />
-                  <span>ارتفاع الأسطر (Line Height):</span>
-                </span>
-                <span className={`font-mono font-bold ${isSkyTheme ? "text-[#5EC6F2]" : "text-indigo-400"}`}>{currentConfig.lineHeight ?? 1.4}</span>
-              </div>
-              <input
-                type="range"
-                min="1.0"
-                max="2.4"
-                step="0.05"
-                value={currentConfig.lineHeight ?? 1.4}
-                onChange={(e) => handleUpdate({ lineHeight: parseFloat(e.target.value) })}
-                className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                  isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-indigo-500"
-                }`}
-              />
-              <div className="grid grid-cols-4 gap-1 text-[9.5px] text-slate-400 font-mono">
-                {[
-                  { val: 1.15, label: "1.15 مكثف" },
-                  { val: 1.4, label: "1.4 قياسي" },
-                  { val: 1.65, label: "1.65 مريح" },
-                  { val: 2.0, label: "2.0 واسع" }
-                ].map((item) => (
-                  <button
-                    key={item.val}
-                    onClick={() => handleUpdate({ lineHeight: item.val })}
-                    className={`py-1 rounded-md transition-colors cursor-pointer text-center ${
-                      Math.abs((currentConfig.lineHeight ?? 1.4) - item.val) < 0.04
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2] text-[#0E171D] font-bold"
-                          : "bg-indigo-600 text-white font-bold"
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Font Family */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <label className="text-xs font-bold text-slate-300">نوع الخط:</label>
-              <div className="grid grid-cols-3 gap-1">
-                {[
-                  { id: "tajawal", label: "تجوّل" },
-                  { id: "cairo", label: "كايرو" },
-                  { id: "amiri", label: "أميري" },
-                  { id: "sans", label: "عصري" },
-                  { id: "mono", label: "مطور" },
-                  { id: "system", label: "النظام" }
-                ].map((f) => (
-                  <button
-                    key={f.id}
-                    onClick={() => handleUpdate({ fontFamily: f.id as any })}
-                    className={`py-1.5 px-1 rounded-md text-center text-xs font-bold transition-all cursor-pointer border ${
-                      currentConfig.fontFamily === f.id
-                        ? pillActiveCls
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Font Weight */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <label className="text-xs font-bold text-slate-300">سماكة الخط:</label>
-              <div className="grid grid-cols-4 gap-1 text-[11px]">
-                {[
-                  { id: "400", label: "عادي" },
-                  { id: "600", label: "شبه عريض" },
-                  { id: "700", label: "عريض" },
-                  { id: "900", label: "داكن" }
-                ].map((w) => (
-                  <button
-                    key={w.id}
-                    onClick={() => handleUpdate({ fontWeight: w.id as any })}
-                    className={`py-1.5 px-1 rounded-md text-center font-bold transition-all cursor-pointer border ${
-                      currentConfig.fontWeight === w.id
-                        ? pillActiveCls
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {w.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Text Color */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <label className="text-xs font-bold text-slate-300">لون النص:</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={currentConfig.textColor}
-                  onChange={(e) => handleUpdate({ textColor: e.target.value })}
-                  className="w-8 h-8 rounded-md border border-slate-700 bg-transparent cursor-pointer shrink-0"
-                />
-                <div className="flex flex-wrap items-center gap-1.5 flex-1">
-                  {TEXT_COLOR_PRESETS.map((col) => (
-                    <button
-                      key={col.hex}
-                      onClick={() => handleUpdate({ textColor: col.hex })}
-                      style={{ backgroundColor: col.hex }}
-                      className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
-                        currentConfig.textColor.toLowerCase() === col.hex.toLowerCase()
-                          ? isSkyTheme
-                            ? "border-white scale-110 shadow-md ring-2 ring-[#5EC6F2]/60"
-                            : "border-white scale-110 shadow-md ring-2 ring-indigo-500/50"
-                          : "border-slate-800 hover:scale-105"
-                      }`}
-                      title={col.label}
-                    />
+            {/* Font Family & Weight */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1.5">
+                <label className="text-xs text-white/80 font-medium block">الخط</label>
+                <select
+                  value={currentStyle.fontFamily}
+                  onChange={(e) => updateCurrent({ fontFamily: e.target.value as SubtitleTrackStyleConfig["fontFamily"] })}
+                  className={`w-full px-2.5 py-1.5 rounded-lg text-xs text-white border bg-[#1b1b1e] outline-none cursor-pointer ${subtleBorderClass}`}
+                >
+                  {FONT_FAMILIES.map((f) => (
+                    <option key={f.id} value={f.id} className="bg-[#1b1b1e] text-white">
+                      {f.label}
+                    </option>
                   ))}
-                </div>
+                </select>
               </div>
-            </div>
-
-            {/* Text Shadows */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <label className="text-xs font-bold text-slate-300">تأثير الظلال والتوهج:</label>
-              <div className="grid grid-cols-3 gap-1 text-[11px]">
-                {[
-                  { id: "none", label: "بدون ظل" },
-                  { id: "subtle", label: "ظل ناعم" },
-                  { id: "strong", label: "سينمائي 3D" },
-                  { id: "outline", label: "حدود بارزة" },
-                  { id: "glow", label: "توهج نيون" }
-                ].map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => handleUpdate({ textShadow: s.id as any })}
-                    className={`py-1.5 px-1 rounded-md text-center font-bold transition-all cursor-pointer border ${
-                      currentConfig.textShadow === s.id
-                        ? pillActiveCls
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Text Stroke */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg flex items-center justify-between`}>
-              <span className="text-xs font-bold text-slate-300">تحديد خارجي داكن للحروف (Stroke):</span>
-              <button
-                onClick={() => handleUpdate({ textStroke: !currentConfig.textStroke })}
-                className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                  currentConfig.textStroke
-                    ? isSkyTheme
-                      ? "bg-[#5EC6F2]"
-                      : "bg-indigo-600"
-                    : isSkyTheme
-                    ? "bg-white/[0.14]"
-                    : "bg-slate-800"
-                }`}
-              >
-                <div
-                  className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
-                    currentConfig.textStroke ? "left-1.5" : "right-1.5"
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ==================================================== */}
-        {/* SECTION 3: BACKGROUND & BOX */}
-        {/* ==================================================== */}
-        {activeSection === "background" && (
-          <div className="space-y-2.5 animate-fadeIn">
-            {/* Opacity */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span>شفافية الخلفية:</span>
-                <span className={`font-mono font-bold ${isSkyTheme ? "text-[#5EC6F2]" : "text-teal-400"}`}>{currentConfig.bgOpacity}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value={currentConfig.bgOpacity}
-                onChange={(e) => handleUpdate({ bgOpacity: parseInt(e.target.value) })}
-                className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                  isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-teal-500"
-                }`}
-              />
-              <div className="grid grid-cols-4 gap-1 text-[9.5px] text-slate-400 font-mono">
-                {[
-                  { val: 0, label: "0% شفاف" },
-                  { val: 45, label: "45% زجاجي" },
-                  { val: 80, label: "80% داكن" },
-                  { val: 100, label: "100% مصمت" }
-                ].map((op) => (
-                  <button
-                    key={op.val}
-                    onClick={() => handleUpdate({ bgOpacity: op.val })}
-                    className={`py-1 rounded-md transition-colors cursor-pointer text-center ${
-                      currentConfig.bgOpacity === op.val
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2] text-[#0E171D] font-bold"
-                          : "bg-teal-600 text-white font-bold"
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {op.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Background Color */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <label className="text-xs font-bold text-slate-300">لون خلفية الصندوق:</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={currentConfig.bgColor}
-                  onChange={(e) => handleUpdate({ bgColor: e.target.value })}
-                  className="w-8 h-8 rounded-md border border-slate-700 bg-transparent cursor-pointer shrink-0"
-                />
-                <div className="flex flex-wrap items-center gap-1.5 flex-1">
-                  {BG_COLOR_PRESETS.map((col) => (
-                    <button
-                      key={col.hex}
-                      onClick={() => handleUpdate({ bgColor: col.hex })}
-                      style={{ backgroundColor: col.hex }}
-                      className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
-                        currentConfig.bgColor.toLowerCase() === col.hex.toLowerCase()
-                          ? isSkyTheme
-                            ? "border-white scale-110 shadow-md ring-2 ring-[#5EC6F2]/60"
-                            : "border-white scale-110 shadow-md ring-2 ring-teal-500/50"
-                          : "border-slate-800 hover:scale-105"
-                      }`}
-                      title={col.label}
-                    />
+              <div className="space-y-1.5">
+                <label className="text-xs text-white/80 font-medium block">السماكة</label>
+                <select
+                  value={currentStyle.fontWeight}
+                  onChange={(e) => updateCurrent({ fontWeight: e.target.value as SubtitleTrackStyleConfig["fontWeight"] })}
+                  className={`w-full px-2.5 py-1.5 rounded-lg text-xs text-white border bg-[#1b1b1e] outline-none cursor-pointer ${subtleBorderClass}`}
+                >
+                  {FONT_WEIGHTS.map((w) => (
+                    <option key={w.id} value={w.id} className="bg-[#1b1b1e] text-white">
+                      {w.label}
+                    </option>
                   ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Padding X & Y (الحشوة الأفقية والعمودية الدقيقة) */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-2.5`}>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span className="flex items-center gap-1.5">
-                  <Box className={`w-3.5 h-3.5 ${isSkyTheme ? "text-[#5EC6F2]" : "text-teal-400"}`} />
-                  <span>الحشوة الداخلية (Padding):</span>
-                </span>
-                <span className={`font-mono font-bold text-[11px] ${isSkyTheme ? "text-[#5EC6F2]" : "text-teal-400"}`}>
-                  X: {currentConfig.paddingX ?? 16}px | Y: {currentConfig.paddingY ?? 6}px
-                </span>
-              </div>
-
-              {/* Padding X Slider */}
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-slate-400">
-                  <span>أفقي (عرض الحشوة X):</span>
-                  <span className={`font-mono ${isSkyTheme ? "text-[#5EC6F2]" : "text-teal-400"}`}>{currentConfig.paddingX ?? 16}px</span>
-                </div>
-                <input
-                  type="range"
-                  min="4"
-                  max="48"
-                  step="2"
-                  value={currentConfig.paddingX ?? 16}
-                  onChange={(e) => handleUpdate({ paddingX: parseInt(e.target.value) })}
-                  className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                    isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-teal-500"
-                  }`}
-                />
-              </div>
-
-              {/* Padding Y Slider */}
-              <div className="space-y-1">
-                <div className="flex justify-between text-[11px] text-slate-400">
-                  <span>عمودي (ارتفاع الحشوة Y):</span>
-                  <span className={`font-mono ${isSkyTheme ? "text-[#5EC6F2]" : "text-teal-400"}`}>{currentConfig.paddingY ?? 6}px</span>
-                </div>
-                <input
-                  type="range"
-                  min="2"
-                  max="28"
-                  step="1"
-                  value={currentConfig.paddingY ?? 6}
-                  onChange={(e) => handleUpdate({ paddingY: parseInt(e.target.value) })}
-                  className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                    isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-teal-500"
-                  }`}
-                />
-              </div>
-
-              {/* Quick Padding Presets */}
-              <div className="grid grid-cols-2 xs:grid-cols-4 gap-1 text-[10px]">
-                {[
-                  { px: 8, py: 3, label: "مضغوط (8x3)" },
-                  { px: 16, py: 6, label: "متوازن (16x6)" },
-                  { px: 24, py: 10, label: "واسع (24x10)" },
-                  { px: 32, py: 14, label: "سينمائي (32x14)" }
-                ].map((p, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => handleUpdate({ paddingX: p.px, paddingY: p.py })}
-                    className={`py-1.5 px-1 rounded-md text-center font-bold transition-all cursor-pointer border ${
-                      (currentConfig.paddingX ?? 16) === p.px && (currentConfig.paddingY ?? 6) === p.py
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
-                          : "bg-teal-600 text-white border-teal-500 shadow-xs"
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Corner Radius (استدارة الحواف) */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span>استدارة الحواف (Radius):</span>
-                <span className={`font-mono font-bold ${isSkyTheme ? "text-[#5EC6F2]" : "text-teal-400"}`}>{currentConfig.borderRadius ?? 14}px</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="36"
-                step="2"
-                value={currentConfig.borderRadius ?? 14}
-                onChange={(e) => handleUpdate({ borderRadius: parseInt(e.target.value) })}
-                className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                  isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-teal-500"
-                }`}
-              />
-              <div className="grid grid-cols-4 gap-1 text-[10px]">
-                {[
-                  { val: 0, label: "0px حادة" },
-                  { val: 8, label: "8px خفيفة" },
-                  { val: 14, label: "14px ناعمة" },
-                  { val: 24, label: "24px كبسولة" }
-                ].map((r) => (
-                  <button
-                    key={r.val}
-                    onClick={() => handleUpdate({ borderRadius: r.val })}
-                    className={`py-1.5 px-1 rounded-md text-center font-bold transition-all cursor-pointer border ${
-                      (currentConfig.borderRadius ?? 14) === r.val
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2]"
-                          : "bg-teal-600 text-white border-teal-500 shadow-xs"
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
+                </select>
               </div>
             </div>
           </div>
         )}
 
-        {/* ==================================================== */}
-        {/* SECTION 4: POSITION ON SCREEN */}
-        {/* ==================================================== */}
-        {activeSection === "position" && (
-          <div className="space-y-2.5 animate-fadeIn">
-            {/* Placement */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <label className="text-xs font-bold text-slate-300">الموضع على الشاشة:</label>
-              <div className="grid grid-cols-3 gap-1 text-xs font-bold">
-                {[
-                  { id: "bottom", label: "أسفل الشاشة" },
-                  { id: "center", label: "المنتصف" },
-                  { id: "top", label: "أعلى الشاشة" }
-                ].map((pos) => (
+        {activeTab === "position" && (
+          <div className="space-y-4">
+            {/* Vertical Placement */}
+            <div className="space-y-2">
+              <span className="text-xs text-white/80 font-medium block">الموقع</span>
+              <div className={`grid grid-cols-3 p-0.5 rounded-xl ${surfaceTrackClass}`}>
+                {([
+                  { id: "bottom", label: "أسفل" },
+                  { id: "center", label: "وسط" },
+                  { id: "top", label: "أعلى" }
+                ] as const).map((pos) => (
                   <button
                     key={pos.id}
-                    onClick={() => handleUpdate({ position: pos.id as any })}
-                    className={`py-2 px-1 rounded-md text-center transition-all cursor-pointer border ${
-                      currentConfig.position === pos.id
-                        ? pillActiveCls
-                        : pillInactiveCls
+                    type="button"
+                    onClick={() => updateCurrent({ position: pos.id })}
+                    className={`py-1.5 rounded-[10px] text-xs font-medium transition-colors cursor-pointer ${
+                      currentStyle.position === pos.id ? activeSegmentClass : inactiveSegmentClass
                     }`}
                   >
                     {pos.label}
@@ -1266,82 +754,182 @@ export const SubtitleStylePanel: React.FC<SubtitleStylePanelProps> = ({
             </div>
 
             {/* Vertical Offset */}
-            <div className={`${cardCls} p-2.5 sm:p-3 rounded-lg space-y-1.5`}>
-              <div className="flex items-center justify-between text-xs font-bold text-slate-300">
-                <span>إزاحة عمودية (Offset Y):</span>
-                <span className={`font-mono font-bold ${isSkyTheme ? "text-[#5EC6F2]" : "text-blue-400"}`}>{currentConfig.offsetY}px</span>
+            {currentStyle.position !== "center" && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-white/80 font-medium">
+                    {currentStyle.position === "top" ? "المسافة من الأعلى" : "المسافة من الأسفل"}
+                  </span>
+                  <span className="text-white font-semibold tabular-nums" dir="ltr">{currentStyle.offsetY}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={140}
+                  step={2}
+                  value={currentStyle.offsetY}
+                  onChange={(e) => updateCurrent({ offsetY: Number(e.target.value) })}
+                  className={`w-full h-1.5 bg-white/15 rounded-full appearance-none cursor-pointer ${sliderAccentClass}`}
+                />
               </div>
-              <input
-                type="range"
-                min="0"
-                max="140"
-                step="2"
-                value={currentConfig.offsetY}
-                onChange={(e) => handleUpdate({ offsetY: parseInt(e.target.value) })}
-                className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer ${
-                  isSkyTheme ? "bg-white/[0.1] accent-[#5EC6F2]" : "bg-slate-800 accent-blue-500"
-                }`}
-              />
-              <div className="grid grid-cols-4 gap-1 text-[10px] text-slate-400 font-mono">
-                {[
-                  { val: 0, label: "0px ملاصق" },
-                  { val: 28, label: "28px قياسي" },
-                  { val: 60, label: "60px متوسط" },
-                  { val: 120, label: "120px مرتفع" }
-                ].map((item) => (
-                  <button
-                    key={item.val}
-                    onClick={() => handleUpdate({ offsetY: item.val })}
-                    className={`py-1 rounded-md transition-colors cursor-pointer text-center ${
-                      currentConfig.offsetY === item.val
-                        ? isSkyTheme
-                          ? "bg-[#5EC6F2] text-[#0E171D] font-bold"
-                          : "bg-blue-600 text-white font-bold"
-                        : pillInactiveCls
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
+            )}
+
+            {/* Alignment & Direction */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1.5">
+                <span className="text-xs text-white/80 font-medium block">المحاذاة</span>
+                <div className={`grid grid-cols-3 p-0.5 rounded-lg ${surfaceTrackClass}`}>
+                  {([
+                    { id: "right", Icon: AlignRight },
+                    { id: "center", Icon: AlignCenter },
+                    { id: "left", Icon: AlignLeft }
+                  ] as const).map(({ id, Icon }) => {
+                    const active = (currentStyle.textAlign || "center") === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => updateCurrent({ textAlign: id })}
+                        className={`py-1.5 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                          active ? activeSegmentClass : inactiveSegmentClass
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+
+              <div className="space-y-1.5">
+                <span className="text-xs text-white/80 font-medium block">الاتجاه</span>
+                <div className={`grid grid-cols-3 p-0.5 rounded-lg ${surfaceTrackClass}`}>
+                  {([
+                    { id: "auto", label: "تلقائي" },
+                    { id: "rtl", label: "RTL" },
+                    { id: "ltr", label: "LTR" }
+                  ] as const).map((dir) => {
+                    const active = (currentStyle.direction || "auto") === dir.id;
+                    return (
+                      <button
+                        key={dir.id}
+                        type="button"
+                        onClick={() => updateCurrent({ direction: dir.id })}
+                        className={`py-1.5 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
+                          active ? activeSegmentClass : inactiveSegmentClass
+                        }`}
+                      >
+                        {dir.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Collapsible Advanced Spacing */}
+            <div className={`border-t pt-3 ${subtleBorderClass}`}>
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="w-full flex items-center justify-between text-xs text-white/65 hover:text-white transition-colors cursor-pointer"
+              >
+                <span className="font-medium">تفاصيل الصندوق والتباعد</span>
+                {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+
+              {showAdvanced && (
+                <div className="mt-3 space-y-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-white/70">استدارة الزوايا</span>
+                      <span className="tabular-nums text-white/90" dir="ltr">{currentStyle.borderRadius ?? 4}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={18}
+                      step={1}
+                      value={currentStyle.borderRadius ?? 4}
+                      onChange={(e) => updateCurrent({ borderRadius: Number(e.target.value) })}
+                      className={`w-full h-1.5 bg-white/15 rounded-full appearance-none cursor-pointer ${sliderAccentClass}`}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-white/70">حشوة أفقية</span>
+                        <span className="tabular-nums text-white/90" dir="ltr">{currentStyle.paddingX ?? 10}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={2}
+                        max={28}
+                        step={1}
+                        value={currentStyle.paddingX ?? 10}
+                        onChange={(e) => updateCurrent({ paddingX: Number(e.target.value) })}
+                        className={`w-full h-1.5 bg-white/15 rounded-full appearance-none cursor-pointer ${sliderAccentClass}`}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-white/70">حشوة رأسية</span>
+                        <span className="tabular-nums text-white/90" dir="ltr">{currentStyle.paddingY ?? 4}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={16}
+                        step={1}
+                        value={currentStyle.paddingY ?? 4}
+                        onChange={(e) => updateCurrent({ paddingY: Number(e.target.value) })}
+                        className={`w-full h-1.5 bg-white/15 rounded-full appearance-none cursor-pointer ${sliderAccentClass}`}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-white/70">ارتفاع السطر</span>
+                      <span className="tabular-nums text-white/90" dir="ltr">{(currentStyle.lineHeight ?? 1.35).toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1.1}
+                      max={2.0}
+                      step={0.05}
+                      value={currentStyle.lineHeight ?? 1.35}
+                      onChange={(e) => updateCurrent({ lineHeight: Number(e.target.value) })}
+                      className={`w-full h-1.5 bg-white/15 rounded-full appearance-none cursor-pointer ${sliderAccentClass}`}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
-
       </div>
 
-      {/* ======================================================== */}
-      {/* 4. PANEL FOOTER WITH CLEAN ACTION */}
-      {/* ======================================================== */}
-      <div
-        className={`p-2.5 sm:p-3 border-t flex items-center justify-between gap-2 text-xs shrink-0 ${
-          isSkyTheme ? "bg-[#181B20] border-white/[0.07]" : "bg-slate-950 border-slate-800"
-        }`}
-      >
-        <div className="flex items-center gap-1 text-[10px] text-slate-400 truncate">
-          <Check className={`w-3.5 h-3.5 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
-          <span className="truncate">تُطبّق فوراً على الفيديو</span>
-        </div>
+      {/* Single Clean Footer */}
+      <div className={`px-4 py-2.5 border-t flex items-center justify-between gap-2 shrink-0 ${subtleBorderClass}`}>
+        <button
+          type="button"
+          onClick={handleReset}
+          className="px-2.5 py-1.5 rounded-lg text-[11.5px] font-medium text-white/60 hover:text-white hover:bg-white/[0.06] flex items-center gap-1.5 transition-colors cursor-pointer"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>إعادة ضبط</span>
+        </button>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        {(onSaveAndReturn || onClose) && (
           <button
-            onClick={handleSaveAction}
-            className={`px-4 py-2 rounded-lg font-black text-xs transition-all cursor-pointer flex items-center gap-1.5 ${
-              isSkyTheme
-                ? justSaved
-                  ? "bg-[#77D2F7] text-[#0E171D] scale-105"
-                  : "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] active:scale-95"
-                : justSaved
-                ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 scale-105"
-                : "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/30 active:scale-95"
-            }`}
+            type="button"
+            onClick={onSaveAndReturn || onClose}
+            className={`px-5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${doneButtonClass}`}
           >
-            <Check className="w-4 h-4" />
-            <span>{justSaved ? "تم الحفظ والتطبيق! ✓" : (returnModalName ? `حفظ والعودة` : "حفظ التعديلات ✓")}</span>
+            تم
           </button>
-        </div>
+        )}
       </div>
-
     </div>
   );
 };
@@ -1349,110 +937,64 @@ export const SubtitleStylePanel: React.FC<SubtitleStylePanelProps> = ({
 export interface SubtitleStyleModalProps extends SubtitleStylePanelProps {
   isOpen: boolean;
   onClose: () => void;
-  onSaveAndReturn?: () => void;
-  activeTrackLabel?: string;
-  secondaryTrackLabel?: string;
-  samplePrimaryText?: string;
-  sampleSecondaryText?: string;
-  returnModalName?: string;
 }
 
 export const SubtitleStyleModal: React.FC<SubtitleStyleModalProps> = ({
   isOpen,
   onClose,
-  onSaveAndReturn,
-  primaryStyle,
-  secondaryStyle,
-  onUpdatePrimaryStyle,
-  onUpdateSecondaryStyle,
-  onUpdateBothStyles,
-  activeTrackLabel,
-  secondaryTrackLabel,
-  samplePrimaryText,
-  sampleSecondaryText,
-  returnModalName,
-  playerTheme = "classic"
+  isFullscreenOverlay = false,
+  playerTheme = "classic",
+  ...panelProps
 }) => {
   if (!isOpen) return null;
+
   const isSkyTheme = playerTheme === "sky_studio" || playerTheme === "sky_minimal";
-  const isSkyMinimal = playerTheme === "sky_minimal";
 
-  return (
-    <div
-      className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 animate-fadeIn"
-      dir="rtl"
-    >
+  // Fullscreen Overlay: floating translucent drawer inside playerSectionRef so the live video & subtitles stay clearly visible!
+  if (isFullscreenOverlay) {
+    return (
       <div
-        className={`rounded-3xl shadow-2xl overflow-hidden flex flex-col w-full max-w-lg h-[calc(var(--app-vh)*92)] max-h-[700px] animate-scaleUp ${
-          isSkyTheme
-            ? isSkyMinimal
-              ? "bg-[#121316] border border-white/[0.08]"
-              : "bg-[#14171C] border border-white/[0.08]"
-            : "bg-slate-900 border border-slate-700/90"
-        }`}
+        className="absolute inset-0 z-[80] pointer-events-auto"
+        onClick={onClose}
       >
-        {/* Modal Header */}
         <div
-          className={`p-3 sm:p-4 border-b flex items-center justify-between shrink-0 ${
-            isSkyTheme ? "bg-[#181B20] border-white/[0.07]" : "bg-slate-950 border-slate-800"
-          }`}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-14 sm:top-16 right-3 sm:right-4 w-[310px] sm:w-[340px] max-w-[calc(100%-24px)] max-h-[calc(100%-76px)] rounded-2xl overflow-hidden flex flex-col bg-[#121212]/82 backdrop-blur-2xl border border-white/[0.12] shadow-2xl"
         >
-          <div className="flex items-center gap-2.5">
-            <div
-              className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
-                isSkyTheme
-                  ? "bg-[#5EC6F2]/15 text-[#5EC6F2] border border-[#5EC6F2]/25"
-                  : "bg-gradient-to-tr from-amber-500 via-orange-500 to-indigo-600 text-white shadow-md"
-              }`}
-            >
-              <Palette className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="font-bold text-xs sm:text-sm text-white flex items-center gap-2">
-                <span>تخصيص ستايل الترجمة</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full border font-mono ${
-                    isSkyTheme
-                      ? "bg-[#5EC6F2]/12 text-[#5EC6F2] border-[#5EC6F2]/30"
-                      : "bg-slate-800 text-indigo-300 border-slate-700"
-                  }`}
-                >
-                  Dual Subs
-                </span>
-              </h3>
-              <p className="text-[10.5px] text-slate-400">تعديل شامل للخطوط والألوان والخلفيات والموضع</p>
-            </div>
-          </div>
-
-          <button
-            onClick={onSaveAndReturn || onClose}
-            className={`p-1.5 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer ${
-              isSkyTheme ? "hover:bg-white/[0.08]" : "hover:bg-slate-800"
-            }`}
-            title="إغلاق"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-hidden flex flex-col min-h-0">
           <SubtitleStylePanel
-            primaryStyle={primaryStyle}
-            secondaryStyle={secondaryStyle}
-            onUpdatePrimaryStyle={onUpdatePrimaryStyle}
-            onUpdateSecondaryStyle={onUpdateSecondaryStyle}
-            onUpdateBothStyles={onUpdateBothStyles}
-            onClose={onClose}
-            onSaveAndReturn={onSaveAndReturn}
-            isEmbedded={false}
-            activeTrackLabel={activeTrackLabel}
-            secondaryTrackLabel={secondaryTrackLabel}
-            samplePrimaryText={samplePrimaryText}
-            sampleSecondaryText={sampleSecondaryText}
-            returnModalName={returnModalName}
+            {...panelProps}
+            isFullscreenOverlay={true}
+            isFullscreenActive={true}
             playerTheme={playerTheme}
+            onClose={onClose}
+            onSaveAndReturn={onClose}
           />
         </div>
+      </div>
+    );
+  }
+
+  // Normal / Compact Mode: calm centered modal
+  return (
+    <div
+      className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`w-full max-w-[430px] max-h-[86vh] rounded-2xl overflow-hidden flex flex-col shadow-2xl border ${
+          isSkyTheme
+            ? "bg-[#14171C] border-white/[0.1]"
+            : "bg-slate-900 border-slate-700/80"
+        }`}
+      >
+        <SubtitleStylePanel
+          {...panelProps}
+          isFullscreenOverlay={false}
+          playerTheme={playerTheme}
+          onClose={onClose}
+          onSaveAndReturn={onClose}
+        />
       </div>
     </div>
   );

@@ -124,7 +124,7 @@ export interface SubtitleTrackStyleConfig {
   textColor: string; // hex
   bgColor: string; // hex
   bgOpacity: number; // 0 - 100%
-  fontWeight: "400" | "600" | "700" | "900";
+  fontWeight: "400" | "500" | "600" | "700" | "900";
   fontFamily: "sans" | "serif" | "mono" | "system" | "cairo" | "tajawal" | "amiri";
   textShadow: "none" | "subtle" | "strong" | "glow" | "outline";
   textStroke: boolean;
@@ -141,43 +141,85 @@ export interface SubtitleTrackStyleConfig {
 }
 
 export const DEFAULT_PRIMARY_STYLE: SubtitleTrackStyleConfig = {
-  fontSize: 20,
+  fontSize: 18,
   textColor: "#ffffff",
-  bgColor: "#0f172a", // Slate-900 high clarity
-  bgOpacity: 85,
-  fontWeight: "700",
-  fontFamily: "tajawal",
-  textShadow: "subtle",
+  bgColor: "#000000",
+  bgOpacity: 75,
+  fontWeight: "500",
+  fontFamily: "system",
+  textShadow: "none",
   textStroke: false,
   position: "bottom",
-  offsetY: 28,
-  borderRadius: 14,
-  paddingX: 16,
-  paddingY: 6,
+  offsetY: 20,
+  borderRadius: 4,
+  paddingX: 10,
+  paddingY: 4,
   letterSpacing: 0,
   wordSpacing: 0,
-  lineHeight: 1.4,
+  lineHeight: 1.35,
   direction: "auto",
   textAlign: "center"
 };
 
 export const DEFAULT_SECONDARY_STYLE: SubtitleTrackStyleConfig = {
-  fontSize: 20,
-  textColor: "#6ee7b7", // emerald-300
-  bgColor: "#064e3b", // emerald-950 high contrast
-  bgOpacity: 85,
-  fontWeight: "700",
-  fontFamily: "tajawal",
-  textShadow: "subtle",
+  fontSize: 16,
+  textColor: "#fde047",
+  bgColor: "#000000",
+  bgOpacity: 75,
+  fontWeight: "500",
+  fontFamily: "system",
+  textShadow: "none",
+  textStroke: false,
+  position: "bottom",
+  offsetY: 20,
+  borderRadius: 4,
+  paddingX: 10,
+  paddingY: 4,
+  letterSpacing: 0,
+  wordSpacing: 0,
+  lineHeight: 1.35,
+  direction: "auto",
+  textAlign: "center"
+};
+
+export const DEFAULT_PRIMARY_FULLSCREEN_STYLE: SubtitleTrackStyleConfig = {
+  fontSize: 28,
+  textColor: "#ffffff",
+  bgColor: "#000000",
+  bgOpacity: 75,
+  fontWeight: "500",
+  fontFamily: "system",
+  textShadow: "none",
   textStroke: false,
   position: "bottom",
   offsetY: 28,
-  borderRadius: 14,
-  paddingX: 16,
-  paddingY: 6,
+  borderRadius: 4,
+  paddingX: 12,
+  paddingY: 4,
   letterSpacing: 0,
   wordSpacing: 0,
-  lineHeight: 1.4,
+  lineHeight: 1.35,
+  direction: "auto",
+  textAlign: "center"
+};
+
+export const DEFAULT_SECONDARY_FULLSCREEN_STYLE: SubtitleTrackStyleConfig = {
+  fontSize: 24,
+  textColor: "#fde047",
+  bgColor: "#000000",
+  bgOpacity: 75,
+  fontWeight: "500",
+  fontFamily: "system",
+  textShadow: "none",
+  textStroke: false,
+  position: "bottom",
+  offsetY: 28,
+  borderRadius: 4,
+  paddingX: 12,
+  paddingY: 4,
+  letterSpacing: 0,
+  wordSpacing: 0,
+  lineHeight: 1.35,
   direction: "auto",
   textAlign: "center"
 };
@@ -239,13 +281,15 @@ export function computeSubtitleCSS(
   }
 
   const bg = config.bgOpacity === 0 ? "transparent" : hexToRgba(config.bgColor || "#000000", config.bgOpacity / 100);
-  const rad = config.borderRadius !== undefined ? `${Math.round(config.borderRadius * scaleFactor)}px` : `${Math.round(14 * scaleFactor)}px`;
-  const padY = config.paddingY !== undefined ? Math.round(config.paddingY * scaleFactor) : Math.max(4, Math.round(computedFontSize * 0.3));
-  const padX = config.paddingX !== undefined ? Math.round(config.paddingX * scaleFactor) : Math.max(12, Math.round(computedFontSize * 0.75));
+  const rawRadius = config.borderRadius !== undefined ? config.borderRadius : 4;
+  const rad = `${Math.round(rawRadius * scaleFactor)}px`;
+  const padY = config.paddingY !== undefined ? Math.round(config.paddingY * scaleFactor) : Math.max(3, Math.round(computedFontSize * 0.18));
+  const padX = config.paddingX !== undefined ? Math.round(config.paddingX * scaleFactor) : Math.max(8, Math.round(computedFontSize * 0.45));
+  const isCleanStandardBox = rawRadius <= 6;
 
   const letterSp = config.letterSpacing !== undefined ? `${config.letterSpacing}px` : "0px";
   const wordSp = config.wordSpacing !== undefined ? `${config.wordSpacing}px` : "0px";
-  const lineH = config.lineHeight !== undefined ? config.lineHeight : 1.4;
+  const lineH = config.lineHeight !== undefined ? config.lineHeight : 1.35;
 
   let computedDirection: "rtl" | "ltr" = "ltr";
   if (config.direction === "rtl") {
@@ -264,13 +308,13 @@ export function computeSubtitleCSS(
     fontWeight: config.fontWeight,
     fontFamily: fontFamilyStyle,
     textShadow: shadowStyle,
-    WebkitTextStroke: config.textStroke ? "1px #000000" : "none",
-    padding: `${padY}px ${padX}px`,
+    WebkitTextStroke: config.textStroke ? "0.8px #000000" : "none",
+    padding: config.bgOpacity === 0 ? "2px 6px" : `${padY}px ${padX}px`,
     borderRadius: rad,
-    backdropFilter: config.bgOpacity > 0 && config.bgOpacity < 90 ? "blur(10px)" : "none",
-    WebkitBackdropFilter: config.bgOpacity > 0 && config.bgOpacity < 90 ? "blur(10px)" : "none",
-    border: config.bgOpacity > 0 ? "1px solid rgba(255, 255, 255, 0.18)" : "none",
-    boxShadow: config.bgOpacity > 0 ? "0 4px 20px rgba(0, 0, 0, 0.45)" : "none",
+    backdropFilter: !isCleanStandardBox && config.bgOpacity > 0 && config.bgOpacity < 90 ? "blur(10px)" : "none",
+    WebkitBackdropFilter: !isCleanStandardBox && config.bgOpacity > 0 && config.bgOpacity < 90 ? "blur(10px)" : "none",
+    border: !isCleanStandardBox && config.bgOpacity > 0 ? "1px solid rgba(255, 255, 255, 0.16)" : "none",
+    boxShadow: !isCleanStandardBox && config.bgOpacity > 0 ? "0 4px 18px rgba(0, 0, 0, 0.4)" : "none",
     display: "inline-block",
     maxWidth: "92%",
     textAlign: config.textAlign || "center",
@@ -1232,7 +1276,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     }
   };
 
-  // Subtitle Custom Styling States (Persisted in localStorage with live updates)
+  // Subtitle Custom Styling States (Separate independent profiles for Normal/Compact vs Fullscreen)
   const [primarySubStyle, setPrimarySubStyle] = useState<SubtitleTrackStyleConfig>(() => {
     try {
       const saved = localStorage.getItem("media_player_sub_primary_style");
@@ -1248,6 +1292,24 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       return saved ? { ...DEFAULT_SECONDARY_STYLE, ...JSON.parse(saved) } : DEFAULT_SECONDARY_STYLE;
     } catch {
       return DEFAULT_SECONDARY_STYLE;
+    }
+  });
+
+  const [primarySubStyleFs, setPrimarySubStyleFs] = useState<SubtitleTrackStyleConfig>(() => {
+    try {
+      const saved = localStorage.getItem("media_player_sub_primary_fs_style");
+      return saved ? { ...DEFAULT_PRIMARY_FULLSCREEN_STYLE, ...JSON.parse(saved) } : DEFAULT_PRIMARY_FULLSCREEN_STYLE;
+    } catch {
+      return DEFAULT_PRIMARY_FULLSCREEN_STYLE;
+    }
+  });
+
+  const [secondarySubStyleFs, setSecondarySubStyleFs] = useState<SubtitleTrackStyleConfig>(() => {
+    try {
+      const saved = localStorage.getItem("media_player_sub_secondary_fs_style");
+      return saved ? { ...DEFAULT_SECONDARY_FULLSCREEN_STYLE, ...JSON.parse(saved) } : DEFAULT_SECONDARY_FULLSCREEN_STYLE;
+    } catch {
+      return DEFAULT_SECONDARY_FULLSCREEN_STYLE;
     }
   });
 
@@ -1271,7 +1333,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     setSidePanelView("subtitles");
   };
 
-  // Save subtitle styles to localStorage whenever modified
+  // Save normal/compact subtitle styles to localStorage whenever modified
   const updatePrimarySubStyle = (updater: Partial<SubtitleTrackStyleConfig> | ((prev: SubtitleTrackStyleConfig) => SubtitleTrackStyleConfig)) => {
     setPrimarySubStyle((prev) => {
       const next = typeof updater === "function" ? updater(prev) : { ...prev, ...updater };
@@ -1300,6 +1362,39 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     updatePrimarySubStyle(updater);
     updateSecondarySubStyle(updater);
   };
+
+  // Save fullscreen subtitle styles to localStorage whenever modified
+  const updatePrimarySubStyleFs = (updater: Partial<SubtitleTrackStyleConfig> | ((prev: SubtitleTrackStyleConfig) => SubtitleTrackStyleConfig)) => {
+    setPrimarySubStyleFs((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : { ...prev, ...updater };
+      try {
+        localStorage.setItem("media_player_sub_primary_fs_style", JSON.stringify(next));
+      } catch (e) {
+        console.error(e);
+      }
+      return next;
+    });
+  };
+
+  const updateSecondarySubStyleFs = (updater: Partial<SubtitleTrackStyleConfig> | ((prev: SubtitleTrackStyleConfig) => SubtitleTrackStyleConfig)) => {
+    setSecondarySubStyleFs((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : { ...prev, ...updater };
+      try {
+        localStorage.setItem("media_player_sub_secondary_fs_style", JSON.stringify(next));
+      } catch (e) {
+        console.error(e);
+      }
+      return next;
+    });
+  };
+
+  const updateBothSubStylesFs = (updater: Partial<SubtitleTrackStyleConfig>) => {
+    updatePrimarySubStyleFs(updater);
+    updateSecondarySubStyleFs(updater);
+  };
+
+  const activePrimarySubStyle = isFullscreen ? primarySubStyleFs : primarySubStyle;
+  const activeSecondarySubStyle = isFullscreen ? secondarySubStyleFs : secondarySubStyle;
 
   // Subtitle Selection Preferences per file (persisted in localStorage and synced to Server)
   const getSavedSubtitlePreferences = (fileId: string): { primaryId: string | null; secondaryId: string | null } => {
@@ -7613,18 +7708,18 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   {/* FLOATING SUBTITLES OVERLAY (Identical floating behavior & styling for BOTH Video & Audio) */}
                   {showSubtitlesOverlay && ((activeTrack && showPrimarySubtitle && currentCue) || (secondaryTrack && showDualSubtitles && currentSecondaryCue) || showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal) && (
                     <>
-                      {primarySubStyle.position === secondarySubStyle.position ? (
+                      {activePrimarySubStyle.position === activeSecondarySubStyle.position ? (
                         <div
-                          className="absolute inset-x-0 flex flex-col items-center justify-center gap-2 px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
-                          style={getSubtitlePositionStyle(primarySubStyle.position, primarySubStyle.offsetY)}
+                          className="absolute inset-x-0 flex flex-col items-center justify-center gap-1.5 px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
+                          style={getSubtitlePositionStyle(activePrimarySubStyle.position, activePrimarySubStyle.offsetY)}
                         >
                           {/* Primary Subtitle (e.g., German / Original) */}
                           {activeTrack && showPrimarySubtitle && (currentCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentCue)) && (() => {
                             const text = currentCue ? currentCue.text : getSamplePrimarySubtitleText();
-                            const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
+                            const dir = activePrimarySubStyle.direction === "rtl" ? "rtl" : activePrimarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             const speaker = resolveCueCharacter(currentCue);
                             return (
-                              <div className="w-full flex flex-col items-center gap-2">
+                              <div className="w-full flex flex-col items-center gap-1.5">
                                 {speaker && (
                                   <StageSpeakerBadge
                                     speaker={speaker}
@@ -7634,7 +7729,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 )}
                                 <div
                                   dir={dir}
-                                  style={getSubtitleTrackComputedStyle(primarySubStyle, isImmersiveMode, text)}
+                                  style={getSubtitleTrackComputedStyle(activePrimarySubStyle, isImmersiveMode && !isFullscreen, text)}
                                 >
                                   <span>{text}</span>
                                 </div>
@@ -7645,11 +7740,11 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           {/* Secondary Subtitle (e.g., Arabic / Translated with Gemini) */}
                           {secondaryTrack && showDualSubtitles && (currentSecondaryCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentSecondaryCue)) && (() => {
                             const text = currentSecondaryCue ? currentSecondaryCue.text : getSampleSecondarySubtitleText();
-                            const dir = secondarySubStyle.direction === "rtl" ? "rtl" : secondarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
+                            const dir = activeSecondarySubStyle.direction === "rtl" ? "rtl" : activeSecondarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             return (
                               <div
                                 dir={dir}
-                                style={getSubtitleTrackComputedStyle(secondarySubStyle, isImmersiveMode, text)}
+                                style={getSubtitleTrackComputedStyle(activeSecondarySubStyle, isImmersiveMode && !isFullscreen, text)}
                               >
                                 <span>{text}</span>
                               </div>
@@ -7661,12 +7756,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           {/* Primary Subtitle in its dedicated position */}
                           {activeTrack && showPrimarySubtitle && (currentCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentCue)) && (() => {
                             const text = currentCue ? currentCue.text : getSamplePrimarySubtitleText();
-                            const dir = primarySubStyle.direction === "rtl" ? "rtl" : primarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
+                            const dir = activePrimarySubStyle.direction === "rtl" ? "rtl" : activePrimarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             const speaker = resolveCueCharacter(currentCue);
                             return (
                               <div
-                                className="absolute inset-x-0 flex flex-col items-center justify-center gap-2 px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
-                                style={getSubtitlePositionStyle(primarySubStyle.position, primarySubStyle.offsetY)}
+                                className="absolute inset-x-0 flex flex-col items-center justify-center gap-1.5 px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
+                                style={getSubtitlePositionStyle(activePrimarySubStyle.position, activePrimarySubStyle.offsetY)}
                               >
                                 {speaker && (
                                   <StageSpeakerBadge
@@ -7677,7 +7772,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 )}
                                 <div
                                   dir={dir}
-                                  style={getSubtitleTrackComputedStyle(primarySubStyle, isImmersiveMode, text)}
+                                  style={getSubtitleTrackComputedStyle(activePrimarySubStyle, isImmersiveMode && !isFullscreen, text)}
                                 >
                                   <span>{text}</span>
                                 </div>
@@ -7688,15 +7783,15 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           {/* Secondary Subtitle in its dedicated position */}
                           {secondaryTrack && showDualSubtitles && (currentSecondaryCue || (((showSwipeSubtitlePreview || (showTranscriptPanel && sidePanelView === "style") || showSubtitleStyleModal)) && !currentSecondaryCue)) && (() => {
                             const text = currentSecondaryCue ? currentSecondaryCue.text : getSampleSecondarySubtitleText();
-                            const dir = secondarySubStyle.direction === "rtl" ? "rtl" : secondarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
+                            const dir = activeSecondarySubStyle.direction === "rtl" ? "rtl" : activeSecondarySubStyle.direction === "ltr" ? "ltr" : detectTextDirection(text);
                             return (
                               <div
                                 className="absolute inset-x-0 flex flex-col items-center justify-center px-4 pointer-events-none z-20 transition-all duration-300 ease-out"
-                                style={getSubtitlePositionStyle(secondarySubStyle.position, secondarySubStyle.offsetY)}
+                                style={getSubtitlePositionStyle(activeSecondarySubStyle.position, activeSecondarySubStyle.offsetY)}
                               >
                                 <div
                                   dir={dir}
-                                  style={getSubtitleTrackComputedStyle(secondarySubStyle, isImmersiveMode, text)}
+                                  style={getSubtitleTrackComputedStyle(activeSecondarySubStyle, isImmersiveMode && !isFullscreen, text)}
                                 >
                                   <span>{text}</span>
                                 </div>
@@ -8849,6 +8944,12 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                         onUpdatePrimaryStyle={updatePrimarySubStyle}
                         onUpdateSecondaryStyle={updateSecondarySubStyle}
                         onUpdateBothStyles={updateBothSubStyles}
+                        fullscreenPrimaryStyle={primarySubStyleFs}
+                        fullscreenSecondaryStyle={secondarySubStyleFs}
+                        onUpdateFullscreenPrimaryStyle={updatePrimarySubStyleFs}
+                        onUpdateFullscreenSecondaryStyle={updateSecondarySubStyleFs}
+                        onUpdateFullscreenBothStyles={updateBothSubStylesFs}
+                        isFullscreenActive={isFullscreen}
                         onClose={() => setSidePanelView("transcript")}
                         onSaveAndReturn={() => setSidePanelView("transcript")}
                         isEmbedded={true}
@@ -9614,6 +9715,30 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                   </button>
                 )}
               </div>
+            )}
+            {/* Fullscreen-scoped Subtitle Style Overlay (mounted inside playerSectionRef so it appears above native fullscreen top layer) */}
+            {isFullscreen && (
+              <SubtitleStyleModal
+                isOpen={showSubtitleStyleModal}
+                onClose={() => setShowSubtitleStyleModal(false)}
+                primaryStyle={primarySubStyle}
+                secondaryStyle={secondarySubStyle}
+                onUpdatePrimaryStyle={updatePrimarySubStyle}
+                onUpdateSecondaryStyle={updateSecondarySubStyle}
+                onUpdateBothStyles={updateBothSubStyles}
+                fullscreenPrimaryStyle={primarySubStyleFs}
+                fullscreenSecondaryStyle={secondarySubStyleFs}
+                onUpdateFullscreenPrimaryStyle={updatePrimarySubStyleFs}
+                onUpdateFullscreenSecondaryStyle={updateSecondarySubStyleFs}
+                onUpdateFullscreenBothStyles={updateBothSubStylesFs}
+                isFullscreenActive={true}
+                isFullscreenOverlay={true}
+                activeTrackLabel={activeTrack?.label}
+                secondaryTrackLabel={secondaryTrack?.label}
+                samplePrimaryText={currentCue?.text || getSamplePrimarySubtitleText()}
+                sampleSecondaryText={currentSecondaryCue?.text || (currentCue ? secondaryCueMap.get(currentCue.id)?.text : null) || getSampleSecondarySubtitleText()}
+                playerTheme={visualPlayerTheme}
+              />
             )}
           </section>
         ) : (
@@ -10644,22 +10769,31 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
       )}
 
       {/* ======================================================== */}
-      {/* MODAL: SUBTITLE STYLE CUSTOMIZATION MODAL (Clean, Focused & Non-Distracting) */}
+      {/* MODAL: SUBTITLE STYLE CUSTOMIZATION MODAL (Rendered inside playerSectionRef when fullscreen) */}
       {/* ======================================================== */}
-      <SubtitleStyleModal
-        isOpen={showSubtitleStyleModal}
-        onClose={() => setShowSubtitleStyleModal(false)}
-        primaryStyle={primarySubStyle}
-        secondaryStyle={secondarySubStyle}
-        onUpdatePrimaryStyle={updatePrimarySubStyle}
-        onUpdateSecondaryStyle={updateSecondarySubStyle}
-        onUpdateBothStyles={updateBothSubStyles}
-        activeTrackLabel={activeTrack?.label}
-        secondaryTrackLabel={secondaryTrack?.label}
-        samplePrimaryText={currentCue?.text || getSamplePrimarySubtitleText()}
-        sampleSecondaryText={currentSecondaryCue?.text || (currentCue ? secondaryCueMap.get(currentCue.id)?.text : null) || getSampleSecondarySubtitleText()}
-        playerTheme={visualPlayerTheme}
-      />
+      {!isFullscreen && (
+        <SubtitleStyleModal
+          isOpen={showSubtitleStyleModal}
+          onClose={() => setShowSubtitleStyleModal(false)}
+          primaryStyle={primarySubStyle}
+          secondaryStyle={secondarySubStyle}
+          onUpdatePrimaryStyle={updatePrimarySubStyle}
+          onUpdateSecondaryStyle={updateSecondarySubStyle}
+          onUpdateBothStyles={updateBothSubStyles}
+          fullscreenPrimaryStyle={primarySubStyleFs}
+          fullscreenSecondaryStyle={secondarySubStyleFs}
+          onUpdateFullscreenPrimaryStyle={updatePrimarySubStyleFs}
+          onUpdateFullscreenSecondaryStyle={updateSecondarySubStyleFs}
+          onUpdateFullscreenBothStyles={updateBothSubStylesFs}
+          isFullscreenActive={false}
+          isFullscreenOverlay={false}
+          activeTrackLabel={activeTrack?.label}
+          secondaryTrackLabel={secondaryTrack?.label}
+          samplePrimaryText={currentCue?.text || getSamplePrimarySubtitleText()}
+          sampleSecondaryText={currentSecondaryCue?.text || (currentCue ? secondaryCueMap.get(currentCue.id)?.text : null) || getSampleSecondarySubtitleText()}
+          playerTheme={visualPlayerTheme}
+        />
+      )}
 
       {/* ======================================================== */}
       {/* MODAL: AUDIO & MEDIA PLAYER FULL THEME SETTINGS */}
