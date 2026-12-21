@@ -413,10 +413,10 @@ const QuotedTextInteractiveSpan: React.FC<{
                 left: `${popoverCoords.left}px`,
                 top: `${popoverCoords.top}px`
               }}
-              className={`absolute z-[1000000] p-1 rounded-full border backdrop-blur-xl flex items-center gap-0.5 whitespace-nowrap select-none shadow-[0_10px_28px_rgba(0,0,0,0.45)] ${
+              className={`absolute z-[1000000] p-1 rounded-full border backdrop-blur-2xl flex items-center gap-0.5 whitespace-nowrap select-none shadow-[0_8px_24px_rgba(0,0,0,0.35)] ${
                 isDark
-                  ? "bg-[#1C1C20]/96 border-white/[0.14] text-white"
-                  : "bg-white/98 border-slate-200/90 text-slate-700 shadow-slate-900/15"
+                  ? "bg-[#18181A]/82 border-white/[0.14] ring-1 ring-inset ring-white/[0.04] text-white"
+                  : "bg-white/95 border-slate-200/90 text-slate-700 shadow-slate-900/15"
               }`}
               onClick={(e) => e.stopPropagation()}
             >
@@ -3231,10 +3231,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ duration: 0.12 }}
                   onClick={(e) => e.stopPropagation()}
-                  className={`absolute top-full left-0 mt-1.5 w-52 rounded-2xl border shadow-[0_14px_38px_rgba(0,0,0,0.6)] p-1.5 z-40 space-y-0.5 ${
+                  className={`absolute top-full left-0 mt-1.5 w-52 rounded-2xl border shadow-[0_10px_28px_rgba(0,0,0,0.38)] p-1.5 z-40 space-y-0.5 ${
                     isDarkChat
                       ? isOverlayPanel
-                        ? "bg-[#1B1B1F]/96 backdrop-blur-xl border-white/[0.14] text-white"
+                        ? "bg-[#18181A]/82 backdrop-blur-2xl border-white/[0.14] ring-1 ring-inset ring-white/[0.04] text-white"
                         : `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                       : "bg-white border-slate-200 text-slate-800"
                   }`}
@@ -3750,10 +3750,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.97 }}
                 transition={{ duration: 0.14 }}
-                className={`absolute bottom-full mb-2.5 right-3.5 left-3.5 sm:left-5 sm:right-auto sm:w-[390px] border rounded-2xl shadow-[0_14px_38px_rgba(0,0,0,0.65)] overflow-hidden z-30 p-2 space-y-1.5 ${
+                className={`absolute bottom-full mb-2.5 right-3.5 left-3.5 sm:left-5 sm:right-auto sm:w-[390px] border rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.4)] overflow-hidden z-30 p-2 space-y-1.5 ${
                   isDarkChat
                     ? isOverlayPanel
-                      ? "bg-[#1B1B1F]/96 backdrop-blur-xl border-white/[0.14] text-white"
+                      ? "bg-[#18181A]/82 backdrop-blur-2xl border-white/[0.14] ring-1 ring-inset ring-white/[0.04] text-white"
                       : `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                     : "bg-white border-slate-200 text-slate-900"
                 }`}
@@ -3809,10 +3809,10 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.97 }}
                 transition={{ duration: 0.14 }}
-                className={`absolute bottom-full mb-2.5 right-3.5 sm:right-5 w-[260px] max-w-[calc(100%-1.75rem)] border rounded-2xl shadow-[0_14px_38px_rgba(0,0,0,0.65)] overflow-hidden z-30 p-2 space-y-1 ${
+                className={`absolute bottom-full mb-2.5 right-3.5 sm:right-5 w-[260px] max-w-[calc(100%-1.75rem)] border rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.4)] overflow-hidden z-30 p-2 space-y-1 ${
                   isDarkChat
                     ? isOverlayPanel
-                      ? "bg-[#1B1B1F]/96 backdrop-blur-xl border-white/[0.14] text-white"
+                      ? "bg-[#18181A]/82 backdrop-blur-2xl border-white/[0.14] ring-1 ring-inset ring-white/[0.04] text-white"
                       : `${activeDarkTheme.surface.cardBg} ${activeDarkTheme.surface.cardBorder} text-slate-100`
                     : "bg-white border-[#dce8fb] text-slate-900"
                 }`}
