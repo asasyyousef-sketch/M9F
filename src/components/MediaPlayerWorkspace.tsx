@@ -8125,8 +8125,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     <div
                       className={`rounded-full transition-all duration-150 ${
                         wsActiveResize === "video"
-                          ? "h-1 w-16 bg-[#5EC6F2] shadow-[0_0_8px_rgba(94,198,242,0.55)]"
-                          : "h-1 w-12 bg-white/20 group-hover:w-16 group-hover:bg-[#5EC6F2]/85"
+                          ? "opacity-100 h-1 w-16 bg-[#5EC6F2] shadow-[0_0_8px_rgba(94,198,242,0.55)]"
+                          : "opacity-0 group-hover:opacity-100 h-1 w-12 group-hover:w-16 bg-[#5EC6F2]/85"
                       }`}
                     />
                   </div>
@@ -8143,8 +8143,8 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                     <div
                       className={`rounded-full transition-all duration-150 ${
                         wsActiveResize === "chat"
-                          ? "w-1 h-16 bg-[#5EC6F2] shadow-[0_0_8px_rgba(94,198,242,0.55)]"
-                          : "w-1 h-10 bg-white/20 group-hover:h-14 group-hover:bg-[#5EC6F2]/85"
+                          ? "opacity-100 w-1 h-16 bg-[#5EC6F2] shadow-[0_0_8px_rgba(94,198,242,0.55)]"
+                          : "opacity-0 group-hover:opacity-100 w-1 h-10 group-hover:h-14 bg-[#5EC6F2]/85"
                       }`}
                     />
                   </div>
