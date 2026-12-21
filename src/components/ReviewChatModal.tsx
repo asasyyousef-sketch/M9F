@@ -151,6 +151,10 @@ export interface ReviewChatModalProps {
   isOverlayPanel?: boolean;
   fullscreenChatSide?: "left" | "right";
   onChangeFullscreenChatSide?: (side: "left" | "right") => void;
+  onPrevSentence?: () => void;
+  onNextSentence?: () => void;
+  canPrevSentence?: boolean;
+  canNextSentence?: boolean;
 }
 
 const AVAILABLE_MODELS = [
@@ -1542,7 +1546,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   showCloseButton = false,
   isOverlayPanel = false,
   fullscreenChatSide,
-  onChangeFullscreenChatSide
+  onChangeFullscreenChatSide,
+  onPrevSentence,
+  onNextSentence,
+  canPrevSentence = false,
+  canNextSentence = false
 }) => {
   const [messages, setMessages] = useState<ReviewChatMessage[]>(() => {
     try {
@@ -3188,8 +3196,47 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             </h3>
           </div>
 
-          {/* Left (RTL end): Overflow Menu (⋮) & Close (×) */}
-          <div className="flex items-center gap-1 shrink-0 relative">
+          {/* Left (RTL end): Fullscreen-only Sentence Nav (› next, ‹ prev), Overflow Menu (⋮) & Close (×) */}
+          <div className="flex items-center gap-0.5 shrink-0 relative">
+            {isOverlayPanel && (onPrevSentence || onNextSentence) && (
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onNextSentence?.();
+                  }}
+                  disabled={!canNextSentence}
+                  title="الجملة التالية"
+                  aria-label="الجملة التالية"
+                  className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:pointer-events-none ${
+                    isDarkChat
+                      ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+                  }`}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPrevSentence?.();
+                  }}
+                  disabled={!canPrevSentence}
+                  title="الجملة السابقة"
+                  aria-label="الجملة السابقة"
+                  className={`w-8 h-8 rounded-full transition-colors cursor-pointer flex items-center justify-center disabled:opacity-30 disabled:pointer-events-none ${
+                    isDarkChat
+                      ? "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+                  }`}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={(e) => {

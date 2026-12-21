@@ -9895,6 +9895,18 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                       showCloseButton={true}
                       fullscreenChatSide={fullscreenChatSide}
                       onChangeFullscreenChatSide={handleChangeFullscreenChatSide}
+                      canPrevSentence={liveIdx > 0}
+                      canNextSentence={liveIdx >= 0 && liveIdx < activeCues.length - 1}
+                      onPrevSentence={() => {
+                        if (liveIdx > 0) {
+                          seekToCue(activeCues[liveIdx - 1], liveIdx - 1);
+                        }
+                      }}
+                      onNextSentence={() => {
+                        if (liveIdx >= 0 && liveIdx < activeCues.length - 1) {
+                          seekToCue(activeCues[liveIdx + 1], liveIdx + 1);
+                        }
+                      }}
                       isFreeMode={!liveCue}
                       onClose={() => setShowFullscreenAssistant(false)}
                       card={
