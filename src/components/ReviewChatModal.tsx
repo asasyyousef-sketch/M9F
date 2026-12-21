@@ -147,6 +147,8 @@ export interface ReviewChatModalProps {
   theme?: string;
   embedded?: boolean;
   isFreeMode?: boolean;
+  showCloseButton?: boolean;
+  isOverlayPanel?: boolean;
 }
 
 const AVAILABLE_MODELS = [
@@ -1476,7 +1478,9 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
   mediaContext,
   challengeContext,
   embedded = false,
-  isFreeMode = false
+  isFreeMode = false,
+  showCloseButton = false,
+  isOverlayPanel = false
 }) => {
   const [messages, setMessages] = useState<ReviewChatMessage[]>(() => {
     try {
@@ -3038,12 +3042,22 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         exit={!embedded && enableChatAnimations ? { opacity: 0, scale: 0.96, y: 12 } : undefined}
         transition={!embedded && enableChatAnimations ? { duration: 0.18, ease: "easeOut" } : { duration: 0 }}
         className={`w-full ${
-          embedded
+          isOverlayPanel
+            ? "h-full rounded-none shadow-none border-0"
+            : embedded
             ? "h-full rounded-2xl shadow-none border"
             : "max-w-2xl h-[calc(var(--app-vh)*94)] sm:h-[calc(var(--app-vh)*90)] max-h-[860px] rounded-2xl sm:rounded-3xl shadow-2xl border"
         } flex flex-col overflow-hidden relative font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
           isDarkChat
-            ? `${embedded ? "bg-[#14161A] border-white/[0.07]" : `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}`} text-[#F3F4F6]`
+            ? `${
+                isOverlayPanel
+                  ? "bg-transparent"
+                  : embedded
+                  ? "bg-[#14161A] border-white/[0.07]"
+                  : `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}`
+              } text-[#F3F4F6]`
+            : isOverlayPanel
+            ? "bg-white/95 text-slate-900"
             : "bg-white border-[#dbe7fb] text-slate-900"
         }`}
         onClick={(e) => {
@@ -3056,7 +3070,13 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {/* MINIMAL TOP HEADER (NO MODEL NAME) */}
         <div
           className={`px-4 sm:px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0 relative ${
-            isDarkChat ? activeDarkTheme.surface.shellBg : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-b border-[#e2ecfc]"
+            isOverlayPanel
+              ? isDarkChat
+                ? "bg-transparent border-b border-white/[0.08]"
+                : "bg-transparent border-b border-[#e2ecfc]"
+              : isDarkChat
+              ? activeDarkTheme.surface.shellBg
+              : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-b border-[#e2ecfc]"
           }`}
         >
           {/* Right (RTL start): Waveform icon + Title */}
@@ -3099,7 +3119,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               <MoreVertical className="w-4 h-4" />
             </button>
 
-            {!embedded && (
+            {(!embedded || showCloseButton) && (
               <button
                 type="button"
                 onClick={onClose}
@@ -3450,7 +3470,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         <div
           ref={chatScrollContainerRef}
           className={`flex-1 overflow-y-auto px-3.5 sm:px-5 py-3 select-text ${
-            isDarkChat ? activeDarkTheme.surface.shellBg : "bg-gradient-to-b from-white via-[#fcfdff] to-[#f8fbff]"
+            isOverlayPanel && isDarkChat
+              ? "bg-transparent"
+              : isDarkChat
+              ? activeDarkTheme.surface.shellBg
+              : "bg-gradient-to-b from-white via-[#fcfdff] to-[#f8fbff]"
           }`}
         >
           {messages.length === 0 ? (
@@ -3618,7 +3642,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         {/* BOTTOM COMPOSER AREA */}
         <div
           className={`px-3.5 sm:px-5 pb-3.5 pt-2 shrink-0 relative ${
-            isDarkChat ? activeDarkTheme.surface.shellBg : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-t border-[#e2ecfc]"
+            isOverlayPanel && isDarkChat
+              ? "bg-transparent border-t border-white/[0.08]"
+              : isDarkChat
+              ? activeDarkTheme.surface.shellBg
+              : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-t border-[#e2ecfc]"
           }`}
         >
           {/* Images Prompt Popup Menu */}

@@ -76,8 +76,10 @@ import {
   Image as ImageIcon,
   Settings,
   MoreHorizontal,
-  Users
+  Users,
+  MessageSquare
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext, MediaCharacter } from "../types";
 import {
   parseSubtitleContent,
@@ -1314,6 +1316,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
   });
 
   const [showSubtitleStyleModal, setShowSubtitleStyleModal] = useState<boolean>(false);
+  const [showFullscreenAssistant, setShowFullscreenAssistant] = useState<boolean>(false);
   const [showSubtitleOptionsModal, setShowSubtitleOptionsModal] = useState<boolean>(false);
   const [activeStyleTab, setActiveStyleTab] = useState<"primary" | "secondary" | "both">("primary");
 
@@ -4864,6 +4867,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
         unlockScreenOrientation();
         fullscreenExitCooldownRef.current = Date.now();
         setIsSentenceChatOpen(false);
+        setShowFullscreenAssistant(false);
         setChatTargetCue(null);
         cueTapTrackerRef.current = { id: "", time: 0, timer: null };
         setIsImmersiveMode(true);
@@ -6796,6 +6800,41 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                           >
                             <FileText className="w-3.5 h-3.5" />
                             <span className="hidden sm:inline">الجمل</span>
+                          </button>
+                        )}
+
+                        {/* Instant Assistant Toggle Button in Fullscreen Mode (next to orientation toggle) */}
+                        {isFullscreen && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setShowFullscreenAssistant((prev) => {
+                                const next = !prev;
+                                if (next) {
+                                  setShowSubtitleStyleModal(false);
+                                  setShowTopOptionsMenu(false);
+                                }
+                                return next;
+                              });
+                            }}
+                            className={`transition-all cursor-pointer flex items-center justify-center border-0 outline-none ${
+                              isSkyTheme
+                                ? `w-8.5 h-8.5 rounded-full ${
+                                    showFullscreenAssistant
+                                      ? "bg-white/[0.22] text-white"
+                                      : "text-white/85 hover:text-white hover:bg-white/[0.14]"
+                                  }`
+                                : `w-7 h-7 rounded-lg ${
+                                    showFullscreenAssistant
+                                      ? "bg-white/25 text-white"
+                                      : "bg-black/50 text-slate-300 hover:text-white hover:bg-black/75 backdrop-blur-md"
+                                  }`
+                            }`}
+                            title={showFullscreenAssistant ? "إغلاق المساعد الفوري" : "فتح المساعد الفوري"}
+                            aria-label={showFullscreenAssistant ? "إغلاق المساعد الفوري" : "فتح المساعد الفوري"}
+                          >
+                            <MessageSquare className={isSkyTheme ? "w-[17px] h-[17px]" : "w-3.5 h-3.5"} />
                           </button>
                         )}
 
@@ -9740,6 +9779,145 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 playerTheme={visualPlayerTheme}
               />
             )}
+            {/* Fullscreen-scoped Left Slide-Over Instant Assistant (~1/3 width over video, inside playerSectionRef) */}
+            <AnimatePresence>
+              {isFullscreen && showFullscreenAssistant && (() => {
+                const liveCue = currentCue || lastActiveOrPastCue || activeCues[0] || null;
+                const getCueCharMeta = (c: SubtitleCue) => {
+                  if (isCharactersHiddenForCurrentFile) return {};
+                  const matched = c.characterId ? characterByIdMap.get(c.characterId) : undefined;
+                  const characterName = matched?.name || c.characterName;
+                  const characterGender = matched?.gender;
+                  return {
+                    ...(characterName ? { characterName } : {}),
+                    ...(characterGender ? { characterGender } : {})
+                  };
+                };
+                const getSecText = (c: SubtitleCue) => {
+                  if (!secondaryCues || secondaryCues.length === 0) return "";
+                  const match = secondaryCues.find(
+                    (sc) => Math.abs(sc.startTime - c.startTime) < 0.5 || (sc.startTime <= c.endTime && sc.endTime >= c.startTime)
+                  );
+                  return match?.text || "";
+                };
+                const liveIdx = liveCue ? activeCues.findIndex((c) => c.id === liveCue.id) : -1;
+                const prevCards = liveIdx > 0
+                  ? activeCues.slice(Math.max(0, liveIdx - 20), liveIdx).map((c) => ({
+                      id: `media_cue_${currentFile?.id || "temp"}_${c.id}`,
+                      frontText: c.text,
+                      backText: getSecText(c),
+                      frontLang: activeTrack?.language || "de",
+                      backLang: secondaryTrack?.language || "ar",
+                      ...getCueCharMeta(c)
+                    }))
+                  : [];
+                const nextCards = liveIdx >= 0
+                  ? activeCues.slice(liveIdx + 1, Math.min(activeCues.length, liveIdx + 21)).map((c) => ({
+                      id: `media_cue_${currentFile?.id || "temp"}_${c.id}`,
+                      frontText: c.text,
+                      backText: getSecText(c),
+                      frontLang: activeTrack?.language || "de",
+                      backLang: secondaryTrack?.language || "ar",
+                      ...getCueCharMeta(c)
+                    }))
+                  : [];
+
+                return (
+                  <motion.aside
+                    key="fullscreen-assistant-drawer"
+                    initial={{ x: "-100%" }}
+                    animate={{ x: 0 }}
+                    exit={{ x: "-100%" }}
+                    transition={{ type: "spring", stiffness: 360, damping: 36, mass: 0.9 }}
+                    aria-label="المساعد الفوري"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    className="absolute top-0 bottom-0 left-0 z-[85] w-[min(92vw,380px)] sm:w-[34vw] lg:w-[33.333vw] min-w-[290px] max-w-[540px] flex flex-col overflow-hidden bg-[#121212]/88 backdrop-blur-2xl border-r border-white/[0.12] shadow-[10px_0_40px_rgba(0,0,0,0.55)] pointer-events-auto"
+                  >
+                    <ReviewChatModal
+                      key={liveCue ? `fs_ws_${currentFile?.id || "temp"}_${liveCue.id}` : `fs_ws_free_${currentFile?.id || "temp"}`}
+                      isOpen={true}
+                      embedded={true}
+                      isOverlayPanel={true}
+                      showCloseButton={true}
+                      isFreeMode={!liveCue}
+                      onClose={() => setShowFullscreenAssistant(false)}
+                      card={
+                        liveCue
+                          ? {
+                              id: `media_cue_${currentFile?.id || "temp"}_${liveCue.id}`,
+                              frontText: liveCue.text,
+                              backText: getSecText(liveCue),
+                              frontLang: activeTrack?.language || "de",
+                              backLang: secondaryTrack?.language || "ar",
+                              ...getCueCharMeta(liveCue)
+                            }
+                          : {
+                              id: `media_free_${currentFile?.id || "temp"}`,
+                              frontText: "",
+                              backText: "",
+                              frontLang: activeTrack?.language || "de",
+                              backLang: secondaryTrack?.language || "ar"
+                            }
+                      }
+                      previousCards={prevCards}
+                      nextCards={nextCards}
+                      folderInfo={{
+                        name: currentFile?.title || currentFile?.originalName || "ملف وسائط",
+                        description: `مقطع ${currentFile?.type === "audio" ? "صوتي" : "فيديو"}`
+                      }}
+                      mediaContext={
+                        liveCue
+                          ? {
+                              mediaId: currentFile?.id,
+                              mediaTitle: currentFile?.title || currentFile?.originalName || "ملف وسائط",
+                              originalName: currentFile?.originalName,
+                              mediaType: currentFile?.type || "video",
+                              duration: duration,
+                              cueStartTime: liveCue.startTime,
+                              cueEndTime: liveCue.endTime,
+                              videoElementRef: currentFile?.type === "video" ? videoRef : undefined,
+                              getPlaybackSnapshot: getShadowingPlaybackSnapshot,
+                              onPlayMediaSegment: (start, end) => {
+                                const targetEnd =
+                                  typeof end === "number" && Number.isFinite(end) && end > start
+                                    ? end
+                                    : liveCue.endTime > start
+                                    ? liveCue.endTime
+                                    : undefined;
+                                const lockPayload = {
+                                  id: liveCue.id,
+                                  idx: liveIdx,
+                                  startTime: liveCue.startTime,
+                                  endTime: liveCue.endTime,
+                                  jumpedAt: Date.now()
+                                };
+                                lastJumpedCueRef.current = lockPayload;
+                                setPinnedCueInfo(lockPayload);
+                                lockSingleSentenceCue(liveCue.id);
+                                handleSeek(start, true);
+                                if (targetEnd !== undefined) {
+                                  startSingleSentenceMonitor(targetEnd, start);
+                                } else {
+                                  singleSentencePlaybackEndRef.current = null;
+                                  stopSingleSentenceMonitor();
+                                }
+                                smoothPlay();
+                              },
+                              onStopMediaSegment: handleStopShadowingSegment
+                            }
+                          : undefined
+                      }
+                      onPlayPronunciation={(text, lang) => {
+                        speakClient(text, lang || activeTrack?.language || "de");
+                      }}
+                    />
+                  </motion.aside>
+                );
+              })()}
+            </AnimatePresence>
           </section>
         ) : (
           /* ======================================================== */
