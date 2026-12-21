@@ -8043,26 +8043,6 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                 <RefreshCw className="w-[16px] h-[16px]" />
                               </button>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const target =
-                                    currentCue ||
-                                    (activeCues.length > 0
-                                      ? activeCues.find((c) => c.startTime <= currentTime && c.endTime >= currentTime) ||
-                                        activeCues.slice().reverse().find((c) => c.startTime <= currentTime) ||
-                                        activeCues[0]
-                                      : null);
-                                  if (target) {
-                                    handleOpenShadowing(target);
-                                  }
-                                }}
-                                className="w-9 h-9 rounded-full flex items-center justify-center text-white/85 hover:text-white hover:bg-white/[0.14] active:scale-95 transition-all cursor-pointer"
-                                title="ممارسة الشادوينج للجملة الحالية (S)"
-                              >
-                                <Mic className="w-[16px] h-[16px]" />
-                              </button>
-
                               <div className="w-px h-4 bg-white/[0.16] mx-0.5" />
                             </>
                           )}
