@@ -1356,7 +1356,14 @@ export const SpokenChallengeSessionView: React.FC<SpokenChallengeSessionViewProp
       </div>
 
       {/* Master 1:1 Square Card (Identical Structure to Challenge / Write / Article / Classic) */}
-      <div className="relative w-full aspect-square select-none overflow-hidden rounded-[26px] shadow-sm border border-outline-variant/30 dark:border-slate-800 bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5">
+      <div
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          speakGerman(currentChallenge.target_german);
+        }}
+        className="relative w-full aspect-square select-none overflow-hidden rounded-[26px] shadow-sm border border-outline-variant/30 dark:border-slate-800 bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5"
+      >
         {/* Full-bleed background illustration when loaded (keyed per challenge so old image never lingers) */}
         {hasImage && (
           <div
@@ -1376,24 +1383,27 @@ export const SpokenChallengeSessionView: React.FC<SpokenChallengeSessionViewProp
         )}
 
         {/* Top Bar inside Square Card: Speaker + Mic (Left) | Countdown Number (Right) */}
-        <div className="w-full flex items-center justify-between relative z-20 select-none pointer-events-auto">
+        <div className="w-full flex items-center justify-between relative z-30 select-none pointer-events-auto">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 speakGerman(currentChallenge.target_german);
               }}
-              className={`h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-all cursor-pointer flex items-center justify-center active:scale-95 shadow-sm ${
+              className={`group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-colors cursor-pointer flex items-center justify-center shadow-sm ${
                 isPlayingAudio
                   ? "bg-primary border border-primary text-white"
                   : hasImage
-                    ? "bg-black/40 hover:bg-black/65 backdrop-blur-md border border-white/25 text-white"
-                    : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+                    ? "bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md border border-white/25 text-white"
+                    : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 active:brightness-90"
               }`}
               title="استمع للنطق"
             >
-              <Volume2 className="w-4.5 h-4.5" />
+              <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
             </button>
 
             {isSpeechSupported && (

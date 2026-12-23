@@ -1215,6 +1215,8 @@ const StudyCard: React.FC<StudyCardProps> = ({
   const isMouseDown = useRef<boolean>(false);
 
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement | null)?.closest('button, [data-card-action-zone="true"]')) return;
     mouseStartX.current = e.clientX;
     mouseStartY.current = e.clientY;
     isMouseDown.current = true;
@@ -1339,6 +1341,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
   const isFsMouseDown = useRef<boolean>(false);
 
   const handleFsMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     fsMouseStartX.current = e.clientX;
     fsMouseStartY.current = e.clientY;
     isFsMouseDown.current = true;
@@ -1392,12 +1395,28 @@ const StudyCard: React.FC<StudyCardProps> = ({
   };
 
   const handleImageContainerClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement | null)?.closest('button, [data-card-action-zone="true"]')) {
+      e.stopPropagation();
+      return;
+    }
     e.stopPropagation(); // Avoid bubbling to the card which flips it
     if (swipeTriggered.current) {
       swipeTriggered.current = false;
     } else {
       // It was a click/tap, so let's flip!
       onFlipToggle();
+    }
+  };
+
+  const triggerPrimaryCardAudio = () => {
+    if (localFlipped) {
+      if (showPlural && localCard.pluralText) {
+        onPlayPronunciation(localCard.pluralText, localCard.pluralLang || "de");
+      } else {
+        onPlayPronunciation(localCard.backText, localCard.backLang || "ar");
+      }
+    } else {
+      onPlayPronunciation(getFrontSpeechText(localCard, speakFrontArticle), localCard.frontLang);
     }
   };
 
@@ -1424,8 +1443,14 @@ const StudyCard: React.FC<StudyCardProps> = ({
 
   return (
     <div
-      onClick={() => {
+      onClick={(e) => {
+        if ((e.target as HTMLElement | null)?.closest('button, [data-card-action-zone="true"]')) return;
         onFlipToggle();
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        triggerPrimaryCardAudio();
       }}
       className={`w-full h-full flip-card cursor-pointer ${localFlipped ? "flipped" : ""}`}
     >
@@ -1440,7 +1465,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
 
           if (hasActiveImage) {
             return (
-              <div className={`absolute inset-0 w-full h-full flip-card-front rounded-2xl sm:rounded-3xl overflow-hidden relative bg-surface-container-lowest ${
+              <div className={`flip-card-front rounded-2xl sm:rounded-3xl overflow-hidden bg-surface-container-lowest ${
                 localFlipped ? "pointer-events-none select-none invisible opacity-0" : "pointer-events-auto visible opacity-100"
               }`}>
                 {/* Full-bleed Edge-to-Edge Image filling the entire square card */}
@@ -1495,35 +1520,48 @@ const StudyCard: React.FC<StudyCardProps> = ({
                 )}
 
                 {/* Top-left Audio buttons overlaid on Image */}
-                <div className={`absolute top-3 left-3 flex items-center gap-1.5 z-30 select-none ${
-                  localFlipped ? "pointer-events-none invisible opacity-0" : "pointer-events-auto visible opacity-100"
-                }`}>
+                <div
+                  data-card-action-zone="true"
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
+                  className={`absolute top-3 left-3 flex items-center gap-1.5 z-30 select-none ${
+                    localFlipped ? "pointer-events-none invisible opacity-0" : "pointer-events-auto visible opacity-100"
+                  }`}
+                >
                   <button
                     type="button"
                     disabled={localFlipped}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (localFlipped) return;
                       onPlayPronunciation(getFrontSpeechText(localCard, speakFrontArticle), localCard.frontLang);
                     }}
-                    className="h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl bg-black/40 hover:bg-black/65 backdrop-blur-md transition-all shadow-sm cursor-pointer flex items-center justify-center active:scale-95 border border-white/25 hover:border-white/50 text-white disabled:pointer-events-none disabled:opacity-0"
+                    className="group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md transition-colors shadow-sm cursor-pointer flex items-center justify-center border border-white/25 hover:border-white/50 text-white disabled:pointer-events-none disabled:opacity-0"
                     title={reviewVoiceTarget === "secondary" ? "استمع للنطق المعتمد: الصوت الثانوي" : "استمع للنطق المعتمد: الصوت الأساسي"}
                   >
-                    <Volume2 className="w-4.5 h-4.5" />
+                    <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                   </button>
                   {onPlaySecondaryPronunciation && (
                     <button
                       type="button"
                       disabled={localFlipped}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (localFlipped) return;
                         onPlaySecondaryPronunciation(getFrontSpeechText(localCard, speakFrontArticle), localCard.frontLang);
                       }}
-                      className="h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl bg-black/40 hover:bg-black/65 backdrop-blur-md transition-all shadow-sm cursor-pointer flex items-center justify-center active:scale-95 border border-white/25 hover:border-white/50 text-white disabled:pointer-events-none disabled:opacity-0"
+                      className="group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md transition-colors shadow-sm cursor-pointer flex items-center justify-center border border-white/25 hover:border-white/50 text-white disabled:pointer-events-none disabled:opacity-0"
                       title={reviewVoiceTarget === "secondary" ? "استمع للصوت الأساسي" : "استمع للصوت الثانوي"}
                     >
-                      <Volume2 className="w-4.5 h-4.5" />
+                      <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                     </button>
                   )}
                 </div>
@@ -1613,33 +1651,46 @@ const StudyCard: React.FC<StudyCardProps> = ({
               localFlipped ? "pointer-events-none select-none invisible opacity-0" : "pointer-events-auto visible opacity-100"
             }`}>
               {/* Audio button at top */}
-              <div className="w-full flex items-center justify-start gap-1.5 select-none">
+              <div
+                data-card-action-zone="true"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                className="relative z-30 w-full flex items-center justify-start gap-1.5 select-none pointer-events-auto"
+              >
                 <button
                   type="button"
                   disabled={localFlipped}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (localFlipped) return;
                     onPlayPronunciation(getFrontSpeechText(localCard, speakFrontArticle), localCard.frontLang);
                   }}
-                  className="h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-all cursor-pointer flex items-center justify-center active:scale-95 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 shadow-3xs"
+                  className="group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-colors cursor-pointer flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 active:brightness-90 shadow-3xs"
                   title={reviewVoiceTarget === "secondary" ? "استمع للنطق المعتمد: الصوت الثانوي" : "استمع للنطق المعتمد: الصوت الأساسي"}
                 >
-                  <Volume2 className="w-4.5 h-4.5" />
+                  <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                 </button>
                 {onPlaySecondaryPronunciation && (
                   <button
                     type="button"
                     disabled={localFlipped}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (localFlipped) return;
                       onPlaySecondaryPronunciation(getFrontSpeechText(localCard, speakFrontArticle), localCard.frontLang);
                     }}
-                    className="h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-all cursor-pointer flex items-center justify-center active:scale-95 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 shadow-3xs"
+                    className="group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-colors cursor-pointer flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 active:brightness-90 shadow-3xs"
                     title={reviewVoiceTarget === "secondary" ? "استمع للصوت الأساسي" : "استمع للصوت الثانوي"}
                   >
-                    <Volume2 className="w-4.5 h-4.5" />
+                    <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                   </button>
                 )}
               </div>
@@ -1736,7 +1787,7 @@ const StudyCard: React.FC<StudyCardProps> = ({
 
           if (hasBackActiveImage) {
             return (
-              <div className={`absolute inset-0 w-full h-full flip-card-back rounded-2xl sm:rounded-3xl overflow-hidden relative border border-outline-variant/30 select-none ${
+              <div className={`flip-card-back rounded-2xl sm:rounded-3xl overflow-hidden border border-outline-variant/30 select-none ${
                 localFlipped ? "pointer-events-auto visible opacity-100" : "pointer-events-none select-none invisible opacity-0"
               }`}>
                 {/* Full-bleed edge-to-edge ambient photographic backdrop */}
@@ -1758,10 +1809,20 @@ const StudyCard: React.FC<StudyCardProps> = ({
                 {/* Foreground Card Content with Luxurious Spacing */}
                 <div className="relative z-20 w-full h-full flex flex-col justify-between p-4 sm:p-5 select-none pointer-events-auto">
                   {/* Top Bar: Arabic Audio Button + Plural Toggle (if applicable) */}
-                  <div className="w-full flex items-center justify-start gap-1.5 select-none">
+                  <div
+                    data-card-action-zone="true"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
+                    className="relative z-30 w-full flex items-center justify-start gap-1.5 select-none pointer-events-auto"
+                  >
                     <button
                       type="button"
                       disabled={!localFlipped}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (!localFlipped) return;
@@ -1771,16 +1832,19 @@ const StudyCard: React.FC<StudyCardProps> = ({
                           onPlayPronunciation(localCard.backText, localCard.backLang || "ar");
                         }
                       }}
-                      className="h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl bg-black/40 hover:bg-black/65 backdrop-blur-md transition-all shadow-sm cursor-pointer flex items-center justify-center active:scale-95 border border-white/25 hover:border-white/50 text-white disabled:pointer-events-none disabled:opacity-0 preserve-bg"
+                      className="group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md transition-colors shadow-sm cursor-pointer flex items-center justify-center border border-white/25 hover:border-white/50 text-white disabled:pointer-events-none disabled:opacity-0 preserve-bg"
                       title={reviewVoiceTarget === "secondary" ? "استمع للنطق المعتمد: الصوت الثانوي" : "استمع للنطق المعتمد: الصوت الأساسي"}
                     >
-                      <Volume2 className="w-4.5 h-4.5" />
+                      <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                     </button>
 
                     {onPlaySecondaryPronunciation && (
                       <button
                         type="button"
                         disabled={!localFlipped}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!localFlipped) return;
@@ -1790,10 +1854,10 @@ const StudyCard: React.FC<StudyCardProps> = ({
                             onPlaySecondaryPronunciation(localCard.backText, localCard.backLang || "ar");
                           }
                         }}
-                        className="h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl bg-black/40 hover:bg-black/65 backdrop-blur-md transition-all shadow-sm cursor-pointer flex items-center justify-center active:scale-95 border border-white/25 hover:border-white/50 text-white disabled:pointer-events-none disabled:opacity-0 preserve-bg"
+                        className="group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md transition-colors shadow-sm cursor-pointer flex items-center justify-center border border-white/25 hover:border-white/50 text-white disabled:pointer-events-none disabled:opacity-0 preserve-bg"
                         title={reviewVoiceTarget === "secondary" ? "استمع للصوت الأساسي" : "استمع للصوت الثانوي"}
                       >
-                        <Volume2 className="w-4.5 h-4.5" />
+                        <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                       </button>
                     )}
 
@@ -1802,6 +1866,9 @@ const StudyCard: React.FC<StudyCardProps> = ({
                       <button
                         type="button"
                         disabled={!localFlipped}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!localFlipped) return;
@@ -1811,14 +1878,14 @@ const StudyCard: React.FC<StudyCardProps> = ({
                             onPlayPronunciation(localCard.pluralText!, localCard.pluralLang || "de");
                           }
                         }}
-                        className={`h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center transition-all cursor-pointer border active:scale-95 preserve-bg ${
+                        className={`group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer border preserve-bg ${
                           showPlural 
                             ? "bg-purple-600 text-white shadow-sm border-purple-500" 
-                            : "bg-black/40 hover:bg-black/65 backdrop-blur-md text-white border-white/25"
+                            : "bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md text-white border-white/25"
                         }`}
                         title={showPlural ? "العودة للترجمة" : "عرض صيغة الجمع للكلمة (+)"}
                       >
-                        <Plus className="w-4.5 h-4.5" />
+                        <Plus className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                       </button>
                     )}
                   </div>
@@ -1907,10 +1974,20 @@ const StudyCard: React.FC<StudyCardProps> = ({
               localFlipped ? "pointer-events-auto visible opacity-100" : "pointer-events-none select-none invisible opacity-0"
             }`}>
               {/* Top Bar: Arabic Audio Controls + Plural Switch */}
-              <div className="w-full flex items-center justify-start gap-1.5 mb-2 select-none">
+              <div
+                data-card-action-zone="true"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                className="relative z-30 w-full flex items-center justify-start gap-1.5 mb-2 select-none pointer-events-auto"
+              >
                 <button
                   type="button"
                   disabled={!localFlipped}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (!localFlipped) return;
@@ -1920,16 +1997,19 @@ const StudyCard: React.FC<StudyCardProps> = ({
                       onPlayPronunciation(localCard.backText, localCard.backLang || "ar");
                     }
                   }}
-                  className="h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-all cursor-pointer flex items-center justify-center active:scale-95 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 shadow-3xs disabled:pointer-events-none disabled:opacity-0"
+                  className="group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-colors cursor-pointer flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 active:brightness-90 shadow-3xs disabled:pointer-events-none disabled:opacity-0"
                   title={reviewVoiceTarget === "secondary" ? "استمع للنطق المعتمد: الصوت الثانوي" : "استمع للنطق المعتمد: الصوت الأساسي"}
                 >
-                  <Volume2 className="w-4.5 h-4.5" />
+                  <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                 </button>
 
                 {onPlaySecondaryPronunciation && (
                   <button
                     type="button"
                     disabled={!localFlipped}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!localFlipped) return;
@@ -1939,10 +2019,10 @@ const StudyCard: React.FC<StudyCardProps> = ({
                         onPlaySecondaryPronunciation(localCard.backText, localCard.backLang || "ar");
                       }
                     }}
-                    className="h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-all cursor-pointer flex items-center justify-center relative active:scale-95 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 shadow-3xs disabled:pointer-events-none disabled:opacity-0"
+                    className="group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-colors cursor-pointer flex items-center justify-center relative border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 active:brightness-90 shadow-3xs disabled:pointer-events-none disabled:opacity-0"
                     title={reviewVoiceTarget === "secondary" ? "استمع للصوت الأساسي" : "استمع للصوت الثانوي"}
                   >
-                    <Volume2 className="w-4.5 h-4.5" />
+                    <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                   </button>
                 )}
 
@@ -1951,6 +2031,9 @@ const StudyCard: React.FC<StudyCardProps> = ({
                   <button
                     type="button"
                     disabled={!localFlipped}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!localFlipped) return;
@@ -1960,14 +2043,14 @@ const StudyCard: React.FC<StudyCardProps> = ({
                         onPlayPronunciation(localCard.pluralText!, localCard.pluralLang || "de");
                       }
                     }}
-                    className={`h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center transition-all cursor-pointer border active:scale-95 ${
+                    className={`group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer border ${
                       showPlural 
                         ? "bg-purple-600 text-white shadow-xs border-purple-600" 
-                        : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border-slate-200/60 dark:border-slate-700"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:brightness-90 border-slate-200/60 dark:border-slate-700"
                     }`}
                     title={showPlural ? "العودة للترجمة" : "عرض صيغة الجمع للكلمة (+)"}
                   >
-                    <Plus className="w-4.5 h-4.5" />
+                    <Plus className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                   </button>
                 )}
               </div>
@@ -6030,7 +6113,20 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
               {method === "write" && currentCard && (
                 <div className="w-full flex flex-col items-center gap-5">
                   {/* Core display card styled strictly square like the Classic StudyCard */}
-                  <div className="relative w-full aspect-square select-none overflow-hidden rounded-[26px] shadow-sm border border-outline-variant/30 bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5">
+                  <div
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const t = writeQuestionFace === "front"
+                        ? getFrontSpeechText(currentCard, writeSpeakArticle)
+                        : currentCard.backText;
+                      const l = writeQuestionFace === "front"
+                        ? currentCard.frontLang || "de"
+                        : currentCard.backLang || "ar";
+                      playPronunciation(t, l, true);
+                    }}
+                    className="relative w-full aspect-square select-none overflow-hidden rounded-[26px] shadow-sm border border-outline-variant/30 bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5"
+                  >
                     
                     {/* Edge-to-edge ambient photo background if image exists and is visible */}
                     {Boolean(currentCard.frontImage && (!hideImage || writeResult === "correct")) && (
@@ -6050,10 +6146,18 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                     )}
 
                     {/* Top Bar: Floating Audio Button only */}
-                    <div className="w-full flex items-center justify-start relative z-20 select-none pointer-events-auto">
+                    <div
+                      data-card-action-zone="true"
+                      className="w-full flex items-center justify-start relative z-30 select-none pointer-events-auto"
+                    >
                       <button
                         type="button"
-                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           const t = writeQuestionFace === "front" 
@@ -6064,14 +6168,14 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                             : currentCard.backLang || "ar";
                           playPronunciation(t, l, true);
                         }}
-                        className={`h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-all cursor-pointer flex items-center justify-center active:scale-95 shadow-sm ${
+                        className={`group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-colors cursor-pointer flex items-center justify-center shadow-sm ${
                           Boolean(currentCard.frontImage && (!hideImage || (writeResult === "correct" && writeResultCardId === currentCard.id)))
-                            ? "bg-black/40 hover:bg-black/65 backdrop-blur-md border border-white/25 text-white"
-                            : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750"
+                            ? "bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md border border-white/25 text-white"
+                            : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 active:brightness-90"
                         }`}
                         title="استمع للكلمة"
                       >
-                        <Volume2 className="w-4.5 h-4.5" />
+                        <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                       </button>
                     </div>
 
@@ -6231,7 +6335,14 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
               {method === "listen" && currentCard && (
                 <div className="w-full flex flex-col items-center gap-5">
                   {/* Master 1:1 Square Card containing 4 quadrants directly without external margins */}
-                  <div className="relative w-full aspect-square select-none overflow-hidden rounded-[26px] shadow-sm border border-outline-variant/30 bg-surface-container-lowest dark:bg-slate-900">
+                  <div
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      playPronunciationSingle(getFrontSpeechText(currentCard, true), currentCard.frontLang || "de", undefined, true);
+                    }}
+                    className="relative w-full aspect-square select-none overflow-hidden rounded-[26px] shadow-sm border border-outline-variant/30 bg-surface-container-lowest dark:bg-slate-900"
+                  >
                     
                     {/* 2x2 Quadrants Grid */}
                     <div className="w-full h-full grid grid-cols-2 grid-rows-2 divide-x divide-y divide-slate-200/80 dark:divide-slate-800/80">
@@ -6323,17 +6434,26 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                     </div>
 
                     {/* Centered Floating Audio Button on top of the 4 quadrants (Frosted glass / شفاف بلور) */}
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-auto">
+                    <div
+                      data-card-action-zone="true"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-auto"
+                    >
                       <button
                         type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           playPronunciationSingle(getFrontSpeechText(currentCard, true), currentCard.frontLang || "de", undefined, true);
                         }}
-                        className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white/45 dark:bg-slate-900/45 backdrop-blur-xl border border-white/60 dark:border-white/20 text-slate-800 dark:text-white shadow-xl shadow-black/15 flex items-center justify-center hover:scale-105 active:scale-95 hover:bg-white/60 dark:hover:bg-slate-900/60 transition-all cursor-pointer group ring-1 ring-black/5 dark:ring-white/10"
+                        className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white/45 dark:bg-slate-900/45 backdrop-blur-xl border border-white/60 dark:border-white/20 text-slate-800 dark:text-white shadow-xl shadow-black/15 flex items-center justify-center hover:bg-white/60 dark:hover:bg-slate-900/60 active:brightness-90 transition-colors cursor-pointer group ring-1 ring-black/5 dark:ring-white/10"
                         title="استمع للكلمة مع الأداة"
                       >
-                        <Volume2 className="w-6 h-6 sm:w-7 sm:h-7 group-hover:scale-110 transition-transform drop-shadow-xs" />
+                        <Volume2 className="w-6 h-6 sm:w-7 sm:h-7 pointer-events-none group-hover:scale-110 group-active:scale-95 transition-transform drop-shadow-xs" />
                       </button>
                     </div>
                   </div>
@@ -6371,7 +6491,14 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
               {method === "article" && currentCard && (
                 <div className="w-full flex flex-col items-center gap-5">
                   {/* Core Card */}
-                  <div className="relative w-full aspect-[4/3] sm:aspect-square max-h-[min(380px,calc(var(--app-height)-300px))] min-h-[220px] rounded-[26px] overflow-hidden shadow-sm border border-outline-variant/30 select-none bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5">
+                  <div
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      playPronunciation(currentCard.frontText, currentCard.frontLang || "de", true);
+                    }}
+                    className="relative w-full aspect-[4/3] sm:aspect-square max-h-[min(380px,calc(var(--app-height)-300px))] min-h-[220px] rounded-[26px] overflow-hidden shadow-sm border border-outline-variant/30 select-none bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5"
+                  >
                     {/* Edge-to-edge photo background if image exists */}
                     {currentCard.frontImage && (
                       <div className="absolute inset-0 w-full h-full pointer-events-none select-none overflow-hidden">
@@ -6389,21 +6516,27 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                     )}
 
                     {/* Top Bar: Floating Audio Button only */}
-                    <div className="w-full flex items-center justify-start relative z-20 select-none pointer-events-auto">
+                    <div
+                      data-card-action-zone="true"
+                      className="w-full flex items-center justify-start relative z-30 select-none pointer-events-auto"
+                    >
                       <button
                         type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onTouchStart={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           playPronunciation(currentCard.frontText, currentCard.frontLang || "de", true);
                         }}
-                        className={`h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-all cursor-pointer flex items-center justify-center active:scale-95 shadow-sm ${
+                        className={`group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-colors cursor-pointer flex items-center justify-center shadow-sm ${
                           currentCard.frontImage
-                            ? "bg-black/40 hover:bg-black/65 backdrop-blur-md border border-white/25 text-white"
-                            : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750"
+                            ? "bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md border border-white/25 text-white"
+                            : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 active:brightness-90"
                         }`}
                         title="استمع لنطق الكلمة فقط بدون أداة التعريف"
                       >
-                        <Volume2 className="w-4.5 h-4.5" />
+                        <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                       </button>
                     </div>
 
@@ -6817,6 +6950,15 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                           initial="enter"
                           animate="center"
                           exit="exit"
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (challengeRevealed && targetSpeechText) {
+                              playPronunciation(targetSpeechText, targetLang, true);
+                            } else if (questionSpeechText) {
+                              playPronunciation(questionSpeechText, questionLang, true);
+                            }
+                          }}
                           className="absolute inset-0 w-full h-full select-none overflow-hidden rounded-[26px] border border-outline-variant/30 bg-surface-container-lowest dark:bg-slate-900 flex flex-col justify-between p-4 sm:p-5 will-change-transform"
                         >
 
@@ -6838,9 +6980,15 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                       )}
 
                       {/* Top Bar: Floating Audio Button (Left) + Minimal Countdown Number (Right when active) */}
-                      <div className="w-full flex items-center justify-between relative z-20 select-none pointer-events-auto">
+                      <div
+                        data-card-action-zone="true"
+                        className="w-full flex items-center justify-between relative z-30 select-none pointer-events-auto"
+                      >
                         <button
                           type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onTouchStart={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
                             if (challengeRevealed && targetSpeechText) {
@@ -6849,14 +6997,14 @@ export const ReviewSession: React.FC<ReviewSessionProps> = React.memo(({
                               playPronunciation(questionSpeechText, questionLang, true);
                             }
                           }}
-                          className={`h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-all cursor-pointer flex items-center justify-center active:scale-95 shadow-sm ${
+                          className={`group h-9.5 w-9.5 sm:h-10 sm:w-10 rounded-xl transition-colors cursor-pointer flex items-center justify-center shadow-sm ${
                             hasImage
-                              ? "bg-black/40 hover:bg-black/65 backdrop-blur-md border border-white/25 text-white"
-                              : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+                              ? "bg-black/40 hover:bg-black/65 active:bg-black/75 backdrop-blur-md border border-white/25 text-white"
+                              : "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 active:brightness-90"
                           }`}
                           title={challengeRevealed ? "استمع للإجابة" : "استمع للسؤال"}
                         >
-                          <Volume2 className="w-4.5 h-4.5" />
+                          <Volume2 className="w-4.5 h-4.5 pointer-events-none transition-transform group-active:scale-90" />
                         </button>
 
                         {challengeActive && (
