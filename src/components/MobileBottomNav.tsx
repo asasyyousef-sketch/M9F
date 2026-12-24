@@ -1,7 +1,7 @@
 import React from "react";
 import { FolderOpen, BookMarked, Languages, Sparkles, Menu } from "lucide-react";
 
-type TabType = "library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel";
+type TabType = "library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel" | "live";
 
 interface MobileBottomNavProps {
   activeTab: TabType;
@@ -64,6 +64,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = React.memo(({
     activeTab === "notes" ||
     activeTab === "shadowing" ||
     activeTab === "writing-duel" ||
+    activeTab === "live" ||
     activeTab === "trash";
 
   return (

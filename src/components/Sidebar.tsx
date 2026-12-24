@@ -18,7 +18,8 @@ import {
   Languages,
   LogOut,
   Swords,
-  MessageSquare
+  MessageSquare,
+  Radio
 } from "lucide-react";
 import { Folder as FolderType, Flashcard, DbStatus } from "../types";
 import { useAuth } from "../context/AuthContext";
@@ -38,7 +39,7 @@ interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
   dbStatus?: DbStatus;
-  activeTab?: "library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel";
+  activeTab?: "library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel" | "live";
   onSelectBooks?: () => void;
   onSelectAI?: () => void;
   onSelectAskAI?: () => void;
@@ -49,6 +50,8 @@ interface SidebarProps {
   onSelectShadowing?: () => void;
   onSelectVerbs?: () => void;
   onSelectWritingDuel?: () => void;
+  onSelectLive?: () => void;
+  liveInvitationsCount?: number;
   onDataReloaded?: (folders: any[], cards: any[]) => void;
   isDarkTheme?: boolean;
 }
@@ -71,6 +74,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   onSelectShadowing,
   onSelectVerbs,
   onSelectWritingDuel,
+  onSelectLive,
+  liveInvitationsCount = 0,
   isDarkTheme = false
 }) => {
   // Collapsible Mini-Rail state (Desktop only via md: classes)
@@ -327,6 +332,36 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                 )}
               />
               <span className={labelClass}>تحدي الكتابة</span>
+            </button>
+
+            {/* لايف */}
+            <button
+              type="button"
+              onClick={() => {
+                onSelectLive?.();
+                onClose?.();
+              }}
+              title="لايف"
+              className={getNavBtnClass(activeTab === "live", "bg-violet-600 text-white")}
+            >
+              <Radio
+                className={getIconClass(
+                  activeTab === "live",
+                  isDarkTheme ? "text-violet-400/85 group-hover:text-violet-400" : "text-violet-600/85 group-hover:text-violet-600"
+                )}
+              />
+              <span className={labelClass}>لايف</span>
+              {liveInvitationsCount > 0 && !isCollapsed && (
+                <span className={`mr-auto text-[11px] font-bold tabular-nums ${
+                  activeTab === "live"
+                    ? "text-white/90"
+                    : isDarkTheme
+                    ? "text-violet-300"
+                    : "text-violet-600"
+                }`}>
+                  {liveInvitationsCount > 99 ? "99+" : liveInvitationsCount}
+                </span>
+              )}
             </button>
           </div>
 
