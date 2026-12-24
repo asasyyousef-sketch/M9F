@@ -656,7 +656,7 @@ export const LiveWorkspace: React.FC<LiveWorkspaceProps> = ({
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1">
                         <Users className="w-3 h-3" />
-                        {r.connectedCount} متصل
+                        {r.connectedCount > 0 ? `${r.connectedCount} متصل` : "في وضع السكون"}
                       </span>
                       {r.source && (
                         <>

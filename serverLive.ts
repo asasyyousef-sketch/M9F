@@ -1068,6 +1068,54 @@ export function registerLiveRoutes(app: express.Express) {
   });
 }
 
+function clearRoomTypingState(roomId: string) {
+  const prefix = `${roomId}:`;
+  for (const [key, timer] of typingTimers.entries()) {
+    if (key.startsWith(prefix)) {
+      clearTimeout(timer);
+      typingTimers.delete(key);
+    }
+  }
+  typingUsersByRoom.delete(roomId);
+}
+
+function handleRoomUserDeparted(room: LiveRoom, userId?: string) {
+  const tMap = typingUsersByRoom.get(room.id);
+  let typingChanged = false;
+  if (userId) {
+    const timerKey = `${room.id}:${userId}`;
+    const existing = typingTimers.get(timerKey);
+    if (existing) {
+      clearTimeout(existing);
+      typingTimers.delete(timerKey);
+    }
+    if (tMap?.has(userId)) {
+      tMap.delete(userId);
+      typingChanged = true;
+    }
+  }
+
+  // True Sleep Mode: when nobody is inside, freeze playback at exact second and release all room timers/memory
+  if (getConnectedUserIdsInRoom(room.id).size === 0) {
+    clearRoomTypingState(room.id);
+    if (room.playback.isPlaying) {
+      const now = Date.now();
+      room.playback.mediaTime = getEffectiveMediaTime(room.playback, now);
+      room.playback.isPlaying = false;
+      room.playback.serverTimestamp = now;
+      room.playback.seq += 1;
+      room.updatedAt = new Date(now).toISOString();
+      schedulePersist();
+    }
+    return;
+  }
+
+  if (typingChanged && tMap) {
+    broadcastRoomEvent(room, { type: "chat:typing_list", roomId: room.id, typingNames: Array.from(tMap.values()) });
+  }
+  broadcastRoomState(room);
+}
+
 function closeRoomInternal(room: LiveRoom, actor: UserSession) {
   const roomId = room.id;
   broadcastRoomEvent(room, {
@@ -1091,7 +1139,7 @@ function closeRoomInternal(room: LiveRoom, actor: UserSession) {
       });
     }
   }
-  typingUsersByRoom.delete(roomId);
+  clearRoomTypingState(roomId);
   schedulePersist();
   broadcastLobbyToInterestedUsers();
 }
@@ -1210,7 +1258,7 @@ export function attachLiveWebSocket(
         if (clientState.roomId && rooms.has(clientState.roomId)) {
           const prev = rooms.get(clientState.roomId)!;
           clientState.roomId = null;
-          broadcastRoomState(prev);
+          handleRoomUserDeparted(prev, user.userId);
         }
         clientState.roomId = room.id;
         sendJson(ws, {
@@ -1237,7 +1285,7 @@ export function attachLiveWebSocket(
         if (clientState.roomId && clientState.roomId !== room.id && rooms.has(clientState.roomId)) {
           const prev = rooms.get(clientState.roomId)!;
           clientState.roomId = null;
-          broadcastRoomState(prev);
+          handleRoomUserDeparted(prev, user.userId);
         }
 
         const nowIso = new Date().toISOString();
@@ -1276,7 +1324,7 @@ export function attachLiveWebSocket(
         if (clientState.roomId && rooms.has(clientState.roomId)) {
           const prev = rooms.get(clientState.roomId)!;
           clientState.roomId = null;
-          broadcastRoomState(prev);
+          handleRoomUserDeparted(prev, user.userId);
         } else {
           clientState.roomId = null;
         }
@@ -1631,12 +1679,7 @@ export function attachLiveWebSocket(
       socketsByWs.delete(ws);
       if (state?.roomId && rooms.has(state.roomId)) {
         const room = rooms.get(state.roomId)!;
-        const tMap = typingUsersByRoom.get(room.id);
-        if (state.user && tMap?.has(state.user.userId)) {
-          tMap.delete(state.user.userId);
-          broadcastRoomEvent(room, { type: "chat:typing_list", roomId: room.id, typingNames: Array.from(tMap.values()) });
-        }
-        broadcastRoomState(room);
+        handleRoomUserDeparted(room, state.user?.userId);
         broadcastLobbyToInterestedUsers();
       }
     });
