@@ -125,6 +125,12 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
   const [sideTab, setSideTab] = useState<SideTab>("chat");
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPseudoFullscreen, setIsPseudoFullscreen] = useState(false);
+  const [showFsControls, setShowFsControls] = useState(true);
+  const [showFsChatDrawer, setShowFsChatDrawer] = useState(false);
+  const fsControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickStageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFullscreenActive = isFullscreen || isPseudoFullscreen;
   const [isSourcePickerOpen, setIsSourcePickerOpen] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isInviteOpen, setIsInviteOpen] = useState(false);
@@ -195,6 +201,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     return () => {
       if (releaseRemoteTimerRef.current) clearTimeout(releaseRemoteTimerRef.current);
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (fsControlsTimerRef.current) clearTimeout(fsControlsTimerRef.current);
+      if (clickStageTimerRef.current) clearTimeout(clickStageTimerRef.current);
       if (ytPlayerRef.current) {
         try {
           ytPlayerRef.current.destroy?.();
@@ -558,6 +566,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
           playerVars: {
             autoplay: pbIsPlayingRef.current ? 1 : 0,
             controls: 0,
+            fs: 0,
+            iv_load_policy: 3,
             disablekb: 1,
             rel: 0,
             modestbranding: 1,
@@ -633,22 +643,150 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     }
   }, [activeCueIndex, sideTab]);
 
-  // Fullscreen listener
+  // Fullscreen listener (supports Safari webkit prefix too)
   useEffect(() => {
-    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onFs = () => {
+      const active = Boolean(
+        document.fullscreenElement || (document as any).webkitFullscreenElement
+      );
+      setIsFullscreen(active);
+      if (!active) {
+        setShowFsChatDrawer(false);
+        setShowFsControls(true);
+      }
+    };
     document.addEventListener("fullscreenchange", onFs);
-    return () => document.removeEventListener("fullscreenchange", onFs);
+    document.addEventListener("webkitfullscreenchange", onFs as EventListener);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFs);
+      document.removeEventListener("webkitfullscreenchange", onFs as EventListener);
+    };
   }, []);
 
-  const toggleFullscreen = async () => {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else if (stageContainerRef.current?.requestFullscreen) {
-        await stageContainerRef.current.requestFullscreen();
+  const wakeFsControls = useCallback(() => {
+    setShowFsControls(true);
+    if (fsControlsTimerRef.current) clearTimeout(fsControlsTimerRef.current);
+    if (isFullscreenActive && pbIsPlayingRef.current && !isSeeking && !showFsChatDrawer) {
+      fsControlsTimerRef.current = setTimeout(() => {
+        setShowFsControls(false);
+      }, 3000);
+    }
+  }, [isFullscreenActive, isSeeking, showFsChatDrawer]);
+
+  useEffect(() => {
+    if (!isFullscreenActive || !pb.isPlaying || isSeeking || showFsChatDrawer) {
+      setShowFsControls(true);
+      if (fsControlsTimerRef.current) clearTimeout(fsControlsTimerRef.current);
+      return;
+    }
+    wakeFsControls();
+  }, [isFullscreenActive, pb.isPlaying, isSeeking, showFsChatDrawer, wakeFsControls]);
+
+  const toggleFullscreen = useCallback(async () => {
+    const el = stageContainerRef.current as any;
+    const fsActive = Boolean(
+      document.fullscreenElement || (document as any).webkitFullscreenElement
+    );
+
+    if (fsActive) {
+      try {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if ((document as any).webkitExitFullscreen) await (document as any).webkitExitFullscreen();
+      } catch {}
+      setIsPseudoFullscreen(false);
+      setShowFsChatDrawer(false);
+      return;
+    }
+
+    if (isPseudoFullscreen) {
+      setIsPseudoFullscreen(false);
+      setShowFsChatDrawer(false);
+      setShowFsControls(true);
+      return;
+    }
+
+    if (el) {
+      try {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen();
+          setShowFsControls(true);
+          return;
+        }
+        if (el.webkitRequestFullscreen) {
+          await el.webkitRequestFullscreen();
+          setShowFsControls(true);
+          return;
+        }
+      } catch {
+        // Browser or iframe blocked native fullscreen — fall back smoothly to CSS theater fullscreen
       }
-    } catch {}
-  };
+    }
+    setIsPseudoFullscreen(true);
+    setShowFsControls(true);
+  }, [isPseudoFullscreen]);
+
+  // Keep fresh refs for keyboard shortcuts
+  const actionRefs = useRef({
+    togglePlay: () => {},
+    seekRel: (_d: number) => {},
+    prevCue: () => {},
+    nextCue: () => {},
+    repeatCue: () => {},
+    toggleFs: () => {},
+  });
+
+  // Global normal-video keyboard shortcuts (Space/K, Arrows, Shift+Arrows, R, F, M, Escape)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+        return;
+      }
+      if (isSourcePickerOpen || isInviteOpen) return;
+
+      if (e.key === "Escape") {
+        if (showFsChatDrawer) {
+          setShowFsChatDrawer(false);
+          return;
+        }
+        if (isPseudoFullscreen) {
+          setIsPseudoFullscreen(false);
+          setShowFsControls(true);
+        }
+        return;
+      }
+
+      if (e.key === " " || e.key === "k" || e.key === "K") {
+        e.preventDefault();
+        actionRefs.current.togglePlay();
+        wakeFsControls();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (e.shiftKey) actionRefs.current.nextCue();
+        else actionRefs.current.seekRel(10);
+        wakeFsControls();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (e.shiftKey) actionRefs.current.prevCue();
+        else actionRefs.current.seekRel(-10);
+        wakeFsControls();
+      } else if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        actionRefs.current.repeatCue();
+        wakeFsControls();
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        actionRefs.current.toggleFs();
+      } else if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        setLocalMuted((m) => !m);
+        wakeFsControls();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isSourcePickerOpen, isInviteOpen, showFsChatDrawer, isPseudoFullscreen, wakeFsControls]);
 
   // Load real app users for inviting
   useEffect(() => {
@@ -848,13 +986,44 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
     setTimeout(() => setCopiedCode(false), 1800);
   };
 
+  // Update keyboard shortcut refs with freshest handlers
+  actionRefs.current = {
+    togglePlay: handleTogglePlay,
+    seekRel: handleSeekRelative,
+    prevCue: handlePrevSentence,
+    nextCue: handleNextSentence,
+    repeatCue: handleRepeatSentence,
+    toggleFs: () => {
+      void toggleFullscreen();
+    },
+  };
+
+  const handleStageSurfaceClick = () => {
+    if (isFullscreenActive && !showFsControls) {
+      wakeFsControls();
+      return;
+    }
+    if (clickStageTimerRef.current) clearTimeout(clickStageTimerRef.current);
+    clickStageTimerRef.current = setTimeout(() => {
+      handleTogglePlay();
+      wakeFsControls();
+    }, 210);
+  };
+
+  const handleStageDoubleClick = () => {
+    if (clickStageTimerRef.current) {
+      clearTimeout(clickStageTimerRef.current);
+      clickStageTimerRef.current = null;
+    }
+    void toggleFullscreen();
+  };
+
   const myMember = room.members.find((m) => m.userId === currentUser?.id);
   const amMuted = Boolean(myMember?.muted && !isOwner);
   const connectedCount = room.members.filter((m) => m.connected).length;
 
   return (
     <div
-      ref={stageContainerRef}
       className="flex-1 h-full flex flex-col bg-[#0A0B0E] text-slate-100 overflow-hidden select-none"
       dir="rtl"
     >
@@ -939,12 +1108,43 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
         </div>
       </header>
 
-      {/* Main Split Body */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+      {/* Main Split Body (This exact node enters true Fullscreen so video is 100% edge-to-edge AND the optional Chat drawer stays visible in native fullscreen too!) */}
+      <div
+        ref={stageContainerRef}
+        onMouseMove={() => {
+          if (isFullscreenActive) wakeFsControls();
+        }}
+        onTouchStart={() => {
+          if (isFullscreenActive && !showFsControls) wakeFsControls();
+        }}
+        className={
+          isFullscreenActive
+            ? `${
+                isPseudoFullscreen ? "fixed inset-0 z-[200]" : "relative"
+              } w-screen h-screen bg-black overflow-hidden`
+            : "flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden"
+        }
+        dir="rtl"
+      >
         {/* Stage + Transport Column */}
-        <div className="flex flex-col min-w-0 lg:flex-1 bg-[#0A0B0E]">
+        <div
+          className={
+            isFullscreenActive
+              ? `absolute inset-0 bg-black overflow-hidden flex flex-col ${
+                  !showFsControls ? "cursor-none" : ""
+                }`
+              : "flex flex-col min-w-0 lg:flex-1 bg-[#0A0B0E]"
+          }
+          dir="rtl"
+        >
           {/* Video / Audio Stage */}
-          <div className="relative w-full aspect-video lg:aspect-auto lg:flex-1 bg-black flex items-center justify-center overflow-hidden">
+          <div
+            className={
+              isFullscreenActive
+                ? "absolute inset-0 bg-black flex items-center justify-center overflow-hidden"
+                : "relative w-full aspect-video lg:aspect-auto lg:flex-1 bg-black flex items-center justify-center overflow-hidden"
+            }
+          >
             {!source ? (
               <div className="flex flex-col items-center justify-center text-center px-6 py-10 gap-3">
                 <div className="w-16 h-16 rounded-2xl bg-white/[0.05] border border-white/[0.08] flex items-center justify-center text-[#A78BFA]">
@@ -967,10 +1167,14 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               </div>
             ) : source.type === "youtube" ? (
               <div className="relative w-full h-full">
-                <div ref={ytMountRef} className="w-full h-full" />
-                {/* Transparent shield for viewers or clean click-to-toggle for controllers */}
                 <div
-                  onClick={handleTogglePlay}
+                  ref={ytMountRef}
+                  className="w-full h-full [&_iframe]:w-full [&_iframe]:h-full [&_iframe]:block"
+                />
+                {/* Click to play/pause (or wake controls in fullscreen) + Double-click to toggle fullscreen */}
+                <div
+                  onClick={handleStageSurfaceClick}
+                  onDoubleClick={handleStageDoubleClick}
                   className="absolute inset-0 z-10 cursor-pointer"
                   aria-hidden="true"
                 />
@@ -1036,7 +1240,8 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                 src={resolvedHtmlMediaUrl}
                 playsInline
                 preload="auto"
-                onClick={handleTogglePlay}
+                onClick={handleStageSurfaceClick}
+                onDoubleClick={handleStageDoubleClick}
                 onLoadedMetadata={(e) => {
                   const d = e.currentTarget.duration;
                   if (Number.isFinite(d) && d > 0) setDuration(d);
@@ -1057,9 +1262,67 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               />
             )}
 
+            {/* Fullscreen Center Quick Play / Seek Controls (ideal for YouTube & mobile touch!) */}
+            {isFullscreenActive && source && canControl && (
+              <div
+                className={`absolute inset-0 z-20 flex items-center justify-center gap-6 sm:gap-10 pointer-events-none transition-opacity duration-200 ${
+                  showFsControls ? "opacity-100" : "opacity-0"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSeekRelative(10);
+                    wakeFsControls();
+                  }}
+                  className="pointer-events-auto h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-sm text-white text-xs font-mono font-bold flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+                  title="تقديم 10 ثوانٍ"
+                >
+                  +10s
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleTogglePlay();
+                    wakeFsControls();
+                  }}
+                  className="pointer-events-auto h-16 w-16 sm:h-[72px] sm:w-[72px] rounded-full bg-[#7C3AED]/90 hover:bg-[#7C3AED] text-white shadow-2xl flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+                  title={pb.isPlaying ? "إيقاف مؤقت" : "تشغيل"}
+                >
+                  {pb.isPlaying ? (
+                    <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />
+                  ) : (
+                    <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current mr-[-2px]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSeekRelative(-10);
+                    wakeFsControls();
+                  }}
+                  className="pointer-events-auto h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-sm text-white text-xs font-mono font-bold flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+                  title="رجوع 10 ثوانٍ"
+                >
+                  -10s
+                </button>
+              </div>
+            )}
+
             {/* Live Synced Subtitles Overlay */}
             {source && showSubtitlesOnVideo && activeCue && (
-              <div className="absolute bottom-4 sm:bottom-6 inset-x-4 z-20 flex flex-col items-center gap-1.5 pointer-events-none text-center">
+              <div
+                className={`absolute inset-x-4 z-20 flex flex-col items-center gap-1.5 pointer-events-none text-center transition-[bottom] duration-200 ${
+                  isFullscreenActive
+                    ? showFsControls
+                      ? "bottom-28 sm:bottom-32"
+                      : "bottom-6 sm:bottom-8"
+                    : "bottom-4 sm:bottom-6"
+                }`}
+              >
                 <div
                   dir="auto"
                   className="max-w-[92%] px-3.5 py-1.5 rounded-lg bg-black/75 backdrop-blur-sm text-white text-sm sm:text-lg font-bold leading-snug shadow-lg"
@@ -1104,13 +1367,57 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
               </div>
             )}
 
-            {/* Source indicator top-left */}
-            {source && (
-              <div className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-[11px] text-slate-200 pointer-events-none flex items-center gap-1.5 max-w-[55%]">
-                <span className="shrink-0 text-[#C4B5FD] font-semibold">{getSourceLabelAr(source.type)}</span>
-                <span className="text-slate-500" aria-hidden="true">·</span>
-                <span className="truncate" dir="auto">{source.title}</span>
+            {/* Source indicator / Fullscreen top bar */}
+            {isFullscreenActive ? (
+              <div
+                className={`absolute top-0 inset-x-0 z-30 px-4 sm:px-6 pt-3 pb-8 bg-gradient-to-b from-black/80 via-black/35 to-transparent flex items-center justify-between gap-3 transition-opacity duration-200 ${
+                  showFsControls ? "opacity-100" : "opacity-0 pointer-events-none"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0 text-white">
+                  <button
+                    type="button"
+                    onClick={toggleFullscreen}
+                    className="h-9 px-3 rounded-xl bg-black/50 hover:bg-white/15 border border-white/15 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    title="الخروج من ملء الشاشة"
+                  >
+                    <Minimize2 className="w-4 h-4" />
+                    <span className="hidden sm:inline">خروج من ملء الشاشة</span>
+                  </button>
+                  {source && (
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold truncate" dir="auto">{source.title}</div>
+                      <div className="text-[11px] text-slate-300/90 flex items-center gap-1.5">
+                        <span>{getSourceLabelAr(source.type)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{connectedCount} متصل</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowFsChatDrawer((v) => !v)}
+                  className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                    showFsChatDrawer
+                      ? "bg-[#7C3AED] border-[#7C3AED] text-white"
+                      : "bg-black/50 hover:bg-white/15 border-white/15 text-white"
+                  }`}
+                  title="إظهار / إخفاء الدردشة فوق الشاشة"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span className="hidden sm:inline">الدردشة</span>
+                </button>
               </div>
+            ) : (
+              source && (
+                <div className="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-[11px] text-slate-200 pointer-events-none flex items-center gap-1.5 max-w-[55%]">
+                  <span className="shrink-0 text-[#C4B5FD] font-semibold">{getSourceLabelAr(source.type)}</span>
+                  <span className="text-slate-500" aria-hidden="true">·</span>
+                  <span className="truncate" dir="auto">{source.title}</span>
+                </div>
+              )
             )}
 
             {/* Autoplay Blocked Unlock Overlay */}
@@ -1131,8 +1438,24 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
             )}
           </div>
 
-          {/* Synced Transport Control Bar */}
-          <div className="shrink-0 bg-[#12141A] border-t border-white/[0.08] px-3 sm:px-4 py-2.5 space-y-2">
+          {/* Synced Transport Control Bar (docked below stage normally, auto-hiding cinema overlay in fullscreen) */}
+          <div
+            onMouseEnter={() => {
+              if (isFullscreenActive && fsControlsTimerRef.current) {
+                clearTimeout(fsControlsTimerRef.current);
+              }
+            }}
+            onMouseLeave={() => {
+              if (isFullscreenActive) wakeFsControls();
+            }}
+            className={
+              isFullscreenActive
+                ? `absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/75 to-transparent pt-12 pb-[max(1rem,env(safe-area-inset-bottom))] px-3 sm:px-6 space-y-2.5 transition-opacity duration-200 ${
+                    showFsControls ? "opacity-100" : "opacity-0 pointer-events-none"
+                  }`
+                : "shrink-0 bg-[#12141A] border-t border-white/[0.08] px-3 sm:px-4 py-2.5 space-y-2"
+            }
+          >
             {/* Timeline Scrub Bar */}
             <div className="flex items-center gap-2.5" dir="ltr">
               <span className="text-[11px] font-mono tabular-nums text-slate-300 w-12 text-right shrink-0">
@@ -1347,21 +1670,25 @@ export const LiveRoomView: React.FC<LiveRoomViewProps> = ({
                   type="button"
                   onClick={toggleFullscreen}
                   className="h-8 w-8 rounded-lg text-slate-300 hover:text-white hover:bg-white/[0.08] flex items-center justify-center cursor-pointer"
-                  title={isFullscreen ? "الخروج من ملء الشاشة" : "ملء الشاشة"}
+                  title={isFullscreenActive ? "الخروج من ملء الشاشة (F)" : "ملء الشاشة (F)"}
                 >
-                  {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  {isFullscreenActive ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </button>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Docked Side Panel: Chat | Cues | Members & Permissions */}
-        {(isSidePanelOpen || !isFullscreen) && (
+        {/* Side Panel: docked normally, floating translucent drawer when toggled inside Fullscreen */}
+        {(isFullscreenActive ? showFsChatDrawer : true) && (
           <aside
-            className={`flex-1 min-h-0 lg:flex-none lg:w-[360px] bg-[#12141A] border-t lg:border-t-0 lg:border-r border-white/[0.08] flex flex-col overflow-hidden ${
-              isSidePanelOpen ? "flex" : "lg:hidden flex"
-            }`}
+            className={
+              isFullscreenActive
+                ? "absolute top-16 bottom-28 left-3 w-[340px] max-w-[90vw] z-40 rounded-2xl bg-[#12141A]/95 backdrop-blur-md border border-white/[0.12] shadow-2xl flex flex-col overflow-hidden"
+                : `flex-1 min-h-0 lg:flex-none lg:w-[360px] bg-[#12141A] border-t lg:border-t-0 lg:border-r border-white/[0.08] flex flex-col overflow-hidden ${
+                    isSidePanelOpen ? "flex" : "lg:hidden flex"
+                  }`
+            }
           >
             {/* Panel Tabs */}
             <div className="px-2 pt-2 border-b border-white/[0.08] grid grid-cols-3 gap-1 shrink-0">
