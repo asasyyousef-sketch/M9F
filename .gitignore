@@ -10,3 +10,8 @@ active_sessions.json
 shared_decks.json
 direct_shares.json
 .local_https_cert.json
+books.json
+media_files.json
+live_rooms_store.json
+ai_usage_logs.json
+uploads

@@ -1763,6 +1763,7 @@ function MainStudyApp() {
         ) : viewMode === "ask-ai" ? (
           <AskAIWorkspace
             onBackToLibrary={handleHomeClick}
+            isDarkTheme={isAssistantDarkTheme}
           />
         ) : viewMode === "corrector" ? (
           <AICorrectorWorkspace
