@@ -20,7 +20,6 @@ import { formatSubtitleTrackProtocol } from "./src/utils/subtitleNaming";
 import { GoogleGenAI, Type } from "@google/genai";
 import { authMiddleware, registerAuthRoutes, loadUsers, syncUsersWithSupabase } from "./serverAuth";
 import { registerWritingDuelRoutes, attachWritingDuelWebSocket } from "./serverWritingDuel";
-import { registerLiveRoutes, attachLiveWebSocket } from "./serverLive";
 import { registerReelsRoutes } from "./serverReels";
 import { registerAsrRoutes } from "./serverAsr";
 import { supertonic3Manager } from "./supertonic3Service";
@@ -13484,7 +13483,6 @@ ${structureDirective}
   });
 
   registerWritingDuelRoutes(app);
-  registerLiveRoutes(app);
   registerReelsRoutes(app);
   registerAsrRoutes(app);
 
@@ -13733,7 +13731,6 @@ ${structureDirective}
     httpsServer.headersTimeout = 66000;
   }
   attachWritingDuelWebSocket(httpServer, httpsServer);
-  attachLiveWebSocket(httpServer, httpsServer);
 
   const onListening = () => {
     console.log(`Server is running at http://localhost:${PORT}`);

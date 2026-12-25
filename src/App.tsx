@@ -11,7 +11,6 @@ import { NotesWorkspace } from "./components/NotesWorkspace";
 import { ShadowingWorkspace } from "./components/ShadowingWorkspace";
 import { VerbsWorkspace } from "./components/VerbsWorkspace";
 import { WritingDuelWorkspace } from "./components/WritingDuelWorkspace";
-import { LiveWorkspace } from "./components/LiveWorkspace";
 import {
   CreateFolderModal,
   AddCardModal,
@@ -26,14 +25,13 @@ import { ReviewSession } from "./components/ReviewSession";
 import { MobileBottomNav } from "./components/MobileBottomNav";
 import { OfflineIndicator } from "./components/PWAInstallBanner";
 import { Folder, Flashcard, ReviewMethod, DbStatus, TranscriptDocument, SharedDeckData, DirectShareItem, MediaFile, MediaBookContext, isImageUrlBroken } from "./types";
-import { getLiveWsUrl, type LiveInvitation } from "./types/live";
 import { loadSecondarySectionsVisibility, SecondarySectionKey } from "./utils/sidebarSections";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AuthScreen } from "./components/AuthScreen";
-import { CheckCircle2, Radio } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 
 function MainStudyApp() {
-  const { currentUser, token, isLoading: isAuthLoading, authFetch } = useAuth();
+  const { currentUser, isLoading: isAuthLoading, authFetch } = useAuth();
   const [folders, setFolders] = useState<Folder[]>(() => {
     try {
       const uId = currentUser?.id;
@@ -133,13 +131,10 @@ function MainStudyApp() {
   // Mobile sidebar visibility state
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // Tab navigation view state
-  const [viewMode, setViewMode] = useState<"library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel" | "live">("library");
+  // Tab navigation view state: "library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel"
+  const [viewMode, setViewMode] = useState<"library" | "books" | "ai" | "ask-ai" | "trash" | "corrector" | "media" | "notes" | "shadowing" | "verbs" | "writing-duel">("library");
   const [pendingBookMedia, setPendingBookMedia] = useState<Partial<MediaFile> | null>(null);
   const [bookReturnContext, setBookReturnContext] = useState<MediaBookContext | null>(null);
-  const [pendingLiveRoomId, setPendingLiveRoomId] = useState<string | null>(null);
-  const [liveInvitations, setLiveInvitations] = useState<LiveInvitation[]>([]);
-  const [liveInviteToast, setLiveInviteToast] = useState<LiveInvitation | null>(null);
 
   // If a secondary section is toggled off from Settings while active, gracefully return to Library
   useEffect(() => {
@@ -191,7 +186,6 @@ function MainStudyApp() {
   const isDarkWorkspace =
     viewMode === "shadowing" ||
     viewMode === "ai" ||
-    viewMode === "live" ||
     ((viewMode === "corrector" || viewMode === "ask-ai") && isAssistantDarkTheme) ||
     (viewMode === "media" && isMediaPlayerDark);
 
@@ -1185,136 +1179,6 @@ function MainStudyApp() {
     setViewMode("writing-duel");
   }, []);
 
-  const handleSelectLive = useCallback(() => {
-    setActiveReview(null);
-    setViewMode("live");
-  }, []);
-
-  const handleOpenLiveRoom = useCallback((roomId: string) => {
-    setActiveReview(null);
-    setPendingLiveRoomId(roomId);
-    setViewMode("live");
-    setLiveInviteToast(null);
-  }, []);
-
-  const handleClearPendingLiveRoomId = useCallback(() => {
-    setPendingLiveRoomId(null);
-  }, []);
-
-  const handleAcceptLiveInvitation = useCallback(async (inv: LiveInvitation) => {
-    try {
-      const res = await authFetch(`/api/live/invitations/${inv.id}/respond`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "accept" }),
-      });
-      if (res.ok) {
-        setLiveInvitations((prev) =>
-          prev.map((item) => (item.id === inv.id ? { ...item, status: "accepted" } : item))
-        );
-        handleOpenLiveRoom(inv.roomId);
-      }
-    } catch {}
-  }, [authFetch, handleOpenLiveRoom]);
-
-  const handleDeclineLiveInvitation = useCallback(async (inv: LiveInvitation) => {
-    try {
-      const res = await authFetch(`/api/live/invitations/${inv.id}/respond`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "decline" }),
-      });
-      if (res.ok) {
-        setLiveInvitations((prev) =>
-          prev.map((item) => (item.id === inv.id ? { ...item, status: "declined" } : item))
-        );
-        setLiveInviteToast((prev) => (prev?.id === inv.id ? null : prev));
-      }
-    } catch {}
-  }, [authFetch]);
-
-  const pendingLiveInvitationsCount = useMemo(
-    () => liveInvitations.filter((inv) => inv.status === "pending").length,
-    [liveInvitations]
-  );
-
-  // Initial fetch of live room invitations for the Bell badge
-  useEffect(() => {
-    if (!currentUser?.id) {
-      setLiveInvitations([]);
-      return;
-    }
-    let cancelled = false;
-    authFetch("/api/live/invitations")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && Array.isArray(data?.invitations)) {
-          setLiveInvitations(data.invitations);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser?.id, authFetch]);
-
-  // Global real-time WebSocket listener for Live room invitations while outside LiveWorkspace
-  useEffect(() => {
-    if (!currentUser?.id || !token || viewMode === "live") return;
-    let ws: WebSocket | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let closedByEffect = false;
-
-    const connect = () => {
-      if (closedByEffect) return;
-      try {
-        ws = new WebSocket(getLiveWsUrl());
-        ws.onopen = () => {
-          ws?.send(JSON.stringify({ type: "auth", token }));
-        };
-        ws.onmessage = (event) => {
-          try {
-            const msg = JSON.parse(event.data);
-            if (msg.type === "invite:received" && msg.invitation) {
-              const incoming: LiveInvitation = msg.invitation;
-              setLiveInvitations((prev) => {
-                const exists = prev.some((i) => i.id === incoming.id);
-                if (exists) return prev.map((i) => (i.id === incoming.id ? incoming : i));
-                return [incoming, ...prev];
-              });
-              setLiveInviteToast(incoming);
-              setTimeout(() => {
-                setLiveInviteToast((prev) => (prev?.id === incoming.id ? null : prev));
-              }, 8000);
-            } else if (msg.type === "invite:updated" && msg.invitation) {
-              const updated: LiveInvitation = msg.invitation;
-              setLiveInvitations((prev) =>
-                prev.map((i) => (i.id === updated.id ? updated : i))
-              );
-            } else if (msg.type === "auth:ok" && Array.isArray(msg.invitations)) {
-              setLiveInvitations(msg.invitations);
-            }
-          } catch {}
-        };
-        ws.onclose = () => {
-          if (!closedByEffect) {
-            reconnectTimer = setTimeout(connect, 5000);
-          }
-        };
-        ws.onerror = () => {};
-      } catch {}
-    };
-
-    connect();
-    return () => {
-      closedByEffect = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      try {
-        ws?.close();
-      } catch {}
-    };
-  }, [currentUser?.id, token, viewMode]);
-
   const handleDataReloaded = useCallback((newFolders: Folder[], newCards: Flashcard[]) => {
     setFolders(newFolders);
     setCards(newCards);
@@ -1663,8 +1527,6 @@ function MainStudyApp() {
           onSelectShadowing={handleSelectShadowing}
           onSelectVerbs={handleSelectVerbs}
           onSelectWritingDuel={handleSelectWritingDuel}
-          onSelectLive={handleSelectLive}
-          liveInvitationsCount={pendingLiveInvitationsCount}
           onDataReloaded={handleDataReloaded}
           isDarkTheme={isDarkWorkspace}
         />
@@ -1702,10 +1564,6 @@ function MainStudyApp() {
             onDeleteDirectShare={handleDeleteDirectShare}
             onTryReviewDirectShare={handleTryReviewDirectShare}
             onUpdateCard={(updatedCard) => handleEditCard(updatedCard.id, updatedCard)}
-            liveInvitations={liveInvitations}
-            onAcceptLiveInvitation={handleAcceptLiveInvitation}
-            onDeclineLiveInvitation={handleDeclineLiveInvitation}
-            onOpenLiveRoom={handleOpenLiveRoom}
           />
         ) : viewMode === "verbs" ? (
           <VerbsWorkspace
@@ -1716,14 +1574,6 @@ function MainStudyApp() {
           <WritingDuelWorkspace
             onToggleSidebar={handleToggleSidebar}
             onBackToLibrary={handleHomeClick}
-          />
-        ) : viewMode === "live" ? (
-          <LiveWorkspace
-            onToggleSidebar={handleToggleSidebar}
-            onBackToLibrary={handleHomeClick}
-            initialRoomId={pendingLiveRoomId}
-            onClearInitialRoomId={handleClearPendingLiveRoomId}
-            onInvitationsChanged={setLiveInvitations}
           />
         ) : viewMode === "books" ? (
           <BookReaderWorkspace
@@ -1763,7 +1613,6 @@ function MainStudyApp() {
         ) : viewMode === "ask-ai" ? (
           <AskAIWorkspace
             onBackToLibrary={handleHomeClick}
-            isDarkTheme={isAssistantDarkTheme}
           />
         ) : viewMode === "corrector" ? (
           <AICorrectorWorkspace
@@ -1970,48 +1819,6 @@ function MainStudyApp() {
             <button
               onClick={() => setToastMessage(null)}
               className="w-5 h-5 rounded-full hover:bg-white/20 flex items-center justify-center mr-1 text-slate-400 hover:text-white cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
-      {/* Floating Live Room Invitation Toast */}
-      {liveInviteToast && (
-        <div className="fixed bottom-20 md:bottom-6 left-4 right-4 sm:left-6 sm:right-auto sm:w-96 z-50 animate-in fade-in slide-in-from-bottom-4 duration-200 pointer-events-auto" dir="rtl">
-          <div className="flex items-start gap-3 p-4 rounded-2xl bg-[#12141A] text-white border border-violet-500/40 shadow-2xl">
-            <div className="w-10 h-10 rounded-xl bg-violet-600/20 border border-violet-500/40 text-violet-300 flex items-center justify-center shrink-0">
-              <Radio className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-extrabold text-white truncate">
-                دعوة إلى غرفة لايف: {liveInviteToast.roomTitle}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                من {liveInviteToast.fromUserName}
-              </p>
-              <div className="flex items-center gap-2 mt-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleAcceptLiveInvitation(liveInviteToast)}
-                  className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold transition-colors cursor-pointer"
-                >
-                  قبول ودخول
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeclineLiveInvitation(liveInviteToast)}
-                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-[11px] font-bold transition-colors cursor-pointer"
-                >
-                  لاحقاً
-                </button>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setLiveInviteToast(null)}
-              className="text-slate-400 hover:text-white p-1 cursor-pointer"
-              aria-label="إغلاق"
             >
               ✕
             </button>

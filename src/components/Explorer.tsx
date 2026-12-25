@@ -1,7 +1,6 @@
 import React from "react";
-import { ChevronLeft, Folder, Volume2, Trash2, FolderPlus, Bell, User, Play, Plus, Search, Pencil, Menu, Home, Layers, BookOpen, RectangleVertical, CheckSquare, Scissors, Copy, X, Check, Clipboard, ListChecks, Sparkles, History, Headphones, DownloadCloud, Download, CheckCircle2, Loader2, VolumeX, FileAudio, Image as ImageIcon, FileImage, Minimize2, Maximize2, Share2, MoreVertical, ChevronDown, Info, Calendar, Send, Inbox, Film, Radio } from "lucide-react";
+import { ChevronLeft, Folder, Volume2, Trash2, FolderPlus, Bell, User, Play, Plus, Search, Pencil, Menu, Home, Layers, BookOpen, RectangleVertical, CheckSquare, Scissors, Copy, X, Check, Clipboard, ListChecks, Sparkles, History, Headphones, DownloadCloud, Download, CheckCircle2, Loader2, VolumeX, FileAudio, Image as ImageIcon, FileImage, Minimize2, Maximize2, Share2, MoreVertical, ChevronDown, Info, Calendar, Send, Inbox, Film } from "lucide-react";
 import { Folder as FolderType, Flashcard, DirectShareItem, getSafeImageStyle, getCardSearchQuery, isGermanSentence, isImageUrlBroken, healBrokenCardImage, promoteCandidateListToCard, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
-import type { LiveInvitation } from "../types/live";
 import { FolderThumbnail, CardThumbnail } from "./ThumbnailStyles";
 import { speakClient, preloadTTS, preloadImage, fetchGradioAudioBlob, fetchAudioBlob } from "./Modals";
 import { ImageWithSkeleton, brokenImagesSet } from "./ReviewSession";
@@ -104,10 +103,6 @@ interface ExplorerProps {
   onDeleteDirectShare?: (id: string) => void;
   onTryReviewDirectShare?: (cards: Flashcard[], folder: FolderType, folders: FolderType[]) => void;
   onUpdateCard?: (card: Flashcard) => void;
-  liveInvitations?: LiveInvitation[];
-  onAcceptLiveInvitation?: (inv: LiveInvitation) => void;
-  onDeclineLiveInvitation?: (inv: LiveInvitation) => void;
-  onOpenLiveRoom?: (roomId: string) => void;
 }
 
 export const Explorer: React.FC<ExplorerProps> = React.memo(({
@@ -140,17 +135,8 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
   onInsertDirectShare,
   onDeleteDirectShare,
   onTryReviewDirectShare,
-  onUpdateCard,
-  liveInvitations = [],
-  onAcceptLiveInvitation,
-  onDeclineLiveInvitation,
-  onOpenLiveRoom
+  onUpdateCard
 }) => {
-  const pendingLiveInvitations = React.useMemo(
-    () => liveInvitations.filter((inv) => inv.status === "pending"),
-    [liveInvitations]
-  );
-  const totalBellCount = unreadInboxCount + pendingLiveInvitations.length;
   const { currentUser } = useAuth();
   const isAdminUser = currentUser?.role === "admin";
   const activeFolder = folders.find((f) => f.id === activeFolderId);
@@ -1373,13 +1359,13 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
               className={`relative text-outline hover:text-on-surface transition-colors p-2 rounded-full cursor-pointer ${
                 isBellOpen ? "bg-blue-50 text-[#0056f6]" : "hover:bg-slate-100"
               }`}
-              title="الإشعارات"
-              aria-label="الإشعارات"
+              title="المجلدات المرسلة إليك"
+              aria-label="المجلدات المرسلة إليك"
             >
-              <Bell className={`w-5 h-5 ${totalBellCount > 0 ? "text-[#0056f6]" : "text-[#5f6368]"}`} />
-              {totalBellCount > 0 && (
+              <Bell className={`w-5 h-5 ${unreadInboxCount > 0 ? "text-[#0056f6]" : "text-[#5f6368]"}`} />
+              {unreadInboxCount > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-xs ring-2 ring-white">
-                  {totalBellCount > 99 ? "99+" : totalBellCount}
+                  {unreadInboxCount > 99 ? "99+" : unreadInboxCount}
                 </span>
               )}
             </button>
@@ -1393,97 +1379,27 @@ export const Explorer: React.FC<ExplorerProps> = React.memo(({
                 <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Inbox className="w-4 h-4 text-[#0056f6]" />
-                    <span className="text-xs font-extrabold text-slate-800">الإشعارات والغرف</span>
+                    <span className="text-xs font-extrabold text-slate-800">المجلدات المرسلة إليك</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    {totalBellCount > 0 && (
+                    {unreadInboxCount > 0 && (
                       <span className="text-[10px] font-bold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">
-                        {totalBellCount} جديد
+                        {unreadInboxCount} جديد
                       </span>
                     )}
                     <span className="text-[10px] font-bold text-slate-400">
-                      ({inboxItems.length + liveInvitations.length})
+                      ({inboxItems.length})
                     </span>
                   </div>
                 </div>
 
                 <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
-                  {/* Live Room Invitations */}
-                  {liveInvitations.length > 0 && (
-                    <div className="bg-violet-50/40 divide-y divide-violet-100/70">
-                      {liveInvitations.slice(0, 6).map((inv) => {
-                        const isPending = inv.status === "pending";
-                        const isAccepted = inv.status === "accepted";
-                        return (
-                          <div key={inv.id} className="p-3.5 flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-violet-600 text-white shrink-0 flex items-center justify-center">
-                              <Radio className="w-4 h-4" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between gap-2">
-                                <h4 className="text-xs font-extrabold text-slate-900 truncate">
-                                  {inv.roomTitle}
-                                </h4>
-                                <span className="text-[10px] font-bold text-violet-600 shrink-0">
-                                  {isPending ? "دعوة لايف" : isAccepted ? "متاح" : "مرفوض"}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-slate-600 mt-0.5 truncate">
-                                دعاك <span className="font-bold text-slate-800">{inv.fromUserName}</span> إلى غرفة مشاهدة جماعية
-                              </p>
-                              <div className="flex items-center gap-2 mt-2">
-                                {isPending && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setIsBellOpen(false);
-                                        onAcceptLiveInvitation?.(inv);
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
-                                    >
-                                      قبول ودخول
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        onDeclineLiveInvitation?.(inv);
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 text-[11px] font-bold transition-colors cursor-pointer"
-                                    >
-                                      رفض
-                                    </button>
-                                  </>
-                                )}
-                                {isAccepted && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setIsBellOpen(false);
-                                      onOpenLiveRoom?.(inv.roomId);
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
-                                  >
-                                    فتح الغرفة
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {inboxItems.length === 0 && liveInvitations.length === 0 ? (
+                  {inboxItems.length === 0 ? (
                     <div className="p-8 text-center space-y-2">
                       <Bell className="w-8 h-8 text-slate-300 mx-auto" />
-                      <p className="text-xs font-bold text-slate-600">لا توجد إشعارات حالياً</p>
+                      <p className="text-xs font-bold text-slate-600">لا توجد مجلدات مرسلة إليك حالياً</p>
                       <p className="text-[11px] text-slate-400">
-                        ستظهر هنا دعوات غرف لايف والمجلدات المرسلة إليك.
+                        عندما يرسل لك مستخدم آخر مجلداً، سيظهر هنا للمعاينة والإدراج في مكتبتك.
                       </p>
                     </div>
                   ) : (
