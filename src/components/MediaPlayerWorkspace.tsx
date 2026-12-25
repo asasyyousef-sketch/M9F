@@ -77,7 +77,8 @@ import {
   Settings,
   MoreHorizontal,
   Users,
-  MessageSquare
+  MessageSquare,
+  ClipboardPaste
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { MediaFile, MediaSubtitleTrack, SubtitleCue, MediaFolder, MediaBookContext, MediaCharacter } from "../types";
@@ -2031,12 +2032,10 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     };
   }, [audioStageContextMenu]);
 
-  const handleAudioBgFileSelect = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      e.target.value = "";
+  const uploadAudioBgFile = useCallback(
+    (file: File) => {
       const activeMedia = currentFileRef.current;
-      if (!file || !activeMedia) return;
+      if (!file || !activeMedia || activeMedia.type !== "audio") return;
 
       const reader = new FileReader();
       reader.onload = () => {
@@ -2050,6 +2049,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           const th = Math.max(1, Math.round(img.naturalHeight * scale));
           let finalDataUrl = rawUrl;
           let uploadBlob: Blob = file;
+          let uploadName = file.name || "audio-cover.jpg";
 
           try {
             const canvas = document.createElement("canvas");
@@ -2064,6 +2064,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
               );
               if (compressedBlob) {
                 uploadBlob = compressedBlob;
+                uploadName = "audio-cover.jpg";
               }
             }
           } catch {}
@@ -2080,7 +2081,7 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
           // Persist permanently to server (media_files.json & books.json)
           try {
             const formData = new FormData();
-            formData.append("image", uploadBlob, file.name || "audio-cover.jpg");
+            formData.append("image", uploadBlob, uploadName);
             const res = await apiFetch(`/api/media/${encodeURIComponent(activeMedia.id)}/thumbnail`, {
               method: "POST",
               body: formData
@@ -2116,6 +2117,84 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
     },
     [apiFetch, getAudioBgStorageKey, triggerHud]
   );
+
+  const handleAudioBgFileSelect = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      uploadAudioBgFile(file);
+    },
+    [uploadAudioBgFile]
+  );
+
+  const handlePasteAudioBgFromClipboard = useCallback(async () => {
+    const activeMedia = currentFileRef.current;
+    if (!activeMedia || activeMedia.type !== "audio") return;
+    if (typeof navigator === "undefined" || !navigator.clipboard?.read) {
+      triggerHud("اضغط Ctrl+V للصق الصورة من الحافظة", "📋");
+      return;
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        const imageType = item.types.find((t) => t.startsWith("image/"));
+        if (imageType) {
+          const blob = await item.getType(imageType);
+          const ext = imageType.split("/")[1]?.replace("jpeg", "jpg") || "png";
+          const file = new File([blob], `pasted-cover.${ext}`, { type: imageType });
+          uploadAudioBgFile(file);
+          return;
+        }
+      }
+      setErrorMsg("لا توجد صورة في الحافظة");
+      triggerHud("لا توجد صورة في الحافظة", "⚠️");
+    } catch {
+      triggerHud("اسمح بقراءة الحافظة أو اضغط Ctrl+V", "📋");
+    }
+  }, [triggerHud, uploadAudioBgFile]);
+
+  useEffect(() => {
+    if (currentFile?.type !== "audio") return;
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const cd = e.clipboardData;
+      if (!cd) return;
+      let imageFile: File | null = null;
+      if (cd.items) {
+        for (let i = 0; i < cd.items.length; i++) {
+          const item = cd.items[i];
+          if (item.kind === "file" && item.type.startsWith("image/")) {
+            imageFile = item.getAsFile();
+            if (imageFile) break;
+          }
+        }
+      }
+      if (!imageFile && cd.files) {
+        for (let i = 0; i < cd.files.length; i++) {
+          const f = cd.files[i];
+          if (f.type.startsWith("image/")) {
+            imageFile = f;
+            break;
+          }
+        }
+      }
+      if (!imageFile) return;
+      e.preventDefault();
+      uploadAudioBgFile(imageFile);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [currentFile?.id, currentFile?.type, uploadAudioBgFile]);
 
   const handleRemoveAudioBg = useCallback(async () => {
     const activeMedia = currentFileRef.current;
@@ -6585,6 +6664,18 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                               <ImageIcon className="w-4 h-4 text-[#5EC6F2]" />
                               <span>{currentAudioBgUrl ? "تغيير صورة الخلفية" : "رفع صورة خلفية للموقف"}</span>
                             </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setShowTopOptionsMenu(false);
+                                void handlePasteAudioBgFromClipboard();
+                              }}
+                              className="w-full px-3 py-2 hover:bg-white/[0.06] text-slate-200 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer"
+                            >
+                              <ClipboardPaste className="w-4 h-4 text-[#5EC6F2]" />
+                              <span>لصق صورة من الحافظة</span>
+                            </button>
                             {currentAudioBgUrl && (
                               <button
                                 type="button"
@@ -7285,6 +7376,30 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                                       }`}
                                     />
                                     <span>{currentAudioBgUrl ? "تغيير صورة الخلفية" : "رفع صورة خلفية للموقف"}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setShowTopOptionsMenu(false);
+                                      void handlePasteAudioBgFromClipboard();
+                                    }}
+                                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer border-0 ${
+                                      isSkyTheme
+                                        ? "hover:bg-white/[0.08] text-white/90 hover:text-white"
+                                        : "hover:bg-slate-800 text-slate-200 hover:text-white"
+                                    }`}
+                                  >
+                                    <ClipboardPaste
+                                      className={`w-4 h-4 ${
+                                        isSkyTheme && isFullscreen
+                                          ? "text-white/80"
+                                          : isSkyTheme
+                                          ? "text-[#5EC6F2]"
+                                          : "text-emerald-400"
+                                      }`}
+                                    />
+                                    <span>لصق صورة من الحافظة</span>
                                   </button>
                                   {currentAudioBgUrl && (
                                     <button
@@ -9757,6 +9872,19 @@ export const MediaPlayerWorkspace: React.FC<MediaPlayerWorkspaceProps> = ({
                 >
                   <ImageIcon className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
                   <span>{currentAudioBgUrl ? "تغيير صورة الخلفية" : "رفع صورة خلفية للموقف"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudioStageContextMenu(null);
+                    void handlePasteAudioBgFromClipboard();
+                  }}
+                  className={`w-full px-3 py-2 rounded-xl text-xs font-bold text-slate-100 flex items-center gap-2.5 transition-colors cursor-pointer mt-0.5 ${
+                    isSkyTheme ? "hover:bg-white/[0.07]" : "hover:bg-slate-800"
+                  }`}
+                >
+                  <ClipboardPaste className={`w-4 h-4 shrink-0 ${isSkyTheme ? "text-[#5EC6F2]" : "text-emerald-400"}`} />
+                  <span>لصق صورة من الحافظة</span>
                 </button>
                 {currentAudioBgUrl && (
                   <button
