@@ -1,16 +1,30 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { AppUser } from "../types";
 
+export interface SavedProfile {
+  id: string;
+  username: string;
+  name: string;
+  role: "admin" | "user";
+}
+
 interface AuthContextType {
   currentUser: AppUser | null;
   token: string | null;
   hasAdmin: boolean | null;
   isLoading: boolean;
   error: string | null;
+  savedProfiles: SavedProfile[];
+  pendingProfilePrompt: boolean;
   login: (username: string, password: string) => Promise<{ success: boolean; error?: string }>;
   register: (username: string, password: string, name?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   setupAdmin: (username: string, password: string, name?: string) => Promise<{ success: boolean; error?: string }>;
+  loginWithProfile: (userId: string) => Promise<{ success: boolean; error?: string }>;
+  saveCurrentAsProfile: () => Promise<boolean>;
+  dismissProfilePrompt: () => void;
+  removeSavedProfile: (userId: string) => Promise<void>;
+  refreshProfiles: () => Promise<SavedProfile[]>;
   refreshStatus: () => Promise<void>;
   authFetch: (url: string, init?: RequestInit) => Promise<Response>;
 }
@@ -31,6 +45,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [hasAdmin, setHasAdmin] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [savedProfiles, setSavedProfiles] = useState<SavedProfile[]>([]);
+  const [pendingProfilePrompt, setPendingProfilePrompt] = useState<boolean>(false);
 
   // Helper to execute authenticated requests
   const authFetch = useCallback(
@@ -48,6 +64,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [token]
   );
 
+  // Load saved profiles verified by server HttpOnly cookie
+  const refreshProfiles = useCallback(async (): Promise<SavedProfile[]> => {
+    try {
+      const res = await fetch("/api/auth/profiles", {
+        credentials: "same-origin",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const list: SavedProfile[] = Array.isArray(data.profiles) ? data.profiles : [];
+        setSavedProfiles(list);
+        return list;
+      }
+    } catch (err) {
+      console.warn("[Auth] Failed to load saved profiles:", err);
+    }
+    return [];
+  }, []);
+
   // Check auth and admin status on mount or when token changes
   const refreshStatus = useCallback(async () => {
     try {
@@ -58,7 +92,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers["Authorization"] = `Bearer ${activeToken}`;
       }
 
-      const res = await fetch("/api/auth/status", { headers });
+      const [res] = await Promise.all([
+        fetch("/api/auth/status", { headers }),
+        refreshProfiles(),
+      ]);
+
       if (res.ok) {
         const data = await res.json();
         setHasAdmin(data.hasAdmin);
@@ -78,11 +116,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       setIsLoading(false);
     }
-  }, [token]);
+  }, [token, refreshProfiles]);
 
   useEffect(() => {
     refreshStatus();
   }, [refreshStatus]);
+
+  const maybePromptSaveProfile = async (userId: string) => {
+    const latest = await refreshProfiles();
+    if (!latest.some((p) => p.id === userId)) {
+      setPendingProfilePrompt(true);
+    } else {
+      setPendingProfilePrompt(false);
+    }
+  };
 
   // Login handler
   const login = async (username: string, password: string): Promise<{ success: boolean; error?: string }> => {
@@ -96,22 +143,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const data = await res.json();
       if (!res.ok) {
-        const msg = data.error || "فشل تسجيل الدخول. يرجى التحقق من البيانات.";
+        const msg = data.error || "بيانات الدخول غير صحيحة";
         setError(msg);
         return { success: false, error: msg };
       }
 
       if (data.token && data.user) {
         localStorage.setItem(TOKEN_KEY, data.token);
-        // Clear active folder so any user always lands fresh on their root library
         localStorage.removeItem("active_folder_id");
+        await maybePromptSaveProfile(data.user.id);
         setToken(data.token);
         setCurrentUser(data.user);
         return { success: true };
       }
-      return { success: false, error: "استجابة غير متوقعة من السيرفر." };
+      return { success: false, error: "استجابة غير متوقعة من السيرفر" };
     } catch (err: any) {
-      const msg = err.message || "خطأ في الاتصال بالسيرفر.";
+      const msg = err.message || "خطأ في الاتصال بالسيرفر";
       setError(msg);
       return { success: false, error: msg };
     }
@@ -133,27 +180,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const data = await res.json();
       if (!res.ok) {
-        const msg = data.error || "فشل إنشاء الحساب الرئيسي.";
+        const msg = data.error || "فشل إنشاء الحساب الرئيسي";
         setError(msg);
         return { success: false, error: msg };
       }
 
       if (data.token && data.user) {
         localStorage.setItem(TOKEN_KEY, data.token);
+        await maybePromptSaveProfile(data.user.id);
         setToken(data.token);
         setCurrentUser(data.user);
         setHasAdmin(true);
         return { success: true };
       }
-      return { success: false, error: "استجابة غير متوقعة من السيرفر." };
+      return { success: false, error: "استجابة غير متوقعة من السيرفر" };
     } catch (err: any) {
-      const msg = err.message || "خطأ في الاتصال بالسيرفر.";
+      const msg = err.message || "خطأ في الاتصال بالسيرفر";
       setError(msg);
       return { success: false, error: msg };
     }
   };
 
-  // Logout handler
+  // Logout handler (keeps saved profiles cookie intact)
   const logout = async () => {
     try {
       const activeToken = token || localStorage.getItem(TOKEN_KEY);
@@ -170,8 +218,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.removeItem("cached_folders");
       localStorage.removeItem("cached_cards");
       localStorage.removeItem("active_folder_id");
+      setPendingProfilePrompt(false);
       setToken(null);
       setCurrentUser(null);
+      refreshProfiles();
     }
   };
 
@@ -191,23 +241,110 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const data = await res.json();
       if (!res.ok) {
-        const msg = data.error || "فشل إنشاء الحساب.";
+        const msg = data.error || "فشل إنشاء الحساب";
         setError(msg);
         return { success: false, error: msg };
       }
 
       if (data.token && data.user) {
         localStorage.setItem(TOKEN_KEY, data.token);
+        await maybePromptSaveProfile(data.user.id);
         setToken(data.token);
         setCurrentUser(data.user);
         return { success: true };
       }
-      return { success: false, error: "استجابة غير متوقعة من السيرفر." };
+      return { success: false, error: "استجابة غير متوقعة من السيرفر" };
     } catch (err: any) {
-      const msg = err.message || "خطأ في الاتصال بالسيرفر.";
+      const msg = err.message || "خطأ في الاتصال بالسيرفر";
       setError(msg);
       return { success: false, error: msg };
     }
+  };
+
+  // 1-click sign-in via server-verified HttpOnly saved profile cookie
+  const loginWithProfile = async (userId: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      setError(null);
+      const res = await fetch("/api/auth/profiles/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "fetch",
+        },
+        body: JSON.stringify({ userId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          refreshProfiles();
+        }
+        const msg = data.error || "تعذّر الدخول بالبروفايل";
+        setError(msg);
+        return { success: false, error: msg };
+      }
+
+      if (data.token && data.user) {
+        localStorage.setItem(TOKEN_KEY, data.token);
+        localStorage.removeItem("active_folder_id");
+        setPendingProfilePrompt(false);
+        setToken(data.token);
+        setCurrentUser(data.user);
+        return { success: true };
+      }
+      return { success: false, error: "استجابة غير متوقعة من السيرفر" };
+    } catch (err: any) {
+      const msg = err.message || "خطأ في الاتصال بالسيرفر";
+      setError(msg);
+      return { success: false, error: msg };
+    }
+  };
+
+  // Save current user as a remembered profile on this browser
+  const saveCurrentAsProfile = async (): Promise<boolean> => {
+    try {
+      const activeToken = token || localStorage.getItem(TOKEN_KEY);
+      if (!activeToken) {
+        setPendingProfilePrompt(false);
+        return false;
+      }
+      const res = await fetch("/api/auth/profiles/remember", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Authorization: `Bearer ${activeToken}`,
+        },
+      });
+      if (res.ok) {
+        await refreshProfiles();
+        setPendingProfilePrompt(false);
+        return true;
+      }
+    } catch (err) {
+      console.warn("[Auth] Failed to remember profile:", err);
+    }
+    setPendingProfilePrompt(false);
+    return false;
+  };
+
+  const dismissProfilePrompt = () => {
+    setPendingProfilePrompt(false);
+  };
+
+  const removeSavedProfile = async (userId: string) => {
+    setSavedProfiles((prev) => prev.filter((p) => p.id !== userId));
+    try {
+      await fetch(`/api/auth/profiles/${encodeURIComponent(userId)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: {
+          "X-Requested-With": "fetch",
+        },
+      });
+    } catch (err) {
+      console.warn("[Auth] Failed to remove saved profile:", err);
+    }
+    refreshProfiles();
   };
 
   return (
@@ -218,10 +355,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         hasAdmin,
         isLoading,
         error,
+        savedProfiles,
+        pendingProfilePrompt,
         login,
         register,
         logout,
         setupAdmin,
+        loginWithProfile,
+        saveCurrentAsProfile,
+        dismissProfilePrompt,
+        removeSavedProfile,
+        refreshProfiles,
         refreshStatus,
         authFetch,
       }}

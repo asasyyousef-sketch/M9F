@@ -2810,6 +2810,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
 
   const isChallenge = Boolean(challengeContext?.isChallengeMode || (card as any).isSpokenChallenge);
   const isFreeSession = Boolean(isFreeMode || (!isChallenge && !mediaContext && !card.frontText?.trim()));
+  const isStandaloneWorkspace = Boolean(embedded && isFreeMode && !isOverlayPanel);
 
   const quickPrompts = isFreeSession
     ? [
@@ -3138,7 +3139,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
         exit={!embedded && enableChatAnimations ? { opacity: 0, scale: 0.96, y: 12 } : undefined}
         transition={!embedded && enableChatAnimations ? { duration: 0.18, ease: "easeOut" } : { duration: 0 }}
         className={`w-full ${
-          isOverlayPanel
+          isOverlayPanel || isStandaloneWorkspace
             ? "h-full rounded-none shadow-none border-0"
             : embedded
             ? "h-full rounded-2xl shadow-none border"
@@ -3148,6 +3149,8 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
             ? `${
                 isOverlayPanel
                   ? "bg-transparent"
+                  : isStandaloneWorkspace
+                  ? activeDarkTheme.surface.shellBg
                   : embedded
                   ? "bg-[#14161A] border-white/[0.07]"
                   : `${activeDarkTheme.surface.shellBg} ${activeDarkTheme.surface.shellBorder}`
@@ -3165,7 +3168,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
       >
         {/* MINIMAL TOP HEADER (NO MODEL NAME) */}
         <div
-          className={`px-4 sm:px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-2 shrink-0 relative ${
+          className={`px-4 sm:px-5 pt-3.5 pb-2.5 shrink-0 relative ${
             isOverlayPanel
               ? isDarkChat
                 ? "bg-transparent border-b border-white/[0.08]"
@@ -3175,6 +3178,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-b border-[#e2ecfc]"
           }`}
         >
+          <div className={`flex items-center justify-between gap-2 w-full ${isStandaloneWorkspace ? "max-w-3xl mx-auto" : ""}`}>
           {/* Right (RTL start): Waveform icon + Title */}
           <div className="flex items-center gap-2.5 min-w-0">
             <svg
@@ -3353,6 +3357,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 </motion.div>
               )}
             </AnimatePresence>
+          </div>
           </div>
         </div>
 
@@ -3649,7 +3654,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="space-y-5 py-1">
+            <div className={`space-y-5 py-1 ${isStandaloneWorkspace ? "max-w-3xl mx-auto w-full" : ""}`}>
               {/* LOAD MORE MESSAGES BUTTON */}
               {messages.length > visibleCount && (
                 <div className="flex justify-center pb-1">
@@ -3788,6 +3793,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
               : "bg-gradient-to-l from-[#f5f9ff] via-[#fafcff] to-[#f2f7ff] border-t border-[#e2ecfc]"
           }`}
         >
+          <div className={isStandaloneWorkspace ? "max-w-3xl mx-auto w-full relative" : ""}>
           {/* Images Prompt Popup Menu */}
           <AnimatePresence>
             {isImageMenuOpen && (
@@ -3797,7 +3803,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.97 }}
                 transition={{ duration: 0.14 }}
-                className={`absolute bottom-full mb-2.5 right-3.5 left-3.5 sm:left-5 sm:right-auto sm:w-[390px] border rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.4)] overflow-hidden z-30 p-2 space-y-1.5 ${
+                className={`absolute bottom-full mb-2.5 ${
+                  isStandaloneWorkspace
+                    ? "right-0 left-0 sm:left-0 sm:right-auto sm:w-[390px]"
+                    : "right-3.5 left-3.5 sm:left-5 sm:right-auto sm:w-[390px]"
+                } border rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.4)] overflow-hidden z-30 p-2 space-y-1.5 ${
                   isDarkChat
                     ? isOverlayPanel
                       ? "bg-[#18181A]/82 backdrop-blur-2xl border-white/[0.14] ring-1 ring-inset ring-white/[0.04] text-white"
@@ -3856,7 +3866,11 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 8, scale: 0.97 }}
                 transition={{ duration: 0.14 }}
-                className={`absolute bottom-full mb-2.5 right-3.5 sm:right-5 w-[260px] max-w-[calc(100%-1.75rem)] border rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.4)] overflow-hidden z-30 p-2 space-y-1 ${
+                className={`absolute bottom-full mb-2.5 ${
+                  isStandaloneWorkspace
+                    ? "right-0 w-[260px] max-w-full"
+                    : "right-3.5 sm:right-5 w-[260px] max-w-[calc(100%-1.75rem)]"
+                } border rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.4)] overflow-hidden z-30 p-2 space-y-1 ${
                   isDarkChat
                     ? isOverlayPanel
                       ? "bg-[#18181A]/82 backdrop-blur-2xl border-white/[0.14] ring-1 ring-inset ring-white/[0.04] text-white"
@@ -3973,6 +3987,7 @@ export const ReviewChatModal: React.FC<ReviewChatModalProps> = ({
                 <Send className="w-4 h-4 rtl:-scale-x-100" />
               )}
             </button>
+          </div>
           </div>
         </div>
 

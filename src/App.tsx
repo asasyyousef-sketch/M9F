@@ -28,10 +28,10 @@ import { Folder, Flashcard, ReviewMethod, DbStatus, TranscriptDocument, SharedDe
 import { loadSecondarySectionsVisibility, SecondarySectionKey } from "./utils/sidebarSections";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AuthScreen } from "./components/AuthScreen";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 
 function MainStudyApp() {
-  const { currentUser, isLoading: isAuthLoading, authFetch } = useAuth();
+  const { currentUser, isLoading: isAuthLoading, pendingProfilePrompt, authFetch } = useAuth();
   const [folders, setFolders] = useState<Folder[]>(() => {
     try {
       const uId = currentUser?.id;
@@ -1488,16 +1488,24 @@ function MainStudyApp() {
 
   if (isAuthLoading) {
     return (
-      <div className="h-[var(--app-height)] w-full flex flex-col items-center justify-center bg-slate-900 text-white" dir="rtl">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm font-bold text-slate-300">جاري التحقق من الحساب...</p>
+      <div
+        className="fixed top-[var(--app-offset-top,0px)] inset-x-0 h-[var(--app-height)] bg-[#121316] text-white flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] z-50 font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] select-none"
+        dir="rtl"
+      >
+        <div className="flex flex-col items-center gap-4 animate-fadeIn">
+          <div className="w-12 h-12 rounded-xl bg-[#181B20] border border-white/[0.08] overflow-hidden flex items-center justify-center">
+            <img src="/ico.png" alt="مدرب اللغات" className="w-full h-full object-contain" />
+          </div>
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-400">
+            <Loader2 className="w-4 h-4 animate-spin text-[#5EC6F2] shrink-0" />
+            <span>جاري التحقق...</span>
+          </div>
         </div>
       </div>
     );
   }
 
-  if (!currentUser) {
+  if (!currentUser || pendingProfilePrompt) {
     return <AuthScreen />;
   }
 

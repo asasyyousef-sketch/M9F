@@ -60,6 +60,117 @@ function persistSessions() {
 
 loadPersistedSessions();
 
+interface SavedProfileRecord {
+  userId: string;
+  tokenHash: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+const SAVED_PROFILES_PATH = path.join(process.cwd(), "saved_profiles.json");
+const PROFILE_COOKIE_NAME = "app_saved_profiles";
+const MAX_SAVED_PROFILES = 5;
+const PROFILE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const savedProfileRecords = new Map<string, SavedProfileRecord>();
+
+function hashProfileToken(rawToken: string): string {
+  return crypto.createHash("sha256").update(rawToken).digest("hex");
+}
+
+function loadSavedProfiles() {
+  try {
+    if (fs.existsSync(SAVED_PROFILES_PATH)) {
+      const list: SavedProfileRecord[] = JSON.parse(fs.readFileSync(SAVED_PROFILES_PATH, "utf-8"));
+      const now = Date.now();
+      if (Array.isArray(list)) {
+        list.forEach((rec) => {
+          if (rec && rec.tokenHash && rec.userId && rec.expiresAt > now) {
+            savedProfileRecords.set(rec.tokenHash, rec);
+          }
+        });
+      }
+    }
+  } catch (e) {
+    console.warn("[Auth] Failed to load saved profiles:", e);
+  }
+}
+
+function persistSavedProfiles() {
+  try {
+    const now = Date.now();
+    const list = Array.from(savedProfileRecords.values()).filter((r) => r.expiresAt > now);
+    fs.writeFileSync(SAVED_PROFILES_PATH, JSON.stringify(list, null, 2), "utf-8");
+  } catch (e) {
+    console.warn("[Auth] Failed to save profiles:", e);
+  }
+}
+
+function revokeSavedProfilesForUser(userId: string) {
+  let removed = false;
+  for (const [hash, rec] of savedProfileRecords.entries()) {
+    if (rec.userId === userId) {
+      savedProfileRecords.delete(hash);
+      removed = true;
+    }
+  }
+  if (removed) persistSavedProfiles();
+}
+
+function parseCookieHeader(cookieHeader?: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!cookieHeader || typeof cookieHeader !== "string") return result;
+  cookieHeader.split(";").forEach((part) => {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx === -1) return;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (key) result[key] = val;
+  });
+  return result;
+}
+
+function readProfileCookieTokens(req: any): string[] {
+  const cookies = parseCookieHeader(req.headers?.cookie);
+  const raw = cookies[PROFILE_COOKIE_NAME];
+  if (!raw) return [];
+  try {
+    const decoded = decodeURIComponent(raw);
+    const arr = JSON.parse(decoded);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((t) => typeof t === "string" && /^[a-f0-9]{64}$/.test(t)).slice(0, MAX_SAVED_PROFILES);
+  } catch {
+    return [];
+  }
+}
+
+function writeProfileCookieTokens(res: any, tokens: string[]) {
+  const clean = Array.from(new Set(tokens)).slice(0, MAX_SAVED_PROFILES);
+  const maxAgeSec = clean.length > 0 ? Math.floor(PROFILE_TTL_MS / 1000) : 0;
+  const value = encodeURIComponent(JSON.stringify(clean));
+  const cookieStr = `${PROFILE_COOKIE_NAME}=${value}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`;
+  res.setHeader("Set-Cookie", cookieStr);
+}
+
+function isSameOriginOrCustomHeader(req: any): boolean {
+  const xrw = req.headers?.["x-requested-with"];
+  if (typeof xrw === "string" && xrw.toLowerCase() === "fetch") {
+    return true;
+  }
+  const origin = req.headers?.origin;
+  const host = req.headers?.["x-forwarded-host"] || req.headers?.host;
+  if (typeof origin === "string" && typeof host === "string") {
+    try {
+      const originHost = new URL(origin).host;
+      return originHost.toLowerCase() === host.split(",")[0].trim().toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+loadSavedProfiles();
+
 export function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
   const s = salt || crypto.randomBytes(16).toString("hex");
   const hash = crypto.pbkdf2Sync(password, s, 10000, 64, "sha512").toString("hex");
@@ -212,6 +323,9 @@ function revokeUserSessions(userId: string, preserveToken?: string): number {
     }
   }
   if (count > 0) persistSessions();
+  if (!preserveToken) {
+    revokeSavedProfilesForUser(userId);
+  }
   return count;
 }
 
@@ -592,6 +706,209 @@ export function registerAuthRoutes(
       activeSessions.delete(token);
       persistSessions();
     }
+    res.json({ success: true });
+  });
+
+  // List saved profiles for this browser via HttpOnly cookie
+  app.get("/api/auth/profiles", async (req: any, res: any) => {
+    const tokens = readProfileCookieTokens(req);
+    if (tokens.length === 0) {
+      return res.json({ profiles: [] });
+    }
+
+    let users = loadUsers(dbPath);
+    const now = Date.now();
+    const validTokens: string[] = [];
+    const seenUserIds = new Set<string>();
+    const profiles: Array<{ id: string; username: string; name: string; role: "admin" | "user" }> = [];
+    let pruned = false;
+
+    for (const rawTok of tokens) {
+      const hash = hashProfileToken(rawTok);
+      const rec = savedProfileRecords.get(hash);
+      if (!rec || rec.expiresAt <= now) {
+        if (rec) {
+          savedProfileRecords.delete(hash);
+          pruned = true;
+        }
+        continue;
+      }
+      if (seenUserIds.has(rec.userId)) continue;
+
+      let user = users.find((u) => u.id === rec.userId);
+      if (!user) {
+        try {
+          users = await syncUsersWithSupabase(dbPath);
+          user = users.find((u) => u.id === rec.userId);
+        } catch {}
+      }
+      if (!user || user.status === "suspended") {
+        continue;
+      }
+
+      seenUserIds.add(user.id);
+      validTokens.push(rawTok);
+      profiles.push({
+        id: user.id,
+        username: user.username,
+        name: user.name || user.username,
+        role: user.role
+      });
+    }
+
+    if (pruned) persistSavedProfiles();
+    if (validTokens.length !== tokens.length) {
+      writeProfileCookieTokens(res, validTokens);
+    }
+
+    res.json({ profiles });
+  });
+
+  // Save current signed-in user as a remembered profile on this browser
+  app.post("/api/auth/profiles/remember", (req: any, res: any) => {
+    if (!req.user) {
+      return res.status(401).json({ error: "غير مسجل الدخول." });
+    }
+    const existingTokens = readProfileCookieTokens(req);
+    const filteredTokens: string[] = [];
+    for (const rawTok of existingTokens) {
+      const h = hashProfileToken(rawTok);
+      const rec = savedProfileRecords.get(h);
+      if (rec && rec.userId === req.user.userId) {
+        savedProfileRecords.delete(h);
+      } else if (rec && rec.expiresAt > Date.now()) {
+        filteredTokens.push(rawTok);
+      }
+    }
+
+    const newRawToken = crypto.randomBytes(32).toString("hex");
+    const newHash = hashProfileToken(newRawToken);
+    savedProfileRecords.set(newHash, {
+      userId: req.user.userId,
+      tokenHash: newHash,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + PROFILE_TTL_MS
+    });
+    persistSavedProfiles();
+
+    const nextTokens = [newRawToken, ...filteredTokens].slice(0, MAX_SAVED_PROFILES);
+    writeProfileCookieTokens(res, nextTokens);
+
+    res.json({
+      success: true,
+      profile: {
+        id: req.user.userId,
+        username: req.user.username,
+        name: req.user.name,
+        role: req.user.role
+      }
+    });
+  });
+
+  // Sign in using a saved profile verified by HttpOnly cookie
+  app.post("/api/auth/profiles/login", async (req: any, res: any) => {
+    if (!isSameOriginOrCustomHeader(req)) {
+      return res.status(403).json({ error: "طلب غير مصرح." });
+    }
+
+    const { userId } = req.body || {};
+    if (!userId || typeof userId !== "string") {
+      return res.status(400).json({ error: "معرف البروفايل مطلوب." });
+    }
+
+    const tokens = readProfileCookieTokens(req);
+    const now = Date.now();
+    let matchedTokenHash: string | null = null;
+
+    for (const rawTok of tokens) {
+      const h = hashProfileToken(rawTok);
+      const rec = savedProfileRecords.get(h);
+      if (rec && rec.userId === userId && rec.expiresAt > now) {
+        matchedTokenHash = h;
+        break;
+      }
+    }
+
+    if (!matchedTokenHash) {
+      return res.status(401).json({ error: "انتهت صلاحية البروفايل، أدخل كلمة المرور." });
+    }
+
+    let users = loadUsers(dbPath);
+    let user = users.find((u) => u.id === userId);
+    if (!user) {
+      try {
+        users = await syncUsersWithSupabase(dbPath);
+        user = users.find((u) => u.id === userId);
+      } catch {}
+    }
+
+    if (!user || user.status === "suspended") {
+      savedProfileRecords.delete(matchedTokenHash);
+      persistSavedProfiles();
+      return res.status(403).json({ error: "الحساب غير متاح حالياً." });
+    }
+
+    user.lastLoginAt = new Date().toISOString();
+    saveUsersLocal(dbPath, users);
+
+    // Refresh expiry of the saved profile record
+    const rec = savedProfileRecords.get(matchedTokenHash);
+    if (rec) {
+      rec.expiresAt = now + PROFILE_TTL_MS;
+      persistSavedProfiles();
+    }
+
+    const sessionToken = crypto.randomBytes(32).toString("hex");
+    const session: UserSession = {
+      token: sessionToken,
+      userId: user.id,
+      username: user.username,
+      name: user.name,
+      role: user.role,
+      createdAt: now,
+      expiresAt: now + 30 * 24 * 60 * 60 * 1000
+    };
+    activeSessions.set(sessionToken, session);
+    persistSessions();
+
+    res.json({
+      success: true,
+      user: {
+        id: user.id,
+        username: user.username,
+        name: user.name,
+        role: user.role,
+        status: user.status || "active"
+      },
+      token: sessionToken
+    });
+  });
+
+  // Remove a saved profile from this browser and revoke its token
+  app.delete("/api/auth/profiles/:userId", (req: any, res: any) => {
+    if (!isSameOriginOrCustomHeader(req)) {
+      return res.status(403).json({ error: "طلب غير مصرح." });
+    }
+
+    const targetUserId = req.params.userId;
+    const tokens = readProfileCookieTokens(req);
+    const keepTokens: string[] = [];
+    let removedAny = false;
+
+    for (const rawTok of tokens) {
+      const h = hashProfileToken(rawTok);
+      const rec = savedProfileRecords.get(h);
+      if (rec && rec.userId === targetUserId) {
+        savedProfileRecords.delete(h);
+        removedAny = true;
+      } else if (rec && rec.expiresAt > Date.now()) {
+        keepTokens.push(rawTok);
+      }
+    }
+
+    if (removedAny) persistSavedProfiles();
+    writeProfileCookieTokens(res, keepTokens);
+
     res.json({ success: true });
   });
 

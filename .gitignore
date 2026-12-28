@@ -7,6 +7,7 @@ tts_cache
 piper_bin
 piper_models
 active_sessions.json
+saved_profiles.json
 shared_decks.json
 direct_shares.json
 .local_https_cert.json
