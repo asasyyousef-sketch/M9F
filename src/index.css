@@ -1065,3 +1065,13 @@ audio:focus-visible {
   animation: proofread-check-draw 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.paper-title-editor:empty:before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.paper-title-editor-dark:empty:before {
+  color: #525866;
+}
+

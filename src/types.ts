@@ -1063,6 +1063,14 @@ export interface NoteItem {
   fontFamily?: "cairo" | "amiri" | "tajawal" | "inter" | "mono";
   dir?: "rtl" | "ltr";
   zoom?: number;
+  titleStyle?: {
+    align?: "right" | "center" | "left";
+    size?: "sm" | "md" | "lg";
+    bold?: boolean;
+    italic?: boolean;
+    underline?: boolean;
+    color?: string;
+  };
   createdAt: string;
   updatedAt: string;
 }

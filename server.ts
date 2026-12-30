@@ -11209,7 +11209,8 @@ ${
   app.post("/api/notes/proofread", express.json(), async (req, res) => {
     try {
       const {
-        text,
+        text = "",
+        title = "",
         targetLanguage = "German",
         selectedModel = "gemini-3.6-flash",
         customApiKey,
@@ -11217,9 +11218,17 @@ ${
         groqApiKey: bodyGroqApiKey
       } = req.body;
 
-      if (!text || !text.trim()) {
+      const cleanTitle = typeof title === "string" ? title : "";
+      const cleanBody = typeof text === "string" ? text : "";
+
+      if (!cleanTitle.trim() && !cleanBody.trim()) {
         return res.status(400).json({ error: "لا يوجد نص في الصفحة للتدقيق اللغوي" });
       }
+
+      const combinedPromptText = [
+        cleanTitle.trim() ? `[TITLE]\n${cleanTitle.trim()}` : "",
+        cleanBody.trim() ? `[BODY]\n${cleanBody}` : ""
+      ].filter(Boolean).join("\n\n");
 
       const effectiveGroqKey = bodyGroqApiKey || req.body.groqApiKey || (selectedModel && selectedModel.includes("groq") ? customApiKey : "") || process.env.GROQ_API_KEY || "";
       const effectiveGeminiKey = geminiApiKey || customApiKey || process.env.GEMINI_API_KEY || "";
@@ -11281,6 +11290,11 @@ This guarantees the UI targets the exact sentence and occurrence even when a wor
 - NEVER write an explanation in English, German, French, or any other language — even when the user's text is in English or German!
 - You may quote the specific target word or short token itself in single quotes (e.g. '<WORD>'), while every explanatory word MUST be Arabic.
 
+⚠️ RULE 6 (TITLE vs BODY FIELDS):
+- The user input may contain a [TITLE] section and/or a [BODY] section.
+- Proofread [TITLE] carefully for spelling, capitalization, grammar, and missing words — BUT treat it strictly as a document title/heading (do NOT require a trailing period or force a full verb/sentence structure on a nominal title).
+- Set "field": "title" for any correction belonging to [TITLE], and "field": "body" for any correction belonging to [BODY].
+
 If the text is completely correct with no mistakes, return "hasErrors": false, and "corrections": [].
 Do NOT flag text that is already grammatically and orthographically correct.`;
 
@@ -11305,11 +11319,11 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
               messages: [
                 {
                   role: "system",
-                  content: `${systemInstruction}\n\nRespond ONLY with valid JSON with properties: hasErrors (boolean), corrections (array of {original, replacement, explanation (string STRICTLY in Arabic ONLY), type, beforeWord, afterWord, context}), overallScore (number), summary (string STRICTLY in Arabic ONLY).`
+                  content: `${systemInstruction}\n\nRespond ONLY with valid JSON with properties: hasErrors (boolean), corrections (array of {field ("title" or "body"), original, replacement, explanation (string STRICTLY in Arabic ONLY), type, beforeWord, afterWord, context}), overallScore (number), summary (string STRICTLY in Arabic ONLY).`
                 },
                 {
                   role: "user",
-                  content: `Please proofread this ${targetLanguage} text and return structured JSON. CRITICAL: every "explanation" and "summary" MUST be written strictly in Arabic (باللغة العربية حصراً):\n\n${text}`
+                  content: `Please proofread this ${targetLanguage} text and return structured JSON. CRITICAL: every "explanation" and "summary" MUST be written strictly in Arabic (باللغة العربية حصراً):\n\n${combinedPromptText}`
                 }
               ],
               temperature: 0.2
@@ -11340,7 +11354,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         try {
           const result = await ai.models.generateContent({
             model: targetGeminiModel,
-            contents: `Please proofread this ${targetLanguage} text and return structured JSON. CRITICAL: every "explanation" and "summary" MUST be written strictly in Arabic (باللغة العربية حصراً):\n\n${text}`,
+            contents: `Please proofread this ${targetLanguage} text and return structured JSON. CRITICAL: every "explanation" and "summary" MUST be written strictly in Arabic (باللغة العربية حصراً):\n\n${combinedPromptText}`,
             config: {
               systemInstruction,
               responseMimeType: "application/json",
@@ -11353,6 +11367,10 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
                     items: {
                       type: Type.OBJECT,
                       properties: {
+                        field: {
+                          type: Type.STRING,
+                          description: "'title' if the error is inside [TITLE], otherwise 'body'."
+                        },
                         original: { type: Type.STRING },
                         replacement: { type: Type.STRING },
                         explanation: {
@@ -11364,7 +11382,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
                         afterWord: { type: Type.STRING },
                         context: { type: Type.STRING }
                       },
-                      required: ["original", "replacement", "explanation", "type"]
+                      required: ["field", "original", "replacement", "explanation", "type"]
                     }
                   },
                   overallScore: { type: Type.NUMBER },
@@ -11436,13 +11454,19 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         };
       };
 
-      // Calculate exact character offsets within input text & sanitize missing-word anchors/duplicates
+      // Calculate exact character offsets within title or body text & sanitize missing-word anchors/duplicates
       if (parsed.corrections && Array.isArray(parsed.corrections)) {
-        let lastEnd = 0;
-        const normText = text.replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ");
+        const lastEndByField: Record<"title" | "body", number> = { title: 0, body: 0 };
+        const normTitle = cleanTitle.replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ");
+        const normBody = cleanBody.replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ");
         const sanitizedCorrections: any[] = [];
 
         parsed.corrections.forEach((cor: any) => {
+          const field: "title" | "body" =
+            cor.field === "title" && normTitle.trim() ? "title" : normBody.trim() ? "body" : "title";
+          cor.field = field;
+          const normText = field === "title" ? normTitle : normBody;
+          let lastEnd = lastEndByField[field];
           const orig = (cor.original || "").trim();
           const repRaw = (cor.replacement || "").trim();
           const ctx = (cor.context || "").replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ").trim();
@@ -11793,7 +11817,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
           if (matchIdx !== -1) {
             cor.startIndex = matchIdx;
             cor.endIndex = matchIdx + matchLen;
-            lastEnd = matchIdx + matchLen;
+            lastEndByField[field] = matchIdx + matchLen;
           }
           sanitizedCorrections.push(cor);
         });

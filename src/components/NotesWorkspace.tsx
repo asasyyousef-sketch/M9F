@@ -45,7 +45,13 @@ import {
   Moon,
   Sun,
   MoreHorizontal,
-  Info
+  Info,
+  AlignRight,
+  AlignCenter,
+  AlignLeft,
+  Heading1,
+  Heading2,
+  Heading3
 } from "lucide-react";
 import { NoteItem, PaperStyle, SUPERTONIC3_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { ALL_AVAILABLE_MODELS, type AIModelOption } from "./AICorrectorWorkspace";
@@ -295,6 +301,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     unorderedList: false,
     orderedList: false,
   });
+  const [activeEditorField, setActiveEditorField] = useState<"body" | "title">("body");
   const editorSelectionRangeRef = useRef<Range | null>(null);
   const [useDarkPaper, setUseDarkPaper] = useState<boolean>(() => {
     try {
@@ -518,7 +525,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
 
   // Editor and timeout refs
   const editorRef = useRef<HTMLDivElement>(null);
-  const titleInputRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<HTMLDivElement>(null);
   const autoSaveTimerRef = useRef<any>(null);
 
   // Persist notes
@@ -580,6 +587,9 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         editorRef.current.innerHTML = activeNote.content;
       }
     }
+    if (titleInputRef.current && activeNote) {
+      titleInputRef.current.innerText = activeNote.title || "";
+    }
   }, [activeNoteId, viewMode]);
 
   // Helper to get text without HTML
@@ -611,6 +621,17 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     }, 400);
   }, [activeNote]);
 
+  // Helper to extract pure single-line title text ignoring missing-word carets
+  const getCleanTitleText = (el: HTMLElement | null) => {
+    if (!el) return "";
+    if (!el.querySelector(".ai-proofread-missing-caret")) {
+      return (el.innerText || el.textContent || "").replace(/\r?\n/g, " ");
+    }
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll(".ai-proofread-missing-caret").forEach((n) => n.remove());
+    return (clone.textContent || "").replace(/\r?\n/g, " ");
+  };
+
   // Update Title
   const handleTitleChange = (newTitle: string) => {
     if (!activeNote) return;
@@ -629,6 +650,38 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     autoSaveTimerRef.current = setTimeout(() => {
       setIsSaved(true);
     }, 400);
+  };
+
+  // Active note title style with clean defaults
+  const titleStyle = {
+    align: activeNote?.titleStyle?.align || "right",
+    size: activeNote?.titleStyle?.size || "md",
+    bold: activeNote?.titleStyle?.bold !== false,
+    italic: Boolean(activeNote?.titleStyle?.italic),
+    underline: Boolean(activeNote?.titleStyle?.underline),
+    color: activeNote?.titleStyle?.color || "",
+  };
+
+  const updateTitleStyle = (patch: Partial<NonNullable<NoteItem["titleStyle"]>>) => {
+    if (!activeNote) return;
+    const now = new Date().toISOString();
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === activeNote.id
+          ? { ...n, titleStyle: { ...(n.titleStyle || {}), ...patch }, updatedAt: now }
+          : n
+      )
+    );
+  };
+
+  const resetTitleStyle = () => {
+    if (!activeNote) return;
+    const now = new Date().toISOString();
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === activeNote.id ? { ...n, titleStyle: undefined, updatedAt: now } : n
+      )
+    );
   };
 
   // Update Paper Style (Ruled / Plain / Grid / Legal)
@@ -682,6 +735,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       unorderedList: false,
       orderedList: false,
     });
+    setActiveEditorField("body");
     setActiveNoteId(noteId);
     setViewMode("editor");
   };
@@ -725,6 +779,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     };
     setNotes((prev) => [newNote, ...prev]);
     setActiveNoteId(newId);
+    setActiveEditorField("title");
     setViewMode("editor");
 
     setTimeout(() => {
@@ -1465,11 +1520,12 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     return `${count} خطأ`;
   };
 
-  // Start AI Proofreading request
+  // Start AI Proofreading request (includes both Title as heading and Body text)
   const handleStartProofread = async () => {
     if (!editorRef.current) return;
+    const rawTitle = getCleanTitleText(titleInputRef.current).replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ");
     const rawText = (editorRef.current.innerText || editorRef.current.textContent || "").replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ");
-    if (!rawText.trim()) {
+    if (!rawTitle.trim() && !rawText.trim()) {
       showProofreadBanner("info", "اكتب نصًا أولاً");
       return;
     }
@@ -1487,6 +1543,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          title: rawTitle,
           text: rawText,
           targetLanguage: proofreadLanguage,
           selectedModel: proofreadModel,
@@ -1502,7 +1559,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       }
 
       const data = await res.json();
-      const corrections = data.corrections || [];
+      const corrections = Array.isArray(data.corrections) ? data.corrections : [];
 
       if (!data.hasErrors || corrections.length === 0) {
         clearAllMarks();
@@ -1510,11 +1567,19 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         return;
       }
 
-      const count = markCorrectionsInElement(editorRef.current, corrections);
-      setActiveCorrectionsCount(count);
+      const titleCorrections = corrections.filter((c: any) => c.field === "title");
+      const bodyCorrections = corrections.filter((c: any) => c.field !== "title");
+
+      const titleCount = titleInputRef.current
+        ? markCorrectionsInElement(titleInputRef.current, titleCorrections)
+        : 0;
+      const bodyCount = markCorrectionsInElement(editorRef.current, bodyCorrections);
+      const totalCount = titleCount + bodyCount;
+
+      setActiveCorrectionsCount(totalCount);
       triggerAutoSave();
 
-      if (count === 0) {
+      if (totalCount === 0) {
         showProofreadBanner("clean", "النص صحيح", 3200);
       }
     } catch (err: any) {
@@ -1525,12 +1590,11 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     }
   };
 
-  // Scroll to first marked error and open its correction popover
+  // Scroll to first marked error (checking Title first, then Body) and open its popover
   const focusFirstCorrection = () => {
-    if (!editorRef.current) return;
-    const first = editorRef.current.querySelector(
-      ".ai-proofread-error, .ai-proofread-missing-caret"
-    ) as HTMLElement | null;
+    const first =
+      (titleInputRef.current?.querySelector(".ai-proofread-error, .ai-proofread-missing-caret") as HTMLElement | null) ||
+      (editorRef.current?.querySelector(".ai-proofread-error, .ai-proofread-missing-caret") as HTMLElement | null);
     if (!first) return;
     first.scrollIntoView({ behavior: "smooth", block: "center" });
     setTimeout(() => {
@@ -1639,10 +1703,17 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     parent.normalize();
   };
 
-  // Apply single correction (or insert missing word)
+  const countAllActiveCorrections = () => {
+    const t = titleInputRef.current?.querySelectorAll(".ai-proofread-error, .ai-proofread-missing-caret").length || 0;
+    const b = editorRef.current?.querySelectorAll(".ai-proofread-error, .ai-proofread-missing-caret").length || 0;
+    return t + b;
+  };
+
+  // Apply single correction (or insert missing word) in either Title or Body
   const applyCorrection = (corr: HoveredCorrectionInfo) => {
     if (!corr.element) return;
     const parent = corr.element.parentNode;
+    const isInTitle = Boolean(titleInputRef.current?.contains(corr.element));
     if (parent) {
       const isMissing = corr.type === "missing-word" || corr.element.classList.contains("ai-proofread-missing-caret");
       if (isMissing) {
@@ -1653,21 +1724,23 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         parent.normalize();
       }
       setHoveredCorrection(null);
-      if (editorRef.current) {
-        const remaining = editorRef.current.querySelectorAll(".ai-proofread-error, .ai-proofread-missing-caret").length;
-        setActiveCorrectionsCount(remaining);
-        if (remaining === 0) {
-          showProofreadBanner("clean", "النص صحيح", 3200);
-        }
+      if (isInTitle && titleInputRef.current) {
+        handleTitleChange(getCleanTitleText(titleInputRef.current));
       }
-      triggerAutoSave();
+      const remaining = countAllActiveCorrections();
+      setActiveCorrectionsCount(remaining);
+      if (remaining === 0) {
+        showProofreadBanner("clean", "النص صحيح", 3200);
+      }
+      if (!isInTitle) triggerAutoSave();
     }
   };
 
-  // Dismiss single correction (keep original word or remove caret)
+  // Dismiss single correction (keep original word or remove caret) in either Title or Body
   const dismissCorrection = (corr: HoveredCorrectionInfo) => {
     if (!corr.element) return;
     const parent = corr.element.parentNode;
+    const isInTitle = Boolean(titleInputRef.current?.contains(corr.element));
     if (parent) {
       const isMissing = corr.type === "missing-word" || corr.element.classList.contains("ai-proofread-missing-caret");
       if (isMissing) {
@@ -1679,46 +1752,55 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       }
       parent.normalize();
       setHoveredCorrection(null);
-      if (editorRef.current) {
-        const remaining = editorRef.current.querySelectorAll(".ai-proofread-error, .ai-proofread-missing-caret").length;
-        setActiveCorrectionsCount(remaining);
+      if (isInTitle && titleInputRef.current) {
+        handleTitleChange(getCleanTitleText(titleInputRef.current));
       }
-      triggerAutoSave();
+      const remaining = countAllActiveCorrections();
+      setActiveCorrectionsCount(remaining);
+      if (!isInTitle) triggerAutoSave();
     }
   };
 
-  // Apply all corrections at once
+  // Apply all corrections at once across both Title and Body
   const applyAllCorrections = () => {
-    if (!editorRef.current) return;
-    // 1. Error spans
-    const spans = editorRef.current.querySelectorAll(".ai-proofread-error") as NodeListOf<HTMLElement>;
-    spans.forEach((span) => {
-      const replacement = span.dataset.replacement;
-      if (replacement) {
-        span.replaceWith(document.createTextNode(replacement));
-      }
-    });
+    const applyInside = (container: HTMLElement | null) => {
+      if (!container) return false;
+      let changed = false;
+      const spans = container.querySelectorAll(".ai-proofread-error") as NodeListOf<HTMLElement>;
+      spans.forEach((span) => {
+        const replacement = span.dataset.replacement;
+        if (replacement) {
+          span.replaceWith(document.createTextNode(replacement));
+          changed = true;
+        }
+      });
+      const carets = container.querySelectorAll(".ai-proofread-missing-caret") as NodeListOf<HTMLElement>;
+      carets.forEach((caret) => {
+        const replacement = caret.dataset.replacement;
+        if (replacement) {
+          replaceMissingCaretWithText(caret, replacement);
+          changed = true;
+        }
+      });
+      container.normalize();
+      return changed;
+    };
 
-    // 2. Missing word carets
-    const carets = editorRef.current.querySelectorAll(".ai-proofread-missing-caret") as NodeListOf<HTMLElement>;
-    carets.forEach((caret) => {
-      const replacement = caret.dataset.replacement;
-      if (replacement) {
-        replaceMissingCaretWithText(caret, replacement);
-      }
-    });
-
-    editorRef.current.normalize();
+    const titleChanged = applyInside(titleInputRef.current);
+    applyInside(editorRef.current);
+    if (titleChanged && titleInputRef.current) {
+      handleTitleChange(getCleanTitleText(titleInputRef.current));
+    }
     setHoveredCorrection(null);
     setActiveCorrectionsCount(0);
     triggerAutoSave();
     showProofreadBanner("clean", "النص صحيح", 3200);
   };
 
-  // Clear all error highlights without replacing
+  // Clear all error highlights without replacing across both Title and Body
   const clearAllMarks = () => {
-    if (!editorRef.current) return;
-    clearCorrectionsInElement(editorRef.current);
+    if (titleInputRef.current) clearCorrectionsInElement(titleInputRef.current);
+    if (editorRef.current) clearCorrectionsInElement(editorRef.current);
     setHoveredCorrection(null);
     setActiveCorrectionsCount(0);
     triggerAutoSave();
@@ -3278,12 +3360,197 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       </header>
 
       {/* ================================================================= */}
-      {/* 2. ALWAYS-VISIBLE FORMATTING BAR IN EDITOR VIEW                   */}
-      {/*    Global standard order: Style | Color | Lists | History         */}
-      {/*    Applies strictly to selected text, or current caret when empty */}
+      {/* 2. ALWAYS-VISIBLE CONTEXTUAL FORMATTING BAR                       */}
+      {/*    Smoothly swaps to tidy icon-only Title tools on title focus    */}
       {/* ================================================================= */}
-      <div className="h-11 bg-[#14161A]/95 backdrop-blur-md border-b border-white/[0.06] px-3 flex items-center justify-center shrink-0 select-none z-20">
-        <div className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar py-1">
+      <div className="h-11 bg-[#14161A]/95 backdrop-blur-md border-b border-white/[0.06] px-3 flex items-center justify-center shrink-0 select-none z-20 overflow-hidden">
+        {activeEditorField === "title" ? (
+          <div
+            key="toolbar-title-mode"
+            className="proofread-state-pop flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar py-1"
+          >
+            {/* Group 1: Heading Size */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ size: "lg" })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.size === "lg"
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="عنوان كبير"
+              aria-label="عنوان كبير"
+              aria-pressed={titleStyle.size === "lg"}
+            >
+              <Heading1 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ size: "md" })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.size === "md"
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="عنوان متوسط"
+              aria-label="عنوان متوسط"
+              aria-pressed={titleStyle.size === "md"}
+            >
+              <Heading2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ size: "sm" })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.size === "sm"
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="عنوان صغير"
+              aria-label="عنوان صغير"
+              aria-pressed={titleStyle.size === "sm"}
+            >
+              <Heading3 className="w-4 h-4" />
+            </button>
+
+            <div className="h-4 w-px bg-white/[0.08] mx-1 shrink-0" />
+
+            {/* Group 2: Alignment */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ align: "right" })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.align === "right"
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="محاذاة لليمين"
+              aria-label="محاذاة لليمين"
+              aria-pressed={titleStyle.align === "right"}
+            >
+              <AlignRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ align: "center" })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.align === "center"
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="توسيط العنوان"
+              aria-label="توسيط العنوان"
+              aria-pressed={titleStyle.align === "center"}
+            >
+              <AlignCenter className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ align: "left" })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.align === "left"
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="محاذاة لليسار"
+              aria-label="محاذاة لليسار"
+              aria-pressed={titleStyle.align === "left"}
+            >
+              <AlignLeft className="w-4 h-4" />
+            </button>
+
+            <div className="h-4 w-px bg-white/[0.08] mx-1 shrink-0" />
+
+            {/* Group 3: Style */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ bold: !titleStyle.bold })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.bold
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="عريض"
+              aria-label="عريض"
+              aria-pressed={titleStyle.bold}
+            >
+              <Bold className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ italic: !titleStyle.italic })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.italic
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="مائل"
+              aria-label="مائل"
+              aria-pressed={titleStyle.italic}
+            >
+              <Italic className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => updateTitleStyle({ underline: !titleStyle.underline })}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                titleStyle.underline
+                  ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+              }`}
+              title="تحته خط"
+              aria-label="تحته خط"
+              aria-pressed={titleStyle.underline}
+            >
+              <Underline className="w-4 h-4" />
+            </button>
+
+            <div className="h-4 w-px bg-white/[0.08] mx-1 shrink-0" />
+
+            {/* Group 4: Color & Reset */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const next = !showTextColorPicker;
+                closeAllToolbarPopovers();
+                setShowTextColorPicker(next);
+              }}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+                showTextColorPicker
+                  ? "bg-white/[0.12] text-[#5EC6F2]"
+                  : "text-[#D1D5DB] hover:text-[#5EC6F2] hover:bg-white/[0.08]"
+              }`}
+              title="لون العنوان"
+              aria-label="لون العنوان"
+            >
+              <Palette className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={resetTitleStyle}
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-rose-400 hover:bg-rose-500/12 active:scale-95 transition-all cursor-pointer shrink-0"
+              title="إعادة ضبط شكل العنوان"
+              aria-label="إعادة ضبط شكل العنوان"
+            >
+              <RemoveFormatting className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+        <div
+          key="toolbar-body-mode"
+          className="proofread-state-pop flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar py-1"
+        >
           {/* Group 1: Text Style */}
           <button
             type="button"
@@ -3439,6 +3706,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
             <RemoveFormatting className="w-4 h-4" />
           </button>
         </div>
+        )}
       </div>
 
       {/* ================================================================= */}
@@ -3481,7 +3749,11 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
-                    formatText("foreColor", item.color);
+                    if (activeEditorField === "title") {
+                      updateTitleStyle({ color: item.color });
+                    } else {
+                      formatText("foreColor", item.color);
+                    }
                     setShowTextColorPicker(false);
                   }}
                   className="w-6 h-6 rounded-full border border-white/20 hover:scale-110 transition-transform cursor-pointer"
@@ -3841,25 +4113,61 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                   "--paper-baseline-pos": `${effectiveBaseline}px`,
                 } as React.CSSProperties}
               >
-                {/* Note Title Input */}
+                {/* Note Title (proofread-aware contentEditable with customizable styling) */}
                 <div
                   className={`mb-5 pb-3 border-b ${
                     isDarkPaper ? "border-white/[0.07]" : "border-slate-300/70"
                   }`}
                 >
-                  <input
+                  <div
                     ref={titleInputRef}
-                    type="text"
+                    contentEditable
+                    suppressContentEditableWarning
                     spellCheck={false}
                     autoCorrect="off"
                     autoCapitalize="off"
-                    value={activeNote.title}
-                    onChange={(e) => handleTitleChange(e.target.value)}
-                    placeholder="عنوان الكتابة..."
-                    className={`w-full text-2xl sm:text-3xl font-bold bg-transparent border-none outline-none leading-snug ${
+                    dir="auto"
+                    role="textbox"
+                    aria-label="عنوان الكتابة"
+                    data-placeholder="عنوان الكتابة..."
+                    onFocus={() => {
+                      setActiveEditorField("title");
+                      setShowHighlightPicker(false);
+                    }}
+                    onInput={(e) => {
+                      handleTitleChange(getCleanTitleText(e.currentTarget));
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        setActiveEditorField("body");
+                        editorRef.current?.focus();
+                      }
+                    }}
+                    onPaste={(e) => {
+                      e.preventDefault();
+                      const plain = e.clipboardData.getData("text/plain").replace(/\r?\n/g, " ");
+                      document.execCommand("insertText", false, plain);
+                    }}
+                    onMouseMove={handleEditorMouseMove}
+                    onClick={handleEditorClick}
+                    onMouseLeave={handleEditorMouseLeave}
+                    style={{
+                      color: titleStyle.color || undefined,
+                      textAlign: titleStyle.align,
+                    }}
+                    className={`paper-title-editor w-full bg-transparent border-none outline-none leading-snug break-words transition-all ${
+                      titleStyle.size === "lg"
+                        ? "text-3xl sm:text-4xl"
+                        : titleStyle.size === "sm"
+                        ? "text-xl sm:text-2xl"
+                        : "text-2xl sm:text-3xl"
+                    } ${titleStyle.bold ? "font-bold" : "font-normal"} ${
+                      titleStyle.italic ? "italic" : ""
+                    } ${titleStyle.underline ? "underline underline-offset-4" : ""} ${
                       isDarkPaper
-                        ? "text-[#F3F4F6] placeholder-[#525866] caret-[#5EC6F2]"
-                        : "text-slate-800 placeholder-slate-400"
+                        ? "paper-title-editor-dark text-[#F3F4F6] caret-[#5EC6F2]"
+                        : "text-slate-800"
                     }`}
                   />
                 </div>
@@ -3879,7 +4187,10 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                   }}
                   onKeyUp={saveEditorSelection}
                   onMouseUp={saveEditorSelection}
-                  onFocus={saveEditorSelection}
+                  onFocus={() => {
+                    setActiveEditorField("body");
+                    saveEditorSelection();
+                  }}
                   onKeyDown={handleEditorKeyDown}
                   onMouseMove={handleEditorMouseMove}
                   onClick={handleEditorClick}
