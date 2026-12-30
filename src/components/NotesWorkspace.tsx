@@ -905,10 +905,20 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     return { original: origTrimmed, replacement: repTrimmed };
   };
 
-  // Remove a missing-word caret cleanly without leaving double spaces behind
+  // Remove a missing-word caret cleanly without leaving double spaces or stray NBSP behind
   const removeCaretCleanly = (caret: Element) => {
     const prev = caret.previousSibling;
     const next = caret.nextSibling;
+    if (prev && prev.nodeType === Node.TEXT_NODE && /\u00A0+$/.test(prev.textContent || "")) {
+      const nextText = next?.nodeType === Node.TEXT_NODE ? next.textContent || "" : "";
+      const hasFollowingWord = Boolean(nextText) && !/^\s/.test(nextText);
+      prev.textContent = (prev.textContent || "").replace(/\u00A0+$/, hasFollowingWord ? " " : "");
+    }
+    if (next && next.nodeType === Node.TEXT_NODE && /^\u00A0+/.test(next.textContent || "")) {
+      const prevText = prev?.nodeType === Node.TEXT_NODE ? prev.textContent || "" : "";
+      const hasPrecedingWord = Boolean(prevText) && !/\s$/.test(prevText);
+      next.textContent = (next.textContent || "").replace(/^\u00A0+/, hasPrecedingWord ? " " : "");
+    }
     if (
       prev &&
       next &&
@@ -1479,10 +1489,11 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
 
               const frag = document.createDocumentFragment();
               if (beforeText) frag.appendChild(document.createTextNode(beforeText));
-              if (matchedBeforeWord) frag.appendChild(document.createTextNode(matchedBeforeWord + " "));
+              // Use NBSP to glue the + marker to its adjacent word so it never orphans onto an empty line
+              if (matchedBeforeWord) frag.appendChild(document.createTextNode(matchedBeforeWord + "\u00A0"));
               frag.appendChild(caretSpan);
               if (matchedAfterWord) {
-                frag.appendChild(document.createTextNode(" " + matchedAfterWord));
+                frag.appendChild(document.createTextNode((matchedBeforeWord ? " " : "\u00A0") + matchedAfterWord));
               } else if (afterText && !/^\s/.test(afterText) && !/^[.,!?;:]/.test(afterText)) {
                 frag.appendChild(document.createTextNode(" "));
               }
@@ -1607,18 +1618,83 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     }
   };
 
-  // Read real neighboring words around a missing-word marker from dataset or live DOM siblings
+  // Read real neighboring words around a missing-word marker, crossing inline and single line-break boundaries
   const getLiveMissingNeighbors = (el: HTMLElement) => {
     let before = (el.dataset.beforeWord || "").trim();
     let after = (el.dataset.afterWord || "").trim();
-    if (!before && el.previousSibling?.textContent) {
-      const m = el.previousSibling.textContent.trimEnd().match(/([^\s]+)$/);
-      if (m) before = m[1];
+    const container =
+      (titleInputRef.current?.contains(el) ? titleInputRef.current : null) ||
+      (editorRef.current?.contains(el) ? editorRef.current : null);
+
+    if (container && (!before || !after)) {
+      const scanNeighbor = (dir: "prev" | "next"): string => {
+        const walker = document.createTreeWalker(
+          container,
+          NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT
+        );
+        walker.currentNode = el;
+
+        let cur: Node | null = null;
+        if (dir === "next") {
+          while (walker.nextNode()) {
+            if (!el.contains(walker.currentNode)) {
+              cur = walker.currentNode;
+              break;
+            }
+          }
+        } else {
+          cur = walker.previousNode();
+        }
+
+        let brCount = 0;
+        let collected = "";
+        while (cur) {
+          if (cur.nodeType === Node.ELEMENT_NODE) {
+            const elem = cur as HTMLElement;
+            const tag = elem.tagName;
+            if (tag === "BR") {
+              brCount++;
+              if (brCount >= 2) break;
+              collected = dir === "next" ? collected + " " : " " + collected;
+            } else if (tag === "DIV" || tag === "P" || tag === "LI") {
+              if (!(elem.textContent || "").trim()) break;
+              brCount = 0;
+              collected = dir === "next" ? collected + " " : " " + collected;
+            }
+          } else if (cur.nodeType === Node.TEXT_NODE) {
+            const parentEl = cur.parentElement;
+            if (!parentEl?.closest(".ai-proofread-missing-caret")) {
+              const txt = cur.textContent || "";
+              if (txt.trim()) {
+                if (dir === "next") {
+                  const m = (collected + txt).trimStart().match(/^([^\s]+)/);
+                  if (m) return m[1];
+                } else {
+                  const m = (txt + collected).trimEnd().match(/([^\s]+)$/);
+                  if (m) return m[1];
+                }
+              }
+              collected = dir === "next" ? collected + txt : txt + collected;
+            }
+          }
+          cur = dir === "next" ? walker.nextNode() : walker.previousNode();
+        }
+        return "";
+      };
+
+      if (!before) before = scanNeighbor("prev");
+      if (!after) after = scanNeighbor("next");
+    } else {
+      if (!before && el.previousSibling?.textContent) {
+        const m = el.previousSibling.textContent.trimEnd().match(/([^\s]+)$/);
+        if (m) before = m[1];
+      }
+      if (!after && el.nextSibling?.textContent) {
+        const m = el.nextSibling.textContent.trimStart().match(/^([^\s]+)/);
+        if (m) after = m[1];
+      }
     }
-    if (!after && el.nextSibling?.textContent) {
-      const m = el.nextSibling.textContent.trimStart().match(/^([^\s]+)/);
-      if (m) after = m[1];
-    }
+
     return { beforeWord: before, afterWord: after };
   };
 
@@ -1730,11 +1806,21 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     const parent = el.parentNode;
     if (!parent) return;
     let insertText = (rawInsert || "").trim();
-    const prevText = el.previousSibling?.textContent || "";
-    const nextText = el.nextSibling?.textContent || "";
+    const prev = el.previousSibling;
+    const next = el.nextSibling;
+    if (prev && prev.nodeType === Node.TEXT_NODE && /\u00A0+$/.test(prev.textContent || "")) {
+      prev.textContent = (prev.textContent || "").replace(/\u00A0+$/, " ");
+    }
+    if (next && next.nodeType === Node.TEXT_NODE && /^\u00A0+/.test(next.textContent || "")) {
+      next.textContent = (next.textContent || "").replace(/^\u00A0+/, " ");
+    }
+    const prevText = prev?.textContent || "";
+    const nextText = next?.textContent || "";
     // Avoid double spaces or missing space between adjacent words
     if (prevText && !/\s$/.test(prevText) && !/^[.,!?;:]/.test(insertText)) {
       insertText = " " + insertText;
+    } else if (prevText && /\s$/.test(prevText) && /^[.,!?;:]/.test(insertText) && prev?.nodeType === Node.TEXT_NODE) {
+      prev.textContent = prevText.replace(/\s+$/, "");
     }
     if (nextText && !/^\s/.test(nextText) && !/^[.,!?;:]/.test(nextText)) {
       insertText = insertText + " ";
