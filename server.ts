@@ -11275,8 +11275,9 @@ STRICT CONSTRAINTS FOR "missing-word":
 DO NOT mark the whole sentence! The UI will place a subtle insertion marker strictly at the gap.
 
 ⚠️ RULE 3 (FOR SPELLING, GRAMMAR, AND OTHER ERRORS):
-- "original": MUST be strictly the single wrong word (or max 2 adjacent wrong words, e.g., when swapping two misplaced words for word order). Never a whole sentence.
-- "replacement": The exact corrected word (or reordered pair keeping the exact same meaning).
+- "original": MUST be strictly the single wrong word (or max 2 adjacent wrong words, e.g., when swapping two misplaced words for word order, or merging a word accidentally split by a space like "<PART1> <PART2>" -> "<PART1><PART2>"). Never a whole sentence.
+- "replacement": The exact corrected text that will DIRECTLY REPLACE "original" inside the sentence.
+- CRITICAL SUBSTITUTION CHECK: Mentally replace "original" with "replacement" inside the sentence. NEVER omit an existing required word (noun, pronoun, object, verb, etc.)! If you need to insert a word before "<W>" instead of deleting "<W>", either use "type": "missing-word" OR set "original": "<W>" and "replacement": "<NEW> <W>" (never "replacement": "<NEW>" alone).
 - "explanation": Clear explanation in Arabic (باللغة العربية) explaining why it's wrong and the rule.
 - "type": "spelling", "grammar", or "word-choice".
 
@@ -11294,6 +11295,14 @@ This guarantees the UI targets the exact sentence and occurrence even when a wor
 - The user input may contain a [TITLE] section and/or a [BODY] section.
 - Proofread [TITLE] carefully for spelling, capitalization, grammar, and missing words — BUT treat it strictly as a document title/heading (do NOT require a trailing period or force a full verb/sentence structure on a nominal title).
 - Set "field": "title" for any correction belonging to [TITLE], and "field": "body" for any correction belonging to [BODY].
+
+⚠️ RULE 7 (SEQUENTIAL ONE-PASS PROTOCOL — آلية المرور المتسلسل ومنع التكرار):
+- Scan the text strictly sentence by sentence, word by word, from start to end in ONE single pass.
+- For each distinct mistake, emit EXACTLY ONE minimal correction — NEVER report the same mistake twice!
+- Specifically: NEVER emit both a "missing-word" insertion AND a "grammar"/"word-choice" replacement on an adjacent word that inserts or fixes the same missing word.
+  - Missing word between existing words -> emit ONLY one "missing-word" correction.
+  - Wrong existing word -> emit ONLY one "spelling", "grammar", or "word-choice" correction.
+- All returned corrections MUST cover non-overlapping text positions, ordered from first to last within each field.
 
 If the text is completely correct with no mistakes, return "hasErrors": false, and "corrections": [].
 Do NOT flag text that is already grammatically and orthographically correct.`;
@@ -11756,6 +11765,25 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
               repTokens.shift();
             }
 
+            // 1b. If replacement echoes '<prevPrev> <before+next>' across a space-split word,
+            // strip the echoed words and advance the caret past the second fragment instead of duplicating text.
+            const prevPrevToken = beforeToken ? readPrevToken(normText, beforeToken.start) : null;
+            const nextTokInitial = readNextToken(normText, afterAnchorIdx);
+            if (
+              prevPrevToken &&
+              beforeToken &&
+              nextTokInitial &&
+              repTokens.length >= 2 &&
+              normToken(repTokens[0]) === normToken(prevPrevToken.token) &&
+              normToken(repTokens[1]) === normToken(beforeToken.token + nextTokInitial.token)
+            ) {
+              repTokens = repTokens.slice(2);
+              beforeToken = { token: nextTokInitial.token, start: nextTokInitial.start, end: nextTokInitial.end };
+              caretIdx = nextTokInitial.end;
+              afterAnchorIdx = nextTokInitial.end;
+              if (repTokens.length === 0) return;
+            }
+
             // 2. Shift anchor FORWARD if replacement STARTS with the actual next word in the document!
             let nextTok = readNextToken(normText, afterAnchorIdx);
             while (
@@ -11814,6 +11842,30 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
             }
           }
 
+          // Language-agnostic safety net: if a 1-word substitution accidentally dropped the original word
+          // while the AI's own explanation literally quotes "<replacement> <original>" (e.g. "auf dich" with orig="dich", rep="auf"),
+          // convert it safely to a missing-word insertion or full "<replacement> <original>" so existing text is NEVER deleted.
+          if (
+            !isMissing &&
+            orig &&
+            repRaw &&
+            !/\s/.test(orig) &&
+            !/\s/.test(repRaw) &&
+            normToken(orig) !== normToken(repRaw) &&
+            cor.explanation
+          ) {
+            const exp = String(cor.explanation);
+            const escapedRep = repRaw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const escapedOrig = orig.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const insertBeforeRe = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapedRep}\\s+${escapedOrig}(?=[^\\p{L}\\p{N}]|$)`, "iu");
+            const insertAfterRe = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapedOrig}\\s+${escapedRep}(?=[^\\p{L}\\p{N}]|$)`, "iu");
+            if (insertBeforeRe.test(exp)) {
+              cor.replacement = `${repRaw} ${orig}`;
+            } else if (insertAfterRe.test(exp)) {
+              cor.replacement = `${orig} ${repRaw}`;
+            }
+          }
+
           if (matchIdx !== -1) {
             cor.startIndex = matchIdx;
             cor.endIndex = matchIdx + matchLen;
@@ -11822,7 +11874,79 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
           sanitizedCorrections.push(cor);
         });
 
-        parsed.corrections = sanitizedCorrections;
+        // Deterministic deduplication: never allow two corrections to overlap or fix the same mistake twice
+        const getInsertedTokens = (c: any) => {
+          const rep = String(c.replacement || "").toLowerCase().split(/\s+/).map(normToken).filter(Boolean);
+          if (c.type === "missing-word") return rep;
+          const origSet = new Set(String(c.original || "").toLowerCase().split(/\s+/).map(normToken).filter(Boolean));
+          return rep.filter((t) => !origSet.has(t));
+        };
+
+        const overlaps = (a: any, b: any) => {
+          if (a.field !== b.field) return false;
+          if (typeof a.startIndex !== "number" || typeof a.endIndex !== "number") return false;
+          if (typeof b.startIndex !== "number" || typeof b.endIndex !== "number") return false;
+          return Math.max(a.startIndex, b.startIndex) < Math.min(a.endIndex, b.endIndex);
+        };
+
+        // Pass A: Prefer missing-word over redundant adjacent substitution introducing the exact same token(s)
+        const deduped: any[] = [];
+        const sorted = [...sanitizedCorrections].sort((a, b) => {
+          if (a.field !== b.field) return a.field === "title" ? -1 : 1;
+          // Prioritize missing-word first when positions overlap
+          const aPos = typeof a.startIndex === "number" ? a.startIndex : Number.MAX_SAFE_INTEGER;
+          const bPos = typeof b.startIndex === "number" ? b.startIndex : Number.MAX_SAFE_INTEGER;
+          if (a.type === "missing-word" && b.type !== "missing-word" && Math.abs(aPos - bPos) <= 25) return -1;
+          if (b.type === "missing-word" && a.type !== "missing-word" && Math.abs(aPos - bPos) <= 25) return 1;
+          return aPos - bPos;
+        });
+
+        for (const cand of sorted) {
+          const candIns = getInsertedTokens(cand);
+          const isDup = deduped.some((kept) => {
+            if (kept.field !== cand.field) return false;
+
+            // 1. Exact duplicate same word + same replacement
+            if (
+              normToken(kept.original) === normToken(cand.original) &&
+              normToken(kept.replacement) === normToken(cand.replacement) &&
+              Math.abs((kept.startIndex ?? 0) - (cand.startIndex ?? 0)) <= 20
+            ) {
+              return true;
+            }
+
+            // 2. Overlapping character range -> keep the already accepted (higher-priority) fix
+            if (overlaps(kept, cand)) return true;
+
+            // 3. Adjacent redundant fix: kept is missing-word inserting token T and cand is right next to it inserting same token T
+            if (
+              kept.type === "missing-word" &&
+              cand.type !== "missing-word" &&
+              typeof kept.endIndex === "number" &&
+              typeof cand.startIndex === "number" &&
+              cand.startIndex >= kept.startIndex - 20 &&
+              cand.startIndex <= kept.endIndex + 20
+            ) {
+              const keptIns = getInsertedTokens(kept);
+              if (keptIns.length > 0 && candIns.some((t) => keptIns.includes(t))) {
+                return true;
+              }
+            }
+
+            return false;
+          });
+
+          if (!isDup) deduped.push(cand);
+        }
+
+        // Restore strict ascending reading order (title first, then body)
+        deduped.sort((a, b) => {
+          if (a.field !== b.field) return a.field === "title" ? -1 : 1;
+          return (a.startIndex ?? Number.MAX_SAFE_INTEGER) - (b.startIndex ?? Number.MAX_SAFE_INTEGER);
+        });
+
+        parsed.corrections = deduped;
+        parsed.hasErrors = deduped.length > 0;
       }
 
       return res.json({ success: true, ...parsed, modelUsed: modelActuallyUsed });

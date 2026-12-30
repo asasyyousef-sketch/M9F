@@ -905,6 +905,23 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     return { original: origTrimmed, replacement: repTrimmed };
   };
 
+  // Remove a missing-word caret cleanly without leaving double spaces behind
+  const removeCaretCleanly = (caret: Element) => {
+    const prev = caret.previousSibling;
+    const next = caret.nextSibling;
+    if (
+      prev &&
+      next &&
+      prev.nodeType === Node.TEXT_NODE &&
+      next.nodeType === Node.TEXT_NODE &&
+      /\s$/.test(prev.textContent || "") &&
+      /^\s/.test(next.textContent || "")
+    ) {
+      next.textContent = (next.textContent || "").replace(/^\s+/, "");
+    }
+    caret.remove();
+  };
+
   // Clear all error highlight spans without replacing text
   const clearCorrectionsInElement = (container: HTMLElement) => {
     const spans = container.querySelectorAll(".ai-proofread-error");
@@ -917,7 +934,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
 
     const carets = container.querySelectorAll(".ai-proofread-missing-caret");
     carets.forEach((caret) => {
-      caret.remove();
+      removeCaretCleanly(caret);
     });
 
     container.normalize();
@@ -1768,7 +1785,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     if (parent) {
       const isMissing = corr.type === "missing-word" || corr.element.classList.contains("ai-proofread-missing-caret");
       if (isMissing) {
-        corr.element.remove();
+        removeCaretCleanly(corr.element);
       } else {
         const originalText = corr.element.textContent || corr.original;
         const textNode = document.createTextNode(originalText);
