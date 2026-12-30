@@ -41,7 +41,11 @@ import {
   ArrowLeftRight,
   ExternalLink,
   Replace,
-  RotateCw
+  RotateCw,
+  Moon,
+  Sun,
+  MoreHorizontal,
+  Info
 } from "lucide-react";
 import { NoteItem, PaperStyle, SUPERTONIC3_VOICES, isSupertonic3Voice, buildSupertonic3QueryParams } from "../types";
 import { ALL_AVAILABLE_MODELS, type AIModelOption } from "./AICorrectorWorkspace";
@@ -258,7 +262,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         content: "",
         plainText: "",
         isPinned: false,
-        paperStyle: "ruled",
+        paperStyle: "dark",
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       }
@@ -271,13 +275,34 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
   });
 
   // UI state
+  const [viewMode, setViewMode] = useState<"list" | "editor">("list");
   const [isSaved, setIsSaved] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showNotesList, setShowNotesList] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [showTextColorPicker, setShowTextColorPicker] = useState(false);
   const [showHighlightPicker, setShowHighlightPicker] = useState(false);
-  const [mobileToolTab, setMobileToolTab] = useState<"formatting" | "paper">("formatting");
+  const [showPaperSettings, setShowPaperSettings] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [detailsTargetNoteId, setDetailsTargetNoteId] = useState<string | null>(null);
+  const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
+  const [deleteTargetNoteId, setDeleteTargetNoteId] = useState<string | null>(null);
+  const [copiedCardId, setCopiedCardId] = useState<string | null>(null);
+  const [activeFormats, setActiveFormats] = useState({
+    bold: false,
+    italic: false,
+    underline: false,
+    unorderedList: false,
+    orderedList: false,
+  });
+  const editorSelectionRangeRef = useRef<Range | null>(null);
+  const [useDarkPaper, setUseDarkPaper] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("notes_use_dark_paper") !== "false";
+    } catch {
+      return true;
+    }
+  });
 
   // AI Proofreading states
   const [proofreadLanguage, setProofreadLanguage] = useState<string>(() => {
@@ -293,7 +318,11 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
   const [isProofreading, setIsProofreading] = useState(false);
   const [showModelPicker, setShowModelPicker] = useState(false);
   const [showLangPicker, setShowLangPicker] = useState(false);
-  const [proofreadStatusMessage, setProofreadStatusMessage] = useState<string | null>(null);
+  const [proofreadBanner, setProofreadBanner] = useState<{
+    kind: "clean" | "error" | "info";
+    text: string;
+  } | null>(null);
+  const proofreadTimerRef = useRef<any>(null);
   const [activeCorrectionsCount, setActiveCorrectionsCount] = useState<number>(0);
   const [hoveredCorrection, setHoveredCorrection] = useState<HoveredCorrectionInfo | null>(null);
   const popoverCloseTimeoutRef = useRef<any>(null);
@@ -525,7 +554,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       isPinned: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      paperStyle: "white",
+      paperStyle: "dark",
       zoom: 100
     };
     setNotes([freshNote]);
@@ -538,8 +567,9 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     return found || notes[0] || null;
   }, [notes, activeNoteId]);
 
-  // Sync content into contentEditable on note switch
+  // Sync content into contentEditable on note switch or entering editor view
   useEffect(() => {
+    if (viewMode !== "editor") return;
     if (editorRef.current) {
       editorRef.current.setAttribute("spellcheck", "false");
       editorRef.current.setAttribute("autocorrect", "off");
@@ -550,7 +580,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         editorRef.current.innerHTML = activeNote.content;
       }
     }
-  }, [activeNoteId]);
+  }, [activeNoteId, viewMode]);
 
   // Helper to get text without HTML
   const getPlainText = (html: string) => {
@@ -614,8 +644,74 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     );
   };
 
-  // Create a brand new blank note
+  // Flush pending auto-save immediately (used when leaving editor view)
+  const flushAutoSave = useCallback(() => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    if (!editorRef.current || !activeNote) return;
+    const html = editorRef.current.innerHTML;
+    if (html === activeNote.content) {
+      setIsSaved(true);
+      return;
+    }
+    const plain = getPlainText(html);
+    const now = new Date().toISOString();
+    setNotes((prevNotes) =>
+      prevNotes.map((n) =>
+        n.id === activeNote.id
+          ? { ...n, content: html, plainText: plain, updatedAt: now }
+          : n
+      )
+    );
+    setIsSaved(true);
+  }, [activeNote]);
+
+  // Open an existing note in the Editor View
+  const handleOpenNote = (noteId: string) => {
+    closeAllToolbarPopovers();
+    setHoveredCorrection(null);
+    setSelectionBubble(null);
+    setIsTranslateOpen(false);
+    editorSelectionRangeRef.current = null;
+    setActiveFormats({
+      bold: false,
+      italic: false,
+      underline: false,
+      unorderedList: false,
+      orderedList: false,
+    });
+    setActiveNoteId(noteId);
+    setViewMode("editor");
+  };
+
+  // Return to the Notes Home list view
+  const handleBackToList = () => {
+    flushAutoSave();
+    closeAllToolbarPopovers();
+    setHoveredCorrection(null);
+    setSelectionBubble(null);
+    setIsTranslateOpen(false);
+    setIsFullscreen(false);
+    editorSelectionRangeRef.current = null;
+    setViewMode("list");
+  };
+
+  // Create a brand new blank note and open it in the Editor View
   const handleCreateNewNote = () => {
+    closeAllToolbarPopovers();
+    setHoveredCorrection(null);
+    setSelectionBubble(null);
+    setIsTranslateOpen(false);
+    editorSelectionRangeRef.current = null;
+    setActiveFormats({
+      bold: false,
+      italic: false,
+      underline: false,
+      unorderedList: false,
+      orderedList: false,
+    });
     const newId = `note-${Date.now()}`;
     const newNote: NoteItem = {
       id: newId,
@@ -623,43 +719,75 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       content: "",
       plainText: "",
       isPinned: false,
-      paperStyle: "ruled",
+      paperStyle: "dark",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
-    setNotes([newNote, ...notes]);
+    setNotes((prev) => [newNote, ...prev]);
     setActiveNoteId(newId);
-    setShowNotesList(false);
+    setViewMode("editor");
 
     setTimeout(() => {
       titleInputRef.current?.focus();
-    }, 50);
+    }, 60);
   };
 
-  // Delete current note
+  // Request deleting a specific note from the Notes Home cards
+  const handleDeleteNoteById = (noteId: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setOpenCardMenuId(null);
+    setDeleteTargetNoteId(noteId);
+  };
+
+  // Request deleting current note from the Editor View
   const handleDeleteCurrentNote = () => {
     if (!activeNote) return;
-    if (window.confirm("هل تريد بالتأكيد حذف هذه الورقة؟")) {
-      const remaining = notes.filter((n) => n.id !== activeNote.id);
-      if (remaining.length === 0) {
-        // Create one clean blank page if everything was deleted
-        const freshId = `note-${Date.now()}`;
-        const freshNote: NoteItem = {
-          id: freshId,
-          title: "",
-          content: "",
-          plainText: "",
-          isPinned: false,
-          paperStyle: "ruled",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        };
-        setNotes([freshNote]);
-        setActiveNoteId(freshId);
-      } else {
-        setNotes(remaining);
-        setActiveNoteId(remaining[0].id);
-      }
+    setShowMoreMenu(false);
+    setDeleteTargetNoteId(activeNote.id);
+  };
+
+  // Copy a specific note's text from the Notes Home cards
+  const handleCopyNoteById = (note: NoteItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const plain = note.plainText || getPlainText(note.content);
+    const fullText = note.title ? `${note.title}\n\n${plain}` : plain;
+    navigator.clipboard?.writeText(fullText).catch(() => {});
+    setCopiedCardId(note.id);
+    setTimeout(() => setCopiedCardId((curr) => (curr === note.id ? null : curr)), 1600);
+    setOpenCardMenuId(null);
+  };
+
+  // Confirm and execute note deletion (in-app dialog, works reliably in iframes)
+  const handleConfirmDeleteNote = () => {
+    const targetId = deleteTargetNoteId;
+    if (!targetId) return;
+
+    const wasCurrentEditorNote = viewMode === "editor" && activeNote?.id === targetId;
+    if (wasCurrentEditorNote && autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+
+    const remaining = notes.filter((n) => n.id !== targetId);
+    setNotes(remaining);
+
+    if (activeNoteId === targetId) {
+      setActiveNoteId(remaining[0]?.id || "");
+    }
+    if (detailsTargetNoteId === targetId) {
+      setDetailsTargetNoteId(null);
+      setShowDetailsModal(false);
+    }
+    if (openCardMenuId === targetId) {
+      setOpenCardMenuId(null);
+    }
+    setDeleteTargetNoteId(null);
+
+    if (wasCurrentEditorNote) {
+      setIsSaved(true);
+      setIsFullscreen(false);
+      editorSelectionRangeRef.current = null;
+      setViewMode("list");
     }
   };
 
@@ -799,21 +927,30 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     } else if (beforeWord) {
       const regex = new RegExp(
         `(?:^|[^\\p{L}\\p{N}])(${escapeRegex(beforeWord)})(?=[^\\p{L}\\p{N}]|$)`,
-        "iu"
+        "giu"
       );
-      const m = regex.exec(content);
-      if (m) {
+      let m: RegExpExecArray | null;
+      let firstMatch: { index: number; length: number; beforeWord: string; space: string; afterWord: string } | null = null;
+      let trailingMatch: { index: number; length: number; beforeWord: string; space: string; afterWord: string } | null = null;
+      while ((m = regex.exec(content)) !== null) {
         const matchFullIndex = m.index;
         const fullMatchStr = m[0];
         const beforeWordOffset = fullMatchStr.indexOf(m[1]);
-        return {
-          index: matchFullIndex + beforeWordOffset,
-          length: m[1].length,
+        const idx = matchFullIndex + beforeWordOffset;
+        const len = m[1].length;
+        const entry = {
+          index: idx,
+          length: len,
           beforeWord: m[1],
           space: " ",
           afterWord: "",
         };
+        if (!firstMatch) firstMatch = entry;
+        if (/^\s*(?:$|[.!?…\n])/.test(content.substring(idx + len))) {
+          trailingMatch = entry;
+        }
       }
+      return trailingMatch || firstMatch;
     } else if (afterWord) {
       const regex = new RegExp(
         `(?:^|[^\\p{L}\\p{N}])(${escapeRegex(afterWord)})(?=[^\\p{L}\\p{N}]|$)`,
@@ -894,38 +1031,53 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       const { docText, charMap } = buildDocumentTextAndMap(container);
       if (!docText) return;
 
+      const normToken = (w: string) =>
+        (w || "").toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+
+      const readNextDocToken = (src: string, fromIdx: number) => {
+        let i = fromIdx;
+        while (i < src.length && src[i] !== "\n" && !/[\p{L}\p{N}]/u.test(src[i])) i++;
+        if (i >= src.length || src[i] === "\n") return null;
+        let end = i;
+        while (end < src.length && !/\s/.test(src[end])) end++;
+        const raw = src.substring(i, end);
+        const cleanEndMatch = raw.match(/[^\p{L}\p{N}]+$/u);
+        const trimLen = cleanEndMatch ? cleanEndMatch[0].length : 0;
+        const wordOnly = trimLen > 0 && trimLen < raw.length ? raw.substring(0, raw.length - trimLen) : raw;
+        return { token: wordOnly, start: i, end: i + wordOnly.length };
+      };
+
       let isMissing = cor.type === "missing-word";
       let beforeWord = (cor.beforeWord || "").trim();
       let afterWord = (cor.afterWord || "").trim();
       let replacement = (cor.replacement || "").trim();
       const rawContext = (cor.context || "").replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ").trim();
 
-      // Infer beforeWord and afterWord if missing
-      if (isMissing || (!beforeWord && !afterWord)) {
+      // Check if this was an omitted word disguised as a 2-word replacement
+      if (!isMissing) {
         const origWords = (cor.original || "").trim().split(/\s+/).filter(Boolean);
-        if (origWords.length >= 2) {
-          if (!beforeWord) beforeWord = origWords[0];
-          if (!afterWord) afterWord = origWords[origWords.length - 1];
+        const repWords = replacement.split(/\s+/).filter(Boolean);
+        if (
+          origWords.length === 2 &&
+          repWords.length >= 3 &&
+          normToken(origWords[0]) === normToken(repWords[0]) &&
+          normToken(origWords[1]) === normToken(repWords[repWords.length - 1])
+        ) {
           isMissing = true;
-        } else if (origWords.length === 1 && isMissing) {
-          if (!beforeWord) beforeWord = origWords[0];
+          beforeWord = origWords[0];
+          afterWord = origWords[1];
+          replacement = repWords.slice(1, repWords.length - 1).join(" ");
         }
       }
 
-      // Check if this was an omitted word disguised as replacement
-      if (!isMissing && !beforeWord && !afterWord) {
-        const origWords = (cor.original || "").trim().split(/\s+/);
-        const repWords = replacement.split(/\s+/);
-        if (origWords.length === 2 && repWords.length >= 3) {
-          if (
-            origWords[0].toLowerCase() === repWords[0].toLowerCase() &&
-            origWords[1].toLowerCase() === repWords[repWords.length - 1].toLowerCase()
-          ) {
-            isMissing = true;
-            beforeWord = origWords[0];
-            afterWord = origWords[1];
-            replacement = repWords.slice(1, repWords.length - 1).join(" ");
-          }
+      // Infer beforeWord and afterWord ONLY for genuine missing-word corrections
+      if (isMissing && (!beforeWord && !afterWord)) {
+        const origWords = (cor.original || "").trim().split(/\s+/).filter(Boolean);
+        if (origWords.length >= 2) {
+          beforeWord = origWords[0];
+          afterWord = origWords[origWords.length - 1];
+        } else if (origWords.length === 1) {
+          beforeWord = origWords[0];
         }
       }
 
@@ -944,16 +1096,29 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         const e = typeof cor.endIndex === "number" ? cor.endIndex : s + (isMissing ? 0 : searchPhrase.length);
 
         if (isMissing && (beforeWord || afterWord)) {
-          // Check slice around server startIndex
-          const winStart = Math.max(0, s - 30);
-          const winEnd = Math.min(docText.length, e + 30);
-          const winSlice = docText.substring(winStart, winEnd);
-          const m = findMissingWordMatch(winSlice, beforeWord, afterWord);
-          if (m) {
-            matchStart = winStart + m.index;
-            matchLength = m.length;
-            matchedBeforeWord = m.beforeWord;
-            matchedAfterWord = m.afterWord;
+          // 1a. Verify exact server slice FIRST so repeated words (e.g. second "Ich") never snap to the first occurrence
+          if (e > s && e <= docText.length) {
+            const exactSlice = docText.substring(s, e);
+            const exactMatch = findMissingWordMatch(exactSlice, beforeWord, afterWord);
+            if (exactMatch && exactMatch.index === 0 && exactMatch.length === exactSlice.length) {
+              matchStart = s;
+              matchLength = exactMatch.length;
+              matchedBeforeWord = exactMatch.beforeWord;
+              matchedAfterWord = exactMatch.afterWord;
+            }
+          }
+          // 1b. Fuzzy window around server startIndex only if exact slice shifted
+          if (matchStart === -1) {
+            const winStart = Math.max(0, s - 30);
+            const winEnd = Math.min(docText.length, e + 30);
+            const winSlice = docText.substring(winStart, winEnd);
+            const m = findMissingWordMatch(winSlice, beforeWord, afterWord);
+            if (m) {
+              matchStart = winStart + m.index;
+              matchLength = m.length;
+              matchedBeforeWord = m.beforeWord;
+              matchedAfterWord = m.afterWord;
+            }
           }
         } else if (!isMissing && searchPhrase) {
           // Exact slice check
@@ -1151,6 +1316,67 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         }
       }
 
+      // Document-aware sanitizer for missing-word corrections before DOM insertion:
+      // Shifts caret forward & strips echoed boundary words so we never produce duplicate text
+      if (isMissing && matchStart !== -1 && matchLength > 0) {
+        let repTokens = replacement.split(/\s+/).filter(Boolean);
+        let curBefore = matchedBeforeWord;
+        let curAfter = matchedAfterWord;
+        let curStart = matchStart;
+        let curEnd = matchStart + matchLength;
+        let beforeEndIdx = curBefore ? curStart + curBefore.length : curStart;
+        let afterSearchFrom = curBefore && curAfter ? beforeEndIdx : curEnd;
+
+        if (!curBefore && curAfter) {
+          afterSearchFrom = curStart;
+        }
+
+        // 1. Strip any leading token echoing the word immediately before the caret
+        while (
+          repTokens.length > 0 &&
+          curBefore &&
+          normToken(repTokens[0]) &&
+          normToken(repTokens[0]) === normToken(curBefore)
+        ) {
+          repTokens.shift();
+        }
+
+        // 2. Shift caret forward past the actual next word if AI echoed it at the start of replacement
+        let nextTok = readNextDocToken(docText, afterSearchFrom);
+        while (
+          repTokens.length >= 2 &&
+          nextTok &&
+          normToken(repTokens[0]) &&
+          normToken(repTokens[0]) === normToken(nextTok.token)
+        ) {
+          repTokens.shift();
+          curBefore = nextTok.token;
+          curStart = nextTok.start;
+          beforeEndIdx = nextTok.end;
+          curEnd = nextTok.end;
+          afterSearchFrom = nextTok.end;
+          nextTok = readNextDocToken(docText, afterSearchFrom);
+        }
+
+        // 3. Strip any trailing token echoing the actual next word right after the caret
+        while (
+          repTokens.length > 0 &&
+          nextTok &&
+          normToken(repTokens[repTokens.length - 1]) &&
+          normToken(repTokens[repTokens.length - 1]) === normToken(nextTok.token)
+        ) {
+          repTokens.pop();
+        }
+
+        if (repTokens.length === 0) return;
+
+        replacement = repTokens.join(" ");
+        matchedBeforeWord = curBefore;
+        matchedAfterWord = nextTok && curAfter && normToken(nextTok.token) === normToken(curAfter) ? nextTok.token : "";
+        matchStart = curStart;
+        matchLength = matchedAfterWord && nextTok ? nextTok.end - curStart : Math.max(1, curEnd - curStart);
+      }
+
       // If position found, locate DOM text node via charMap and insert highlight
       if (matchStart !== -1 && matchLength > 0 && matchStart + matchLength <= charMap.length) {
         const startEntry = charMap[matchStart];
@@ -1183,7 +1409,11 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
               if (beforeText) frag.appendChild(document.createTextNode(beforeText));
               if (matchedBeforeWord) frag.appendChild(document.createTextNode(matchedBeforeWord + " "));
               frag.appendChild(caretSpan);
-              if (matchedAfterWord) frag.appendChild(document.createTextNode(" " + matchedAfterWord));
+              if (matchedAfterWord) {
+                frag.appendChild(document.createTextNode(" " + matchedAfterWord));
+              } else if (afterText && !/^\s/.test(afterText) && !/^[.,!?;:]/.test(afterText)) {
+                frag.appendChild(document.createTextNode(" "));
+              }
               if (afterText) frag.appendChild(document.createTextNode(afterText));
               parent.replaceChild(frag, targetNode);
               count++;
@@ -1215,20 +1445,39 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     return count;
   };
 
+  // Show calm, concise proofreading status without shifting the page
+  const showProofreadBanner = (kind: "clean" | "error" | "info", text: string, durationMs = 2600) => {
+    if (proofreadTimerRef.current) {
+      clearTimeout(proofreadTimerRef.current);
+      proofreadTimerRef.current = null;
+    }
+    setProofreadBanner({ kind, text });
+    proofreadTimerRef.current = setTimeout(() => {
+      setProofreadBanner(null);
+      proofreadTimerRef.current = null;
+    }, durationMs);
+  };
+
+  const formatErrorCount = (count: number) => {
+    if (count === 1) return "خطأ واحد";
+    if (count === 2) return "خطآن";
+    if (count >= 3 && count <= 10) return `${count} أخطاء`;
+    return `${count} خطأ`;
+  };
+
   // Start AI Proofreading request
   const handleStartProofread = async () => {
     if (!editorRef.current) return;
     const rawText = (editorRef.current.innerText || editorRef.current.textContent || "").replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ");
     if (!rawText.trim()) {
-      setProofreadStatusMessage("يرجى كتابة نص في الورقة أولاً ليقوم الذكاء الاصطناعي بتدقيقه.");
-      setTimeout(() => setProofreadStatusMessage(null), 4000);
+      showProofreadBanner("info", "اكتب نصًا أولاً");
       return;
     }
 
     setIsProofreading(true);
     setShowModelPicker(false);
     setShowLangPicker(false);
-    setProofreadStatusMessage("جاري تدقيق وتحليل النص بالذكاء الاصطناعي...");
+    setProofreadBanner(null);
 
     try {
       const savedKey = localStorage.getItem("settings_gemini_api_key") || "";
@@ -1249,7 +1498,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || "تعذر إجراء التدقيق بالذكاء الاصطناعي");
+        throw new Error(errJson.error || "تعذر التدقيق");
       }
 
       const data = await res.json();
@@ -1257,9 +1506,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
 
       if (!data.hasErrors || corrections.length === 0) {
         clearAllMarks();
-        setProofreadStatusMessage("🎉 ممتاز! النص سليم تماماً وخالٍ من الأخطاء اللغوية والإملائية.");
-        setTimeout(() => setProofreadStatusMessage(null), 4500);
-        setIsProofreading(false);
+        showProofreadBanner("clean", "النص صحيح", 3200);
         return;
       }
 
@@ -1268,27 +1515,41 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       triggerAutoSave();
 
       if (count === 0) {
-        setProofreadStatusMessage(
-          data.summary ||
-            `تم رصد ${corrections.length} ملاحظة بواسطة الذكاء الاصطناعي ولكن تعذر تحديد موقعها في المحرر.`
-        );
-      } else if (count === 1) {
-        setProofreadStatusMessage("تم العثور على ملاحظة واحدة. مرر المؤشر فوق الخطأ لمعاينة التصحيح وتطبيقه.");
-      } else if (count === 2) {
-        setProofreadStatusMessage("تم العثور على ملاحظتين. مرر المؤشر فوق أي خطأ لمعاينة التصحيح وتطبيقه.");
-      } else if (count >= 3 && count <= 10) {
-        setProofreadStatusMessage(`تم العثور على ${count} ملاحظات. مرر المؤشر فوق أي خطأ لمعاينة التصحيح وتطبيقه.`);
-      } else {
-        setProofreadStatusMessage(`تم العثور على ${count} ملاحظة. مرر المؤشر فوق أي خطأ لمعاينة التصحيح وتطبيقه.`);
+        showProofreadBanner("clean", "النص صحيح", 3200);
       }
-      setTimeout(() => setProofreadStatusMessage(null), 5000);
     } catch (err: any) {
       console.error("Proofread failed:", err);
-      setProofreadStatusMessage(err.message || "حدث خطأ أثناء فحص النص");
-      setTimeout(() => setProofreadStatusMessage(null), 5000);
+      showProofreadBanner("error", err.message || "تعذر التدقيق", 3200);
     } finally {
       setIsProofreading(false);
     }
+  };
+
+  // Scroll to first marked error and open its correction popover
+  const focusFirstCorrection = () => {
+    if (!editorRef.current) return;
+    const first = editorRef.current.querySelector(
+      ".ai-proofread-error, .ai-proofread-missing-caret"
+    ) as HTMLElement | null;
+    if (!first) return;
+    first.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => {
+      const rect = first.getBoundingClientRect();
+      const isFlipped = rect.top < 235;
+      setHoveredCorrection({
+        id: first.dataset.errorId || "",
+        original: first.dataset.original || "",
+        replacement: first.dataset.replacement || "",
+        explanation: first.dataset.explanation || "",
+        type: first.dataset.type || "grammar",
+        beforeWord: first.dataset.beforeWord,
+        afterWord: first.dataset.afterWord,
+        top: isFlipped ? rect.bottom + 10 : rect.top - 10,
+        left: rect.left + rect.width / 2,
+        isFlipped,
+        element: first,
+      });
+    }, 180);
   };
 
   // Editor hover & click interactions for proofread spans and missing word carets
@@ -1301,7 +1562,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         popoverCloseTimeoutRef.current = null;
       }
       const rect = target.getBoundingClientRect();
-      const isFlipped = rect.top < 210;
+      const isFlipped = rect.top < 235;
       setHoveredCorrection({
         id: target.dataset.errorId || "",
         original: target.dataset.original || "",
@@ -1310,7 +1571,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         type: target.dataset.type || "grammar",
         beforeWord: target.dataset.beforeWord,
         afterWord: target.dataset.afterWord,
-        top: isFlipped ? rect.bottom + 8 : rect.top - 8,
+        top: isFlipped ? rect.bottom + 10 : rect.top - 10,
         left: rect.left + rect.width / 2,
         isFlipped,
         element: target
@@ -1333,7 +1594,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         popoverCloseTimeoutRef.current = null;
       }
       const rect = target.getBoundingClientRect();
-      const isFlipped = rect.top < 210;
+      const isFlipped = rect.top < 235;
       setHoveredCorrection({
         id: target.dataset.errorId || "",
         original: target.dataset.original || "",
@@ -1342,7 +1603,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         type: target.dataset.type || "grammar",
         beforeWord: target.dataset.beforeWord,
         afterWord: target.dataset.afterWord,
-        top: isFlipped ? rect.bottom + 8 : rect.top - 8,
+        top: isFlipped ? rect.bottom + 10 : rect.top - 10,
         left: rect.left + rect.width / 2,
         isFlipped,
         element: target
@@ -1359,20 +1620,45 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     }
   };
 
+  // Helper to replace a missing-word caret cleanly with normalized surrounding spacing
+  const replaceMissingCaretWithText = (el: HTMLElement, rawInsert: string) => {
+    const parent = el.parentNode;
+    if (!parent) return;
+    let insertText = (rawInsert || "").trim();
+    const prevText = el.previousSibling?.textContent || "";
+    const nextText = el.nextSibling?.textContent || "";
+    // Avoid double spaces or missing space between adjacent words
+    if (prevText && !/\s$/.test(prevText) && !/^[.,!?;:]/.test(insertText)) {
+      insertText = " " + insertText;
+    }
+    if (nextText && !/^\s/.test(nextText) && !/^[.,!?;:]/.test(nextText)) {
+      insertText = insertText + " ";
+    }
+    const textNode = document.createTextNode(insertText);
+    parent.replaceChild(textNode, el);
+    parent.normalize();
+  };
+
   // Apply single correction (or insert missing word)
   const applyCorrection = (corr: HoveredCorrectionInfo) => {
     if (!corr.element) return;
     const parent = corr.element.parentNode;
     if (parent) {
       const isMissing = corr.type === "missing-word" || corr.element.classList.contains("ai-proofread-missing-caret");
-      // For missing word, insert text node cleanly
-      const textNode = document.createTextNode(corr.replacement);
-      parent.replaceChild(textNode, corr.element);
-      parent.normalize();
+      if (isMissing) {
+        replaceMissingCaretWithText(corr.element, corr.replacement);
+      } else {
+        const textNode = document.createTextNode(corr.replacement);
+        parent.replaceChild(textNode, corr.element);
+        parent.normalize();
+      }
       setHoveredCorrection(null);
       if (editorRef.current) {
         const remaining = editorRef.current.querySelectorAll(".ai-proofread-error, .ai-proofread-missing-caret").length;
         setActiveCorrectionsCount(remaining);
+        if (remaining === 0) {
+          showProofreadBanner("clean", "النص صحيح", 3200);
+        }
       }
       triggerAutoSave();
     }
@@ -1418,7 +1704,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     carets.forEach((caret) => {
       const replacement = caret.dataset.replacement;
       if (replacement) {
-        caret.replaceWith(document.createTextNode(replacement));
+        replaceMissingCaretWithText(caret, replacement);
       }
     });
 
@@ -1426,8 +1712,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     setHoveredCorrection(null);
     setActiveCorrectionsCount(0);
     triggerAutoSave();
-    setProofreadStatusMessage("✅ تم تطبيق جميع التصحيحات بنجاح!");
-    setTimeout(() => setProofreadStatusMessage(null), 3000);
+    showProofreadBanner("clean", "النص صحيح", 3200);
   };
 
   // Clear all error highlights without replacing
@@ -1439,11 +1724,90 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     triggerAutoSave();
   };
 
-  // Formatting execution (without any shortcuts)
+  // Track active formatting states for toolbar highlighting
+  const updateActiveFormats = useCallback(() => {
+    if (typeof document === "undefined" || !editorRef.current) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const node = sel.anchorNode;
+    if (!node || !editorRef.current.contains(node)) return;
+    try {
+      setActiveFormats({
+        bold: document.queryCommandState("bold"),
+        italic: document.queryCommandState("italic"),
+        underline: document.queryCommandState("underline"),
+        unorderedList: document.queryCommandState("insertUnorderedList"),
+        orderedList: document.queryCommandState("insertOrderedList"),
+      });
+    } catch {
+      // Ignore queryCommandState errors on detached nodes
+    }
+  }, []);
+
+  // Save current editor selection OR collapsed caret so toolbar actions never lose target
+  const saveEditorSelection = useCallback(() => {
+    if (typeof window === "undefined" || !editorRef.current) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    try {
+      const range = sel.getRangeAt(0);
+      if (editorRef.current.contains(range.commonAncestorContainer)) {
+        editorSelectionRangeRef.current = range.cloneRange();
+        updateActiveFormats();
+      }
+    } catch {
+      // Ignore transient selection errors
+    }
+  }, [updateActiveFormats]);
+
+  // Formatting execution: applies strictly to selected text if any, otherwise to current caret/block
   const formatText = (command: string, value: string | undefined = undefined) => {
-    if (!editorRef.current) return;
-    editorRef.current.focus();
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const sel = window.getSelection();
+    let targetRange: Range | null = null;
+
+    if (sel && sel.rangeCount > 0) {
+      const liveRange = sel.getRangeAt(0);
+      if (editor.contains(liveRange.commonAncestorContainer)) {
+        targetRange = liveRange.cloneRange();
+      }
+    }
+
+    if (!targetRange && editorSelectionRangeRef.current) {
+      const saved = editorSelectionRangeRef.current;
+      if (saved.commonAncestorContainer.isConnected && editor.contains(saved.commonAncestorContainer)) {
+        targetRange = saved.cloneRange();
+      }
+    }
+
+    editor.focus({ preventScroll: true });
+
+    if (sel && targetRange) {
+      try {
+        sel.removeAllRanges();
+        sel.addRange(targetRange);
+      } catch {
+        // Fallback to current focus position
+      }
+    }
+
     document.execCommand(command, false, value);
+
+    // Re-capture selection/caret & update active format indicators
+    if (sel && sel.rangeCount > 0) {
+      try {
+        const afterRange = sel.getRangeAt(0);
+        if (editor.contains(afterRange.commonAncestorContainer)) {
+          editorSelectionRangeRef.current = afterRange.cloneRange();
+        }
+      } catch {
+        // Ignore transient selection errors
+      }
+    }
+
+    updateActiveFormats();
     triggerAutoSave();
   };
 
@@ -1461,14 +1825,6 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
   const handlePrint = () => {
     window.print();
   };
-
-  // Simple stats
-  const wordCount = useMemo(() => {
-    if (!activeNote) return 0;
-    const text = (activeNote.plainText || getPlainText(activeNote.content)).trim();
-    if (!text) return 0;
-    return text.split(/\s+/).filter(Boolean).length;
-  }, [activeNote]);
 
   // Helper to retrieve Piper models per language
   const getPiperModelsForLang = useCallback((langId: string) => {
@@ -2236,6 +2592,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
   // Selection change listener effect
   useEffect(() => {
     const handleSelectionChange = () => {
+      saveEditorSelection();
       if (selectionTimeoutRef.current) {
         clearTimeout(selectionTimeoutRef.current);
       }
@@ -2317,1082 +2674,1153 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         window.speechSynthesis.cancel();
       }
     };
-  }, [checkSelection]);
+  }, [checkSelection, saveEditorSelection]);
 
-  const currentPaperStyle = activeNote?.paperStyle || "ruled";
+  const rawPaperStyle = activeNote?.paperStyle || "dark";
+  const currentPaperStyle: PaperStyle = useDarkPaper
+    ? "dark"
+    : rawPaperStyle === "dark" || rawPaperStyle === "white"
+    ? "ruled"
+    : rawPaperStyle;
+  const isDarkPaper = currentPaperStyle === "dark";
+
+  const handleSelectPaperStyle = (style: PaperStyle) => {
+    if (style === "dark") {
+      setUseDarkPaper(true);
+      try {
+        localStorage.setItem("notes_use_dark_paper", "true");
+      } catch {}
+    } else {
+      setUseDarkPaper(false);
+      try {
+        localStorage.setItem("notes_use_dark_paper", "false");
+      } catch {}
+    }
+    setPaperStyle(style);
+  };
+
+  const handleToggleDarkPaper = () => {
+    const nextDark = !useDarkPaper;
+    setUseDarkPaper(nextDark);
+    try {
+      localStorage.setItem("notes_use_dark_paper", String(nextDark));
+    } catch {}
+    if (!nextDark && (rawPaperStyle === "dark" || rawPaperStyle === "white")) {
+      setPaperStyle("ruled");
+    }
+  };
+
+  const closeAllToolbarPopovers = () => {
+    setShowTextColorPicker(false);
+    setShowHighlightPicker(false);
+    setShowPaperSettings(false);
+    setShowLangPicker(false);
+    setShowModelPicker(false);
+    setShowMoreMenu(false);
+    setShowDetailsModal(false);
+    setOpenCardMenuId(null);
+  };
 
   return (
     <main
       id="writings-workspace-root"
-      className={`flex-1 flex flex-col overflow-hidden bg-slate-100 text-slate-800 ${
-        isFullscreen ? "fixed top-[var(--app-offset-top,0px)] inset-x-0 z-50 bg-slate-900 h-[var(--app-height)] w-full pb-[env(safe-area-inset-bottom)]" : "relative h-full min-h-0"
+      className={`flex-1 flex flex-col overflow-hidden bg-[#121316] text-[#F3F4F6] font-['IBM_Plex_Sans_Arabic','Tajawal',system-ui,sans-serif] ${
+        isFullscreen
+          ? "fixed top-[var(--app-offset-top,0px)] inset-x-0 z-50 h-[var(--app-height)] w-full pb-[env(safe-area-inset-bottom)]"
+          : "relative h-full min-h-0"
       }`}
       dir="rtl"
     >
       {/* ================================================================= */}
-      {/* 1. TOP HEADER (Responsive: Fits mobile screen smoothly) */}
+      {/* VIEW A: WRITINGS HOME GALLERY (List + External "New Note" CTA)    */}
       {/* ================================================================= */}
-      <header className="h-13 sm:h-14 bg-white border-b border-slate-200 px-2 sm:px-4 md:px-6 flex items-center justify-between shrink-0 select-none z-30 shadow-2xs">
-        <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 min-w-0">
-          {onToggleSidebar && (
+      {viewMode === "list" ? (
+        <>
+          <header className="h-14 bg-[#121316]/90 backdrop-blur-md border-b border-white/[0.06] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0 select-none z-30">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {onToggleSidebar && (
+                <button
+                  type="button"
+                  onClick={onToggleSidebar}
+                  className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer shrink-0"
+                  title="القائمة"
+                  aria-label="القائمة"
+                >
+                  <Menu className="w-4.5 h-4.5" />
+                </button>
+              )}
+              <BookOpen className="w-4.5 h-4.5 text-[#5EC6F2] shrink-0" />
+              <h1 className="text-[15px] font-semibold text-[#F3F4F6] truncate">
+                الكتابات
+              </h1>
+              {notes.length > 0 && (
+                <span className="text-xs text-[#6B7280] tabular-nums shrink-0">
+                  {notes.length}
+                </span>
+              )}
+            </div>
+
             <button
               type="button"
-              onClick={onToggleSidebar}
-              className="md:hidden p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer shrink-0"
-              title="القائمة"
+              onClick={handleCreateNewNote}
+              className="h-9 px-3.5 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] active:scale-[0.98] text-[#0E171D] text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+              aria-label="ورقة جديدة"
             >
-              <Menu className="w-5 h-5" />
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span>ورقة جديدة</span>
             </button>
-          )}
+          </header>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold shrink-0">
-              <BookOpen className="w-4 h-4" />
+          <div className="flex-1 overflow-y-auto custom-scrollbar">
+            <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+              {notes.length === 0 ? (
+                <div className="flex flex-col items-center justify-center text-center py-20 sm:py-28">
+                  <div className="w-14 h-14 rounded-2xl bg-[#16181D] border border-white/[0.07] flex items-center justify-center mb-4">
+                    <BookOpen className="w-6 h-6 text-[#5EC6F2]/80" />
+                  </div>
+                  <h2 className="text-base font-semibold text-[#F3F4F6] mb-1.5">
+                    لا توجد كتابات بعد
+                  </h2>
+                  <p className="text-xs text-[#7D8590] max-w-xs mb-6 leading-relaxed">
+                    أنشئ ورقة جديدة وابدأ الكتابة بحرية مع أدوات التنسيق والتدقيق والترجمة.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCreateNewNote}
+                    className="h-10 px-5 rounded-xl bg-[#5EC6F2] hover:bg-[#77D2F7] active:scale-[0.98] text-[#0E171D] text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                    <span>ورقة جديدة</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {notes.map((note) => {
+                    const displayTitle = note.title.trim() || "ورقة بدون عنوان";
+                    const plainBody = (note.plainText?.trim() || getPlainText(note.content).trim());
+                    const snippet = plainBody || "ورقة فارغة...";
+                    const isMenuOpen = openCardMenuId === note.id;
+
+                    return (
+                      <div
+                        key={note.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => {
+                          if (isMenuOpen) {
+                            setOpenCardMenuId(null);
+                            return;
+                          }
+                          handleOpenNote(note.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            handleOpenNote(note.id);
+                          }
+                        }}
+                        className={`relative group flex flex-col justify-start text-right bg-[#16181D] hover:bg-[#1A1D24] border border-white/[0.07] hover:border-white/[0.15] rounded-2xl p-4 sm:p-5 transition-all cursor-pointer min-h-[108px] focus:outline-none focus:border-[#5EC6F2]/50 ${
+                          isMenuOpen ? "z-30 border-white/[0.18]" : ""
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h3
+                            className={`text-sm font-semibold truncate leading-snug pt-0.5 ${
+                              note.title.trim() ? "text-[#F3F4F6]" : "text-[#9CA3AF]"
+                            }`}
+                          >
+                            {displayTitle}
+                          </h3>
+
+                          <div
+                            className="relative shrink-0 -mt-1 -ml-1.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenCardMenuId(isMenuOpen ? null : note.id);
+                              }}
+                              className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                                isMenuOpen
+                                  ? "bg-white/[0.12] text-white"
+                                  : "text-[#8B93A1] hover:text-white hover:bg-white/[0.08]"
+                              }`}
+                              title="خيارات الورقة"
+                              aria-label="خيارات الورقة"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+
+                            {isMenuOpen && (
+                              <>
+                                <div
+                                  className="fixed inset-0 z-30"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenCardMenuId(null);
+                                  }}
+                                />
+                                <div
+                                  className="absolute left-0 top-full mt-1.5 w-48 bg-[#1B1E24] border border-white/[0.1] rounded-2xl shadow-2xl p-1.5 z-40 text-right animate-in fade-in zoom-in-95"
+                                  dir="rtl"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      handleOpenNote(note.id);
+                                    }}
+                                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                                  >
+                                    <FileText className="w-4 h-4 text-[#9CA3AF]" />
+                                    <span>فتح الورقة</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      setDetailsTargetNoteId(note.id);
+                                      setShowDetailsModal(true);
+                                    }}
+                                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                                  >
+                                    <Info className="w-4 h-4 text-[#9CA3AF]" />
+                                    <span>التفاصيل</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleCopyNoteById(note, e)}
+                                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                                  >
+                                    {copiedCardId === note.id ? (
+                                      <Check className="w-4 h-4 text-emerald-400" />
+                                    ) : (
+                                      <Copy className="w-4 h-4 text-[#9CA3AF]" />
+                                    )}
+                                    <span>نسخ النص</span>
+                                  </button>
+                                  <div className="my-1 border-t border-white/[0.07]" />
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDeleteNoteById(note.id, e)}
+                                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-rose-400 hover:bg-rose-500/12 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                    <span>حذف الورقة</span>
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <p
+                          className={`text-xs leading-relaxed line-clamp-2 mt-1.5 ${
+                            plainBody ? "text-[#8B93A1]" : "text-[#525866]"
+                          }`}
+                        >
+                          {snippet}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-            <span className="font-bold text-xs sm:text-sm text-slate-800 hidden xs:inline">
-              الكتابات
-            </span>
           </div>
+        </>
+      ) : (
+        <>
+          {/* ================================================================= */}
+          {/* VIEW B: FOCUSED EDITOR HEADER                                     */}
+          {/* ================================================================= */}
+          <header className="h-14 bg-[#121316]/90 backdrop-blur-md border-b border-white/[0.06] px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 select-none z-30">
+            {/* Start Group (Right in RTL): Back to Writings Home + quiet title */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={handleBackToList}
+                className="h-8 px-2 rounded-lg flex items-center gap-1 text-[#9CA3AF] hover:text-white hover:bg-white/[0.07] active:scale-95 transition-all cursor-pointer shrink-0"
+                title="العودة إلى الكتابات"
+                aria-label="العودة إلى الكتابات"
+              >
+                <ChevronRight className="w-4.5 h-4.5" />
+                <span className="text-xs font-medium">الكتابات</span>
+              </button>
 
-          <div className="h-4 w-px bg-slate-200 mx-0.5 sm:mx-1 shrink-0" />
+              {activeNote?.title.trim() && (
+                <>
+                  <span className="hidden sm:inline text-white/[0.14] text-xs select-none">/</span>
+                  <span className="hidden sm:inline text-xs text-[#7D8590] truncate max-w-[220px]">
+                    {activeNote.title.trim()}
+                  </span>
+                </>
+              )}
+              {!isSaved && (
+                <Loader2
+                  className="w-3.5 h-3.5 animate-spin text-[#6B7280] shrink-0"
+                  aria-label="جارٍ الحفظ"
+                />
+              )}
+            </div>
 
-          {/* New Note Button */}
+            {/* End Group (Left in RTL): Morphing Proofread Control, Translate, More (•••) */}
+            <div className="flex items-center gap-1.5 shrink-0 relative">
+              {isProofreading ? (
+                <button
+                  key="proofread-loading"
+                  type="button"
+                  disabled
+                  className="proofread-state-pop h-8 px-3 rounded-[8px] bg-[#5EC6F2]/18 border border-[#5EC6F2]/35 text-[#8BD9F7] text-xs font-medium flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+                  aria-label="جارٍ التدقيق"
+                >
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <span>جارٍ التدقيق</span>
+                </button>
+              ) : activeCorrectionsCount > 0 ? (
+                <div
+                  key="proofread-errors"
+                  className="proofread-state-pop h-8 rounded-[8px] bg-rose-500/14 border border-rose-500/35 flex items-center overflow-hidden shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={focusFirstCorrection}
+                    className="h-full px-2.5 flex items-center gap-1.5 text-rose-200 hover:bg-rose-500/18 text-xs font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap"
+                    title="الانتقال إلى الخطأ"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <span>{formatErrorCount(activeCorrectionsCount)}</span>
+                  </button>
+                  <span className="w-px h-4 bg-rose-400/25 shrink-0" />
+                  <button
+                    type="button"
+                    onClick={applyAllCorrections}
+                    className="h-full px-2.5 flex items-center gap-1 text-white/95 hover:bg-rose-500/28 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    title="تصحيح الكل"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                    <span>تصحيح</span>
+                  </button>
+                  <span className="w-px h-4 bg-rose-400/20 shrink-0" />
+                  <button
+                    type="button"
+                    onClick={clearAllMarks}
+                    className="h-full px-1.5 flex items-center justify-center text-rose-300/75 hover:text-white hover:bg-rose-500/22 transition-colors cursor-pointer shrink-0"
+                    title="إخفاء العلامات"
+                    aria-label="إخفاء العلامات"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : proofreadBanner?.kind === "clean" ? (
+                <button
+                  key="proofread-clean"
+                  type="button"
+                  onClick={handleStartProofread}
+                  className="proofread-state-pop h-8 px-3 rounded-[8px] bg-emerald-500/18 hover:bg-emerald-500/26 border border-emerald-500/35 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  title="إعادة التدقيق"
+                >
+                  <Check className="proofread-check-pop w-3.5 h-3.5 stroke-[2.6] text-emerald-400 shrink-0" />
+                  <span>{proofreadBanner.text}</span>
+                </button>
+              ) : proofreadBanner?.kind === "error" || proofreadBanner?.kind === "info" ? (
+                <button
+                  key="proofread-alert"
+                  type="button"
+                  onClick={handleStartProofread}
+                  className={`proofread-state-pop h-8 px-3 rounded-[8px] border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                    proofreadBanner.kind === "error"
+                      ? "bg-rose-500/14 border-rose-500/35 text-rose-300 hover:bg-rose-500/22"
+                      : "bg-white/[0.06] border-white/[0.12] text-[#D1D5DB] hover:bg-white/[0.1]"
+                  }`}
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{proofreadBanner.text}</span>
+                </button>
+              ) : (
+                <button
+                  key="proofread-idle"
+                  type="button"
+                  onClick={handleStartProofread}
+                  className="proofread-state-pop h-8 px-3 rounded-[8px] bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 min-w-[74px] whitespace-nowrap"
+                  title={`تدقيق النص (${selectedLangObj.name})`}
+                  aria-label="تدقيق النص"
+                >
+                  <CheckCheck className="w-3.5 h-3.5 stroke-[2.25] shrink-0" />
+                  <span>تدقيق</span>
+                </button>
+              )}
+
+              {/* Google Translate */}
+              <button
+                type="button"
+                id="btn-toolbar-google-translate"
+                onClick={() => {
+                  const sel = window.getSelection();
+                  const text = sel ? sel.toString().trim() : "";
+                  if (text) {
+                    handleTranslateGoogle(text);
+                  } else {
+                    setCustomTranslateInput("");
+                    setShowTranslateModal(true);
+                  }
+                }}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-[#5EC6F2] hover:bg-white/[0.07] active:scale-95 transition-all cursor-pointer shrink-0"
+                title="ترجمة Google"
+                aria-label="ترجمة Google"
+              >
+                <Languages className="w-4 h-4" />
+              </button>
+
+          {/* Overflow Options Menu (•••) */}
           <button
             type="button"
-            onClick={handleCreateNewNote}
-            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-[11px] sm:text-xs font-bold transition-all shadow-2xs cursor-pointer shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">ورقة جديدة</span>
-            <span className="sm:hidden">جديدة</span>
-          </button>
-
-          {/* Writings List Drawer Toggle */}
-          <button
-            type="button"
-            onClick={() => setShowNotesList(!showNotesList)}
-            className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-              showNotesList
-                ? "bg-slate-800 text-white"
-                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            onClick={() => {
+              const next = !showMoreMenu;
+              closeAllToolbarPopovers();
+              setShowMoreMenu(next);
+            }}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              showMoreMenu
+                ? "bg-white/[0.12] text-white"
+                : "text-[#9CA3AF] hover:text-white hover:bg-white/[0.07]"
             }`}
+            title="المزيد من الخيارات"
+            aria-label="المزيد من الخيارات"
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">كتاباتي</span>
-            <span>({notes.length})</span>
-          </button>
-        </div>
-
-        {/* Top Right Status & Quick Actions */}
-        <div className="flex items-center gap-1 sm:gap-1.5 md:gap-2 shrink-0">
-          {/* Save status */}
-          <div className="text-xs text-slate-500 font-medium px-1 sm:px-2 py-1">
-            {isSaved ? (
-              <span className="flex items-center gap-1 text-emerald-600 text-[11px] sm:text-xs">
-                <Check className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">تم الحفظ</span>
-              </span>
-            ) : (
-              <span className="text-amber-600 text-[11px]">جاري الحفظ...</span>
-            )}
-          </div>
-
-          {/* Copy Button */}
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="p-1.5 sm:p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-            title="نسخ النص"
-          >
-            {isCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+            <MoreHorizontal className="w-4.5 h-4.5" />
           </button>
 
-          {/* Print Button (hidden on mobile) */}
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="hidden md:flex p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-            title="طباعة الورقة"
-          >
-            <Printer className="w-4 h-4" />
-          </button>
+          {/* Categorized Overflow Dropdown (Anchored to Left/End edge in RTL) */}
+          {showMoreMenu && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setShowMoreMenu(false)}
+              />
+              <div
+                className="absolute left-0 top-full mt-2 w-60 bg-[#1B1E24] border border-white/[0.1] rounded-2xl shadow-2xl p-1.5 z-50 text-right animate-in fade-in zoom-in-95"
+                dir="rtl"
+              >
+                {/* Section 1: AI Proofread Settings */}
+                <div className="px-2.5 pt-1.5 pb-1 text-[10px] font-medium text-[#7D8590]">
+                  التدقيق
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowLangPicker(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="text-sm leading-none w-4 text-center">{selectedLangObj.flag}</span>
+                    <span>لغة التدقيق</span>
+                  </span>
+                  <span className="text-[11px] text-[#7D8590]">{selectedLangObj.name}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowModelPicker(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Cpu className="w-4 h-4 text-[#9CA3AF]" />
+                    <span>موديل الذكاء</span>
+                  </span>
+                  <span className="text-[11px] text-[#7D8590] truncate max-w-[90px]">
+                    {selectedModelObj.name.replace(/^(Gemini|Groq)\s*/i, "")}
+                  </span>
+                </button>
 
-          {/* Fullscreen Toggle (hidden on small mobile) */}
-          <button
-            type="button"
-            onClick={() => setIsFullscreen(!isFullscreen)}
-            className="hidden sm:flex p-1.5 sm:p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-            title={isFullscreen ? "تصغير الشاشة" : "ملء الشاشة"}
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
+                <div className="my-1.5 border-t border-white/[0.07]" />
 
-          {/* Delete Button */}
-          <button
-            type="button"
-            onClick={handleDeleteCurrentNote}
-            className="p-1.5 sm:p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
-            title="حذف هذه الورقة"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+                {/* Section 2: Appearance & Audio */}
+                <div className="px-2.5 pt-1 pb-1 text-[10px] font-medium text-[#7D8590]">
+                  المظهر والصوت
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleToggleDarkPaper();
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    {useDarkPaper ? (
+                      <Sun className="w-4 h-4 text-[#9CA3AF]" />
+                    ) : (
+                      <Moon className="w-4 h-4 text-[#9CA3AF]" />
+                    )}
+                    <span>{useDarkPaper ? "ورقة فاتحة" : "ورقة داكنة"}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowPaperSettings(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-4 h-4 text-[#9CA3AF]" />
+                  <span>نوع الورقة والخط</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setTestVoiceLang(proofreadLanguage);
+                    setShowVoiceSettingsModal(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  <Volume2 className="w-4 h-4 text-[#9CA3AF]" />
+                  <span>إعدادات الصوت</span>
+                </button>
+
+                <div className="my-1.5 border-t border-white/[0.07]" />
+
+                {/* Section 3: Page Actions */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCopy();
+                    setShowMoreMenu(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  {isCopied ? (
+                    <Check className="w-4 h-4 text-emerald-400" />
+                  ) : (
+                    <Copy className="w-4 h-4 text-[#9CA3AF]" />
+                  )}
+                  <span>نسخ النص بالكامل</span>
+                </button>
+                <button
+                  type="button"
+                  id="btn-toolbar-duplicate-line"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    handleDuplicateLineDown();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  <CopyPlus className="w-4 h-4 text-[#9CA3AF]" />
+                  <span>نسخ السطر لأسفل</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    handlePrint();
+                  }}
+                  className="hidden md:flex w-full items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 text-[#9CA3AF]" />
+                  <span>طباعة الورقة</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setIsFullscreen(!isFullscreen);
+                  }}
+                  className="hidden sm:flex w-full items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="w-4 h-4 text-[#9CA3AF]" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4 text-[#9CA3AF]" />
+                  )}
+                  <span>{isFullscreen ? "إنهاء ملء الشاشة" : "ملء الشاشة"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    flushAutoSave();
+                    setShowMoreMenu(false);
+                    setDetailsTargetNoteId(activeNote?.id || null);
+                    setShowDetailsModal(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-[#E5E7EB] hover:bg-white/[0.07] transition-colors cursor-pointer"
+                >
+                  <Info className="w-4 h-4 text-[#9CA3AF]" />
+                  <span>التفاصيل</span>
+                </button>
+
+                <div className="my-1.5 border-t border-white/[0.07]" />
+
+                {/* Destructive action isolated at bottom */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    handleDeleteCurrentNote();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs text-rose-400 hover:bg-rose-500/12 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>حذف الورقة</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </header>
 
       {/* ================================================================= */}
-      {/* 2. ADAPTIVE RESPONSIVE TOOLBAR */}
+      {/* 2. ALWAYS-VISIBLE FORMATTING BAR IN EDITOR VIEW                   */}
+      {/*    Global standard order: Style | Color | Lists | History         */}
+      {/*    Applies strictly to selected text, or current caret when empty */}
       {/* ================================================================= */}
-
-      {/* DESKTOP TOOLBAR (md and above: single wide bar) */}
-      <div className="hidden md:flex bg-white border-b border-slate-200 px-3 py-1.5 shrink-0 items-center justify-between select-none shadow-2xs relative z-40 gap-3">
-        {/* Left Side: Paper Type 1-Click Switcher & Font Alignment */}
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Paper Type Switcher */}
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-            {[
-              { id: "ruled", label: "مسطر" },
-              { id: "plain", label: "سادة" },
-              { id: "grid", label: "مربعات" },
-              { id: "legal", label: "أصفر" }
-            ].map((style) => (
-              <button
-                key={style.id}
-                type="button"
-                onClick={() => setPaperStyle(style.id as PaperStyle)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  currentPaperStyle === style.id
-                    ? "bg-white text-blue-700 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {style.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Font Selector (عربي + إنجليزي) */}
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
-            {[
-              { id: "tajawal", label: "تجوال" },
-              { id: "cairo", label: "كايرو" },
-              { id: "inter", label: "English" },
-              { id: "amiri", label: "أميري" }
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFont(f.id as any)}
-                className={`px-2 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  selectedFont === f.id
-                    ? "bg-white text-blue-700 shadow-2xs font-bold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-                title={`نوع الخط: ${f.label}`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Baseline Nudge: ضبط ملاصقة السطر */}
-          <div className="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-xl text-xs text-slate-600">
-            <span className="text-[11px] font-medium hidden lg:inline">ملاصقة السطر:</span>
-            <button
-              type="button"
-              onClick={() => adjustBaseline(-1)}
-              className="w-5 h-5 flex items-center justify-center rounded bg-white hover:bg-slate-200 text-slate-700 font-bold cursor-pointer transition-colors"
-              title="رفع السطر للأعلى 1 بكسل"
-            >
-              -
-            </button>
-            <span className="text-[11px] font-mono w-4 text-center font-bold text-blue-700">{baselineOffset > 0 ? `+${baselineOffset}` : baselineOffset}</span>
-            <button
-              type="button"
-              onClick={() => adjustBaseline(1)}
-              className="w-5 h-5 flex items-center justify-center rounded bg-white hover:bg-slate-200 text-slate-700 font-bold cursor-pointer transition-colors"
-              title="خفض السطر للأسفل 1 بكسل"
-            >
-              +
-            </button>
-          </div>
-
-          {/* AI Proofreading Control Section */}
-          <div className="flex items-center gap-1.5 bg-violet-50/90 border border-violet-200/80 p-1 rounded-xl shrink-0">
-            {/* Main Proofread Trigger Button */}
-            <button
-              type="button"
-              onClick={handleStartProofread}
-              disabled={isProofreading}
-              className="flex items-center gap-1.5 px-3 py-1 bg-violet-600 hover:bg-violet-700 active:scale-95 text-white font-bold text-xs rounded-lg shadow-2xs transition-all cursor-pointer disabled:opacity-50"
-              title="تصحيح وتدقيق النص بالذكاء الاصطناعي"
-            >
-              {isProofreading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>جارٍ التدقيق...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5 text-violet-200" />
-                  <span>تصحيح بالذكاء</span>
-                </>
-              )}
-            </button>
-
-            {/* Language Selector Button */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLangPicker(!showLangPicker);
-                  setShowModelPicker(false);
-                }}
-                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg cursor-pointer transition-all border shadow-2xs ${
-                  showLangPicker
-                    ? "bg-violet-100/90 border-violet-400 text-violet-900 ring-2 ring-violet-200"
-                    : "bg-white hover:bg-violet-50 border-slate-200 text-slate-700 hover:text-violet-900"
-                }`}
-                title="تحديد لغة الكتابة والتدقيق (الافتراضية: ألمانية)"
-              >
-                <span className="text-sm">{selectedLangObj.flag}</span>
-                <span className="text-[11px] font-bold">{selectedLangObj.name}</span>
-                <ChevronDown className="w-3 h-3 text-slate-400" />
-              </button>
-            </div>
-
-            {/* AI Model Selector Button */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowModelPicker(!showModelPicker);
-                  setShowLangPicker(false);
-                }}
-                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg cursor-pointer transition-all border shadow-2xs ${
-                  showModelPicker
-                    ? "bg-violet-100/90 border-violet-400 text-violet-900 ring-2 ring-violet-200"
-                    : "bg-white hover:bg-violet-50 border-slate-200 text-slate-700 hover:text-violet-900"
-                }`}
-                title="تحديد موديل الذكاء للتصحيح"
-              >
-                <Cpu className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                <span className="max-w-[125px] lg:max-w-[160px] truncate text-[11px] font-bold">
-                  {selectedModelObj.name}
-                </span>
-                <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
-              </button>
-            </div>
-
-            {/* Active Corrections Summary Badge */}
-            {activeCorrectionsCount > 0 && (
-              <div className="flex items-center gap-1 bg-rose-100/90 text-rose-800 px-2 py-0.5 rounded-lg text-xs font-bold shrink-0">
-                <span>{activeCorrectionsCount} خطأ</span>
-                <button
-                  type="button"
-                  onClick={applyAllCorrections}
-                  className="hover:underline text-[11px] text-rose-900 font-extrabold mr-1 cursor-pointer"
-                  title="تطبيق جميع التصحيحات المقترحة في النص"
-                >
-                  (تطبيق الكل)
-                </button>
-                <button
-                  type="button"
-                  onClick={clearAllMarks}
-                  className="text-rose-600 hover:text-rose-900 p-0.5 cursor-pointer"
-                  title="مسح علامات التدقيق وإبقاء النص كما هو"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Center / Right: Essential Text Formatting Tools */}
-        <div className="flex items-center gap-1 shrink-0">
-          {/* Undo / Redo */}
+      <div className="h-11 bg-[#14161A]/95 backdrop-blur-md border-b border-white/[0.06] px-3 flex items-center justify-center shrink-0 select-none z-20">
+        <div className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar py-1">
+          {/* Group 1: Text Style */}
           <button
             type="button"
-            onClick={() => formatText("undo")}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
-            title="تراجع"
-          >
-            <Undo2 className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => formatText("redo")}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
-            title="إعادة"
-          >
-            <Redo2 className="w-4 h-4" />
-          </button>
-
-          <div className="h-4 w-px bg-slate-200 mx-1" />
-
-          {/* Bold, Italic, Underline */}
-          <button
-            type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => formatText("bold")}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer font-black"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              activeFormats.bold
+                ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+            }`}
             title="خط عريض"
+            aria-label="خط عريض"
+            aria-pressed={activeFormats.bold}
           >
             <Bold className="w-4 h-4" />
           </button>
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => formatText("italic")}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              activeFormats.italic
+                ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+            }`}
             title="خط مائل"
+            aria-label="خط مائل"
+            aria-pressed={activeFormats.italic}
           >
             <Italic className="w-4 h-4" />
           </button>
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => formatText("underline")}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              activeFormats.underline
+                ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+            }`}
             title="تحته خط"
+            aria-label="تحته خط"
+            aria-pressed={activeFormats.underline}
           >
             <Underline className="w-4 h-4" />
           </button>
 
-          <div className="h-4 w-px bg-slate-200 mx-1" />
+          <div className="h-4 w-px bg-white/[0.08] mx-1 shrink-0" />
 
-          {/* Text Color Picker */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setShowTextColorPicker(!showTextColorPicker);
-                setShowHighlightPicker(false);
-              }}
-              className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer flex items-center"
-              title="لون الخط"
-            >
-              <Palette className="w-4 h-4 text-blue-600" />
-            </button>
-            {showTextColorPicker && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setShowTextColorPicker(false)}
-                />
-                <div className="absolute top-full mt-1.5 left-0 bg-white border border-slate-200 rounded-xl p-2 shadow-2xl z-50 flex gap-1.5 animate-in fade-in zoom-in-95">
-                  {[
-                    { color: "#000000", title: "أسود" },
-                    { color: "#2563eb", title: "أزرق" },
-                    { color: "#dc2626", title: "أحمر" },
-                    { color: "#16a34a", title: "أخضر" },
-                    { color: "#7c3aed", title: "بنفسجي" }
-                  ].map((item) => (
-                    <button
-                      key={item.color}
-                      type="button"
-                      onClick={() => {
-                        formatText("foreColor", item.color);
-                        setShowTextColorPicker(false);
-                      }}
-                      className="w-5 h-5 rounded-full border border-slate-300 hover:scale-110 transition-transform cursor-pointer"
-                      style={{ backgroundColor: item.color }}
-                      title={item.title}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Highlight Color Picker */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setShowHighlightPicker(!showHighlightPicker);
-                setShowTextColorPicker(false);
-              }}
-              className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer flex items-center"
-              title="تظليل ماركر"
-            >
-              <Highlighter className="w-4 h-4 text-amber-500" />
-            </button>
-            {showHighlightPicker && (
-              <>
-                <div
-                  className="fixed inset-0 z-40"
-                  onClick={() => setShowHighlightPicker(false)}
-                />
-                <div className="absolute top-full mt-1.5 left-0 bg-white border border-slate-200 rounded-xl p-2 shadow-2xl z-50 flex gap-1.5 animate-in fade-in zoom-in-95">
-                  {[
-                    { color: "#fef08a", title: "أصفر فسفوري" },
-                    { color: "#bbf7d0", title: "أخضر فاتح" },
-                    { color: "#bae6fd", title: "سماوي" },
-                    { color: "#fbcfe8", title: "وردي" }
-                  ].map((item) => (
-                    <button
-                      key={item.color}
-                      type="button"
-                      onClick={() => {
-                        formatText("hiliteColor", item.color);
-                        setShowHighlightPicker(false);
-                      }}
-                      className="w-5 h-5 rounded-full border border-slate-300 hover:scale-110 transition-transform cursor-pointer"
-                      style={{ backgroundColor: item.color }}
-                      title={item.title}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="h-4 w-px bg-slate-200 mx-1" />
-
-          {/* Lists: Bullet & Numbered */}
+          {/* Group 2: Colors */}
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const next = !showTextColorPicker;
+              closeAllToolbarPopovers();
+              setShowTextColorPicker(next);
+            }}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              showTextColorPicker
+                ? "bg-white/[0.12] text-[#5EC6F2]"
+                : "text-[#D1D5DB] hover:text-[#5EC6F2] hover:bg-white/[0.08]"
+            }`}
+            title="لون الخط"
+            aria-label="لون الخط"
+          >
+            <Palette className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const next = !showHighlightPicker;
+              closeAllToolbarPopovers();
+              setShowHighlightPicker(next);
+            }}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              showHighlightPicker
+                ? "bg-white/[0.12] text-amber-300"
+                : "text-[#D1D5DB] hover:text-amber-300 hover:bg-white/[0.08]"
+            }`}
+            title="تظليل النص"
+            aria-label="تظليل النص"
+          >
+            <Highlighter className="w-4 h-4" />
+          </button>
+
+          <div className="h-4 w-px bg-white/[0.08] mx-1 shrink-0" />
+
+          {/* Group 3: Lists */}
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => formatText("insertUnorderedList")}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              activeFormats.unorderedList
+                ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+            }`}
             title="قائمة نقطية"
+            aria-label="قائمة نقطية"
+            aria-pressed={activeFormats.unorderedList}
           >
             <List className="w-4 h-4" />
           </button>
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => formatText("insertOrderedList")}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+            className={`w-8 h-8 rounded-lg flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 ${
+              activeFormats.orderedList
+                ? "bg-[#5EC6F2]/18 text-[#5EC6F2]"
+                : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
+            }`}
             title="قائمة مرقمة"
+            aria-label="قائمة مرقمة"
+            aria-pressed={activeFormats.orderedList}
           >
             <ListOrdered className="w-4 h-4" />
           </button>
 
-          {/* Clear Formatting */}
+          <div className="h-4 w-px bg-white/[0.08] mx-1 shrink-0" />
+
+          {/* Group 4: History & Reset */}
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => formatText("undo")}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/[0.08] active:scale-95 transition-all cursor-pointer shrink-0"
+            title="تراجع"
+            aria-label="تراجع"
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => formatText("redo")}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/[0.08] active:scale-95 transition-all cursor-pointer shrink-0"
+            title="إعادة"
+            aria-label="إعادة"
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => formatText("removeFormat")}
-            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-rose-400 hover:bg-rose-500/12 active:scale-95 transition-all cursor-pointer shrink-0"
             title="مسح التنسيق"
+            aria-label="مسح التنسيق"
           >
             <RemoveFormatting className="w-4 h-4" />
           </button>
-
-          {/* Duplicate Line Down */}
-          <button
-            type="button"
-            id="btn-toolbar-duplicate-line"
-            onClick={() => handleDuplicateLineDown()}
-            className="p-1.5 text-slate-700 hover:bg-slate-100 hover:text-blue-700 rounded-lg cursor-pointer transition-colors"
-            title="نسخ السطر الحالي لأسفل (اختصار: Shift + Ctrl + ↓)"
-          >
-            <CopyPlus className="w-4 h-4" />
-          </button>
-
-          <div className="h-4 w-px bg-slate-200 mx-1" />
-
-          {/* Google Translate Toolbar Button */}
-          <button
-            type="button"
-            id="btn-toolbar-google-translate"
-            onClick={() => {
-              const sel = window.getSelection();
-              const text = sel ? sel.toString().trim() : "";
-              if (text) {
-                handleTranslateGoogle(text);
-              } else {
-                setCustomTranslateInput("");
-                setShowTranslateModal(true);
-              }
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-sky-700 bg-sky-50 hover:bg-sky-100 hover:text-sky-800 border border-sky-200 rounded-lg text-xs font-bold transition-all cursor-pointer shadow-2xs active:scale-95"
-            title="ترجمة Google (ترجمة جوجل الرسمية وليس ذكاء اصطناعي)"
-          >
-            <Languages className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-            <span>ترجمة Google</span>
-          </button>
         </div>
       </div>
 
-      {/* MOBILE TOOLBAR (< md: Fully customized to fit phone screen width without breaking) */}
-      <div className="flex md:hidden flex-col w-full bg-white border-b border-slate-200 shadow-2xs relative z-40">
-        {/* Mobile Row 1: AI Proofreading Bar (Compact & Perfectly Sized) */}
-        <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-gradient-to-l from-violet-50/90 via-purple-50/60 to-white border-b border-violet-100">
-          <div className="flex items-center gap-1.5 shrink-0">
-            {/* AI Proofread Button */}
-            <button
-              type="button"
-              onClick={handleStartProofread}
-              disabled={isProofreading}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 active:bg-violet-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-2xs transition-all cursor-pointer disabled:opacity-50"
-              title="تصحيح النص بالذكاء الاصطناعي"
-            >
-              {isProofreading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>تدقيق...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5 text-violet-200" />
-                  <span>تصحيح بالذكاء</span>
-                </>
-              )}
-            </button>
-          </div>
+      {/* ================================================================= */}
+      {/* TOOLBAR POPOVERS (Fixed-positioned so nothing clips on mobile)    */}
+      {/* ================================================================= */}
 
-          <div className="flex items-center gap-1.5 min-w-0">
-            {/* Language Selector Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowLangPicker(!showLangPicker);
-                setShowModelPicker(false);
-              }}
-              className="flex items-center gap-1 px-2 py-1.5 text-xs font-bold rounded-xl bg-white border border-slate-200 text-slate-700 shadow-2xs shrink-0 active:bg-slate-50"
-              title="تحديد لغة الكتابة والتدقيق"
-            >
-              <span className="text-sm">{selectedLangObj.flag}</span>
-              <span className="text-[11px] font-bold">{selectedLangObj.name}</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
-            </button>
-
-            {/* AI Model Selector Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowModelPicker(!showModelPicker);
-                setShowLangPicker(false);
-              }}
-              className="flex items-center gap-1 px-2 py-1.5 text-xs font-bold rounded-xl bg-white border border-slate-200 text-slate-700 shadow-2xs shrink-0 max-w-[120px] active:bg-slate-50"
-              title="تحديد موديل الذكاء"
-            >
-              <Cpu className="w-3 h-3 text-violet-600 shrink-0" />
-              <span className="truncate text-[10px] font-bold">
-                {selectedModelObj.name.replace(/^(Gemini|Groq)\s*/i, "")}
-              </span>
-              <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Corrections Notification Pill (if any errors found) */}
-        {activeCorrectionsCount > 0 && (
-          <div className="flex items-center justify-between px-3 py-1.5 bg-rose-50 border-b border-rose-200 text-xs font-bold text-rose-800 animate-in fade-in slide-in-from-top-1">
-            <span className="flex items-center gap-1.5 text-[11px]">
-              <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-              <span>تم رصد {activeCorrectionsCount} ملاحظات</span>
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={applyAllCorrections}
-                className="px-2.5 py-1 bg-rose-600 text-white rounded-lg text-[11px] font-bold active:scale-95 shadow-2xs cursor-pointer"
-              >
-                تطبيق الكل
-              </button>
-              <button
-                type="button"
-                onClick={clearAllMarks}
-                className="p-1 text-rose-500 hover:text-rose-700 rounded-lg cursor-pointer"
-                title="مسح العلامات"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Mobile Row 2: Category Segment Switcher (التنسيق vs الورقة والخط) */}
-        <div className="flex items-center justify-between px-2 pt-1.5 pb-1 bg-white border-b border-slate-100">
-          <div className="flex items-center bg-slate-100/90 p-0.5 rounded-xl w-full">
-            <button
-              type="button"
-              onClick={() => setMobileToolTab("formatting")}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                mobileToolTab === "formatting"
-                  ? "bg-white text-blue-700 shadow-2xs font-extrabold"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <PenTool className="w-3 h-3" />
-              <span>تنسيق النص</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileToolTab("paper")}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                mobileToolTab === "paper"
-                  ? "bg-white text-blue-700 shadow-2xs font-extrabold"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <SlidersHorizontal className="w-3 h-3" />
-              <span>نوع الورقة والخط</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Row 3: Active Tool Actions (Never wraps, cleanly scrollable if screen is tiny) */}
-        {mobileToolTab === "formatting" ? (
-          <div className="flex items-center justify-between px-2 py-1.5 gap-1 overflow-x-auto no-scrollbar whitespace-nowrap">
-            {/* Undo / Redo */}
-            <div className="flex items-center gap-0.5 shrink-0 bg-slate-50 p-0.5 rounded-lg border border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => formatText("undo")}
-                className="p-1.5 text-slate-700 active:bg-white rounded-md cursor-pointer"
-                title="تراجع"
-              >
-                <Undo2 className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => formatText("redo")}
-                className="p-1.5 text-slate-700 active:bg-white rounded-md cursor-pointer"
-                title="إعادة"
-              >
-                <Redo2 className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Bold / Italic / Underline */}
-            <div className="flex items-center gap-0.5 shrink-0 bg-slate-50 p-0.5 rounded-lg border border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => formatText("bold")}
-                className="p-1.5 text-slate-800 active:bg-white rounded-md cursor-pointer font-black"
-                title="خط عريض"
-              >
-                <Bold className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => formatText("italic")}
-                className="p-1.5 text-slate-700 active:bg-white rounded-md cursor-pointer"
-                title="خط مائل"
-              >
-                <Italic className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => formatText("underline")}
-                className="p-1.5 text-slate-700 active:bg-white rounded-md cursor-pointer"
-                title="تحته خط"
-              >
-                <Underline className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Colors */}
-            <div className="flex items-center gap-0.5 shrink-0 bg-slate-50 p-0.5 rounded-lg border border-slate-200/70">
-              <div className="relative">
+      {/* Text Color Picker */}
+      {showTextColorPicker && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setShowTextColorPicker(false)}
+          />
+          <div
+            className="fixed top-[6.75rem] left-1/2 -translate-x-1/2 bg-[#1B1E24] border border-white/[0.1] rounded-2xl p-2.5 shadow-2xl z-50 animate-in fade-in zoom-in-95"
+            dir="rtl"
+          >
+            <div className="flex items-center gap-2">
+              {(isDarkPaper
+                ? [
+                    { color: "#F3F4F6", title: "أبيض" },
+                    { color: "#5EC6F2", title: "سماوي" },
+                    { color: "#FB7185", title: "أحمر" },
+                    { color: "#34D399", title: "أخضر" },
+                    { color: "#FBBF24", title: "أصفر" },
+                    { color: "#A78BFA", title: "بنفسجي" }
+                  ]
+                : [
+                    { color: "#1E293B", title: "داكن" },
+                    { color: "#2563EB", title: "أزرق" },
+                    { color: "#DC2626", title: "أحمر" },
+                    { color: "#16A34A", title: "أخضر" },
+                    { color: "#7C3AED", title: "بنفسجي" },
+                    { color: "#000000", title: "أسود" }
+                  ]
+              ).map((item) => (
                 <button
+                  key={item.color}
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
-                    setShowTextColorPicker(!showTextColorPicker);
-                    setShowHighlightPicker(false);
-                  }}
-                  className="p-1.5 text-slate-700 active:bg-white rounded-md cursor-pointer flex items-center"
-                  title="لون الخط"
-                >
-                  <Palette className="w-4 h-4 text-blue-600" />
-                </button>
-                {showTextColorPicker && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setShowTextColorPicker(false)}
-                    />
-                    <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-white border border-slate-200 rounded-xl p-2 shadow-2xl z-50 flex gap-1.5 animate-in fade-in zoom-in-95">
-                      {[
-                        { color: "#000000", title: "أسود" },
-                        { color: "#2563eb", title: "أزرق" },
-                        { color: "#dc2626", title: "أحمر" },
-                        { color: "#16a34a", title: "أخضر" },
-                        { color: "#7c3aed", title: "بنفسجي" }
-                      ].map((item) => (
-                        <button
-                          key={item.color}
-                          type="button"
-                          onClick={() => {
-                            formatText("foreColor", item.color);
-                            setShowTextColorPicker(false);
-                          }}
-                          className="w-5 h-5 rounded-full border border-slate-300 hover:scale-110 transition-transform cursor-pointer"
-                          style={{ backgroundColor: item.color }}
-                          title={item.title}
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowHighlightPicker(!showHighlightPicker);
+                    formatText("foreColor", item.color);
                     setShowTextColorPicker(false);
                   }}
-                  className="p-1.5 text-slate-700 active:bg-white rounded-md cursor-pointer flex items-center"
-                  title="تظليل ماركر"
-                >
-                  <Highlighter className="w-4 h-4 text-amber-500" />
-                </button>
-                {showHighlightPicker && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setShowHighlightPicker(false)}
-                    />
-                    <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-white border border-slate-200 rounded-xl p-2 shadow-2xl z-50 flex gap-1.5 animate-in fade-in zoom-in-95">
-                      {[
-                        { color: "#fef08a", title: "أصفر فسفوري" },
-                        { color: "#bbf7d0", title: "أخضر فاتح" },
-                        { color: "#bae6fd", title: "سماوي" },
-                        { color: "#fbcfe8", title: "وردي" }
-                      ].map((item) => (
-                        <button
-                          key={item.color}
-                          type="button"
-                          onClick={() => {
-                            formatText("hiliteColor", item.color);
-                            setShowHighlightPicker(false);
-                          }}
-                          className="w-5 h-5 rounded-full border border-slate-300 hover:scale-110 transition-transform cursor-pointer"
-                          style={{ backgroundColor: item.color }}
-                          title={item.title}
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
+                  className="w-6 h-6 rounded-full border border-white/20 hover:scale-110 transition-transform cursor-pointer"
+                  style={{ backgroundColor: item.color }}
+                  title={item.title}
+                  aria-label={item.title}
+                />
+              ))}
             </div>
-
-            {/* Lists & Clear */}
-            <div className="flex items-center gap-0.5 shrink-0 bg-slate-50 p-0.5 rounded-lg border border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => formatText("insertUnorderedList")}
-                className="p-1.5 text-slate-700 active:bg-white rounded-md cursor-pointer"
-                title="قائمة نقطية"
-              >
-                <List className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => formatText("insertOrderedList")}
-                className="p-1.5 text-slate-700 active:bg-white rounded-md cursor-pointer"
-                title="قائمة مرقمة"
-              >
-                <ListOrdered className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => formatText("removeFormat")}
-                className="p-1.5 text-slate-500 hover:text-rose-600 active:bg-white rounded-md cursor-pointer"
-                title="مسح التنسيق"
-              >
-                <RemoveFormatting className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                id="btn-mobile-toolbar-duplicate-line"
-                onClick={() => handleDuplicateLineDown()}
-                className="p-1.5 text-slate-700 active:bg-white active:text-blue-700 rounded-md cursor-pointer"
-                title="نسخ السطر لأسفل"
-              >
-                <CopyPlus className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Google Translate Quick Button on Mobile */}
-            <button
-              type="button"
-              id="btn-mobile-toolbar-google-translate"
-              onClick={() => {
-                const sel = window.getSelection();
-                const text = sel ? sel.toString().trim() : "";
-                if (text) {
-                  handleTranslateGoogle(text);
-                } else {
-                  setCustomTranslateInput("");
-                  setShowTranslateModal(true);
-                }
-              }}
-              className="flex items-center gap-1 px-2 py-1 text-sky-700 bg-sky-50 active:bg-sky-100 border border-sky-200 rounded-lg text-xs font-bold shrink-0 cursor-pointer"
-              title="ترجمة Google"
-            >
-              <Languages className="w-3.5 h-3.5 text-sky-600" />
-              <span>ترجمة Google</span>
-            </button>
           </div>
-        ) : (
-          <div className="flex items-center justify-between px-2 py-1.5 gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
-            {/* Paper Type Switcher */}
-            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-xl shrink-0">
-              {[
-                { id: "ruled", label: "مسطر" },
-                { id: "plain", label: "سادة" },
-                { id: "grid", label: "مربعات" },
-                { id: "legal", label: "أصفر" }
-              ].map((style) => (
+        </>
+      )}
+
+      {/* Highlight Picker */}
+      {showHighlightPicker && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setShowHighlightPicker(false)}
+          />
+          <div
+            className="fixed top-[6.75rem] left-1/2 -translate-x-1/2 bg-[#1B1E24] border border-white/[0.1] rounded-2xl p-2.5 shadow-2xl z-50 animate-in fade-in zoom-in-95"
+            dir="rtl"
+          >
+            <div className="flex items-center gap-2">
+              {(isDarkPaper
+                ? [
+                    { color: "rgba(250, 204, 21, 0.28)", title: "أصفر" },
+                    { color: "rgba(52, 211, 153, 0.25)", title: "أخضر" },
+                    { color: "rgba(94, 198, 242, 0.28)", title: "سماوي" },
+                    { color: "rgba(251, 113, 133, 0.28)", title: "وردي" },
+                    { color: "transparent", title: "إزالة التظليل" }
+                  ]
+                : [
+                    { color: "#fef08a", title: "أصفر" },
+                    { color: "#bbf7d0", title: "أخضر" },
+                    { color: "#bae6fd", title: "سماوي" },
+                    { color: "#fbcfe8", title: "وردي" },
+                    { color: "transparent", title: "إزالة التظليل" }
+                  ]
+              ).map((item) => (
                 <button
-                  key={style.id}
+                  key={item.color}
                   type="button"
-                  onClick={() => setPaperStyle(style.id as PaperStyle)}
-                  className={`px-2 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    currentPaperStyle === style.id
-                      ? "bg-white text-blue-700 shadow-2xs"
-                      : "text-slate-600 hover:text-slate-900"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    formatText("hiliteColor", item.color);
+                    setShowHighlightPicker(false);
+                  }}
+                  className={`w-6 h-6 rounded-full border hover:scale-110 transition-transform cursor-pointer flex items-center justify-center ${
+                    item.color === "transparent" ? "border-white/30 bg-[#121316]" : "border-white/20"
                   }`}
+                  style={item.color !== "transparent" ? { backgroundColor: item.color } : undefined}
+                  title={item.title}
+                  aria-label={item.title}
                 >
-                  {style.label}
+                  {item.color === "transparent" && <X className="w-3 h-3 text-[#9CA3AF]" />}
                 </button>
               ))}
             </div>
+          </div>
+        </>
+      )}
 
-            {/* Font Selector */}
-            <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-xl shrink-0">
-              {[
-                { id: "tajawal", label: "تجوال" },
-                { id: "cairo", label: "كايرو" },
-                { id: "inter", label: "Eng" },
-                { id: "amiri", label: "أميري" }
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setFont(f.id as any)}
-                  className={`px-1.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    selectedFont === f.id
-                      ? "bg-white text-blue-700 shadow-2xs font-bold"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Baseline Nudge */}
-            <div className="flex items-center gap-1 bg-slate-100 px-1.5 py-1 rounded-xl text-xs text-slate-600 shrink-0">
-              <button
-                type="button"
-                onClick={() => adjustBaseline(-1)}
-                className="w-5 h-5 flex items-center justify-center rounded bg-white text-slate-700 font-bold cursor-pointer"
-                title="رفع السطر للأعلى"
-              >
-                -
-              </button>
-              <span className="text-[11px] font-mono font-bold text-blue-700 w-3.5 text-center">
-                {baselineOffset > 0 ? `+${baselineOffset}` : baselineOffset}
+      {/* Paper, Font & Baseline Settings Popover */}
+      {showPaperSettings && (
+        <>
+          <div
+            className="fixed inset-0 bg-black/45 z-40 backdrop-blur-2xs"
+            onClick={() => setShowPaperSettings(false)}
+          />
+          <div
+            className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:inset-x-auto sm:top-16 sm:left-5 bg-[#1B1E24] border border-white/[0.1] rounded-2xl p-4 shadow-2xl z-50 w-auto sm:w-72 text-right space-y-4 animate-in fade-in zoom-in-95"
+            dir="rtl"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.07]">
+              <span className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-2">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#5EC6F2]" />
+                الورقة والخط
               </span>
               <button
                 type="button"
-                onClick={() => adjustBaseline(1)}
-                className="w-5 h-5 flex items-center justify-center rounded bg-white text-slate-700 font-bold cursor-pointer"
-                title="خفض السطر للأسفل"
+                onClick={() => setShowPaperSettings(false)}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] cursor-pointer"
+                aria-label="إغلاق"
               >
-                +
+                <X className="w-4 h-4" />
               </button>
             </div>
-          </div>
-        )}
 
-        {/* SHARED LANGUAGE PICKER MODAL (Docked bottom on mobile, dropdown on desktop) */}
-        {showLangPicker && (
-          <>
-            <div
-              className="fixed inset-0 bg-black/40 z-50 backdrop-blur-2xs"
-              onClick={() => setShowLangPicker(false)}
-            />
-            <div
-              className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:inset-x-auto sm:top-24 sm:right-10 bg-white border border-slate-200 rounded-2xl p-4 shadow-2xl z-50 w-auto sm:w-64 max-w-[calc(100vw-24px)] text-right animate-in fade-in zoom-in-95 font-sans"
-              dir="rtl"
-            >
-              <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                <span className="font-bold text-xs text-slate-800 flex items-center gap-1.5">
-                  <Languages className="w-3.5 h-3.5 text-violet-600" />
-                  لغة النص والتدقيق (الافتراضية: الألمانية)
+            {/* Paper style */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-[#7D8590]">نوع الورقة</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: "dark", label: "داكن", swatch: "bg-[#16181D] border-white/20" },
+                  { id: "ruled", label: "مسطر", swatch: "bg-white border-slate-300" },
+                  { id: "plain", label: "سادة", swatch: "bg-slate-50 border-slate-300" },
+                  { id: "grid", label: "مربعات", swatch: "bg-white border-slate-300" },
+                  { id: "ivory", label: "عاجي", swatch: "bg-[#faf6ee] border-amber-200/70" },
+                  { id: "legal", label: "أصفر", swatch: "bg-[#fefce8] border-amber-300" }
+                ].map((style) => {
+                  const active = currentPaperStyle === style.id;
+                  return (
+                    <button
+                      key={style.id}
+                      type="button"
+                      onClick={() => handleSelectPaperStyle(style.id as PaperStyle)}
+                      className={`flex items-center gap-2 px-2.5 py-2 rounded-xl text-[11px] font-medium border transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/50 text-[#F3F4F6]"
+                          : "bg-[#14161A] border-white/[0.07] text-[#9CA3AF] hover:text-white hover:border-white/[0.15]"
+                      }`}
+                    >
+                      <span className={`w-3 h-3 rounded-sm border shrink-0 ${style.swatch}`} />
+                      <span>{style.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Font selector */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-[#7D8590]">نوع الخط</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[
+                  { id: "tajawal", label: "تجوال" },
+                  { id: "cairo", label: "كايرو" },
+                  { id: "inter", label: "English" },
+                  { id: "amiri", label: "أميري" }
+                ].map((f) => {
+                  const active = selectedFont === f.id;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFont(f.id as any)}
+                      className={`px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/50 text-[#F3F4F6]"
+                          : "bg-[#14161A] border-white/[0.07] text-[#9CA3AF] hover:text-white hover:border-white/[0.15]"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Baseline offset */}
+            <div className="flex items-center justify-between pt-2 border-t border-white/[0.07]">
+              <span className="text-[11px] font-medium text-[#7D8590]">ملاصقة السطر</span>
+              <div className="flex items-center gap-1.5 bg-[#14161A] border border-white/[0.07] rounded-xl p-1">
+                <button
+                  type="button"
+                  onClick={() => adjustBaseline(-1)}
+                  className="w-6 h-6 rounded-lg flex items-center justify-center text-[#D1D5DB] hover:bg-white/[0.08] font-bold cursor-pointer transition-colors"
+                  title="رفع السطر للأعلى 1 بكسل"
+                >
+                  -
+                </button>
+                <span className="text-[11px] font-mono tabular-nums w-6 text-center font-semibold text-[#5EC6F2]">
+                  {baselineOffset > 0 ? `+${baselineOffset}` : baselineOffset}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setShowLangPicker(false)}
-                  className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+                  onClick={() => adjustBaseline(1)}
+                  className="w-6 h-6 rounded-lg flex items-center justify-center text-[#D1D5DB] hover:bg-white/[0.08] font-bold cursor-pointer transition-colors"
+                  title="خفض السطر للأسفل 1 بكسل"
                 >
-                  <X className="w-4 h-4" />
+                  +
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {PROOFREAD_LANGUAGES.map((l) => (
-                  <button
-                    key={l.id}
-                    type="button"
-                    onClick={() => {
-                      handleSetLanguage(l.id);
-                      setShowLangPicker(false);
-                    }}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-right ${
-                      proofreadLanguage === l.id
-                        ? "bg-violet-50 border-violet-400 text-violet-900 font-bold shadow-2xs"
-                        : "bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    <span className="text-base">{l.flag}</span>
-                    <span className="truncate">{l.name}</span>
-                  </button>
-                ))}
-              </div>
             </div>
-          </>
-        )}
+          </div>
+        </>
+      )}
 
-        {/* SHARED AI MODEL PICKER MODAL (Docked bottom on mobile, dropdown on desktop) */}
-        {showModelPicker && (
-          <>
-            <div
-              className="fixed inset-0 bg-black/40 z-50 backdrop-blur-2xs"
-              onClick={() => setShowModelPicker(false)}
-            />
-            <div
-              className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:inset-x-auto sm:top-24 sm:right-20 bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xl z-50 w-auto sm:w-96 max-w-[calc(100vw-24px)] text-right animate-in fade-in zoom-in-95 font-sans max-h-[calc(var(--app-vh)*85)] flex flex-col"
-              dir="rtl"
-            >
-              <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100 shrink-0">
-                <div>
-                  <div className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
-                    <Cpu className="w-4 h-4 text-violet-600" />
-                    موديل الذكاء للتصحيح (نفس موديلات قسم صحح)
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">
-                    اختر الموديل المناسب للحصة وسرعة التدقيق اللغوي
-                  </div>
-                </div>
+      {/* Language Picker Modal */}
+      {showLangPicker && (
+        <>
+          <div
+            className="fixed inset-0 bg-black/50 z-40 backdrop-blur-2xs"
+            onClick={() => setShowLangPicker(false)}
+          />
+          <div
+            className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:inset-x-auto sm:top-16 sm:left-5 bg-[#1B1E24] border border-white/[0.1] rounded-2xl p-4 shadow-2xl z-50 w-auto sm:w-64 max-w-[calc(100vw-24px)] text-right animate-in fade-in zoom-in-95"
+            dir="rtl"
+          >
+            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-white/[0.07]">
+              <span className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-2">
+                <Languages className="w-3.5 h-3.5 text-[#5EC6F2]" />
+                لغة التدقيق
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowLangPicker(false)}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {PROOFREAD_LANGUAGES.map((l) => (
                 <button
+                  key={l.id}
                   type="button"
-                  onClick={() => setShowModelPicker(false)}
-                  className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                  onClick={() => {
+                    handleSetLanguage(l.id);
+                    setShowLangPicker(false);
+                  }}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer text-right ${
+                    proofreadLanguage === l.id
+                      ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/50 text-[#F3F4F6]"
+                      : "bg-[#14161A] border-white/[0.07] text-[#9CA3AF] hover:text-white hover:border-white/[0.15]"
+                  }`}
                 >
-                  <X className="w-4 h-4" />
+                  <span className="text-base">{l.flag}</span>
+                  <span className="truncate">{l.name}</span>
                 </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* AI Model Picker Modal */}
+      {showModelPicker && (
+        <>
+          <div
+            className="fixed inset-0 bg-black/50 z-40 backdrop-blur-2xs"
+            onClick={() => setShowModelPicker(false)}
+          />
+          <div
+            className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:inset-x-auto sm:top-16 sm:left-5 bg-[#1B1E24] border border-white/[0.1] rounded-2xl p-4 shadow-2xl z-50 w-auto sm:w-96 max-w-[calc(100vw-24px)] text-right animate-in fade-in zoom-in-95 max-h-[calc(var(--app-vh)*82)] flex flex-col"
+            dir="rtl"
+          >
+            <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-white/[0.07] shrink-0">
+              <div className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-[#5EC6F2]" />
+                <span>موديل التدقيق</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowModelPicker(false)}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto space-y-4 custom-scrollbar flex-1">
+              {/* Group 1: High Quota Models */}
+              <div>
+                <div className="text-[11px] font-medium text-[#7D8590] mb-1.5 px-1">
+                  حصة عالية
+                </div>
+                <div className="divide-y divide-white/[0.06] border border-white/[0.07] rounded-xl overflow-hidden bg-[#14161A]">
+                  {ALL_AVAILABLE_MODELS.filter((m) => m.group === "high_quota").map((m) => {
+                    const isSelected = proofreadModel === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => {
+                          handleSetModel(m.key);
+                          setShowModelPicker(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2.5 text-right transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-[#5EC6F2]/10 text-[#F3F4F6]"
+                            : "text-[#D1D5DB] hover:bg-white/[0.04]"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-xs text-[#F3F4F6] truncate">{m.name}</div>
+                          <div className="text-[10px] text-[#7D8590] truncate mt-0.5">{m.desc}</div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 mr-2">
+                          <span className="text-[10px] text-[#9CA3AF]">{m.badge}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-[#5EC6F2]" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div className="overflow-y-auto space-y-3.5 pr-1 pl-0.5 custom-scrollbar flex-1">
-                {/* Group 1: High Quota Models (500 RPD) */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5 px-1">
-                    <span className="text-[11px] font-black text-amber-900 flex items-center gap-1">
-                      <span>⚡ موديلات الحصة العالية (500 طلب يومياً)</span>
-                    </span>
-                    <span className="text-[9px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded-md">
-                      بدون انقطاع
-                    </span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {ALL_AVAILABLE_MODELS.filter((m) => m.group === "high_quota").map((m) => {
-                      const isSelected = proofreadModel === m.key;
-                      return (
-                        <button
-                          key={m.key}
-                          type="button"
-                          onClick={() => {
-                            handleSetModel(m.key);
-                            setShowModelPicker(false);
-                          }}
-                          className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-right transition-all cursor-pointer ${
-                            isSelected
-                              ? "bg-amber-50/90 border-amber-400 text-slate-900 shadow-2xs ring-1 ring-amber-300"
-                              : "bg-slate-50/70 hover:bg-amber-50/40 border-slate-200/80 text-slate-700"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <div
-                              className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                isSelected
-                                  ? "border-amber-500 bg-amber-500"
-                                  : "border-slate-300"
-                              }`}
-                            >
-                              {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                            </div>
-                            <div>
-                              <div className="font-bold text-xs text-slate-900">{m.name}</div>
-                              <div className="text-[10px] text-slate-500 font-normal">{m.desc}</div>
-                            </div>
-                          </div>
-                          <span className="text-[10px] bg-white px-2 py-0.5 rounded-lg border border-amber-200 text-amber-800 font-bold shrink-0 mr-2 shadow-2xs">
-                            {m.badge}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+              {/* Group 2: General & Advanced Models */}
+              <div>
+                <div className="text-[11px] font-medium text-[#7D8590] mb-1.5 px-1">
+                  متقدمة
                 </div>
-
-                {/* Group 2: General & Advanced Models */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5 px-1">
-                    <span className="text-[11px] font-black text-violet-900 flex items-center gap-1">
-                      <span>💎 الموديلات العامة والمتقدمة</span>
-                    </span>
-                    <span className="text-[9px] bg-violet-100 text-violet-800 font-bold px-1.5 py-0.5 rounded-md">
-                      تحليل لغوي عميق
-                    </span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {ALL_AVAILABLE_MODELS.filter((m) => m.group !== "high_quota").map((m) => {
-                      const isSelected = proofreadModel === m.key;
-                      return (
-                        <button
-                          key={m.key}
-                          type="button"
-                          onClick={() => {
-                            handleSetModel(m.key);
-                            setShowModelPicker(false);
-                          }}
-                          className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-right transition-all cursor-pointer ${
-                            isSelected
-                              ? "bg-violet-50/90 border-violet-400 text-slate-900 shadow-2xs ring-1 ring-violet-300"
-                              : "bg-slate-50/70 hover:bg-violet-50/40 border-slate-200/80 text-slate-700"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <div
-                              className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                                isSelected
-                                  ? "border-violet-600 bg-violet-600"
-                                  : "border-slate-300"
-                              }`}
-                            >
-                              {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                            </div>
-                            <div>
-                              <div className="font-bold text-xs text-slate-900">{m.name}</div>
-                              <div className="text-[10px] text-slate-500 font-normal">{m.desc}</div>
-                            </div>
-                          </div>
-                          <span className="text-[10px] bg-white px-2 py-0.5 rounded-lg border border-slate-200 text-violet-800 font-bold shrink-0 mr-2 shadow-2xs">
-                            {m.badge}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div className="divide-y divide-white/[0.06] border border-white/[0.07] rounded-xl overflow-hidden bg-[#14161A]">
+                  {ALL_AVAILABLE_MODELS.filter((m) => m.group !== "high_quota").map((m) => {
+                    const isSelected = proofreadModel === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => {
+                          handleSetModel(m.key);
+                          setShowModelPicker(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2.5 text-right transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-[#5EC6F2]/10 text-[#F3F4F6]"
+                            : "text-[#D1D5DB] hover:bg-white/[0.04]"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-xs text-[#F3F4F6] truncate">{m.name}</div>
+                          <div className="text-[10px] text-[#7D8590] truncate mt-0.5">{m.desc}</div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 mr-2">
+                          <span className="text-[10px] text-[#9CA3AF]">{m.badge}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-[#5EC6F2]" />}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* ================================================================= */}
-      {/* 3. WRITING DESK & THE PAPER SHEET */}
+      {/* 3. WRITING DESK & THE PAPER SHEET                                 */}
       {/* ================================================================= */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Main writing canvas */}
         <div
-          className="flex-1 overflow-y-auto px-2 sm:px-4 py-4 md:py-8 flex flex-col items-center custom-scrollbar"
+          className="flex-1 overflow-y-auto px-3 sm:px-6 py-5 md:py-8 flex flex-col items-center custom-scrollbar"
           onClick={(e) => {
             if (e.target === e.currentTarget && editorRef.current) {
               editorRef.current.focus();
@@ -3401,51 +3829,24 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         >
           {activeNote && (
             <div className="w-full max-w-3xl flex flex-col">
-              {/* Meta Info (Date & Word Count) - Strictly OUTSIDE the paper */}
-              <div className="w-full flex items-center justify-between text-xs text-slate-500 font-medium px-1.5 mb-2.5 select-none">
-                <div className="flex items-center gap-1.5 bg-slate-200/70 text-slate-700 px-2.5 py-1 rounded-lg">
-                  <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                  <span>
-                    {new Date(activeNote.createdAt).toLocaleDateString("ar-EG", {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric"
-                    })}
-                  </span>
-                </div>
-
-                <div className="bg-slate-200/70 text-slate-700 px-2.5 py-1 rounded-lg">
-                  <span>{wordCount} كلمة</span>
-                </div>
-              </div>
-
-              {/* AI Proofreading Notification / Status Toast */}
-              {proofreadStatusMessage && (
-                <div className="w-full mb-3 flex items-center justify-between gap-2 px-3 py-2 bg-violet-600 text-white rounded-xl text-xs font-semibold shadow-md animate-in fade-in slide-in-from-top-2 select-none">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-violet-200 shrink-0" />
-                    <span>{proofreadStatusMessage}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setProofreadStatusMessage(null)}
-                    className="p-1 hover:bg-violet-700 rounded-lg cursor-pointer transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {/* The Realistic Paper Sheet - Clean pure page */}
+              {/* Paper Sheet */}
               <div
                 id="printable-paper-sheet"
-                className={`w-full paper-style-${currentPaperStyle} paper-font-${selectedFont} paper-sheet-container rounded-lg p-3.5 sm:p-8 md:p-14 min-h-[600px] sm:min-h-[700px] flex flex-col mb-12 relative transition-all`}
+                className={`w-full paper-style-${currentPaperStyle} paper-font-${selectedFont} paper-sheet-container rounded-2xl p-5 sm:p-8 md:p-12 min-h-[600px] sm:min-h-[700px] flex flex-col mb-12 relative transition-all ${
+                  isDarkPaper
+                    ? "bg-[#16181D]! border border-white/[0.07] shadow-none! text-[#F3F4F6]!"
+                    : ""
+                }`}
                 style={{
                   "--paper-baseline-pos": `${effectiveBaseline}px`,
                 } as React.CSSProperties}
               >
                 {/* Note Title Input */}
-                <div className="mb-4 border-b border-slate-300/80 pb-2">
+                <div
+                  className={`mb-5 pb-3 border-b ${
+                    isDarkPaper ? "border-white/[0.07]" : "border-slate-300/70"
+                  }`}
+                >
                   <input
                     ref={titleInputRef}
                     type="text"
@@ -3455,7 +3856,11 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                     value={activeNote.title}
                     onChange={(e) => handleTitleChange(e.target.value)}
                     placeholder="عنوان الكتابة..."
-                    className="w-full text-2xl sm:text-3xl font-extrabold bg-transparent border-none outline-none placeholder-slate-400 text-slate-800 leading-snug"
+                    className={`w-full text-2xl sm:text-3xl font-bold bg-transparent border-none outline-none leading-snug ${
+                      isDarkPaper
+                        ? "text-[#F3F4F6] placeholder-[#525866] caret-[#5EC6F2]"
+                        : "text-slate-800 placeholder-slate-400"
+                    }`}
                   />
                 </div>
 
@@ -3468,13 +3873,21 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                   autoCapitalize="off"
                   dir="auto"
                   suppressContentEditableWarning
-                  onInput={triggerAutoSave}
+                  onInput={() => {
+                    saveEditorSelection();
+                    triggerAutoSave();
+                  }}
+                  onKeyUp={saveEditorSelection}
+                  onMouseUp={saveEditorSelection}
+                  onFocus={saveEditorSelection}
                   onKeyDown={handleEditorKeyDown}
                   onMouseMove={handleEditorMouseMove}
                   onClick={handleEditorClick}
                   onMouseLeave={handleEditorMouseLeave}
                   data-placeholder="ابدأ بالكتابة هنا..."
-                  className="paper-content-area flex-1 outline-none"
+                  className={`paper-content-area flex-1 outline-none ${
+                    isDarkPaper ? "text-[#E5E7EB] caret-[#5EC6F2]" : ""
+                  }`}
                   style={{
                     "--paper-baseline-pos": `${effectiveBaseline}px`,
                   } as React.CSSProperties}
@@ -3485,202 +3898,148 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         </div>
 
         {/* ================================================================= */}
-        {/* 4. WRITINGS DRAWER / LIST (Clean & Collapsible) */}
+        {/* 5. FLOATING AI CORRECTION POPOVER                                 */}
         {/* ================================================================= */}
-        {showNotesList && (
-          <aside className="w-72 sm:w-80 bg-white border-r border-slate-200 flex flex-col shrink-0 shadow-lg z-30 animate-in slide-in-from-right duration-200">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <span className="font-bold text-sm text-slate-800 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-blue-600" />
-                كتاباتي المحفوظة
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowNotesList(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                title="إغلاق"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        {hoveredCorrection && (() => {
+          const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
+          const cardWidth = Math.min(308, vw - 24);
+          const margin = 12;
+          const rawLeft = hoveredCorrection.left - cardWidth / 2;
+          const clampedLeft = Math.min(vw - cardWidth - margin, Math.max(margin, rawLeft));
+          const arrowOffset = Math.min(cardWidth - 18, Math.max(18, hoveredCorrection.left - clampedLeft));
+          const typeLabel =
+            hoveredCorrection.type === "missing-word"
+              ? "كلمة ناقصة"
+              : hoveredCorrection.type === "spelling"
+              ? "خطأ إملائي"
+              : hoveredCorrection.type === "grammar"
+              ? "قاعدة نحوية"
+              : "تركيب لغوي";
+          const typeColor =
+            hoveredCorrection.type === "missing-word"
+              ? "text-[#5EC6F2]"
+              : hoveredCorrection.type === "spelling"
+              ? "text-rose-400"
+              : hoveredCorrection.type === "grammar"
+              ? "text-sky-400"
+              : "text-violet-300";
 
-            <div className="p-3 border-b border-slate-100">
-              <button
-                type="button"
-                onClick={handleCreateNewNote}
-                className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-xs transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>كتابة ورقة جديدة</span>
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
-              {notes.map((note) => {
-                const isCurrent = note.id === activeNote?.id;
-                const displayTitle = note.title.trim() || "ورقة بدون عنوان";
-                const snippet =
-                  note.plainText?.trim() || getPlainText(note.content).trim() || "ورقة فارغة...";
-
-                return (
+          return (
+            <div
+              className="fixed z-50 pointer-events-auto transition-opacity duration-150 select-none"
+              style={{
+                width: `${cardWidth}px`,
+                top: `${Math.max(12, hoveredCorrection.top)}px`,
+                left: `${clampedLeft}px`,
+                transform: hoveredCorrection.isFlipped ? "translateY(0)" : "translateY(-100%)",
+              }}
+              onMouseEnter={() => {
+                if (popoverCloseTimeoutRef.current) {
+                  clearTimeout(popoverCloseTimeoutRef.current);
+                  popoverCloseTimeoutRef.current = null;
+                }
+              }}
+              onMouseLeave={() => {
+                popoverCloseTimeoutRef.current = setTimeout(() => {
+                  setHoveredCorrection(null);
+                  popoverCloseTimeoutRef.current = null;
+                }, 250);
+              }}
+              dir="rtl"
+            >
+              <div className="proofread-state-pop relative bg-[#1A1D23]/98 backdrop-blur-md border border-white/[0.1] shadow-2xl rounded-[12px] p-3 text-right text-[#F3F4F6]">
+                {/* Header (clean unboxed type label) */}
+                <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-white/[0.06]">
+                  <span className={`text-[11px] font-semibold ${typeColor}`}>
+                    {typeLabel}
+                  </span>
                   <button
-                    key={note.id}
                     type="button"
-                    onClick={() => {
-                      setActiveNoteId(note.id);
-                      setShowNotesList(false);
-                    }}
-                    className={`w-full text-right p-3 rounded-xl transition-all cursor-pointer border ${
-                      isCurrent
-                        ? "bg-blue-50/80 border-blue-200 text-blue-900 shadow-2xs"
-                        : "bg-slate-50/70 border-slate-100 hover:bg-slate-100 text-slate-700"
-                    }`}
+                    onClick={() => setHoveredCorrection(null)}
+                    className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#7D8590] hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
+                    title="إغلاق"
+                    aria-label="إغلاق"
                   >
-                    <div className="font-bold text-xs truncate mb-1">{displayTitle}</div>
-                    <div className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
-                      {snippet}
-                    </div>
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                );
-              })}
-            </div>
-          </aside>
-        )}
-
-        {/* ================================================================= */}
-        {/* 5. FLOATING AI CORRECTION WINDOW (Simple popover on hover/click) */}
-        {/* ================================================================= */}
-        {hoveredCorrection && (
-          <div
-            className="fixed z-50 pointer-events-auto transition-all duration-150 animate-in fade-in zoom-in-95 select-none"
-            style={{
-              top: `${Math.max(12, hoveredCorrection.top)}px`,
-              left: `${Math.min(window.innerWidth - 145, Math.max(145, hoveredCorrection.left))}px`,
-              transform: hoveredCorrection.isFlipped ? "translate(-50%, 0)" : "translate(-50%, -100%)",
-            }}
-            onMouseEnter={() => {
-              if (popoverCloseTimeoutRef.current) {
-                clearTimeout(popoverCloseTimeoutRef.current);
-                popoverCloseTimeoutRef.current = null;
-              }
-            }}
-            onMouseLeave={() => {
-              popoverCloseTimeoutRef.current = setTimeout(() => {
-                setHoveredCorrection(null);
-                popoverCloseTimeoutRef.current = null;
-              }, 250);
-            }}
-            dir="rtl"
-          >
-            <div className="w-[calc(100vw-24px)] max-w-[320px] sm:max-w-[340px] bg-white/98 backdrop-blur-md border border-slate-200 shadow-2xl rounded-2xl p-3 sm:p-3.5 text-right font-sans text-slate-800 ring-1 ring-black/5">
-              {/* Header: Error Type Badge + Close */}
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
-                <span
-                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                    hoveredCorrection.type === "missing-word"
-                      ? "bg-violet-100 text-violet-800 border border-violet-200"
-                      : hoveredCorrection.type === "spelling"
-                      ? "bg-rose-100 text-rose-700"
-                      : hoveredCorrection.type === "grammar"
-                      ? "bg-blue-100 text-blue-700"
-                      : "bg-purple-100 text-purple-700"
-                  }`}
-                >
-                  {hoveredCorrection.type === "missing-word"
-                    ? "قواعد: كلمة ناقصة بين الكلمتين"
-                    : hoveredCorrection.type === "spelling"
-                    ? "خطأ إملائي"
-                    : hoveredCorrection.type === "grammar"
-                    ? "قاعدة نحوية"
-                    : "تركيب لغوي"}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => setHoveredCorrection(null)}
-                  className="text-slate-400 hover:text-slate-600 p-0.5 rounded-md hover:bg-slate-100 cursor-pointer"
-                  title="إغلاق"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Comparison: Missing Word vs Standard Correction */}
-              {hoveredCorrection.type === "missing-word" ? (
-                <div className="space-y-1.5 mb-2.5">
-                  <div className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl">
-                    <span className="text-[11px] text-slate-500 font-semibold">الموضع في الجملة:</span>
-                    <span className="font-mono text-slate-800 font-bold text-xs" dir="auto">
-                      {hoveredCorrection.beforeWord || ""} <span className="text-violet-600 font-extrabold px-1 bg-violet-50 rounded">‸</span> {hoveredCorrection.afterWord || ""}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs bg-emerald-50/90 border border-emerald-200 px-2.5 py-1.5 rounded-xl">
-                    <span className="text-[11px] text-emerald-700 font-semibold">الكلمة المفقودة (الصح):</span>
-                    <span className="font-mono text-emerald-800 font-extrabold text-sm" dir="auto">
-                      + {hoveredCorrection.replacement}
-                    </span>
-                  </div>
                 </div>
-              ) : (
-                <div className="space-y-1.5 mb-2.5">
-                  <div className="flex items-center justify-between text-xs bg-rose-50/80 border border-rose-100 px-2.5 py-1.5 rounded-xl">
-                    <span className="text-[11px] text-rose-500 font-semibold">المكتوب (خطأ):</span>
-                    <span className="font-mono text-rose-700 line-through font-bold text-sm" dir="auto">
+
+                {/* Comparison (single clean surface, crisp rounded-[8px]) */}
+                {hoveredCorrection.type === "missing-word" ? (
+                  <div className="bg-[#121419] border border-white/[0.06] rounded-[8px] px-2.5 py-2 mb-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-[11px] text-[#7D8590] shrink-0">الموضع</span>
+                      <span
+                        className="font-mono text-[#E5E7EB] font-medium text-xs break-words min-w-0"
+                        dir={/[\u0600-\u06FF]/.test(`${hoveredCorrection.beforeWord || ""}${hoveredCorrection.afterWord || ""}`) ? "rtl" : "ltr"}
+                      >
+                        {hoveredCorrection.beforeWord || ""}{" "}
+                        <span className="text-[#5EC6F2] font-bold px-0.5">‸</span>{" "}
+                        {hoveredCorrection.afterWord || ""}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-xs">
+                      <span className="text-[11px] text-[#7D8590] shrink-0">الإضافة</span>
+                      <span className="font-mono text-emerald-300 font-semibold text-sm break-words min-w-0" dir="auto">
+                        + {hoveredCorrection.replacement}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-[#121419] border border-white/[0.06] rounded-[8px] px-3 py-2 mb-2 flex items-center justify-between gap-2" dir="auto">
+                    <span className="font-mono text-rose-300/95 line-through text-xs font-medium break-words min-w-0">
                       {hoveredCorrection.original}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs bg-emerald-50/90 border border-emerald-200 px-2.5 py-1.5 rounded-xl">
-                    <span className="text-[11px] text-emerald-700 font-semibold">التصحيح (الصح):</span>
-                    <span className="font-mono text-emerald-800 font-extrabold text-sm" dir="auto">
+                    <span className="text-[#525866] text-xs shrink-0 select-none">→</span>
+                    <span className="font-mono text-emerald-300 text-sm font-semibold break-words min-w-0">
                       {hoveredCorrection.replacement}
                     </span>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Explanation in Arabic */}
-              {hoveredCorrection.explanation && (
-                <div className="text-xs text-slate-600 bg-slate-50 p-2 rounded-xl mb-3 leading-relaxed border border-slate-100">
-                  <span className="font-bold text-slate-700 ml-1">
-                    {hoveredCorrection.type === "missing-word" ? "سبب الإضافة:" : "توضيح الخطأ:"}
-                  </span>
-                  {hoveredCorrection.explanation}
-                </div>
-              )}
+                {/* Explanation (quiet unboxed prose) */}
+                {hoveredCorrection.explanation && (
+                  <p className="text-[12px] text-[#B4BCC8] leading-relaxed mb-2.5 px-0.5 break-words">
+                    {hoveredCorrection.explanation}
+                  </p>
+                )}
 
-              {/* Action Buttons: Apply Correction & Dismiss */}
-              <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => applyCorrection(hoveredCorrection)}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>{hoveredCorrection.type === "missing-word" ? "إدراج الكلمة هنا" : "تطبيق التصحيح"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => dismissCorrection(hoveredCorrection)}
-                  className="py-1.5 px-3 bg-slate-100 hover:bg-slate-200 active:scale-98 text-slate-600 rounded-xl text-xs font-medium transition-all cursor-pointer"
-                >
-                  تجاهل
-                </button>
+                {/* Actions (crisp rounded-[8px] buttons) */}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => applyCorrection(hoveredCorrection)}
+                    className="flex-1 flex items-center justify-center gap-1.5 h-8 px-3 bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D] rounded-[8px] text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>{hoveredCorrection.type === "missing-word" ? "إدراج" : "تطبيق"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => dismissCorrection(hoveredCorrection)}
+                    className="h-8 px-2.5 rounded-[8px] bg-white/[0.05] hover:bg-white/[0.1] text-[#9CA3AF] hover:text-white text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                    title="تجاهل"
+                  >
+                    تجاهل
+                  </button>
+                </div>
+
+                {/* Pointer Arrow (tracks actual word even when clamped) */}
+                <div
+                  className={`absolute w-2.5 h-2.5 bg-[#1A1D23] rotate-45 -translate-x-1/2 ${
+                    hoveredCorrection.isFlipped
+                      ? "-top-[6px] border-t border-l border-white/[0.1]"
+                      : "-bottom-[6px] border-b border-r border-white/[0.1]"
+                  }`}
+                  style={{ left: `${arrowOffset}px` }}
+                />
               </div>
-
-              {/* Arrow */}
-              <div
-                className={`absolute left-1/2 -translate-x-1/2 w-3 h-3 bg-white rotate-45 ${
-                  hoveredCorrection.isFlipped
-                    ? "-top-1.5 border-t border-l border-slate-200"
-                    : "-bottom-1.5 border-b border-r border-slate-200"
-                }`}
-              />
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ================================================================= */}
-        {/* 6. FLOATING SELECTION BUBBLE (Icon-only, clean, minimal toolbar) */}
+        {/* 6. FLOATING SELECTION BUBBLE (Icon-only toolbar)                  */}
         {/* ================================================================= */}
         {selectionBubble && activeBubblePos && (
           <div
@@ -3695,7 +4054,6 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
               maxHeight: `${activeBubblePos.maxH}px`,
             }}
             onMouseDown={(e) => {
-              // Crucial: prevent losing text selection and focus inside contentEditable
               e.stopPropagation();
             }}
             onTouchStart={(e) => {
@@ -3703,41 +4061,44 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
             }}
             dir="rtl"
           >
-            <div className={`bg-slate-900/98 text-white p-1 rounded-2xl shadow-2xl border border-slate-700/80 flex flex-col gap-1 text-xs font-sans ring-1 ring-black/20 ${isTranslateOpen ? "w-[290px] sm:w-[350px] max-w-[calc(100vw-24px)] p-2" : "whitespace-nowrap"}`}>
-              {/* Arrow pointing to selected text */}
+            <div
+              className={`bg-[#1B1E24]/98 backdrop-blur-md text-[#F3F4F6] p-1 rounded-2xl shadow-2xl border border-white/[0.1] flex flex-col gap-1 text-xs ${
+                isTranslateOpen ? "w-[290px] sm:w-[350px] max-w-[calc(100vw-24px)] p-2" : "whitespace-nowrap"
+              }`}
+            >
+              {/* Arrow */}
               <div
                 className={`absolute -translate-x-1/2 border-4 border-transparent ${
                   activeBubblePos.isFlipped
-                    ? "bottom-full border-b-slate-900"
-                    : "top-full border-t-slate-900"
+                    ? "bottom-full border-b-[#1B1E24]"
+                    : "top-full border-t-[#1B1E24]"
                 }`}
                 style={{
                   left: `${activeBubblePos.arrowX}px`,
                 }}
               />
 
-              {/* Top Controls Row - Minimalist Icon-only Layout */}
+              {/* Top Controls Row */}
               <div className="flex items-center gap-0.5 whitespace-nowrap py-0.5 px-0.5">
-                {/* 1. Speak / Listen Button (Icon only) */}
                 <button
                   type="button"
                   id="btn-speak-selected-text"
                   onClick={() => speakSelectedText()}
-                  className={`p-2 rounded-xl transition-all active:scale-95 cursor-pointer shrink-0 ${
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
                     isSpeakingSelection
-                      ? "bg-amber-500 text-slate-950 animate-pulse ring-2 ring-amber-300"
-                      : "text-slate-300 hover:text-white hover:bg-slate-800"
+                      ? "bg-[#5EC6F2] text-[#0E171D] animate-pulse"
+                      : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
                   }`}
                   title={isSpeakingSelection ? "إيقاف النطق" : "استماع لنطق النص المحدد"}
+                  aria-label="نطق النص المحدد"
                 >
                   {isSpeakingSelection ? (
-                    <VolumeX className="w-4 h-4 text-slate-950" />
+                    <VolumeX className="w-4 h-4" />
                   ) : (
-                    <Volume2 className="w-4 h-4 text-blue-400" />
+                    <Volume2 className="w-4 h-4 text-[#5EC6F2]" />
                   )}
                 </button>
 
-                {/* 2. Google Translate Button (Icon only) */}
                 <button
                   type="button"
                   id="btn-google-translate-bubble"
@@ -3750,49 +4111,50 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                       handleTranslateGoogle();
                     }
                   }}
-                  className={`p-2 rounded-xl transition-all active:scale-95 cursor-pointer shrink-0 ${
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all active:scale-95 cursor-pointer shrink-0 ${
                     isTranslateOpen
-                      ? "bg-sky-600 text-white ring-2 ring-sky-400/40 shadow-xs"
-                      : "text-slate-300 hover:text-white hover:bg-slate-800"
+                      ? "bg-[#5EC6F2] text-[#0E171D]"
+                      : "text-[#D1D5DB] hover:text-white hover:bg-white/[0.08]"
                   }`}
                   title="ترجمة Google"
+                  aria-label="ترجمة Google"
                 >
-                  <Languages className="w-4 h-4 text-sky-400" />
+                  <Languages className={`w-4 h-4 ${isTranslateOpen ? "text-[#0E171D]" : "text-[#5EC6F2]"}`} />
                 </button>
 
-                {/* Divider between Audio/Translate and Formatting */}
-                <div className="w-px h-4 bg-slate-700/80 mx-0.5 shrink-0" />
+                <div className="w-px h-4 bg-white/[0.1] mx-0.5 shrink-0" />
 
-                {/* 3. Highlight Button (Icon only) */}
                 <button
                   type="button"
-                  onClick={() => formatText("hiliteColor", "#fef08a")}
-                  className="p-2 rounded-xl text-amber-300 hover:text-amber-200 hover:bg-slate-800 transition-all active:scale-95 cursor-pointer shrink-0"
-                  title="تظليل فسفوري"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => formatText("hiliteColor", isDarkPaper ? "rgba(250, 204, 21, 0.28)" : "#fef08a")}
+                  className="w-8 h-8 rounded-xl flex items-center justify-center text-amber-300 hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer shrink-0"
+                  title="تظليل"
+                  aria-label="تظليل"
                 >
                   <Highlighter className="w-4 h-4" />
                 </button>
 
-                {/* 4. Bold Button (Icon only) */}
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => formatText("bold")}
-                  className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-all active:scale-95 cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-xl flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer shrink-0"
                   title="خط عريض"
+                  aria-label="خط عريض"
                 >
                   <Bold className="w-4 h-4" />
                 </button>
 
-                {/* Divider between Formatting and Utilities */}
-                <div className="w-px h-4 bg-slate-700/80 mx-0.5 shrink-0" />
+                <div className="w-px h-4 bg-white/[0.1] mx-0.5 shrink-0" />
 
-                {/* 5. Copy Button (Icon only) */}
                 <button
                   type="button"
                   id="btn-copy-selected-text"
                   onClick={handleCopySelection}
-                  className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-all active:scale-95 cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-xl flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer shrink-0"
                   title="نسخ النص المحدد"
+                  aria-label="نسخ النص المحدد"
                 >
                   {selectionCopied ? (
                     <Check className="w-4 h-4 text-emerald-400 stroke-[2.5]" />
@@ -3801,7 +4163,6 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                   )}
                 </button>
 
-                {/* 6. Settings Button (Icon only) */}
                 <button
                   type="button"
                   id="btn-voice-settings-in-bubble"
@@ -3811,8 +4172,9 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                     setTestVoiceLang(proofreadLanguage);
                     setShowVoiceSettingsModal(true);
                   }}
-                  className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-all active:scale-95 cursor-pointer shrink-0"
+                  className="w-8 h-8 rounded-xl flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/[0.08] transition-all active:scale-95 cursor-pointer shrink-0"
                   title="إعدادات الصوت والنطق"
+                  aria-label="إعدادات الصوت والنطق"
                 >
                   <Settings className="w-4 h-4" />
                 </button>
@@ -3822,13 +4184,11 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
               {isTranslateOpen && (
                 <div
                   id="bubble-google-translate-card"
-                  className="pt-1.5 border-t border-slate-800 w-full text-right animate-in fade-in zoom-in-95 duration-150"
+                  className="pt-1.5 border-t border-white/[0.08] w-full text-right animate-in fade-in zoom-in-95 duration-150"
                 >
-                  {/* Language Selection Header (Clean, Minimalist, No White Borders) */}
-                  <div className="flex items-center justify-between gap-1 mb-1 px-1">
-                    {/* Language Switcher - Simple and Borderless */}
-                    <div className="flex items-center gap-1 text-[11px] py-0.5 text-slate-300 select-none">
-                      <span className="font-medium text-slate-300">
+                  <div className="flex items-center justify-between gap-1 mb-1.5 px-1">
+                    <div className="flex items-center gap-1 text-[11px] py-0.5 text-[#D1D5DB] select-none">
+                      <span className="font-medium">
                         {translationState?.sourceLang === "ar"
                           ? "عربي"
                           : translationState?.sourceLang === "de"
@@ -3841,13 +4201,14 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                           ? "إسباني"
                           : translationState?.sourceLang === "it"
                           ? "إيطالي"
-                          : (translationState?.sourceLang || "تلقائي")}
+                          : translationState?.sourceLang || "تلقائي"}
                       </span>
                       <button
                         type="button"
                         onClick={handleSwapTranslationLanguages}
-                        className="p-1 text-slate-400 hover:text-sky-300 hover:bg-slate-800/60 rounded-md transition-colors cursor-pointer"
+                        className="p-1 text-[#9CA3AF] hover:text-[#5EC6F2] hover:bg-white/[0.06] rounded-md transition-colors cursor-pointer"
                         title="عكس اللغات"
+                        aria-label="عكس اللغات"
                       >
                         <ArrowLeftRight className="w-3 h-3" />
                       </button>
@@ -3855,44 +4216,44 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                         <select
                           value={translationState?.targetLang || "ar"}
                           onChange={(e) => handleChangeTranslationTargetLang(e.target.value)}
-                          className="bg-transparent text-sky-400 font-medium text-[11px] cursor-pointer appearance-none outline-none border-none pr-0 pl-3.5 focus:ring-0"
+                          className="bg-transparent text-[#5EC6F2] font-medium text-[11px] cursor-pointer appearance-none outline-none border-none pr-0 pl-3.5 focus:ring-0"
                         >
                           {GOOGLE_TRANSLATE_LANGS.map((lang) => (
-                            <option key={lang.code} value={lang.code} className="bg-slate-900 text-white">
+                            <option key={lang.code} value={lang.code} className="bg-[#1B1E24] text-[#F3F4F6]">
                               {lang.name}
                             </option>
                           ))}
                         </select>
-                        <ChevronDown className="w-2.5 h-2.5 text-slate-400 pointer-events-none absolute left-0" />
+                        <ChevronDown className="w-2.5 h-2.5 text-[#7D8590] pointer-events-none absolute left-0" />
                       </div>
                     </div>
 
-                    {/* Quick controls: Refresh & Close */}
                     <div className="flex items-center gap-0.5">
                       <button
                         type="button"
                         onClick={() => handleTranslateGoogle()}
-                        className="p-1 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-slate-800/60 transition-colors cursor-pointer"
+                        className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#5EC6F2] hover:bg-white/[0.06] transition-colors cursor-pointer"
                         title="إعادة الترجمة"
+                        aria-label="إعادة الترجمة"
                       >
                         <RotateCw className="w-3 h-3" />
                       </button>
                       <button
                         type="button"
                         onClick={() => setIsTranslateOpen(false)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-slate-800/60 transition-colors cursor-pointer"
-                        title="إغلاق صندوق الترجمة"
+                        className="p-1 rounded-lg text-[#9CA3AF] hover:text-rose-400 hover:bg-white/[0.06] transition-colors cursor-pointer"
+                        title="إغلاق"
+                        aria-label="إغلاق"
                       >
                         <X className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
 
-                  {/* Result Body */}
-                  <div className="bg-slate-950/70 rounded-xl p-2.5 space-y-2">
+                  <div className="bg-[#121418] rounded-xl p-2.5 space-y-2 border border-white/[0.06]">
                     {translationState?.isLoading ? (
-                      <div className="flex items-center justify-center gap-2 py-2.5 text-sky-300 font-medium text-xs">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />
+                      <div className="flex items-center justify-center gap-2 py-2.5 text-[#5EC6F2] text-xs">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         <span>جارٍ الترجمة...</span>
                       </div>
                     ) : translationState?.error ? (
@@ -3901,7 +4262,7 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => handleTranslateGoogle()}
-                          className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg cursor-pointer transition-colors"
+                          className="p-1.5 text-[#D1D5DB] hover:text-white hover:bg-white/[0.08] rounded-lg cursor-pointer transition-colors"
                           title="إعادة المحاولة"
                         >
                           <RotateCw className="w-3.5 h-3.5" />
@@ -3909,30 +4270,27 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                       </div>
                     ) : (
                       <>
-                        {/* The Translated Text */}
-                        <div className="font-medium text-white text-xs sm:text-sm leading-relaxed select-text break-words max-h-48 overflow-y-auto pr-1">
+                        <div className="font-medium text-[#F3F4F6] text-xs sm:text-sm leading-relaxed select-text break-words max-h-48 overflow-y-auto pr-1">
                           {translationState?.translatedText || "لا توجد ترجمة"}
                         </div>
 
-                        {/* Icon-only Action Controls */}
-                        <div className="flex items-center justify-between pt-1.5 border-t border-slate-800/80">
-                          <div className="flex items-center gap-1">
-                            {/* 1. Listen */}
+                        <div className="flex items-center justify-between pt-1.5 border-t border-white/[0.06]">
+                          <div className="flex items-center gap-0.5">
                             <button
                               type="button"
                               onClick={handleSpeakTranslation}
-                              className="p-1.5 rounded-lg text-slate-300 hover:text-sky-300 hover:bg-slate-800 active:scale-95 transition-all cursor-pointer"
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5EC6F2] hover:bg-white/[0.08] active:scale-95 transition-all cursor-pointer"
                               title="استماع لنطق الترجمة"
+                              aria-label="استماع لنطق الترجمة"
                             >
-                              <Volume2 className="w-3.5 h-3.5 text-sky-400" />
+                              <Volume2 className="w-3.5 h-3.5" />
                             </button>
-
-                            {/* 2. Copy */}
                             <button
                               type="button"
                               onClick={handleCopyTranslation}
-                              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 active:scale-95 transition-all cursor-pointer"
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/[0.08] active:scale-95 transition-all cursor-pointer"
                               title="نسخ الترجمة"
+                              aria-label="نسخ الترجمة"
                             >
                               {translationCopied ? (
                                 <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[2.5]" />
@@ -3941,37 +4299,35 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                               )}
                             </button>
 
-                            {/* Divider */}
-                            <div className="w-px h-3 bg-slate-800 mx-0.5" />
+                            <div className="w-px h-3 bg-white/[0.1] mx-1" />
 
-                            {/* 3. Replace selected text */}
                             <button
                               type="button"
                               onClick={handleReplaceSelectionWithTranslation}
-                              className="p-1.5 rounded-lg text-slate-300 hover:text-emerald-300 hover:bg-slate-800 active:scale-95 transition-all cursor-pointer"
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-emerald-400 hover:bg-white/[0.08] active:scale-95 transition-all cursor-pointer"
                               title="استبدال النص المحدد بهذه الترجمة"
+                              aria-label="استبدال النص المحدد"
                             >
-                              <Replace className="w-3.5 h-3.5 text-emerald-400" />
+                              <Replace className="w-3.5 h-3.5" />
                             </button>
-
-                            {/* 4. Insert after text */}
                             <button
                               type="button"
                               onClick={handleInsertTranslationAfter}
-                              className="p-1.5 rounded-lg text-slate-300 hover:text-blue-300 hover:bg-slate-800 active:scale-95 transition-all cursor-pointer"
+                              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5EC6F2] hover:bg-white/[0.08] active:scale-95 transition-all cursor-pointer"
                               title="إدراج الترجمة بين قوسين بجانب النص"
+                              aria-label="إدراج الترجمة"
                             >
-                              <Plus className="w-3.5 h-3.5 text-blue-400" />
+                              <Plus className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
-                          {/* 5. External link */}
                           <a
                             href={`https://translate.google.com/?sl=auto&tl=${translationState?.targetLang || "ar"}&text=${encodeURIComponent(translationState?.originalText || "")}&op=translate`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all cursor-pointer"
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] active:scale-95 transition-all cursor-pointer"
                             title="فتح في Google Translate"
+                            aria-label="فتح في Google Translate"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
@@ -3986,88 +4342,77 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         )}
 
         {/* ================================================================= */}
-        {/* 7. VOICE MODEL SELECTION & AUDIO SETTINGS MODAL */}
+        {/* 7. VOICE MODEL SETTINGS MODAL — Sleek Dark Design                 */}
         {/* ================================================================= */}
         {showVoiceSettingsModal && (
           <div
             id="voice-settings-modal-backdrop"
-            className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
             dir="rtl"
             onClick={() => setShowVoiceSettingsModal(false)}
           >
             <div
               id="voice-settings-modal-card"
-              className="bg-white max-w-lg w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-slate-200/80 animate-in zoom-in-95 duration-150"
+              className="bg-[#16181D] text-[#F3F4F6] max-w-lg w-full rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-white/[0.09] animate-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white flex items-center justify-between shrink-0 shadow-sm border-b border-slate-800">
+              <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-blue-600/30 border border-blue-400/40 flex items-center justify-center text-xl shadow-inner shrink-0 text-blue-300">
-                    🎙️
+                  <div className="w-9 h-9 rounded-xl bg-[#5EC6F2]/12 text-[#5EC6F2] flex items-center justify-center shrink-0">
+                    <Volume2 className="w-4.5 h-4.5" />
                   </div>
                   <div>
-                    <h3 className="font-black text-sm sm:text-base tracking-tight leading-tight flex items-center gap-1.5">
-                      <span>إعدادات موديل الصوت والنطق</span>
-                    </h3>
-                    <p className="text-[11px] text-slate-300 font-medium mt-0.5">
-                      اختر محرك الذكاء الاصطناعي أو نموذج الصوت المفضل لقراءة النصوص
-                    </p>
+                    <h3 className="font-semibold text-sm text-[#F3F4F6]">إعدادات الصوت والنطق</h3>
                   </div>
                 </div>
                 <button
                   type="button"
                   id="btn-close-voice-settings"
                   onClick={() => setShowVoiceSettingsModal(false)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
                   title="إغلاق"
+                  aria-label="إغلاق"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Modal Body */}
-              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 text-slate-800">
-                {/* 1. Language selector for testing & voice preview */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                    <span>لغة النطق ومعاينة الصوت:</span>
-                    <span className="text-[10px] font-normal text-slate-500">
-                      (تلقائياً تعتمد على لغة النص والملاحظة)
-                    </span>
-                  </label>
+              {/* Body */}
+              <div className="p-5 space-y-5 overflow-y-auto flex-1 custom-scrollbar">
+                {/* Language preview */}
+                <div className="space-y-2">
+                  <div className="text-[11px] font-medium text-[#7D8590]">لغة المعاينة</div>
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                     {PROOFREAD_LANGUAGES.map((lang) => (
                       <button
                         key={lang.id}
                         type="button"
                         onClick={() => setTestVoiceLang(lang.id)}
-                        className={`py-1.5 px-2 rounded-xl text-[11px] font-bold transition-all border cursor-pointer flex items-center justify-center gap-1 ${
+                        className={`py-2 px-1.5 rounded-xl text-[11px] font-medium transition-all border cursor-pointer flex items-center justify-center gap-1 ${
                           testVoiceLang === lang.id
-                            ? "bg-blue-50 border-blue-500 text-blue-800 shadow-2xs font-extrabold ring-1 ring-blue-500"
-                            : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                            ? "bg-[#5EC6F2]/12 border-[#5EC6F2]/50 text-[#F3F4F6]"
+                            : "bg-[#121418] hover:border-white/[0.15] text-[#9CA3AF] border-white/[0.07]"
                         }`}
                       >
                         <span>{lang.flag}</span>
-                        <span>{lang.name}</span>
+                        <span className="truncate">{lang.name}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* 2. Voice Models Options */}
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-700 block">
-                    موديل الصوت المشغل (Speech Voice Model):
-                  </label>
+                {/* Voice models */}
+                <div className="space-y-3">
+                  <div className="text-[11px] font-medium text-[#7D8590]">محرك الصوت</div>
 
-                  {/* Primary recommended option: Google TTS */}
+                  {/* Google TTS */}
                   <div
                     onClick={() => handleSelectVoiceModel("google")}
-                    className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-start gap-3 ${
+                    className={`p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
                       selectedVoiceModel === "google"
-                        ? "bg-blue-50/90 border-blue-500 ring-2 ring-blue-400/30"
-                        : "bg-white hover:bg-slate-50 border-slate-200"
+                        ? "bg-[#5EC6F2]/10 border-[#5EC6F2]/50"
+                        : "bg-[#121418] hover:border-white/[0.15] border-white/[0.07]"
                     }`}
                   >
                     <input
@@ -4075,28 +4420,24 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                       name="voice-model"
                       checked={selectedVoiceModel === "google"}
                       onChange={() => handleSelectVoiceModel("google")}
-                      className="mt-1 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      className="mt-1 accent-[#5EC6F2] cursor-pointer"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-extrabold text-xs text-slate-900">
-                          ⚡ سيرفرات Google Translate TTS
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-700">
-                          موصى به أونلاين
-                        </span>
+                        <span className="font-semibold text-xs text-[#F3F4F6]">Google Translate TTS</span>
+                        <span className="text-[10px] text-[#5EC6F2]">موصى به</span>
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        صوت سريع جداً، عالي الثبات، يدعم النطق الدقيق لجميع اللغات (ألماني، عربي، إنجليزي...).
+                      <p className="text-[11px] text-[#7D8590] mt-0.5">
+                        سريع وواضح لجميع اللغات.
                       </p>
                     </div>
                   </div>
 
-                  {/* Supertonic 3 Neural Voices (31 languages, 44.1kHz) */}
-                  <div className="space-y-1.5 pt-1">
-                    <div className="text-[11px] font-extrabold text-cyan-900 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-cyan-600" />
-                      <span>Supertonic 3 (أحدث إصدار · 31 لغة · 44.1kHz):</span>
+                  {/* Supertonic 3 */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-[#7D8590] flex items-center gap-1.5">
+                      <Sparkles className="w-3 h-3 text-[#5EC6F2]" />
+                      <span>Supertonic 3</span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {SUPERTONIC3_VOICES.map((sv) => (
@@ -4105,8 +4446,8 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                           onClick={() => handleSelectVoiceModel(sv.voiceKey)}
                           className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
                             selectedVoiceModel === sv.voiceKey
-                              ? "bg-cyan-50 border-cyan-500 ring-2 ring-cyan-400/30"
-                              : "bg-slate-50/70 hover:bg-slate-100 border-slate-200"
+                              ? "bg-[#5EC6F2]/10 border-[#5EC6F2]/50"
+                              : "bg-[#121418] hover:border-white/[0.15] border-white/[0.07]"
                           }`}
                         >
                           <input
@@ -4114,16 +4455,16 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                             name="voice-model"
                             checked={selectedVoiceModel === sv.voiceKey}
                             onChange={() => handleSelectVoiceModel(sv.voiceKey)}
-                            className="mt-0.5 text-cyan-600 focus:ring-cyan-500 cursor-pointer"
+                            className="mt-0.5 accent-[#5EC6F2] cursor-pointer"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="font-bold text-xs text-slate-900 flex items-center gap-1 truncate">
-                              <span>⚡ {sv.name}</span>
-                              <span className="text-[10px] font-semibold text-cyan-700">
+                            <div className="font-medium text-xs text-[#F3F4F6] flex items-center gap-1 truncate">
+                              <span>{sv.name}</span>
+                              <span className="text-[10px] text-[#7D8590]">
                                 ({sv.gender === "female" ? "أنثوي" : "ذكوري"})
                               </span>
                             </div>
-                            <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                            <div className="text-[10px] text-[#7D8590] mt-0.5 truncate">
                               {sv.description}
                             </div>
                           </div>
@@ -4132,12 +4473,11 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                     </div>
                   </div>
 
-                  {/* Piper Neural Models for chosen language */}
+                  {/* Piper models */}
                   {getPiperModelsForLang(testVoiceLang).length > 0 && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="text-[11px] font-extrabold text-purple-900 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                        <span>نماذج الذكاء الاصطناعي العصبية (Piper Neural Voices) لـ {testVoiceLang}:</span>
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-medium text-[#7D8590]">
+                        Piper ({testVoiceLang})
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {getPiperModelsForLang(testVoiceLang).map((model) => (
@@ -4146,8 +4486,8 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                             onClick={() => handleSelectVoiceModel(model.id)}
                             className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
                               selectedVoiceModel === model.id
-                                ? "bg-purple-50 border-purple-500 ring-2 ring-purple-400/30"
-                                : "bg-slate-50/70 hover:bg-slate-100 border-slate-200"
+                                ? "bg-[#5EC6F2]/10 border-[#5EC6F2]/50"
+                                : "bg-[#121418] hover:border-white/[0.15] border-white/[0.07]"
                             }`}
                           >
                             <input
@@ -4155,14 +4495,14 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                               name="voice-model"
                               checked={selectedVoiceModel === model.id}
                               onChange={() => handleSelectVoiceModel(model.id)}
-                              className="mt-0.5 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                              className="mt-0.5 accent-[#5EC6F2] cursor-pointer"
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="font-bold text-xs text-slate-900 flex items-center gap-1 truncate">
+                              <div className="font-medium text-xs text-[#F3F4F6] flex items-center gap-1 truncate">
                                 <span>{model.flag}</span>
                                 <span>{model.name}</span>
                               </div>
-                              <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                              <div className="text-[10px] text-[#7D8590] mt-0.5 truncate">
                                 {model.desc}
                               </div>
                             </div>
@@ -4172,19 +4512,14 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                     </div>
                   )}
 
-                  {/* Browser Native Web Speech API Voices */}
-                  <div className="space-y-1.5 pt-1">
-                    <div className="text-[11px] font-extrabold text-emerald-900 flex items-center gap-1.5">
-                      <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>أصوات نظام التشغيل والمتصفح (Web Speech):</span>
-                    </div>
-
+                  {/* Browser Web Speech */}
+                  <div className="space-y-1.5">
                     <div
                       onClick={() => handleSelectVoiceModel("webspeech")}
                       className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
                         selectedVoiceModel === "webspeech"
-                          ? "bg-emerald-50 border-emerald-500 ring-2 ring-emerald-400/30"
-                          : "bg-slate-50/70 hover:bg-slate-100 border-slate-200"
+                          ? "bg-[#5EC6F2]/10 border-[#5EC6F2]/50"
+                          : "bg-[#121418] hover:border-white/[0.15] border-white/[0.07]"
                       }`}
                     >
                       <input
@@ -4192,74 +4527,64 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                         name="voice-model"
                         checked={selectedVoiceModel === "webspeech"}
                         onChange={() => handleSelectVoiceModel("webspeech")}
-                        className="mt-0.5 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        className="mt-0.5 accent-[#5EC6F2] cursor-pointer"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
-                          <span>🌐 نطق المتصفح الافتراضي</span>
-                          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded-md">
-                            أوفلاين وبدون استهلاك بيانات
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">
-                          يعتمد على محرك الصوت المثبت على جهازك مباشرة (Android / iOS / Windows / Mac).
+                        <div className="font-medium text-xs text-[#F3F4F6] flex items-center gap-2">
+                          <span>نطق المتصفح</span>
+                          <span className="text-[10px] text-[#7D8590]">أوفلاين</span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Specific browser installed voices dropdown if available */}
                     {availableVoices.length > 0 && (
-                      <div className="pt-1">
-                        <select
-                          value={
-                            isSupertonic3Voice(selectedVoiceModel) ||
-                            selectedVoiceModel.startsWith("de_") ||
-                            selectedVoiceModel.startsWith("ar_") ||
-                            selectedVoiceModel.startsWith("en_") ||
-                            selectedVoiceModel === "google" ||
-                            selectedVoiceModel === "webspeech"
-                              ? ""
-                              : selectedVoiceModel
+                      <select
+                        value={
+                          isSupertonic3Voice(selectedVoiceModel) ||
+                          selectedVoiceModel.startsWith("de_") ||
+                          selectedVoiceModel.startsWith("ar_") ||
+                          selectedVoiceModel.startsWith("en_") ||
+                          selectedVoiceModel === "google" ||
+                          selectedVoiceModel === "webspeech"
+                            ? ""
+                            : selectedVoiceModel
+                        }
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            handleSelectVoiceModel(e.target.value);
                           }
-                          onChange={(e) => {
-                            if (e.target.value) {
-                              handleSelectVoiceModel(e.target.value);
-                            }
-                          }}
-                          className="w-full text-xs font-semibold p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 cursor-pointer text-slate-700"
-                        >
-                          <option value="">-- أو اختر صوتاً محدداً من أصوات جهازك --</option>
-                          {availableVoices.map((v) => (
-                            <option key={v.voiceURI} value={v.voiceURI}>
-                              🗣️ {v.name} ({v.lang})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                        }}
+                        className="w-full text-xs p-2.5 rounded-xl bg-[#121418] border border-white/[0.07] text-[#D1D5DB] outline-none focus:border-[#5EC6F2]/50 cursor-pointer"
+                      >
+                        <option value="" className="bg-[#16181D]">اختر صوتاً من الجهاز...</option>
+                        {availableVoices.map((v) => (
+                          <option key={v.voiceURI} value={v.voiceURI} className="bg-[#16181D]">
+                            {v.name} ({v.lang})
+                          </option>
+                        ))}
+                      </select>
                     )}
                   </div>
                 </div>
 
-                {/* 3. Speech Speed Rate */}
-                <div className="space-y-1.5 pt-1">
-                  <label className="text-xs font-bold text-slate-700 block">
-                    سرعة النطق (Speed Rate):
-                  </label>
+                {/* Speech Rate */}
+                <div className="space-y-2">
+                  <div className="text-[11px] font-medium text-[#7D8590]">سرعة النطق</div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {[
-                      { rate: 0.8, label: "بطيء (0.8x) 🐢" },
-                      { rate: 0.92, label: "متأنٍ (0.9x) 🎧" },
-                      { rate: 1.0, label: "عادي (1.0x) 🗣️" },
-                      { rate: 1.2, label: "سريع (1.2x) 🚀" },
+                      { rate: 0.8, label: "0.8×" },
+                      { rate: 0.92, label: "0.9×" },
+                      { rate: 1.0, label: "1.0×" },
+                      { rate: 1.2, label: "1.2×" }
                     ].map((item) => (
                       <button
                         key={item.rate}
                         type="button"
                         onClick={() => handleSetSpeechRate(item.rate)}
-                        className={`py-2 px-1.5 rounded-xl font-bold text-xs transition-all border cursor-pointer text-center ${
+                        className={`py-2 rounded-xl font-medium text-xs tabular-nums transition-all border cursor-pointer text-center ${
                           speechRate === item.rate
-                            ? "bg-slate-900 text-white border-slate-900 shadow-2xs font-extrabold"
-                            : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+                            ? "bg-[#5EC6F2] text-[#0E171D] border-[#5EC6F2] font-semibold"
+                            : "bg-[#121418] hover:border-white/[0.15] text-[#D1D5DB] border-white/[0.07]"
                         }`}
                       >
                         {item.label}
@@ -4268,38 +4593,31 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                   </div>
                 </div>
 
-                {/* 4. Live Audio Test */}
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    id="btn-test-voice-sample"
-                    onClick={() => handleTestVoiceInModal()}
-                    className={`w-full py-3 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm border ${
-                      isTestingVoice
-                        ? "bg-amber-500 hover:bg-amber-600 text-slate-950 border-amber-400 animate-pulse ring-2 ring-amber-300"
-                        : "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white border-blue-500 shadow-blue-500/20"
-                    }`}
-                  >
-                    <Volume2 className="w-4 h-4" />
-                    <span>
-                      {isTestingVoice ? "جارٍ تشغيل العينة الصوتية..." : `تجربة نطق الصوت الآن 🔊 (${testVoiceLang})`}
-                    </span>
-                  </button>
-                </div>
+                {/* Audio Test */}
+                <button
+                  type="button"
+                  id="btn-test-voice-sample"
+                  onClick={() => handleTestVoiceInModal()}
+                  className={`w-full h-10 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                    isTestingVoice
+                      ? "bg-[#5EC6F2]/20 text-[#5EC6F2] border border-[#5EC6F2]/40 animate-pulse"
+                      : "bg-[#5EC6F2] hover:bg-[#77D2F7] text-[#0E171D]"
+                  }`}
+                >
+                  <Volume2 className="w-4 h-4" />
+                  <span>{isTestingVoice ? "جارٍ التشغيل..." : "تجربة الصوت"}</span>
+                </button>
               </div>
 
-              {/* Modal Footer */}
-              <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
-                <div className="text-[11px] text-slate-500 font-medium">
-                  يتم حفظ إعدادات الصوت تلقائياً
-                </div>
+              {/* Footer */}
+              <div className="px-5 py-3 bg-[#14161A] border-t border-white/[0.07] flex items-center justify-end shrink-0">
                 <button
                   type="button"
                   id="btn-save-voice-settings"
                   onClick={() => setShowVoiceSettingsModal(false)}
-                  className="px-6 py-2 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl transition-all shadow-sm cursor-pointer active:scale-95"
+                  className="px-5 h-9 bg-white/[0.08] hover:bg-white/[0.14] text-[#F3F4F6] font-medium text-xs rounded-xl transition-all cursor-pointer"
                 >
-                  تم وحفظ ✨
+                  تم
                 </button>
               </div>
             </div>
@@ -4307,71 +4625,55 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
         )}
 
         {/* ================================================================= */}
-        {/* 8. GOOGLE TRANSLATE MODAL (ترجمة Google الرسمية - بدون ذكاء) */}
+        {/* 8. GOOGLE TRANSLATE MODAL — Sleek Dark Design                     */}
         {/* ================================================================= */}
         {showTranslateModal && (
           <div
             id="google-translate-modal-backdrop"
-            className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
             dir="rtl"
             onClick={() => setShowTranslateModal(false)}
           >
             <div
               id="google-translate-modal-card"
-              className="bg-white max-w-lg w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-slate-200/80 animate-in zoom-in-95 duration-150"
+              className="bg-[#16181D] text-[#F3F4F6] max-w-lg w-full rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(var(--app-vh)*90)] border border-white/[0.09] animate-in zoom-in-95 duration-150"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="p-4 sm:p-5 bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 text-white flex items-center justify-between shrink-0 shadow-sm border-b border-slate-800">
+              <div className="px-5 py-4 border-b border-white/[0.07] flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-sky-600/30 border border-sky-400/40 flex items-center justify-center text-xl shadow-inner shrink-0 text-sky-300 font-black">
-                    G
+                  <div className="w-9 h-9 rounded-xl bg-[#5EC6F2]/12 text-[#5EC6F2] flex items-center justify-center shrink-0">
+                    <Languages className="w-4.5 h-4.5" />
                   </div>
-                  <div>
-                    <h3 className="font-black text-sm sm:text-base tracking-tight leading-tight flex items-center gap-2">
-                      <span>ترجمة Google الرسمية</span>
-                      <span className="text-[10px] font-bold text-emerald-300 bg-emerald-950/80 border border-emerald-700/60 px-1.5 py-0.5 rounded-md">
-                        GTX (بدون ذكاء اصطناعي)
-                      </span>
-                    </h3>
-                    <p className="text-[11px] text-slate-300 font-medium mt-0.5">
-                      ترجمة دقيقة وموثوقة مباشرة عبر خدمة ترجمة جوجل
-                    </p>
-                  </div>
+                  <h3 className="font-semibold text-sm text-[#F3F4F6]">ترجمة Google</h3>
                 </div>
                 <button
                   type="button"
                   id="btn-close-translate-modal"
                   onClick={() => setShowTranslateModal(false)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
                   title="إغلاق"
+                  aria-label="إغلاق"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Body */}
-              <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
-                {/* Text to Translate Input */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    النص المراد ترجمته:
-                  </label>
-                  <textarea
-                    id="input-custom-translate-text"
-                    value={customTranslateInput}
-                    onChange={(e) => setCustomTranslateInput(e.target.value)}
-                    placeholder="اكتب أو الصق النص هنا ليتم ترجمته عبر Google Translate..."
-                    rows={3}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-2xl text-xs sm:text-sm font-sans focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition-all resize-none"
-                  />
-                </div>
+              <div className="p-5 overflow-y-auto space-y-4">
+                <textarea
+                  id="input-custom-translate-text"
+                  value={customTranslateInput}
+                  onChange={(e) => setCustomTranslateInput(e.target.value)}
+                  placeholder="اكتب أو الصق النص هنا..."
+                  rows={3}
+                  className="w-full px-3.5 py-3 bg-[#121418] border border-white/[0.08] rounded-xl text-xs sm:text-sm text-[#F3F4F6] placeholder-[#525866] focus:outline-none focus:border-[#5EC6F2]/50 transition-all resize-none"
+                />
 
-                {/* Language Selectors and Action */}
-                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-2xl">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-500 font-bold text-[11px]">من:</span>
-                    <span className="font-bold text-slate-800 bg-white border border-slate-300 px-2 py-1 rounded-lg text-xs">
+                {/* Language row & submit */}
+                <div className="flex items-center justify-between gap-2 p-2 bg-[#121418] border border-white/[0.07] rounded-xl">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="text-[#D1D5DB] px-2 py-1 text-xs">
                       {translationState?.sourceLang === "ar"
                         ? "🇸🇦 العربية"
                         : translationState?.sourceLang === "de"
@@ -4383,19 +4685,19 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={handleSwapTranslationLanguages}
-                      className="p-1 hover:bg-slate-200 rounded-lg text-slate-600 cursor-pointer transition-colors"
+                      className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-[#5EC6F2] hover:bg-white/[0.06] cursor-pointer transition-colors"
                       title="عكس اللغات"
+                      aria-label="عكس اللغات"
                     >
                       <ArrowLeftRight className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-slate-500 font-bold text-[11px]">إلى:</span>
                     <select
                       value={translationState?.targetLang || "ar"}
                       onChange={(e) => handleChangeTranslationTargetLang(e.target.value)}
-                      className="bg-white border border-slate-300 px-2.5 py-1 rounded-lg font-bold text-xs text-sky-800 outline-none cursor-pointer"
+                      className="bg-[#1B1E24] border border-white/[0.08] px-2.5 py-1 rounded-lg font-medium text-xs text-[#5EC6F2] outline-none cursor-pointer"
                     >
                       {GOOGLE_TRANSLATE_LANGS.map((l) => (
-                        <option key={l.code} value={l.code}>
+                        <option key={l.code} value={l.code} className="bg-[#1B1E24] text-[#F3F4F6]">
                           {l.flag} {l.name}
                         </option>
                       ))}
@@ -4407,61 +4709,53 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                     id="btn-run-custom-translate"
                     onClick={() => handleTranslateGoogle(customTranslateInput)}
                     disabled={!customTranslateInput.trim() || translationState?.isLoading}
-                    className="flex items-center gap-1.5 px-4 py-1.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs transition-all cursor-pointer shadow-xs active:scale-95"
+                    className="h-8 px-3.5 bg-[#5EC6F2] hover:bg-[#77D2F7] disabled:opacity-40 text-[#0E171D] rounded-lg font-semibold text-xs flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
                   >
                     {translationState?.isLoading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>جارٍ الترجمة...</span>
-                      </>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <>
-                        <Languages className="w-3.5 h-3.5" />
-                        <span>ترجمة من Google</span>
-                      </>
+                      <Languages className="w-3.5 h-3.5" />
                     )}
+                    <span>ترجمة</span>
                   </button>
                 </div>
 
-                {/* Translation Output */}
+                {/* Output */}
                 {translationState && (
-                  <div className="p-3.5 bg-slate-900 text-white rounded-2xl space-y-2 border border-slate-800">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 border-b border-slate-800 pb-1.5">
-                      <span className="font-bold text-sky-300">الترجمة من Google:</span>
+                  <div className="p-3.5 bg-[#121418] text-[#F3F4F6] rounded-xl space-y-2 border border-white/[0.07]">
+                    <div className="flex items-center justify-between text-[11px] text-[#7D8590] border-b border-white/[0.06] pb-2">
+                      <span>النتيجة</span>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={handleSpeakTranslation}
-                          className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[10px] cursor-pointer"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#5EC6F2] hover:bg-white/[0.08] cursor-pointer transition-colors"
+                          title="استماع"
+                          aria-label="استماع"
                         >
-                          <Volume2 className="w-3 h-3 text-sky-400" />
-                          <span>استماع</span>
+                          <Volume2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={handleCopyTranslation}
-                          className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[10px] cursor-pointer"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-[#D1D5DB] hover:text-white hover:bg-white/[0.08] cursor-pointer transition-colors"
+                          title="نسخ"
+                          aria-label="نسخ"
                         >
                           {translationCopied ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-400 stroke-[2.5]" />
-                              <span>تم النسخ</span>
-                            </>
+                            <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[2.5]" />
                           ) : (
-                            <>
-                              <Copy className="w-3 h-3 text-slate-300" />
-                              <span>نسخ</span>
-                            </>
+                            <Copy className="w-3.5 h-3.5" />
                           )}
                         </button>
                       </div>
                     </div>
 
-                    <div className="font-semibold text-sm leading-relaxed select-text break-words">
+                    <div className="text-sm leading-relaxed select-text break-words">
                       {translationState.isLoading ? (
-                        <div className="flex items-center gap-2 py-2 text-sky-300 text-xs">
+                        <div className="flex items-center gap-2 py-2 text-[#5EC6F2] text-xs">
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>جلب الترجمة من سيرفرات Google...</span>
+                          <span>جارٍ الترجمة...</span>
                         </div>
                       ) : translationState.error ? (
                         <span className="text-rose-400 text-xs">{translationState.error}</span>
@@ -4473,21 +4767,22 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
                 )}
               </div>
 
-              {/* Modal Footer */}
-              <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0">
+              {/* Footer */}
+              <div className="px-5 py-3 bg-[#14161A] border-t border-white/[0.07] flex items-center justify-between shrink-0">
                 <a
                   href={`https://translate.google.com/?sl=auto&tl=${translationState?.targetLang || "ar"}&text=${encodeURIComponent(customTranslateInput)}&op=translate`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-[11px] text-sky-700 hover:underline font-bold"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-[#5EC6F2] hover:bg-white/[0.08] transition-colors"
+                  title="فتح في موقع Google Translate"
+                  aria-label="فتح في موقع Google Translate"
                 >
-                  <ExternalLink className="w-3 h-3" />
-                  <span>فتح في موقع Google Translate</span>
+                  <ExternalLink className="w-4 h-4" />
                 </a>
                 <button
                   type="button"
                   onClick={() => setShowTranslateModal(false)}
-                  className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl transition-all shadow-sm cursor-pointer active:scale-95"
+                  className="px-5 h-9 bg-white/[0.08] hover:bg-white/[0.14] text-[#F3F4F6] font-medium text-xs rounded-xl transition-all cursor-pointer"
                 >
                   إغلاق
                 </button>
@@ -4496,6 +4791,132 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
           </div>
         )}
       </div>
+        </>
+      )}
+
+      {/* Shared Note Details Popover (works in both Home cards & Editor) */}
+      {showDetailsModal && (() => {
+        const targetNote =
+          notes.find((n) => n.id === detailsTargetNoteId) || activeNote;
+        if (!targetNote) return null;
+        const rawText = (targetNote.plainText || getPlainText(targetNote.content)).trim();
+        const detailsWordCount = rawText ? rawText.split(/\s+/).filter(Boolean).length : 0;
+        const detailsCharCount = rawText.length;
+
+        return (
+          <>
+            <div
+              className="fixed inset-0 bg-black/50 z-50 backdrop-blur-2xs"
+              onClick={() => setShowDetailsModal(false)}
+            />
+            <div
+              className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:inset-x-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 bg-[#1B1E24] border border-white/[0.1] rounded-2xl p-4 shadow-2xl z-50 w-auto sm:w-80 max-w-[calc(100vw-24px)] text-right animate-in fade-in zoom-in-95"
+              dir="rtl"
+            >
+              <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-white/[0.07]">
+                <div className="font-semibold text-xs text-[#F3F4F6] flex items-center gap-2 min-w-0">
+                  <Info className="w-4 h-4 text-[#5EC6F2] shrink-0" />
+                  <span className="truncate">تفاصيل الورقة</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDetailsModal(false)}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-white hover:bg-white/[0.08] cursor-pointer shrink-0"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-white/[0.05]">
+                  <span className="text-[#7D8590]">عدد الكلمات</span>
+                  <span className="text-[#F3F4F6] font-medium tabular-nums">
+                    {detailsWordCount} كلمة
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-white/[0.05]">
+                  <span className="text-[#7D8590]">عدد الأحرف</span>
+                  <span className="text-[#F3F4F6] font-medium tabular-nums">
+                    {detailsCharCount} حرف
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-1.5 border-b border-white/[0.05]">
+                  <span className="text-[#7D8590] flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 opacity-75" />
+                    <span>تاريخ الإنشاء</span>
+                  </span>
+                  <span className="text-[#D1D5DB] tabular-nums">
+                    {new Date(targetNote.createdAt).toLocaleDateString("ar-EG", {
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-1.5">
+                  <span className="text-[#7D8590]">آخر تعديل</span>
+                  <span className="text-[#D1D5DB] tabular-nums">
+                    {new Date(targetNote.updatedAt || targetNote.createdAt).toLocaleDateString("ar-EG", {
+                      year: "numeric",
+                      month: "long",
+                      day: "numeric",
+                    })}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </>
+        );
+      })()}
+
+      {/* Shared In-App Delete Confirmation Modal (reliable in iframes & mobile) */}
+      {deleteTargetNoteId && (() => {
+        const targetNote = notes.find((n) => n.id === deleteTargetNoteId);
+        const titleLabel = targetNote?.title.trim() || "ورقة بدون عنوان";
+        return (
+          <>
+            <div
+              className="fixed inset-0 bg-black/55 z-50 backdrop-blur-2xs"
+              onClick={() => setDeleteTargetNoteId(null)}
+            />
+            <div
+              className="fixed inset-x-4 top-1/2 -translate-y-1/2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 bg-[#1B1E24] border border-white/[0.1] rounded-2xl p-5 shadow-2xl z-50 w-auto sm:w-80 max-w-[calc(100vw-32px)] text-right animate-in fade-in zoom-in-95"
+              dir="rtl"
+              role="alertdialog"
+              aria-modal="true"
+            >
+              <div className="flex items-center gap-2.5 mb-2">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/12 border border-rose-500/20 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4 text-rose-400" />
+                </div>
+                <h3 className="text-sm font-semibold text-[#F3F4F6]">
+                  حذف الورقة
+                </h3>
+              </div>
+              <p className="text-xs text-[#9CA3AF] leading-relaxed mb-5">
+                هل تريد بالتأكيد حذف «<span className="text-[#E5E7EB] font-medium">{titleLabel}</span>»؟ لا يمكن التراجع عن هذا الإجراء.
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTargetNoteId(null)}
+                  className="h-9 px-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-xs font-medium text-[#E5E7EB] transition-colors cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteNote}
+                  className="h-9 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-[0.98] text-xs font-semibold text-white transition-all cursor-pointer"
+                >
+                  حذف
+                </button>
+              </div>
+            </div>
+          </>
+        );
+      })()}
     </main>
   );
 };

@@ -1009,29 +1009,59 @@ audio:focus-visible {
   align-items: center;
   justify-content: center;
   vertical-align: baseline !important;
-  margin: 0 4px !important;
+  margin: 0 3px !important;
   padding: 0 5px !important;
-  height: 20px;
-  border-radius: 4px;
-  background-color: #ede9fe;
-  color: #7c3aed;
-  border: 1.5px dashed #8b5cf6;
+  height: 19px;
+  border-radius: 5px;
+  background-color: rgba(94, 198, 242, 0.14);
+  color: #5ec6f2;
+  border: 1px dashed rgba(94, 198, 242, 0.5);
   font-family: system-ui, -apple-system, sans-serif !important;
-  font-size: 13px !important;
-  font-weight: 800 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
   line-height: 1 !important;
   cursor: pointer;
   user-select: none;
-  transition: all 0.15s ease;
-  box-shadow: 0 1px 3px rgba(124, 58, 237, 0.18);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .ai-proofread-missing-caret:hover,
 .ai-proofread-missing-caret.active-hover {
-  background-color: #ddd6fe;
-  color: #6d28d9;
-  border-color: #6d28d9;
-  transform: scale(1.15);
-  box-shadow: 0 2px 6px rgba(109, 40, 217, 0.28);
+  background-color: rgba(94, 198, 242, 0.25);
+  color: #7dd3fc;
+  border-color: #5ec6f2;
+}
+
+@keyframes proofread-state-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.proofread-state-pop {
+  animation: proofread-state-pop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes proofread-check-draw {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(-12deg);
+  }
+  70% {
+    transform: scale(1.1) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.proofread-check-pop {
+  animation: proofread-check-draw 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 

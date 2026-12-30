@@ -11240,15 +11240,24 @@ Find all errors in the text:
 CRITICAL RULES FOR TARGETING AND OMISSION/MISSING WORDS:
 ⚠️ RULE 1 (ABSOLUTELY MANDATORY): NEVER EVER mark or return an entire sentence or clause! Only target the MINIMAL exact word or two words that are wrong. Marking a whole sentence is strictly forbidden.
 
-⚠️ RULE 2 (MISSING WORD IN GRAMMAR - عند نسيان كلمة بين كلمتين):
-When a word is missing or omitted between two words (such as a missing preposition, article, pronoun, negation 'nicht', auxiliary verb, etc.):
+⚠️ RULE 2 (MISSING WORD IN GRAMMAR - عند نسيان كلمة):
+When a word or phrase is missing from a sentence:
 - "type": "missing-word"
-- "beforeWord": The single word immediately preceding where the missing word should be inserted.
-- "afterWord": The single word immediately following where the missing word should be inserted.
-- "original": Exact string "beforeWord afterWord" as written in the text.
-- "replacement": The exact missing word or words to be inserted between beforeWord and afterWord (e.g. "in die", "nicht", "nach", etc.).
-- "explanation": A clear, educational explanation in Arabic (باللغة العربية) explaining why this word was missed and the grammar rule (e.g., "ينقص هنا حرف الجر والأداة 'in die' لأن الذهاب إلى المدرسة يتطلب حركة بحالة Akkusativ").
-DO NOT mark the whole sentence! The UI will place a subtle insertion marker strictly between beforeWord and afterWord.
+- "beforeWord": The SINGLE existing word directly to the LEFT of the insertion gap (copied verbatim from the user's text).
+- "afterWord": The SINGLE existing word directly to the RIGHT of the insertion gap (copied verbatim), OR "" (empty string) ONLY if the gap is at the very end of the sentence/clause.
+- "original": "<beforeWord> <afterWord>" when afterWord is non-empty, or "<beforeWord>" when afterWord is "".
+- "replacement": ONLY the new missing word(s) that are NOT yet written in the user's text.
+
+STRICT CONSTRAINTS FOR "missing-word":
+- NEVER repeat "beforeWord" or "afterWord" inside "replacement".
+- NEVER pick an earlier word as "beforeWord" — always pick the word IMMEDIATELY adjacent to the gap (e.g., for "<W1> <W2> [GAP]", beforeWord MUST be "<W2>", NOT "<W1>").
+- Abstract pattern A (gap between two words "<W1> [GAP] <W2>"):
+  {"type": "missing-word", "beforeWord": "<W1>", "afterWord": "<W2>", "original": "<W1> <W2>", "replacement": "<MISSING_ONLY>", "context": "<FULL_CLAUSE>"}
+- Abstract pattern B (gap after the last word "<W1> <W2> [GAP]"):
+  {"type": "missing-word", "beforeWord": "<W2>", "afterWord": "", "original": "<W2>", "replacement": "<MISSING_ONLY>", "context": "<FULL_CLAUSE>"}
+- Self-check before responding: Mentally place "replacement" strictly between "beforeWord" and "afterWord" inside the user's actual text. Confirm: (1) zero duplicated words, (2) "beforeWord" is literally the word right before the missing piece described in your "explanation", and (3) it does not shift to an earlier sentence.
+- "explanation": A clear, educational explanation in Arabic (باللغة العربية) explaining why the word is missing and the grammar rule.
+DO NOT mark the whole sentence! The UI will place a subtle insertion marker strictly at the gap.
 
 ⚠️ RULE 3 (FOR SPELLING, GRAMMAR, AND OTHER ERRORS):
 - "original": MUST be strictly the single wrong word (or max 2 adjacent wrong words). Never a whole sentence.
@@ -11256,10 +11265,15 @@ DO NOT mark the whole sentence! The UI will place a subtle insertion marker stri
 - "explanation": Clear explanation in Arabic (باللغة العربية) explaining why it's wrong and the rule.
 - "type": "spelling", "grammar", or "word-choice".
 
-⚠️ RULE 4 (MANDATORY LINE/SENTENCE CONTEXT):
-For EVERY error (whether spelling, grammar, word-choice, or missing-word):
-- "context": You MUST provide the exact full sentence or clause from the user's text containing this error (copied verbatim as written by the user).
-This is crucial so the system highlights the exact line where the error occurred, and never accidentally highlights a similar word or occurrence in a preceding or subsequent line.
+⚠️ RULE 4 (MANDATORY FULL SENTENCE/CLAUSE CONTEXT):
+For EVERY error (spelling, grammar, word-choice, or missing-word):
+- "context": You MUST copy the FULL sentence or clause verbatim from the user's text (never just a single repeated word when the sentence has multiple words).
+This guarantees the UI targets the exact sentence and occurrence even when a word appears more than once.
+
+⚠️ RULE 5 (MANDATORY LANGUAGE — حصراً باللغة العربية):
+- The "explanation" field of EVERY single correction (and "summary") MUST be written 100% EXCLUSIVELY in clear, simple Arabic (باللغة العربية فقط).
+- NEVER write an explanation in English, German, French, or any other language — even when the user's text is in English or German!
+- You may quote the specific target word or short token itself in single quotes (e.g. 'machen'), while every explanatory word MUST be Arabic.
 
 If the text is completely correct with no mistakes, return "hasErrors": false, and "corrections": [].
 Do NOT flag text that is already grammatically and orthographically correct.`;
@@ -11285,11 +11299,11 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
               messages: [
                 {
                   role: "system",
-                  content: `${systemInstruction}\n\nRespond ONLY with valid JSON with properties: hasErrors (boolean), corrections (array of {original, replacement, explanation, type, beforeWord, afterWord, context}), overallScore (number), summary (string in Arabic).`
+                  content: `${systemInstruction}\n\nRespond ONLY with valid JSON with properties: hasErrors (boolean), corrections (array of {original, replacement, explanation (string STRICTLY in Arabic ONLY), type, beforeWord, afterWord, context}), overallScore (number), summary (string STRICTLY in Arabic ONLY).`
                 },
                 {
                   role: "user",
-                  content: `Please proofread this ${targetLanguage} text and return structured JSON:\n\n${text}`
+                  content: `Please proofread this ${targetLanguage} text and return structured JSON. CRITICAL: every "explanation" and "summary" MUST be written strictly in Arabic (باللغة العربية حصراً):\n\n${text}`
                 }
               ],
               temperature: 0.2
@@ -11320,7 +11334,7 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         try {
           const result = await ai.models.generateContent({
             model: targetGeminiModel,
-            contents: `Please proofread this ${targetLanguage} text and return structured JSON:\n\n${text}`,
+            contents: `Please proofread this ${targetLanguage} text and return structured JSON. CRITICAL: every "explanation" and "summary" MUST be written strictly in Arabic (باللغة العربية حصراً):\n\n${text}`,
             config: {
               systemInstruction,
               responseMimeType: "application/json",
@@ -11335,7 +11349,10 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
                       properties: {
                         original: { type: Type.STRING },
                         replacement: { type: Type.STRING },
-                        explanation: { type: Type.STRING },
+                        explanation: {
+                          type: Type.STRING,
+                          description: "شرح السبب والقاعدة حصراً باللغة العربية الفصحى المبسطة فقط (يُمنع الشرح بالإنجليزية أو أي لغة أخرى)."
+                        },
                         type: { type: Type.STRING },
                         beforeWord: { type: Type.STRING },
                         afterWord: { type: Type.STRING },
@@ -11345,7 +11362,10 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
                     }
                   },
                   overallScore: { type: Type.NUMBER },
-                  summary: { type: Type.STRING }
+                  summary: {
+                    type: Type.STRING,
+                    description: "ملخص قصير حصراً باللغة العربية فقط."
+                  }
                 },
                 required: ["hasErrors", "corrections", "overallScore", "summary"]
               }
@@ -11371,17 +11391,78 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
         summary: "النص سليم وخالٍ من الأخطاء"
       });
 
-      // Calculate exact character offsets within input text to eliminate ambiguous word selection
+      // Helper: normalize a word token for punctuation/case-insensitive boundary comparison
+      const normToken = (w: string) =>
+        (w || "").toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+
+      // Helper: read next real word token in normText on the same line (skipping inline punctuation like '.')
+      const readNextToken = (src: string, fromIdx: number) => {
+        let i = fromIdx;
+        while (i < src.length && src[i] !== "\n" && !/[\p{L}\p{N}]/u.test(src[i])) i++;
+        if (i >= src.length || src[i] === "\n") return null;
+        let end = i;
+        while (end < src.length && !/\s/.test(src[end])) end++;
+        const raw = src.substring(i, end);
+        const cleanEndMatch = raw.match(/[^\p{L}\p{N}]+$/u);
+        const trimLen = cleanEndMatch ? cleanEndMatch[0].length : 0;
+        const wordOnly = trimLen > 0 && trimLen < raw.length ? raw.substring(0, raw.length - trimLen) : raw;
+        return {
+          token: wordOnly,
+          rawToken: raw,
+          start: i,
+          end: i + wordOnly.length,
+          rawEnd: end,
+        };
+      };
+
+      // Helper: read previous word token in normText ending at or before toIdx
+      const readPrevToken = (src: string, toIdx: number) => {
+        let end = toIdx;
+        while (end > 0 && /\s/.test(src[end - 1])) end--;
+        if (end <= 0) return null;
+        let start = end;
+        while (start > 0 && !/\s/.test(src[start - 1])) start--;
+        const raw = src.substring(start, end);
+        return {
+          token: raw,
+          start,
+          end,
+        };
+      };
+
+      // Calculate exact character offsets within input text & sanitize missing-word anchors/duplicates
       if (parsed.corrections && Array.isArray(parsed.corrections)) {
         let lastEnd = 0;
         const normText = text.replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ");
+        const sanitizedCorrections: any[] = [];
 
         parsed.corrections.forEach((cor: any) => {
           const orig = (cor.original || "").trim();
+          const repRaw = (cor.replacement || "").trim();
           const ctx = (cor.context || "").replace(/[\u00A0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/g, " ").trim();
           let bWord = (cor.beforeWord || "").trim();
           let aWord = (cor.afterWord || "").trim();
-          if ((cor.type === "missing-word" || !bWord || !aWord) && orig) {
+
+          // Detect genuine missing-word items ONLY (never hijack regular 2-word grammar/spelling fixes!)
+          let isMissing = cor.type === "missing-word";
+          if (!isMissing && orig && repRaw) {
+            const origWords = orig.split(/\s+/).filter(Boolean);
+            const repWords = repRaw.split(/\s+/).filter(Boolean);
+            if (
+              origWords.length === 2 &&
+              repWords.length >= 3 &&
+              normToken(origWords[0]) === normToken(repWords[0]) &&
+              normToken(origWords[1]) === normToken(repWords[repWords.length - 1])
+            ) {
+              isMissing = true;
+              bWord = origWords[0];
+              aWord = origWords[1];
+              cor.type = "missing-word";
+              cor.replacement = repWords.slice(1, repWords.length - 1).join(" ");
+            }
+          }
+
+          if (isMissing && orig) {
             const origParts = orig.split(/\s+/).filter(Boolean);
             if (origParts.length >= 2) {
               if (!bWord) bWord = origParts[0];
@@ -11389,10 +11470,12 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
             } else if (origParts.length === 1) {
               if (!bWord) bWord = origParts[0];
             }
+          } else if (!isMissing) {
+            bWord = "";
+            aWord = "";
           }
           cor.beforeWord = bWord;
           cor.afterWord = aWord;
-          const isMissing = cor.type === "missing-word" || (bWord && aWord);
 
           let matchIdx = -1;
           let matchLen = orig.length;
@@ -11538,6 +11621,29 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
                 matchIdx = lastEnd + m.index + bOffset;
                 matchLen = m[1].length + m[2].length + m[3].length;
               }
+            } else if (isMissing && bWord && !aWord) {
+              // For trailing omissions (e.g. "Ich heiße Yousef. Ich" missing "bin" after last "Ich"),
+              // prefer an occurrence at the end of a clause, line, or document instead of the first occurrence.
+              const sub = normText.substring(lastEnd);
+              const bRe = new RegExp(`(?:^|[^\\p{L}\\p{N}])(${bWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?=[^\\p{L}\\p{N}]|$)`, "giu");
+              let m: RegExpExecArray | null;
+              let firstMatch: { idx: number; len: number } | null = null;
+              let trailingMatch: { idx: number; len: number } | null = null;
+              while ((m = bRe.exec(sub)) !== null) {
+                const bOffset = m[0].indexOf(m[1]);
+                const idx = lastEnd + m.index + bOffset;
+                const len = m[1].length;
+                if (!firstMatch) firstMatch = { idx, len };
+                const afterSlice = normText.substring(idx + len);
+                if (/^\s*(?:$|[.!?…\n])/.test(afterSlice)) {
+                  trailingMatch = { idx, len };
+                }
+              }
+              const picked = trailingMatch || firstMatch;
+              if (picked) {
+                matchIdx = picked.idx;
+                matchLen = picked.len;
+              }
             } else if (orig) {
               let fwd = normText.indexOf(orig, lastEnd);
               if (fwd === -1) fwd = normText.toLowerCase().indexOf(orig.toLowerCase(), lastEnd);
@@ -11552,12 +11658,141 @@ Do NOT flag text that is already grammatically and orthographically correct.`;
             }
           }
 
+          // 3b. If context was short & repeated (e.g. context="Ich" on "Ich heiße Yousef. Ich"),
+          // prefer the clause/line-end match for trailing omissions (afterWord === "")
+          if (isMissing && bWord && !aWord && matchIdx !== -1) {
+            const afterCur = normText.substring(matchIdx + matchLen);
+            if (!/^\s*(?:$|[.!?…\n])/.test(afterCur)) {
+              const bRe = new RegExp(`(?:^|[^\\p{L}\\p{N}])(${bWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?=[^\\p{L}\\p{N}]|$)`, "giu");
+              let m: RegExpExecArray | null;
+              let bestTrailing: { idx: number; len: number } | null = null;
+              while ((m = bRe.exec(normText)) !== null) {
+                const bOffset = m[0].indexOf(m[1]);
+                const idx = m.index + bOffset;
+                const len = m[1].length;
+                if (idx >= lastEnd && /^\s*(?:$|[.!?…\n])/.test(normText.substring(idx + len))) {
+                  bestTrailing = { idx, len };
+                }
+              }
+              if (bestTrailing) {
+                matchIdx = bestTrailing.idx;
+                matchLen = bestTrailing.len;
+              }
+            }
+          }
+
+          // Document-aware sanitizer for missing-word corrections:
+          // Eliminates echoed anchor words & shifts caret forward when AI accidentally placed an
+          // already-present word at the start of "replacement" (e.g. "Yousef. ^ Ich" + "Ich bin" -> "Ich ^" + "bin")
+          if (isMissing && matchIdx !== -1) {
+            let repTokens = (cor.replacement || "").trim().split(/\s+/).filter(Boolean);
+            let beforeToken = readPrevToken(normText, matchIdx + (bWord ? bWord.length : 0));
+            let afterAnchorIdx = matchIdx + matchLen;
+            // For missing-word pairs matched as "beforeWord space afterWord", determine exact caret spot
+            let caretIdx = matchIdx;
+            if (bWord && aWord) {
+              const matchedSlice = normText.substring(matchIdx, matchIdx + matchLen);
+              const pairRe = new RegExp(
+                `^(${bWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(\\s+)(${aWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})$`,
+                "iu"
+              );
+              const pm = pairRe.exec(matchedSlice);
+              if (pm) {
+                beforeToken = { token: pm[1], start: matchIdx, end: matchIdx + pm[1].length };
+                caretIdx = matchIdx + pm[1].length;
+                afterAnchorIdx = matchIdx + pm[1].length + pm[2].length;
+              } else {
+                beforeToken = readPrevToken(normText, matchIdx + bWord.length);
+                caretIdx = matchIdx + bWord.length;
+                afterAnchorIdx = caretIdx;
+              }
+            } else if (bWord) {
+              beforeToken = { token: normText.substring(matchIdx, matchIdx + matchLen), start: matchIdx, end: matchIdx + matchLen };
+              caretIdx = matchIdx + matchLen;
+              afterAnchorIdx = caretIdx;
+            } else if (aWord) {
+              beforeToken = readPrevToken(normText, matchIdx);
+              caretIdx = matchIdx;
+              afterAnchorIdx = matchIdx;
+            }
+
+            // 1. Strip any leading token(s) echoing beforeWord
+            while (
+              repTokens.length > 0 &&
+              beforeToken &&
+              normToken(repTokens[0]) &&
+              normToken(repTokens[0]) === normToken(beforeToken.token)
+            ) {
+              repTokens.shift();
+            }
+
+            // 2. Shift anchor FORWARD if replacement STARTS with the actual next word in the document!
+            let nextTok = readNextToken(normText, afterAnchorIdx);
+            while (
+              repTokens.length >= 2 &&
+              nextTok &&
+              normToken(repTokens[0]) &&
+              normToken(repTokens[0]) === normToken(nextTok.token)
+            ) {
+              repTokens.shift();
+              beforeToken = { token: nextTok.token, start: nextTok.start, end: nextTok.end };
+              caretIdx = nextTok.end;
+              afterAnchorIdx = nextTok.end;
+              nextTok = readNextToken(normText, afterAnchorIdx);
+            }
+
+            // 3. Strip any trailing token(s) echoing the actual next word in the document
+            while (
+              repTokens.length > 0 &&
+              nextTok &&
+              normToken(repTokens[repTokens.length - 1]) &&
+              normToken(repTokens[repTokens.length - 1]) === normToken(nextTok.token)
+            ) {
+              repTokens.pop();
+            }
+
+            // Drop empty/redundant missing-word items
+            if (repTokens.length === 0) {
+              return;
+            }
+
+            const finalBefore = beforeToken?.token || "";
+            // Only keep afterWord if we matched inside the same line/clause without newline jump
+            const textBetween = nextTok ? normText.substring(caretIdx, nextTok.start) : "";
+            const hasNewlineBetween = textBetween.includes("\n");
+            const finalAfter = !hasNewlineBetween && nextTok && aWord && normToken(nextTok.token) === normToken(aWord)
+              ? nextTok.token
+              : !hasNewlineBetween && nextTok && !aWord && repTokens.length > 0 && !/^[.,!?;:]/.test(normText.substring(caretIdx).trimStart())
+              ? (cor.afterWord ? nextTok.token : "")
+              : "";
+
+            cor.beforeWord = finalBefore;
+            cor.afterWord = finalAfter;
+            cor.original = finalAfter ? `${finalBefore} ${finalAfter}`.trim() : finalBefore;
+            cor.replacement = repTokens.join(" ");
+
+            // Recompute exact matchIdx & matchLen for the finalized anchor
+            if (beforeToken && finalAfter && nextTok) {
+              matchIdx = beforeToken.start;
+              matchLen = nextTok.end - beforeToken.start;
+            } else if (beforeToken) {
+              matchIdx = beforeToken.start;
+              matchLen = beforeToken.end - beforeToken.start;
+            } else if (nextTok) {
+              matchIdx = nextTok.start;
+              matchLen = nextTok.end - nextTok.start;
+            }
+          }
+
           if (matchIdx !== -1) {
             cor.startIndex = matchIdx;
             cor.endIndex = matchIdx + matchLen;
             lastEnd = matchIdx + matchLen;
           }
+          sanitizedCorrections.push(cor);
         });
+
+        parsed.corrections = sanitizedCorrections;
       }
 
       return res.json({ success: true, ...parsed, modelUsed: modelActuallyUsed });
