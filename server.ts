@@ -11235,9 +11235,15 @@ Find all errors in the text:
 1. Grammar mistakes (Grammatik) - verb conjugation, cases (Nominativ, Akkusativ, Dativ, Genitiv), gender / articles (der/die/das), prepositions, adjective endings, missing words.
 2. Spelling mistakes (Rechtschreibung) - especially capitalization rules (e.g. in German, all nouns MUST be capitalized like 'das Haus', 'die Schule', 'die Arbeit').
 3. Sentence structure / Word order (Satzbau) - subordinate clauses (Nebensätze with conjugated verb at the end), inversion, word position.
-4. Word choice / Syntax / Punctuation (Kommasetzung).
+4. Punctuation (Kommasetzung) and objective word-choice errors ONLY when a word is genuinely incorrect or ungrammatical in context.
 
 CRITICAL RULES FOR TARGETING AND OMISSION/MISSING WORDS:
+⚠️ RULE 0 (STRICT MEANING PRESERVATION — الحفاظ التام على المعنى المقصود):
+- NEVER change, replace, or invent a different meaning than what the writer intended. Assume every valid content/time/manner word reflects the writer's true intent.
+- When a valid word sounds awkward or ungrammatical ONLY because of its position (e.g., placement relative to negation, a verb, or another clause element), fix the word order by targeting the adjacent misplaced pair ("type": "grammar"), keeping the exact same words and meaning — NEVER swap a valid word for an unrelated word with a different meaning!
+- Only use "type": "word-choice" when a word is objectively wrong, false-friend, or nonsensical in context — never for stylistic preference or when the word already expresses the intended meaning accurately.
+- Always apply the SMALLEST possible fix that makes the sentence grammatically natural while preserving 100% of the original intent (including reading the entire sentence/clause before deciding).
+
 ⚠️ RULE 1 (ABSOLUTELY MANDATORY): NEVER EVER mark or return an entire sentence or clause! Only target the MINIMAL exact word or two words that are wrong. Marking a whole sentence is strictly forbidden.
 
 ⚠️ RULE 2 (MISSING WORD IN GRAMMAR - عند نسيان كلمة):
@@ -11260,8 +11266,8 @@ STRICT CONSTRAINTS FOR "missing-word":
 DO NOT mark the whole sentence! The UI will place a subtle insertion marker strictly at the gap.
 
 ⚠️ RULE 3 (FOR SPELLING, GRAMMAR, AND OTHER ERRORS):
-- "original": MUST be strictly the single wrong word (or max 2 adjacent wrong words). Never a whole sentence.
-- "replacement": The exact corrected replacement word.
+- "original": MUST be strictly the single wrong word (or max 2 adjacent wrong words, e.g., when swapping two misplaced words for word order). Never a whole sentence.
+- "replacement": The exact corrected word (or reordered pair keeping the exact same meaning).
 - "explanation": Clear explanation in Arabic (باللغة العربية) explaining why it's wrong and the rule.
 - "type": "spelling", "grammar", or "word-choice".
 
@@ -11273,7 +11279,7 @@ This guarantees the UI targets the exact sentence and occurrence even when a wor
 ⚠️ RULE 5 (MANDATORY LANGUAGE — حصراً باللغة العربية):
 - The "explanation" field of EVERY single correction (and "summary") MUST be written 100% EXCLUSIVELY in clear, simple Arabic (باللغة العربية فقط).
 - NEVER write an explanation in English, German, French, or any other language — even when the user's text is in English or German!
-- You may quote the specific target word or short token itself in single quotes (e.g. 'machen'), while every explanatory word MUST be Arabic.
+- You may quote the specific target word or short token itself in single quotes (e.g. '<WORD>'), while every explanatory word MUST be Arabic.
 
 If the text is completely correct with no mistakes, return "hasErrors": false, and "corrections": [].
 Do NOT flag text that is already grammatically and orthographically correct.`;
