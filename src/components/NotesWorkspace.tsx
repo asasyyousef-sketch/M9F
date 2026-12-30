@@ -1457,8 +1457,8 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
               caretSpan.dataset.type = "missing-word";
               caretSpan.dataset.beforeWord = matchedBeforeWord;
               caretSpan.dataset.afterWord = matchedAfterWord;
-              caretSpan.innerHTML = `+ ‸`;
-              caretSpan.title = `علامة إقحام: ينقص هنا "${replacement}"`;
+              caretSpan.textContent = "+";
+              caretSpan.title = `إضافة: ${replacement}`;
 
               const frag = document.createDocumentFragment();
               if (beforeText) frag.appendChild(document.createTextNode(beforeText));
@@ -1590,6 +1590,21 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     }
   };
 
+  // Read real neighboring words around a missing-word marker from dataset or live DOM siblings
+  const getLiveMissingNeighbors = (el: HTMLElement) => {
+    let before = (el.dataset.beforeWord || "").trim();
+    let after = (el.dataset.afterWord || "").trim();
+    if (!before && el.previousSibling?.textContent) {
+      const m = el.previousSibling.textContent.trimEnd().match(/([^\s]+)$/);
+      if (m) before = m[1];
+    }
+    if (!after && el.nextSibling?.textContent) {
+      const m = el.nextSibling.textContent.trimStart().match(/^([^\s]+)/);
+      if (m) after = m[1];
+    }
+    return { beforeWord: before, afterWord: after };
+  };
+
   // Scroll to first marked error (checking Title first, then Body) and open its popover
   const focusFirstCorrection = () => {
     const first =
@@ -1600,14 +1615,17 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
     setTimeout(() => {
       const rect = first.getBoundingClientRect();
       const isFlipped = rect.top < 235;
+      const neighbors = first.classList.contains("ai-proofread-missing-caret")
+        ? getLiveMissingNeighbors(first)
+        : { beforeWord: first.dataset.beforeWord, afterWord: first.dataset.afterWord };
       setHoveredCorrection({
         id: first.dataset.errorId || "",
         original: first.dataset.original || "",
         replacement: first.dataset.replacement || "",
         explanation: first.dataset.explanation || "",
         type: first.dataset.type || "grammar",
-        beforeWord: first.dataset.beforeWord,
-        afterWord: first.dataset.afterWord,
+        beforeWord: neighbors.beforeWord,
+        afterWord: neighbors.afterWord,
         top: isFlipped ? rect.bottom + 10 : rect.top - 10,
         left: rect.left + rect.width / 2,
         isFlipped,
@@ -1627,14 +1645,17 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       }
       const rect = target.getBoundingClientRect();
       const isFlipped = rect.top < 235;
+      const neighbors = target.classList.contains("ai-proofread-missing-caret")
+        ? getLiveMissingNeighbors(target)
+        : { beforeWord: target.dataset.beforeWord, afterWord: target.dataset.afterWord };
       setHoveredCorrection({
         id: target.dataset.errorId || "",
         original: target.dataset.original || "",
         replacement: target.dataset.replacement || "",
         explanation: target.dataset.explanation || "",
         type: target.dataset.type || "grammar",
-        beforeWord: target.dataset.beforeWord,
-        afterWord: target.dataset.afterWord,
+        beforeWord: neighbors.beforeWord,
+        afterWord: neighbors.afterWord,
         top: isFlipped ? rect.bottom + 10 : rect.top - 10,
         left: rect.left + rect.width / 2,
         isFlipped,
@@ -1659,14 +1680,17 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
       }
       const rect = target.getBoundingClientRect();
       const isFlipped = rect.top < 235;
+      const neighbors = target.classList.contains("ai-proofread-missing-caret")
+        ? getLiveMissingNeighbors(target)
+        : { beforeWord: target.dataset.beforeWord, afterWord: target.dataset.afterWord };
       setHoveredCorrection({
         id: target.dataset.errorId || "",
         original: target.dataset.original || "",
         replacement: target.dataset.replacement || "",
         explanation: target.dataset.explanation || "",
         type: target.dataset.type || "grammar",
-        beforeWord: target.dataset.beforeWord,
-        afterWord: target.dataset.afterWord,
+        beforeWord: neighbors.beforeWord,
+        afterWord: neighbors.afterWord,
         top: isFlipped ? rect.bottom + 10 : rect.top - 10,
         left: rect.left + rect.width / 2,
         isFlipped,
@@ -4277,24 +4301,30 @@ export const NotesWorkspace: React.FC<NotesWorkspaceProps> = ({
 
                 {/* Comparison (single clean surface, crisp rounded-[8px]) */}
                 {hoveredCorrection.type === "missing-word" ? (
-                  <div className="bg-[#121419] border border-white/[0.06] rounded-[8px] px-2.5 py-2 mb-2 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[11px] text-[#7D8590] shrink-0">الموضع</span>
-                      <span
-                        className="font-mono text-[#E5E7EB] font-medium text-xs break-words min-w-0"
-                        dir={/[\u0600-\u06FF]/.test(`${hoveredCorrection.beforeWord || ""}${hoveredCorrection.afterWord || ""}`) ? "rtl" : "ltr"}
-                      >
-                        {hoveredCorrection.beforeWord || ""}{" "}
-                        <span className="text-[#5EC6F2] font-bold px-0.5">‸</span>{" "}
-                        {hoveredCorrection.afterWord || ""}
+                  <div
+                    className="bg-[#121419] border border-white/[0.06] rounded-[8px] px-3 py-2.5 mb-2 flex items-center justify-center flex-wrap gap-1.5 text-sm leading-snug"
+                    dir={
+                      /[\u0600-\u06FF]/.test(
+                        `${hoveredCorrection.beforeWord || ""}${hoveredCorrection.replacement || ""}${hoveredCorrection.afterWord || ""}`
+                      )
+                        ? "rtl"
+                        : "ltr"
+                    }
+                  >
+                    {hoveredCorrection.beforeWord && (
+                      <span className="font-mono text-[#9CA3AF] font-medium break-words">
+                        {hoveredCorrection.beforeWord}
                       </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] text-xs">
-                      <span className="text-[11px] text-[#7D8590] shrink-0">الإضافة</span>
-                      <span className="font-mono text-emerald-300 font-semibold text-sm break-words min-w-0" dir="auto">
-                        + {hoveredCorrection.replacement}
+                    )}
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[5px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono font-semibold break-words">
+                      <span className="text-emerald-400/90 text-xs leading-none">+</span>
+                      <span>{hoveredCorrection.replacement}</span>
+                    </span>
+                    {hoveredCorrection.afterWord && (
+                      <span className="font-mono text-[#9CA3AF] font-medium break-words">
+                        {hoveredCorrection.afterWord}
                       </span>
-                    </div>
+                    )}
                   </div>
                 ) : (
                   <div className="bg-[#121419] border border-white/[0.06] rounded-[8px] px-3 py-2 mb-2 flex items-center justify-between gap-2" dir="auto">

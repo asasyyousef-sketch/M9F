@@ -1008,28 +1008,30 @@ audio:focus-visible {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  vertical-align: baseline !important;
-  margin: 0 3px !important;
-  padding: 0 5px !important;
-  height: 19px;
+  vertical-align: middle !important;
+  transform: translateY(-1px);
+  margin: 0 2px !important;
+  padding: 0 4px !important;
+  min-width: 18px;
+  height: 18px;
   border-radius: 5px;
   background-color: rgba(94, 198, 242, 0.14);
-  color: #5ec6f2;
-  border: 1px dashed rgba(94, 198, 242, 0.5);
+  color: #7dd3fc;
+  border: 1px solid rgba(94, 198, 242, 0.34);
   font-family: system-ui, -apple-system, sans-serif !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
   line-height: 1 !important;
   cursor: pointer;
   user-select: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .ai-proofread-missing-caret:hover,
 .ai-proofread-missing-caret.active-hover {
-  background-color: rgba(94, 198, 242, 0.25);
-  color: #7dd3fc;
-  border-color: #5ec6f2;
+  background-color: rgba(94, 198, 242, 0.28);
+  color: #e0f2fe;
+  border-color: rgba(94, 198, 242, 0.78);
 }
 
 @keyframes proofread-state-pop {
